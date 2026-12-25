@@ -113,6 +113,7 @@ def test_mtta_mttr_per_month_and_source(db):
     month = s["byMonth"][0]
     assert (month["key"], month["incidents"], month["crit"], month["open"], month["mttaMin"], month["mttrMin"]) == \
         ("2026-11", 3, 1, 1, 15.0, 90.0)
+    assert month["acked"] == 2                                              # how many incidents MTTA averages over
     by_src = {r["key"]: r for r in s["bySource"]}
     assert by_src["health"]["mttrMin"] == 90.0 and by_src["datastore"]["mttrMin"] is None
 
@@ -143,6 +144,7 @@ def test_items_resolve_to_ci_and_api_flow(db, admin, monkeypatch):  # noqa: F811
     assert [i["id"] for i in r["items"]] == [inc.id] and r["items"][0]["ci"]["name"] == "esx-g5"
     d = admin.get(f"/api/incidents/{inc.id}").json()
     assert {e["transition"] for e in d["events"]} == {"open"}
+    assert d["activeFaults"] == r["items"][0]["activeFaults"] == 2           # faults the source still reports
     assert admin.post(f"/api/incidents/{inc.id}/ack").json()["status"] == "acked"
     assert admin.post(f"/api/incidents/{inc.id}/ack").status_code == 409
     ppl = admin.get(f"/api/incidents/{inc.id}/assignees").json()

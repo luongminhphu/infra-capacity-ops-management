@@ -5,6 +5,7 @@
 const MW_SCOPE = { all: 'Toàn bộ hạ tầng', system: 'Một hệ thống', ci: 'Một đối tượng (host, máy chủ, datastore…)' };
 const MW_STATE = { active: 'Đang bảo trì', planned: 'Sắp tới', done: 'Đã xong' };
 const MW_REPEAT = { '': 'Không lặp', weekly: 'Hàng tuần', monthly: 'Hàng tháng' };
+const SLA_CRIT = { 1: 'Rất quan trọng', 2: 'Quan trọng', 3: 'Trung bình', 4: 'Thấp' };
 
 const mwSpan = (w) => `${uiDateTime(w.startsAt, 'short')} → ${uiDateTime(w.endsAt, 'short')}`;
 
@@ -25,13 +26,13 @@ function mwRowsHtml(items, canManage) {
   return applySort(rows, 'mw', ({ w }, k) => (k === 'title' ? w.title : k === 'start' ? at(w) : order(w))).map(({ occ, left, w }) => {
     const series = !!w.seriesId;
     const more = series ? `<details class="mw-series"><summary>${left.length ? `Còn ${uiNumber(left.length)} lần, đến ${esc(uiDateTime(left[left.length - 1].startsAt, 'date'))}` : `Đã xong ${uiNumber(occ.length)} lần`}</summary>
-        <ul>${occ.map(o => `<li><span>${esc(mwSpan(o))}</span>${uiTag(MW_STATE[o.state])}${canManage ? del(o, 'Xoá') : ''}</li>`).join('')}</ul></details>` : '';
+        <ul>${occ.map(o => `<li><span>${esc(mwSpan(o))}</span>${uiTag(MW_STATE[o.state])}${canManage ? `${del(o, 'Xoá')}<button class="btn btn-ghost btn-sm" type="button" data-mw-clone="${esc(o.id)}" aria-label="Nhân bản lần này">Nhân bản</button>` : ''}</li>`).join('')}</ul></details>` : '';
     const action = !series ? `${edit(w)}${del(w, 'Xoá')}`
       : occ.some(o => o.state === 'planned') ? `<button class="btn btn-ghost btn-sm" type="button" data-mw-series="${esc(w.id)}">Xoá các lần sắp tới</button>` : '';
     return `<tr><td><b>${esc(w.title)}</b>${w.note ? `<span class="muted-sub">${esc(w.note)}</span>` : ''}${w.createdBy ? `<span class="muted-sub">Người khai: ${esc(w.createdBy)}</span>` : ''}</td>
       <td data-label="Phạm vi"><span>${esc(MW_SCOPE[w.scope])}${w.scopeName ? `<span class="muted-sub">${esc(w.scopeName)}</span>` : ''}</span></td>
-      <td data-label="Thời gian"><span>${esc(mwSpan(w))}${more}</span></td>
-      <td data-label="Trạng thái">${uiTag(MW_STATE[w.state])}</td>
+      <td data-label="Thời gian" data-fold-keep><span>${esc(mwSpan(w))}${more}</span></td>
+      <td data-label="Trạng thái" data-fold-keep>${uiTag(MW_STATE[w.state])}</td>
       ${canManage ? `<td class="stack-actions">${action} <button class="btn btn-ghost btn-sm" type="button" data-mw-clone="${esc(w.id)}">Nhân bản</button></td>` : ''}</tr>`;
   }).join('');
 }
@@ -205,7 +206,7 @@ async function mwReload(systems) {
     $('#mwTitle').focus();
   };
   lists.innerHTML = `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Cửa sổ bảo trì (60 ngày qua và sắp tới) ${uiInfo('1) Bấm “Khai cửa sổ”, chọn phạm vi và khung giờ (có thể lặp); 2) trong giờ đó cảnh báo của phạm vi được giữ im và không tính vào SLA; 3) Sửa, Nhân bản hoặc Xoá ở mỗi dòng.', 'Cách dùng cửa sổ bảo trì')}</div>
-      ${rows ? `<div class="table-scroll" role="region" tabindex="0" aria-label="Cửa sổ bảo trì"><table class="data-table table-stack" id="mwTable">
+      ${rows ? `<div class="table-scroll" role="region" tabindex="0" aria-label="Cửa sổ bảo trì"><table class="data-table table-stack" data-fold="1" id="mwTable">
         <thead><tr><th data-key="title">Tên</th><th>Phạm vi</th><th data-key="start">Thời gian</th><th data-key="state">Trạng thái</th>${d.canManage ? '<th></th>' : ''}</tr></thead>
         <tbody>${rows}</tbody></table></div>` : uiEmpty(d.canManage ? 'Chưa có cửa sổ bảo trì nào. Bấm “Khai cửa sổ” trước khi bảo trì để cảnh báo được giữ im.' : 'Chưa có cửa sổ bảo trì nào.')}</section>
     ${d.items.length ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Lịch bảo trì</div>${mwCalendarHtml(d.items)}</section>` : ''}`;
@@ -231,7 +232,7 @@ async function mwReload(systems) {
   lists.querySelectorAll('[data-mw-del]').forEach(b => {
     b.onclick = async () => {
       const w = byId.get(b.dataset.mwDel), months = mwSlaMonths([[w.startsAt, w.endsAt]]);
-      if (!(await uiConfirm(`Xoá cửa sổ bảo trì "${w.title}" (${mwSpan(w)})? Cảnh báo trong khung giờ đó sẽ được xử lý như bình thường ở vòng sau.${months.length ? ` SLA tháng ${months.join(', ')} được tính lại.` : ''}`, { okLabel: 'Xoá cửa sổ' }))) return;
+      if (!(await uiConfirm(`Xoá cửa sổ bảo trì "${w.title}" (${mwSpan(w)})? Cảnh báo trong khung giờ đó sẽ được xử lý như bình thường ở vòng sau.${months.length ? ` SLA tháng ${months.join(', ')} được tính lại.` : ''}${!w.seriesId && !w.rollout && w.state === 'planned' ? '' : ' Không hoàn tác được.'}`, { okLabel: 'Xoá cửa sổ' }))) return;
       b.disabled = true;
       try {
         await api.sla.deleteWindow(w.id);
@@ -249,7 +250,7 @@ async function mwReload(systems) {
   });
   lists.querySelectorAll('[data-mw-series]').forEach(b => {
     b.onclick = async () => {
-      if (!(await uiConfirm('Xoá mọi lần chưa bắt đầu của chuỗi này? Lần đang diễn ra và đã qua được giữ lại.', { okLabel: 'Xoá các lần sắp tới' }))) return;
+      if (!(await uiConfirm('Xoá mọi lần chưa bắt đầu của chuỗi này? Lần đang diễn ra và đã qua được giữ lại. Không hoàn tác được.', { okLabel: 'Xoá các lần sắp tới' }))) return;
       b.disabled = true;
       try { const r = await api.sla.deleteWindow(b.dataset.mwSeries, { query: { series: 1 } }); await mwReload(systems); uiToast(`Đã xoá ${uiNumber(r.count)} lần sắp tới.`); }
       catch (err) { b.disabled = false; uiFail('Chưa xoá được các lần sắp tới', err); }
@@ -283,24 +284,25 @@ async function renderSlaView() {
   let d;
   try { d = await api.sla.slaReport({ query: { month: slaState.month || undefined } }); } catch (err) { mount.innerHTML = uiError(err.message); return; }
   const sorted = applySort(d.items, 'sla', (r, k) => (k === 'name' ? r.code : r[k] ?? ''));      // unsorted = the server's order: furthest under target first
-  const rows = sorted.map(r => `<tr><td><b>${uiSystemLink(r.systemId, r.code)}</b> ${esc(r.name)}${slaIncLinks(r.incidentIds)}</td><td data-label="Mức quan trọng">${esc(r.criticality ?? '—')}</td>
-      <td class="num" data-label="Khả dụng">${esc(uiNumber(r.availability, 3))}\u00a0%</td><td class="num" data-label="Mục tiêu">${esc(uiNumber(r.target, 2))}\u00a0%</td><td data-label="Trạng thái">${uiLevelPill(r.level)}</td>
+  const short = d.dataDays < d.periodDays, have = `${uiNumber(d.dataDays)}/${uiNumber(d.periodDays)} ngày`;
+  const rows = sorted.map(r => `<tr><td><b>${uiSystemLink(r.systemId, r.code)}</b> ${esc(r.name)}${slaIncLinks(r.incidentIds)}</td><td data-label="Mức quan trọng">${esc(r.criticality ? `${r.criticality} — ${SLA_CRIT[r.criticality] || ''}` : '—')}</td>
+      <td class="num" data-label="Khả dụng" data-fold-keep>${esc(uiNumber(r.availability, 3))}\u00a0%</td><td class="num" data-label="Mục tiêu">${esc(uiNumber(r.target, 2))}\u00a0%</td><td data-label="Trạng thái" data-fold-keep>${uiLevelPill(r.level)}</td><td class="num" data-label="Có dữ liệu">${esc(have)}</td>
       <td class="num" data-label="Gián đoạn (phút)">${esc(uiNumber(r.downtimeMinutes))}</td><td class="num" data-label="Bảo trì (phút)">${esc(uiNumber(r.maintenanceMinutes))}</td></tr>`).join('');
   const now = new Date(Date.now() + 7 * 3600e3);
   const months = Array.from({ length: 12 }, (_, i) => { const t = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1)); return t.toISOString().slice(0, 7); });
   const breach = d.summary.breach, loose = (slaState.month || months[0]) === months[0] ? d.summary.outside : 0;      // "open now" says nothing about a past month
   const worst = d.items.find(r => r.availability < r.target);
-  const verdict = uiVerdict(d.noData ? 'na' : !d.summary.systems ? 'info' : breach ? 'bad' : loose ? 'warn' : 'ok', `tháng ${d.month}`,
-    `${d.noData ? 'Chưa tính SLA: ICO chưa ghi nhận sự kiện nào trong hoặc trước tháng này' : !d.summary.systems ? 'Chưa có hệ thống nào để tính SLA' : breach ? `${uiNumber(breach)} / ${uiNumber(d.summary.systems)} hệ thống dưới mục tiêu khả dụng${worst ? `, thấp nhất ${worst.code} ${worst.name}: ${uiNumber(worst.availability, 3)}\u00a0%` : ''}` : `Cả ${uiNumber(d.summary.systems)} hệ thống đạt mục tiêu khả dụng`}${loose ? `; nhưng ${uiNumber(loose)} sự cố VƯỢT NGƯỠNG đang mở chưa gắn hệ thống nên không tính vào SLA` : ''}.`,
+  const verdict = uiVerdict(d.noData ? 'na' : !d.summary.systems ? 'info' : breach ? 'bad' : loose ? 'warn' : short ? 'info' : 'ok', `tháng ${d.month}`,
+    `${d.noData ? 'Chưa tính SLA: ICO chưa ghi nhận sự kiện nào trong hoặc trước tháng này' : !d.summary.systems ? 'Chưa có hệ thống nào để tính SLA' : breach ? `${uiNumber(breach)} / ${uiNumber(d.summary.systems)} hệ thống dưới mục tiêu khả dụng${worst ? `, thấp nhất ${worst.code} ${worst.name}: ${uiNumber(worst.availability, 3)}\u00a0%` : ''}` : `Cả ${uiNumber(d.summary.systems)} hệ thống đạt mục tiêu khả dụng`}${short && !d.noData && d.summary.systems ? `, mới có dữ liệu ${have}` : ''}${loose ? `; nhưng ${uiNumber(loose)} sự cố VƯỢT NGƯỠNG đang mở chưa gắn hệ thống nên không tính vào SLA` : ''}.`,
     d.noRecord && !d.noData ? ['ICO chưa ghi nhận sự kiện nào: 100\u00a0% là chưa có dữ liệu gián đoạn, chưa phải bằng chứng'] : d.recordedFrom ? [`ICO ghi nhận sự kiện đầu tiên ngày ${uiDateTime(d.recordedFrom, 'short')}; phần tháng trước đó tính là không gián đoạn vì chưa có dữ liệu`] : [], 'Kết luận SLA',
     loose ? `<a class="inline-link" href="#/incidents?level=crit">Xem mọi sự cố VƯỢT NGƯỠNG đang mở</a>${navItemVisible('systems-unowned') ? ` · ${navLink('systems-unowned', 'inline-link', 'Gán hệ thống')}` : ''}` : '');
   mount.innerHTML = `${d.ownerScope ? uiNote(d.ownerScope) : ''}${verdict}
     <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">SLA hệ thống — tháng ${esc(d.month)} ${uiInfo(`Gián đoạn = sự cố VƯỢT NGƯỠNG trên VM của hệ thống hoặc host / máy chủ / datastore bên dưới, trừ cửa sổ bảo trì. Sự cố mức thấp hơn không trừ, nên một hệ thống có thể còn 100 % dù có sự cố khác. Mục tiêu theo mức quan trọng: ${Object.entries(d.targets).map(([k, v]) => `mức ${k} ${uiNumber(v, 2)}\u00a0%`).join(' · ')}.`, 'Cách tính SLA')}</div></div>
       <div class="panel-toolbar"><select data-commit id="slaMonth" aria-label="Tháng">${(slaState.month && !months.includes(slaState.month) ? [slaState.month, ...months] : months).map(m => `<option value="${m}"${m === (slaState.month || months[0]) ? ' selected' : ''}>${m.slice(5)}/${m.slice(0, 4)}</option>`).join('')}</select>
         ${uiXlsxButton('data-sla-xlsx', d.items.length)}</div></div>
-      <div class="table-scroll" role="region" tabindex="0" aria-label="SLA hệ thống"><table class="data-table table-stack" id="slaTable">
-        <thead><tr><th data-key="name">Hệ thống</th><th data-key="criticality">Mức quan trọng</th><th class="num" data-key="availability">Khả dụng</th><th class="num" data-key="target">Mục tiêu</th><th>Trạng thái</th><th class="num" data-key="downtimeMinutes">Gián đoạn (phút)</th><th class="num" data-key="maintenanceMinutes">Bảo trì (phút)</th></tr></thead>
-        <tbody>${rows || uiEmptyRow(7, d.noData ? 'Chưa có dữ liệu của tháng này.' : 'Chưa có hệ thống nào.')}</tbody></table></div></section>`;
+      <div class="table-scroll" role="region" tabindex="0" aria-label="SLA hệ thống"><table class="data-table table-stack" data-fold="1" id="slaTable">
+        <thead><tr><th data-key="name">Hệ thống</th><th data-key="criticality">Mức quan trọng</th><th class="num" data-key="availability">Khả dụng</th><th class="num" data-key="target">Mục tiêu</th><th>Trạng thái</th><th class="num">Có dữ liệu</th><th class="num" data-key="downtimeMinutes">Gián đoạn (phút)</th><th class="num" data-key="maintenanceMinutes">Bảo trì (phút)</th></tr></thead>
+        <tbody>${rows || uiEmptyRow(8, d.noData ? 'Chưa có dữ liệu của tháng này.' : 'Chưa có hệ thống nào.')}</tbody></table></div></section>`;
   refreshIcons();
   bindSortableHeaders('slaTable', 'sla', renderSlaView);
   highlightSortHeaders('slaTable', 'sla');
@@ -310,7 +312,7 @@ async function renderSlaView() {
       { key: 'level', label: 'Trạng thái' }, { key: 'downtime', label: 'Gián đoạn (phút)', fmt: 'int' }, { key: 'maintenance', label: 'Bảo trì (phút)', fmt: 'int' }],
     rows: d.items.map(r => ({ system: `${r.code} ${r.name}`, criticality: r.criticality ?? '', availability: r.availability, target: r.target,
       level: uiLevelText(r.level), downtime: r.downtimeMinutes, maintenance: r.maintenanceMinutes })),
-    notes: [['Tháng', d.month], ...(d.recordedFrom ? [['Có dữ liệu từ', uiDateTime(d.recordedFrom, 'short')]] : []), ...(d.noRecord ? [['Lưu ý', 'ICO chưa ghi nhận sự kiện nào: 100 % chưa phải bằng chứng']] : [])] });
+    notes: [['Tháng', d.month], ['Có dữ liệu', have], ...(d.recordedFrom ? [['Có dữ liệu từ', uiDateTime(d.recordedFrom, 'short')]] : []), ...(d.noRecord ? [['Lưu ý', 'ICO chưa ghi nhận sự kiện nào: 100 % chưa phải bằng chứng']] : [])] });
   $('#slaMonth').onchange = (e) => { uiSetHashParams({ month: e.target.value === months[0] ? '' : e.target.value }); renderSlaView(); };
 }
 

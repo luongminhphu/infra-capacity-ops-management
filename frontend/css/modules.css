@@ -2872,6 +2872,12 @@ body:has(#uiToast:not([hidden])) #homeMount .hm-rows{padding-bottom:calc(var(--s
 /* /UI12-P3 */
 
 /* UI12-P4 */
+.pc-more{display:flex;flex-wrap:wrap;gap:var(--space-1) var(--space-2);align-items:center;margin-top:var(--space-2);}
+.pc-more:empty{display:none;}
+@media (max-width:599px){#rolloutMount .table-stack-prose td::before{display:none;}}      /* host, state and buttons name themselves */
+@media (min-width:641px){.pc-bar{grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) auto auto;}.pc-bar>[data-pc-add]{grid-column:5;}}
+.ro-why{margin:var(--space-2) 0 0;display:flex;flex-wrap:wrap;gap:var(--space-1) var(--space-2);align-items:center;}
+.inc-on{margin:0 0 var(--space-2);padding:0 var(--space-4);}
 /* /UI12-P4 */
 
 /* UI12-P5 */
