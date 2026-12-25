@@ -166,7 +166,7 @@ def test_demo_api_and_owner_scope():
         assert tech.status_code == 200 and "Giả định chuyển policy ra NAS" in text and "Tổng các policy chọn" in text
         plain = c.get("/api/backup/report/pdf", params={"server": "nbu-test", "view": "technical"})
         with pdfplumber.open(io.BytesIO(plain.content)) as pdf:
-            assert "Chưa chọn policy nào" in " ".join(pg.extract_text() or "" for pg in pdf.pages)
+            assert "Chưa chọn policy nào" in " ".join(" ".join(pg.extract_text() or "" for pg in pdf.pages).split())      # wraps over two lines
         ex = c.get("/api/backup/report/pdf", params={**q, "view": "executive"})
         with pdfplumber.open(io.BytesIO(ex.content)) as pdf:
             assert ex.status_code == 200 and len(pdf.pages) == 3 and "ra NAS: kho chính giảm" in " ".join(pg.extract_text() or "" for pg in pdf.pages)

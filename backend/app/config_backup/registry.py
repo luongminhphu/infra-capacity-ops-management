@@ -42,7 +42,7 @@ def _g(group: str, names: str, **kw) -> Dict[str, Entry]:
 
 
 TABLES: Dict[str, Entry] = {
-    **_g("settings", "monthly_report_config spend_smtp_config report_logo"),
+    **_g("settings", "monthly_report_config spend_smtp_config report_logo controlled_document"),
     "app_settings": Entry("settings", filtered=True, note="chỉ khoá thuộc SETTINGS_PREFIXES / SETTINGS_EXACT_KEYS"),
     "spend_ai_config": Entry("settings", skip_cols=("reserved_micros", "reserved_at", "alert_month"),
                              note="giữ chỗ ngân sách + tháng đã cảnh báo là trạng thái chạy"),

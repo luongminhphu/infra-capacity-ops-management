@@ -3,9 +3,9 @@
   Tổng kết → 1 Kế hoạch từng VM → 2 Chưa xét giảm vCPU → 3 Trước / sau khi cắt"""
 from typing import Any, Dict
 
-from .pdf_kit import base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, level_or_unknown_pill, name_ip_cell, now_str, short_date, stat_tiles_html, vn as _vn
+from .pdf_kit import (data_table as _table, esc, html_to_pdf_bytes, level_or_unknown_pill, level_pill, name_ip_cell, now_str, report_page,
+                      short_date, stat_tiles_html, vn as _vn)
 from .showback.calc import system_label
-from .shared.levels import LEVEL_TEXT
 
 MAX_ROWS = 300
 
@@ -42,15 +42,9 @@ def render_html(d: Dict[str, Any], username: str) -> str:
                     (level_or_unknown_pill("bad") + " " if r["effect"]["level"] == "bad" else "") + esc(r["effect"]["text"])] for r in d["cuts"][:MAX_ROWS]])
     empty = '<div class="small-note">Không có.</div>'
     more = f"<div class='small-note'>Đang in {_vn(MAX_ROWS)} / {_vn(len(d['rows']))} VM, bản Excel có đủ.</div>" if len(d["rows"]) > MAX_ROWS else ""
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Kế hoạch tối ưu VM', generated)}{exec_visual_css()}</style></head>
-<body>
-  <div class="cover-header"><div>
-    <div class="eyebrow">Infrastructure Capacity Ops · Hiệu suất VM · {esc(generated.split(' ')[-1])}</div>
-    <div class="cover-title" style="margin-bottom:6px;">Kế hoạch tối ưu VM</div>
-    <div class="meta-row">{f'<span>Phạm vi: <b>{esc(d["ownerScope"])}</b></span>' if d.get('ownerScope') else ''}<span>Lập bởi: <b>{esc(username)}</b></span></div>
-  </div></div>
-  <div class="exec-brief {level}">
-    <div class="exec-brief-head"><span class="status-pill {level}">{esc(LEVEL_TEXT[level])}</span><span class="exec-brief-title">Tổng kết</span></div>
+    return report_page("vm-plan", "Kế hoạch tối ưu VM",
+                       f"""{f'<span>Phạm vi: <b>{esc(d["ownerScope"])}</b></span>' if d.get('ownerScope') else ''}<span>Người lập: <b>{esc(username)}</b></span>""", f"""  <div class="exec-brief {level}">
+    <div class="exec-brief-head">{level_pill(level)}<span class="exec-brief-title">Tổng kết</span></div>
     <div class="exec-brief-headline">{esc(headline)}</div>
     <div class="stat-row" style="margin-bottom:0;">{tiles}</div>
   </div>
@@ -58,8 +52,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     <div class="small-note">VM đang chậm hoặc giúp giảm nghẽn xếp trước, sau đó theo số tiền. Tiền theo đơn giá showback nội bộ. ICO chỉ đề xuất, không tự thay đổi.</div>
     {rows if d['rows'] else empty}{more}</div>
   <div class="section"><div class="section-title">2. Chưa xét giảm vCPU</div>{held if d['held'] else empty}</div>
-  <div class="section"><div class="section-title">3. Trước và sau khi cắt</div>{cuts if d['cuts'] else empty}</div>
-</body></html>"""
+  <div class="section"><div class="section-title">3. Trước và sau khi cắt</div>{cuts if d['cuts'] else empty}</div>""", generated)
 
 
 def build_pdf(d: Dict[str, Any], username: str) -> bytes:

@@ -6,7 +6,7 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from .dc_assets import row_name
-from .pdf_kit import COLORS, base_css, esc, html_to_pdf_bytes, now_str, vn
+from .pdf_kit import COLORS, base_css, esc, frame, html_to_pdf_bytes, now_str, vn
 from .racks.text import u_text
 
 TITLE = "Biên bản kiểm kê tài sản Data Center"
@@ -18,7 +18,6 @@ COLS = (("STT", 3.5, "no"), ("Mã tài sản", 11.5, "assetTag"), ("Thiết bị
 QTY_AT, RESULT_AT = 8, 9                            # their places in COLS, from 1 (the totals row, the drop-down)
 EXTRA_TITLE, EXTRA_ROWS = "Tài sản có thực tế nhưng không có trong sổ", 3
 EXTRA_COLS = (("Mã tài sản", 15), ("Thiết bị", 19), ("Serial", 16), ("Địa điểm", 8), ("Vị trí đặt", 16), ("Ghi chú", 26))
-BLANKS = ("Mã biểu mẫu", "Phiên bản", "Số biên bản")
 OWNER = "Chủ sở hữu tài sản"
 OWNER_NOTE = "(dòng nào khác thì ghi ở Ghi chú)"
 ISO_NOTE = "Dùng để rà soát danh mục tài sản theo ISO/IEC 27001:2022, Phụ lục A 5.9."
@@ -69,8 +68,8 @@ def _css() -> str:
     c, line = COLORS, f"0.6px solid {COLORS['faint']}"
     return f"""@page {{ size:A4 landscape; margin:{TOP_MM}mm 12mm {BOTTOM_MM}mm; @top-left {{ content:none; }} @top-right {{ content:none; }} }}
 tbody tr:nth-child(even) {{ background:none; }} td {{ background:none; }}
-.hd td, .meta td {{ border:0; padding:0; }} .hd {{ margin-bottom:3mm; }} .hd .cover-logo {{ max-height:16mm; max-width:52mm; }} .hd h1 {{ font-size:20px; text-align:center; color:{c['primary_dark']}; }}
-.hd .sub {{ text-align:center; font-size:12px; color:{c['muted']}; }} .hd .code {{ font-size:10px; line-height:1.9; white-space:nowrap; }}
+.form-hd td, .meta td {{ border:0; padding:0; }} .form-hd {{ margin-bottom:3mm; }} .form-hd .cover-logo {{ max-height:16mm; max-width:52mm; }} .form-hd h1 {{ font-size:20px; text-align:center; color:{c['primary_dark']}; }}
+.form-hd .sub {{ text-align:center; font-size:12px; color:{c['muted']}; }} .form-hd .code {{ font-size:10px; line-height:1.9; white-space:nowrap; }}
 .meta {{ margin-bottom:3mm; font-size:11px; }} .meta td {{ padding:0.8mm 4mm 0.8mm 0; width:50%; vertical-align:top; overflow-wrap:anywhere; }}
 .inv {{ table-layout:fixed; font-size:10.6px; line-height:1.3; }} .inv th, .inv td {{ border:{line}; padding:1.2mm 1.4mm; overflow-wrap:anywhere; }}
 .inv th {{ color:{c['ink']}; font-size:9.8px; text-align:center; vertical-align:middle; }} .inv td {{ height:8.5mm; }} .inv .c {{ text-align:center; }}
@@ -79,6 +78,11 @@ tbody tr:nth-child(even) {{ background:none; }} td {{ background:none; }}
 .h {{ font-size:11px; font-weight:700; margin:4mm 0 1.5mm; break-after:avoid; }} .line {{ border-bottom:0.6px dotted {c['faint']}; height:{LINE_MM}mm; }}
 .end {{ break-inside:avoid; padding-top:4mm; font-size:11px; }} .sig {{ margin-top:3mm; table-layout:fixed; }} .sig td {{ border:{line}; text-align:center; vertical-align:top; padding:2.5mm; font-size:11.5px; }}
 .sig i {{ color:{c['muted']}; font-size:10px; }} .sig .nm {{ margin-top:22mm; text-align:left; font-size:10.5px; line-height:1.8; }}"""
+
+
+def marks(doc: Dict[str, Any]) -> Tuple[Tuple[str, Optional[str]], ...]:
+    """Top right of the form, PDF and Excel: from the register; the number of this very form is written by hand."""
+    return ("Mã biểu mẫu", doc["code"]), ("Phiên bản", doc["version"]), ("Số biên bản", None)
 
 
 def _head(cols) -> str:
@@ -100,10 +104,11 @@ def render_html(d: Dict[str, Any], logo: Optional[str], lines: int = 2) -> str:
     counts = " &nbsp; ".join(_blank(r, 12) for r in (*RESULTS, "Ngoài sổ"))
     sig = "".join(f'<td><b>{p}</b><br><i>Ký, ghi rõ họ tên</i><div class="nm">{_blank("Họ tên", 44)}<br>Ngày: ........ / ........ / ............</div></td>' for p in PARTIES)
     img = f'<img class="cover-logo" src="{esc(logo)}" alt="Logo"/>' if logo else ""
-    meta = lambda k, v: f"{k}: <b>{esc(v)}</b>" if v else _blank(k, 60)  # noqa: E731
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('', now_str())}{_css()}</style></head><body>
-<table class="hd"><tr><td style="width:22%">{img}</td><td><h1>{TITLE}</h1><div class="sub">{meta("Kỳ kiểm kê", d["period"])}</div></td>
-<td style="width:22%" class="code">{"<br>".join(_blank(b, 26) for b in BLANKS)}</td></tr></table>
+    meta = lambda k, v, n=60: f"{k}: <b>{esc(v)}</b>" if v else _blank(k, n)  # noqa: E731
+    doc = frame("dc-inventory")
+    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('', now_str(), doc)}{_css()}</style></head><body>
+<table class="form-hd"><tr><td style="width:22%">{img}</td><td><h1>{TITLE}</h1><div class="sub">{meta("Kỳ kiểm kê", d["period"])}</div></td>
+<td style="width:22%" class="code">{"<br>".join(meta(k, v, 26) for k, v in marks(doc))}</td></tr></table>
 <table class="meta"><tr><td>{meta("Ngày kiểm kê", d["date"])}</td><td>{meta("Số liệu sổ tính đến", d["today"])}</td></tr>
 <tr><td>{meta("Địa điểm", d["sites"])}</td><td>{meta("Phạm vi", d["scope"])}</td></tr>
 <tr><td>{meta("Người lập", d["by"])}</td><td>{_blank(OWNER, 50)} <span class="small-note">{OWNER_NOTE}</span></td></tr>

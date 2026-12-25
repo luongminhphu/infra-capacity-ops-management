@@ -79,7 +79,7 @@ def test_tall_rows_do_not_push_the_signatures_to_a_page_of_their_own():
 def test_html_is_escaped_and_blank_fields_are_dotted():
     html = form.render_html(_build([_item(1, deviceId="<img src=x>")], filters="<b>x", by="<i>A"), None)
     assert "<img" not in html and "&lt;img src=x&gt;" in html and "<b>x" not in html and "<i>A" not in html
-    assert "Kỳ kiểm kê: ...." in html and "Ngày kiểm kê: ...." in html and "Mã biểu mẫu: ...." in html
+    assert "Kỳ kiểm kê: ...." in html and "Ngày kiểm kê: ...." in html and "Số biên bản: ...." in html and "Mã biểu mẫu: <b>ITD-BM-TS-01</b>" in html
     assert 'src="data:image/png;base64,AA=="' in form.render_html(_build([_item(1)], date=dt.date(2026, 12, 31)), "data:image/png;base64,AA==")
 
 

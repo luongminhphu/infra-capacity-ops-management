@@ -1,15 +1,17 @@
 import base64
 import re
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from .. import data_access
 from ..config import get_settings
 from ..database import get_db
+from ..documents import registry as doc_registry, service as documents
 from ..models import AppSetting, ReportLogo, User
-from ..schemas import LogoUpload, SettingsUpdate
-from ..security import get_current_user, require_admin
+from ..owners.service import audit
+from ..schemas import DocumentUpdate, LogoUpload, SettingsUpdate
+from ..security import client_ip, get_current_user, require_admin
 from ..timeutil import to_iso_utc
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
@@ -79,6 +81,7 @@ def upload_logo(payload: LogoUpload, db: Session = Depends(get_db), user: User =
     row.data_base64 = b64_data
     row.filename = payload.filename
     db.commit()
+    documents.invalidate()
     return {"dataUrl": f"data:{row.mime_type};base64,{row.data_base64}", "filename": row.filename}
 
 
@@ -88,4 +91,27 @@ def delete_logo(db: Session = Depends(get_db), user: User = Depends(require_admi
     if row:
         db.delete(row)
         db.commit()
+        documents.invalidate()
     return {"ok": True}
+
+
+@router.get("/documents", summary="Mã tài liệu, phiên bản, phân loại của báo cáo")
+def list_documents(db: Session = Depends(get_db), user: User = Depends(require_admin)):
+    return {"items": documents.listing(db), "kinds": doc_registry.KINDS, "areas": doc_registry.AREAS,
+            "classifications": doc_registry.CLASSIFICATIONS}
+
+
+@router.put("/documents/{key}", summary="Sửa mã, phiên bản, phân loại của một báo cáo")
+def update_document(key: str, payload: DocumentUpdate, request: Request, db: Session = Depends(get_db), user: User = Depends(require_admin)):
+    try:
+        out = documents.save(db, key, payload.code, payload.version, payload.classification, user.username)
+    except KeyError:
+        raise HTTPException(404, "Không có báo cáo này trong danh mục.")
+    except documents.CodeTaken as e:
+        raise HTTPException(409, str(e))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    audit(db, user, "documents.update", client_ip(request), key=key, before=out["before"], after=out["after"])
+    db.commit()
+    documents.invalidate()
+    return out["after"]

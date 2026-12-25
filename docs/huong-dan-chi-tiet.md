@@ -443,6 +443,13 @@ Mọi file xuất của app ở một chỗ, chia theo nhóm. Ngoài các báo c
   báo giá, BOM) được dẫn tới trang của hồ sơ qua thẻ *Báo cáo theo hồ sơ*. Test tự động chặn file xuất mới chưa gom về trang này.
 - Nhóm của module đang tắt (hoặc thiếu vai trò Chi phí) bị ẩn; nút *Mở trang* chỉ hiện khi người dùng mở được trang đó.
 - Mọi báo cáo theo **bộ lọc Owner** trên thanh trên.
+- **Mã tài liệu và phân loại**: mọi PDF có cùng một khung: logo, tiêu đề, mã tài liệu, phiên bản ở đầu trang nhất; tên báo cáo + mã ở đầu các
+  trang sau; mức phân loại, *Trang x / y* và giờ tạo ở chân mọi trang.
+  - Mã đi theo quy tắc `ITD-Loại-Lĩnh vực-Số`, ví dụ `ITD-BC-BK-01`. Loại: QT quy trình, HD hướng dẫn, BM biểu mẫu, BC báo cáo. Lĩnh vực: HT vận
+    hành hạ tầng, BK backup, AT an toàn thông tin, TS tài sản, HS hệ thống và owner, TC tài chính.
+  - Bốn mức: CÔNG KHAI, NỘI BỘ, HẠN CHẾ (mặc định), BẢO MẬT. Mức phân loại chỉ là nhãn trên tài liệu, không đổi ai được tải báo cáo.
+  - ICO điền sẵn mã và phiên bản 0.1 (bản nháp, chưa ban hành). Admin sửa ở **Cài đặt → Truy cập → Thương hiệu → Mã tài liệu và phân loại**; để
+    trống mã thì báo cáo in dòng chấm để điền tay. Mỗi lần sửa ghi nhật ký `documents.update`; các pod khác nhận sau tối đa 60 giây.
 - Sức khoẻ hạ tầng theo thêm vCenter / cluster / host ở khung *Phạm vi báo cáo Capacity*.
 - Danh mục mọi file xuất (`GET /api/exports`, `backend/app/exports.py`) có thêm `infra-pdf` / `infra-xlsx` / `ci-xlsx` và so
   sánh / đánh giá báo giá.

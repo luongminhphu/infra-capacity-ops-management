@@ -6,8 +6,7 @@ report archive, readable by everyone): the route calls aged_report(opex_detail=F
 from typing import Any, Dict
 
 from .dc_assets import HW_STATE_TEXT, age_text
-from .pdf_kit import (base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, level_pill as _pill, now_str, short_date,
-                      stat_tiles_html, vn as _vn)
+from .pdf_kit import data_table as _table, esc, html_to_pdf_bytes, level_pill as _pill, now_str, report_page, short_date, stat_tiles_html, vn as _vn
 from .shared.levels import LEVEL_TEXT, worst
 
 
@@ -58,14 +57,8 @@ def render_html(d: Dict[str, Any], username: str) -> str:
                   [_row(x) for x in items]) if items else '<div class="small-note">Không có thiết bị để liệt kê.</div>'
     miss = (f'<div class="small-note">{_vn(d["unknown"])} thiết bị thiếu ngày đưa vào sử dụng nên chưa tính được tuổi và không có trong danh sách.</div>'
             if d["unknown"] else "")
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Thiết bị dùng từ ' + limit, generated)}{exec_visual_css()}</style></head>
-<body>
-  <div class="cover-header"><div>
-    <div class="eyebrow">Infrastructure Capacity Ops · Kiểm kê · {esc(generated.split(' ')[-1])}</div>
-    <div class="cover-title" style="margin-bottom:6px;">Thiết bị Data Center dùng từ {esc(limit)} — đánh giá và đề xuất thay thế</div>
-    <div class="meta-row"><span>Thiết bị: <b>{_vn(k['devices'])}</b></span><span>Lập bởi: <b>{esc(username)}</b></span></div>
-  </div></div>
-  <div class="exec-brief {level}">
+    return report_page("dc-aged", f"""Thiết bị Data Center dùng từ {esc(limit)} — đánh giá và đề xuất thay thế""",
+                       f"""<span>Thiết bị: <b>{_vn(k['devices'])}</b></span><span>Người lập: <b>{esc(username)}</b></span>""", f"""  <div class="exec-brief {level}">
     <div class="exec-brief-head">{_pill(level)}<span class="exec-brief-title">Tổng kết — {esc(LEVEL_TEXT[level])}</span></div>
     <div class="exec-brief-headline">{esc(headline)}</div>
     <div class="stat-row" style="margin-bottom:0;">{tiles}</div>
@@ -77,8 +70,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     <div class="section-sub">Thiết bị tính từ ngày đưa vào sử dụng; đủ ngưỡng khi đã dùng từ {esc(limit)}. Không tính thiết bị đã thanh lý hoặc luân chuyển và các thành phần
     (tuổi, bảo hành theo thiết bị cha). Bảo hành phần cứng và license / firmware ghép từ hợp đồng Opex theo số serial; ngày hết bảo hành Dell lấy từ OME chỉ để tham khảo.</div>
     <div class="section-sub"><b>Bắt buộc</b>: hôm nay không có bảo hành phần cứng đang hiệu lực (hết, chưa ghép hợp đồng, bảo hành mới chưa bắt đầu) — như dòng thay thế bắt buộc của Kế hoạch năm sau.
-    <b>Nên có</b>: còn bảo hành, cần lên kế hoạch thay thế (kể cả đã quyết định thay thế). <b>Xem lại khi đến hạn</b>: đã quyết định dùng tiếp và còn trong hạn xem lại.</div></div>
-</body></html>"""
+    <b>Nên có</b>: còn bảo hành, cần lên kế hoạch thay thế (kể cả đã quyết định thay thế). <b>Xem lại khi đến hạn</b>: đã quyết định dùng tiếp và còn trong hạn xem lại.</div></div>""", generated)
 
 
 def build_pdf(d: Dict[str, Any], username: str) -> bytes:

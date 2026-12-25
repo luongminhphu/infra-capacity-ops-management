@@ -2,7 +2,7 @@
 racks.calc.elevation; numbers from racks.service.report (one source)."""
 from typing import Any, Dict, List, Optional
 
-from .pdf_kit import COLORS, base_css, esc, html_to_pdf_bytes, now_str, vn as _vn
+from .pdf_kit import COLORS, esc, html_to_pdf_bytes, now_str, report_page, vn as _vn
 from .racks import calc, draw
 from .racks.text import btu_text, kg_text, level_mark, redundancy_text
 
@@ -71,9 +71,5 @@ def build(data: Dict[str, Any], site_label: str = "", rack_id: Optional[int] = N
     generated = now_str()
     racks = [r for r in data["racks"] if rack_id is None or r["id"] == rack_id]
     body = "".join(rack_page(r, first=i == 0, detail=len(racks) <= draw.MAX_DETAIL) for i, r in enumerate(racks)) or '<div class="small-note">Không có rack nào để vẽ.</div>'
-    html = (f'<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css("Bản vẽ mặt tủ", generated)}{rack_css()}</style></head><body>'
-            f'<div class="cover-header"><div><div class="eyebrow">Infrastructure Capacity Ops · Kiểm kê · {esc(generated.split(" ")[-1])}</div>'
-            f'<div class="cover-title" style="margin-bottom:6px;">Bản vẽ mặt tủ</div>'
-            f'<div class="meta-row"><span>Rack: <b>{_vn(len(racks))}</b></span>{f"<span><b>{esc(site_label)}</b></span>" if site_label else ""}</div></div></div>'
-            f'{legend()}{body}</body></html>')
-    return html_to_pdf_bytes(html)
+    meta = f'<span>Rack: <b>{_vn(len(racks))}</b></span>' + (f'<span>Phạm vi: <b>{esc(site_label)}</b></span>' if site_label else "")
+    return html_to_pdf_bytes(report_page("rack-elevation", "Bản vẽ mặt tủ", meta, legend() + body, generated, rack_css()))

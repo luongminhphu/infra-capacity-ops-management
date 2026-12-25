@@ -6,7 +6,7 @@ Numbers come from owners.inventory.build (the same dict as the Excel and the e-m
 from typing import Any, Dict, List
 
 from .owners.mail_drafts import guest_name
-from .pdf_kit import base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, now_str, stat_tiles_html, vn as _vn
+from .pdf_kit import data_table as _table, esc, html_to_pdf_bytes, now_str, report_page, stat_tiles_html, status_pill, vn as _vn
 
 MAX_UNOWNED_ROWS = 500
 
@@ -90,15 +90,9 @@ def render_html(d: Dict[str, Any], username: str) -> str:
               f'<div class="section-sub">Chưa có owner chịu trách nhiệm — gán vào hệ thống trước kỳ rà soát.</div>'
               + (_table(head, _vm_rows(shown, bk), (3, 4, 5)) + more if unowned else '<div class="small-note">Không có.</div>') + "</div>")
     scope = f"<span>Phạm vi: <b>{esc(d['scope'])}</b></span>" if d["scope"] else "<span>Phạm vi: <b>toàn bộ hệ thống</b></span>"
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Danh sách VM theo hệ thống', generated)}{exec_visual_css()}</style></head>
-<body>
-  <div class="cover-header"><div>
-    <div class="eyebrow">Infrastructure Capacity Ops · Hệ thống &amp; Owner · {esc(generated.split(' ')[-1])}</div>
-    <div class="cover-title" style="margin-bottom:6px;">Danh sách VM theo hệ thống</div>
-    <div class="meta-row">{scope}<span>Lập bởi: <b>{esc(username)}</b></span><span>Lúc: <b>{esc(generated)}</b></span></div>
-  </div></div>
-  <div class="exec-brief {worst}">
-    <div class="exec-brief-head"><span class="status-pill {worst}">{esc(word)}</span><span class="exec-brief-title">Tổng kết — tài sản theo hệ thống và owner</span></div>
+    return report_page("systems-vm", "Danh sách VM theo hệ thống",
+                       f"""{scope}<span>Người lập: <b>{esc(username)}</b></span>""", f"""  <div class="exec-brief {worst}">
+    <div class="exec-brief-head">{status_pill({"text": word, "cls": worst})}<span class="exec-brief-title">Tổng kết — tài sản theo hệ thống và owner</span></div>
     <div class="exec-brief-headline">{esc(headline)}</div>
     <ol class="rec-sum">{lst}</ol>
     <div class="stat-row" style="margin-bottom:0;">{tiles}</div>
@@ -108,8 +102,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     {summary if systems else '<div class="small-note">Không có hệ thống trong phạm vi.</div>'}</div>
   <div class="section"><div class="section-title">2. Chi tiết từng hệ thống</div></div>
   {''.join(blocks)}
-  {un}
-</body></html>"""
+  {un}""", generated)
 
 
 def build_pdf(d: Dict[str, Any], username: str) -> bytes:

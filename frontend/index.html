@@ -555,7 +555,7 @@
                     </div>
                     <div class="sz-two">
                       <label class="planning-field">Mã tài liệu<input id="szDocCode" placeholder="VD: IOB-SZ-2026-011"></label>
-                      <label class="planning-field">Phiên bản<input id="szVersion" placeholder="1.0"></label>
+                      <label class="planning-field">Phiên bản<input id="szVersion" placeholder="Theo danh mục mã"></label>
                     </div>
                     <label class="planning-field">Nội dung phiên bản<input id="szVersionNote" placeholder="VD: Phát hành lần đầu"></label>
                     <div class="planning-panel-title">Phạm vi &amp; dữ liệu đầu vào</div>
@@ -1391,9 +1391,15 @@
                 <button type="button" class="btn btn-secondary btn-sm" id="btnRemoveLogo" hidden>Xoá logo</button>
               </div>
             </div>
-              <p class="logo-upload-hint">Hiển thị ở góc trang bìa mọi báo cáo PDF.</p>
+              <p class="logo-upload-hint">Hiển thị ở đầu trang nhất của mọi báo cáo PDF.</p>
               <p class="logo-upload-status" id="logoUploadStatus" role="status"></p>
             </section>
+          <section class="panel" id="documentsPanel" data-set-tab="brand">
+            <div class="panel-head">
+              <div><div class="panel-title" role="heading" aria-level="2">Mã tài liệu và phân loại</div><p class="panel-sub">In ở đầu và chân mọi báo cáo PDF. Phiên bản 0.1 là bản nháp, chưa ban hành. Mức phân loại là nhãn trên tài liệu, không đổi quyền xem.</p></div>
+            </div>
+            <div id="documentsMount"></div>
+          </section>
           <section class="panel" id="loginLogoPanel" data-set-tab="brand">
             <div class="panel-head">
               <div><div class="panel-title" role="heading" aria-level="2">Logo màn hình đăng nhập</div><p class="panel-sub">Hiển thị trên màn hình đăng nhập (trước khi đăng nhập). Khác với logo trang bìa báo cáo PDF.</p></div>

@@ -42,6 +42,7 @@ from ..access import can, require_operate
 from ..data_access import logo_data_url
 from ..config import get_settings
 from ..database import get_db
+from ..documents.service import frame
 from ..downloads import attachment, stamp
 from ..features import get_features, is_on
 from ..models import AuditLog, DcAsset, User, utcnow
@@ -457,7 +458,7 @@ def inventory_form_pdf(request: Request, data: Dict[str, Any] = Body(...), user:
 @router.post("/inventory-form.xlsx", summary="Tải Excel biên bản kiểm kê tài sản Data Center")
 def inventory_form_xlsx(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from ..excel_dc_inventory import build_xlsx
-    return _inventory_form(request, db, user, data, "xlsx", lambda d, logo: workers.run(build_xlsx, d, logo))
+    return _inventory_form(request, db, user, data, "xlsx", lambda d, logo: workers.run(build_xlsx, d, logo, frame("dc-inventory")))
 
 
 @router.get("/warranty-check", summary="Đối chiếu bảo hành Dell (OME) với Opex")

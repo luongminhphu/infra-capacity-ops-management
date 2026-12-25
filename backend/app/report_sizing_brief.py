@@ -8,11 +8,11 @@ import re
 from typing import Any, Dict, List, Optional
 
 from . import capacity, platforms, sizing
-from .pdf_kit import (COLORS, Block, _base_css, _exec_visual_css, _now_str, esc, glyph_word, level_pill, lines, status_pill,
+from .pdf_kit import (COLORS, Block, _base_css, _exec_visual_css, _now_str, esc, glyph_word, level_pill, lines, report_head, status_pill,
                       table_html)
 from .report_pdf import SHEET_MM, _SAFE_MM, _card_mm, _exec_compact_css, _share, _svg_mm, proposal_card_html
 from .report_sizing_charts import svg_lines, svg_projection, svg_waterfall
-from .report_sizing_full import SEV_PILL, _arch_note, _pick_target, _apply_report_options, build_doc, n1_from_pct, page_css, page_header, svg_architecture
+from .report_sizing_full import SEV_PILL, _arch_note, _pick_target, _apply_report_options, build_doc, n1_from_pct, page_css, svg_architecture
 from .report_view import customer_view
 from .shared.levels import LEVEL_TEXT
 from .shared.text import vn_g, vn_num
@@ -50,16 +50,13 @@ def _levelled(pct: Optional[float], params: Dict[str, Any]) -> str:
 
 
 # ---- blocks -----------------------------------------------------------------------------------------------------------------------------
-def _head_block(doc: Dict[str, Any], params: sizing.SizingParams, logo: str) -> Block:
+def _head_block(doc: Dict[str, Any], params: sizing.SizingParams, logo: Optional[str]) -> Block:
     pf = platforms.get(params)["label"] if getattr(params, "platform", "vmware") != "generic" else ""
-    sub = " – ".join(x for x in (params.environment.strip(), doc["customer"]) if x)
-    meta = [("Đơn vị lập", doc["org"]), ("Ngày lập", doc["date"]), ("Mã tài liệu", doc["code"]), ("Phiên bản", doc["version"]),
-            ("Người lập", doc["preparedBy"]), ("Người duyệt", doc["approvedBy"])]
+    sub = " – ".join(x for x in (f"Bản đề xuất {pf}".strip(), params.environment.strip(), doc["customer"]) if x)
+    meta = [("Đơn vị lập", doc["org"]), ("Ngày lập", doc["date"]), ("Người lập", doc["preparedBy"]), ("Người duyệt", doc["approvedBy"])]
     meta_html = "".join(f"<span>{esc(k)}: <b>{esc(v)}</b></span>" for k, v in meta if v)
-    html = (f'<div class="cover-header"><div><div class="eyebrow">Bản đề xuất · Hạ tầng ảo hoá{(" " + esc(pf)) if pf else ""}</div>'
-            f'<div class="cover-title">Đề xuất cấu hình máy chủ</div>{f"<div class=cover-sub>{esc(sub)}</div>" if sub else ""}</div>{logo}</div>'
-            f'{f"<div class=meta-row>{meta_html}</div>" if meta_html else ""}')
-    return Block(13.0 + 5.5 * bool(sub) + 5.0 * bool(meta_html), 0.0, lambda x: html)
+    html = report_head(doc, "Đề xuất cấu hình máy chủ", esc(sub), logo) + (f'<div class="meta-row">{meta_html}</div>' if meta_html else "")
+    return Block(21.0 + 5.0 * bool(meta_html), 0.0, lambda x: html)
 
 
 def _conclusion_block(c: Dict[str, Any], why: str, notes: List[str]) -> Block:
@@ -378,7 +375,6 @@ def _css() -> str:
     c = COLORS
     return f"""
 .sheet + .sheet {{ break-before:page; page-break-before:always; }}
-.cover-sub {{ margin-bottom:4px; }}
 .meta-row {{ gap:14px; margin-bottom:6px; }}
 .stat-tile.sized {{ box-sizing:border-box; }}
 .stat-row {{ margin:4px 0; }}
@@ -421,7 +417,6 @@ def render_sizing_brief(vms: List[sizing.VmSpec], params: sizing.SizingParams, p
     a, p = result["analysis"], result["params"]
     idx = result["recommendedIndex"]
     best = result["results"][idx] if idx is not None else None
-    logo = f'<img class="cover-logo" src="{esc(logo_data_url)}"/>' if logo_data_url else ""
     notes = [x for x in (opts.get("note") or "").splitlines() if x.strip()][:3]
     c, nofit, empty = brief["conclusion"], brief["conclusion"]["noFit"], brief["empty"]
     why = result["recommendation"]["detail"] if nofit else _why(brief.get("options"))
@@ -430,7 +425,7 @@ def render_sizing_brief(vms: List[sizing.VmSpec], params: sizing.SizingParams, p
     if reuse and not empty:
         c, why = _reuse_conclusion(target, result["demand"], params.environment.strip() or "dự án mới", best["hostsTotal"], include_new and not nofit), ""
     scope = brief.get("costScope") or ""
-    blocks: List[Optional[Block]] = [_head_block(doc, params, logo), _conclusion_block(c, why, notes),
+    blocks: List[Optional[Block]] = [_head_block(doc, params, logo_data_url), _conclusion_block(c, why, notes),
                                       _tiles_block(c["cards"], next((v for k, v in SCOPE_SUB.items() if scope.startswith(k)), ""))]
     if reuse:
         blocks.append(_existing_block(existing, target))
@@ -445,7 +440,7 @@ def render_sizing_brief(vms: List[sizing.VmSpec], params: sizing.SizingParams, p
     if not empty:
         blocks += [_risks_block(a), _plan_block(a["nextSteps"]), _groups_block(brief["groups"])]
     sheets = "".join(f'<div class="sheet">{_sheet(pg)}</div>' for pg in _paginate([b for b in blocks if b]))
-    css = _base_css("Đề xuất cấu hình máy chủ", date_txt) + _exec_visual_css() + _exec_compact_css() + page_css(*page_header(doc, "Bản đề xuất"), date_txt) + _css()
+    css = _base_css("Đề xuất cấu hình máy chủ", date_txt, doc) + _exec_visual_css() + _exec_compact_css() + page_css(doc, date_txt, "Bản đề xuất") + _css()
     return (f'<!DOCTYPE html><html><head><meta charset="utf-8"/><title>Đề xuất cấu hình máy chủ</title><style>{css}</style></head>'
             f'<body class="exec-compact">{sheets}</body></html>')
 

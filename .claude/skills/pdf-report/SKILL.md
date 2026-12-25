@@ -12,6 +12,9 @@ ngắn, nêu thẳng vấn đề → quyết định đề nghị → thời đi
 
 - Mỗi báo cáo = một hàm `render_*_html(...) -> str` + `build_*_pdf(...)` gọi
   `html_to_pdf_bytes()` trong `report_pdf.py`. Không gọi `weasyprint.HTML` ở chỗ khác.
+- Khung trang: `pdf_kit.report_page(key, title, meta, body, generated)` in logo, tiêu đề, mã tài liệu, phiên bản, phân loại, số trang. `key` là
+  khoá trong `documents/registry.py::DEFAULTS` (báo cáo mới: thêm một dòng ở đó và `doc` ở `exports.py`; PDF và Excel chung một khoá).
+  Không tự dựng đầu / chân trang. Hàm chạy trong `workers.run` nhận sẵn `frame(key)`, không tự gọi.
 - Dùng lại helper của `report_pdf.py`: `_base_css()` (A4, lề 16/14/18/14 mm, header/footer có
   số trang), `_exec_visual_css()`, `COLORS`, `STATUS_COLOR`, `status_pill()`, `bar_cell()`,
   `svg_gauge()`, `svg_donut()`, `svg_bar_chart()`, `svg_ranked_bar_chart()`, `svg_line_chart()`,

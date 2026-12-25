@@ -3,8 +3,8 @@
   Tổng kết → 1 Vòng đời ESXi / vCenter → 2 VMSA chưa vá → 3 Chứng chỉ TLS"""
 from typing import Any, Dict
 
-from .shared.levels import LEVEL_TEXT
-from .pdf_kit import base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, level_or_unknown_pill, now_str, short_date, stat_tiles_html, vn as _vn
+from .pdf_kit import (data_table as _table, esc, html_to_pdf_bytes, level_or_unknown_pill, now_str, report_page, short_date, stat_tiles_html,
+                      level_pill, vn as _vn)
 
 
 def render_html(d: Dict[str, Any], username: str) -> str:
@@ -12,7 +12,6 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     s = d["summary"]
     bad = lambda k: s[k]["crit"] + s[k]["bad"]  # noqa: E731
     worst = next((lv for lv in ("crit", "bad", "warn") if any(s[k][lv] for k in ("lifecycle", "vmsa", "certs"))), "ok")
-    word = LEVEL_TEXT[worst]
     headline = (f"{_vn(s['lifecycle']['crit'])} đối tượng đã hết hỗ trợ, {_vn(len(d['vmsa']))} VMSA chưa vá trên {_vn(s['vmsaHosts'])} đối tượng, "
                 f"{_vn(bad('certs'))} chứng chỉ hết hạn trong 60 ngày."
                 + (f" {_vn(s['vmsaOverdue'])} VMSA quá hạn vá." if s["vmsaOverdue"] else ""))
@@ -34,22 +33,15 @@ def render_html(d: Dict[str, Any], username: str) -> str:
                      esc((c["notAfter"] or "")[:10]) or esc(c.get("error") or "—"), _vn(c["daysLeft"]),
                      esc(c.get("issuer") or "—") + (" <span class='small-note'>(tự ký)</span>" if c.get("selfSigned") else "")] for c in d["certs"]], (4,))
     empty = '<div class="small-note">Không có.</div>'
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Vòng đời & bản vá', generated)}{exec_visual_css()}</style></head>
-<body>
-  <div class="cover-header"><div>
-    <div class="eyebrow">Infrastructure Capacity Ops · Vòng đời &amp; bản vá · {esc(generated.split(' ')[-1])}</div>
-    <div class="cover-title" style="margin-bottom:6px;">Vòng đời, bản vá bảo mật và chứng chỉ TLS</div>
-    <div class="meta-row">{f'<span>Phạm vi: <b>{esc(d["ownerScope"])}</b></span>' if d.get('ownerScope') else ''}<span>Lập bởi: <b>{esc(username)}</b></span></div>
-  </div></div>
-  <div class="exec-brief {worst}">
-    <div class="exec-brief-head"><span class="status-pill {worst}">{esc(word)}</span><span class="exec-brief-title">Tổng kết</span></div>
+    return report_page("lifecycle", "Vòng đời, bản vá bảo mật và chứng chỉ TLS",
+                       f"""{f'<span>Phạm vi: <b>{esc(d["ownerScope"])}</b></span>' if d.get('ownerScope') else ''}<span>Người lập: <b>{esc(username)}</b></span>""", f"""  <div class="exec-brief {worst}">
+    <div class="exec-brief-head">{level_pill(worst)}<span class="exec-brief-title">Tổng kết</span></div>
     <div class="exec-brief-headline">{esc(headline)}</div>
     <div class="stat-row" style="margin-bottom:0;">{tiles}</div>
   </div>
   <div class="section"><div class="section-title">1. Vòng đời ESXi / vCenter</div>{life if d['lifecycle'] else empty}</div>
   <div class="section"><div class="section-title">2. VMSA chưa vá</div>{vm if d['vmsa'] else empty}</div>
-  <div class="section"><div class="section-title">3. Chứng chỉ TLS</div>{certs if d['certs'] else empty}</div>
-</body></html>"""
+  <div class="section"><div class="section-title">3. Chứng chỉ TLS</div>{certs if d['certs'] else empty}</div>""", generated)
 
 
 def build_pdf(d: Dict[str, Any], username: str) -> bytes:

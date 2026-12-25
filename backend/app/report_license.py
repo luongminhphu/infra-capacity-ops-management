@@ -7,7 +7,7 @@ data gaps). Target length 2–3 pages."""
 from .pdf_kit import status_pill as _status_mark  # one status mark for every report (MASTER.md §3)
 from typing import Any, Dict, List, Optional
 
-from .pdf_kit import (COLORS, STATUS_COLOR, _base_css, _exec_visual_css, _now_str, _stat_tiles_html, esc, fmt_int,
+from .pdf_kit import (COLORS, STATUS_COLOR, _base_css, _exec_visual_css, _now_str, frame, report_head, _stat_tiles_html, esc, fmt_int,
                          html_to_pdf_bytes)
 from .report_planning import _planning_css
 from .licensing.assess import display_text, verdict_reasons, windows_status
@@ -335,8 +335,8 @@ def render_license_html(res: Dict[str, Any], logo_data_url: Optional[str] = None
     generated_at = _now_str()
     sc = res.get("scope") or {}
     n_clusters = len(res.get("clusters") or [])
-    scope_eyebrow = ", ".join(sc.get("vcenterKeys") or ["Tất cả vCenter"]) + (f" · {n_clusters} cluster" if sc.get("partial") else "")
-    logo_html = f'<img class="cover-logo" src="{logo_data_url}" alt="logo"/>' if logo_data_url else ""
+    scope_txt = ", ".join(sc.get("vcenterKeys") or ["Tất cả vCenter"]) + (f" · {n_clusters} cluster" if sc.get("partial") else "")
+    doc, title = frame("license"), "Tổng quan license theo cluster"
     snap_txt = (f"Snapshot #{snapshot['id']} — {esc(snapshot.get('title') or '')} · lưu {esc(str(snapshot.get('createdAt') or '')[:16].replace('T', ' '))} bởi {esc(snapshot.get('createdBy') or '')} · hash {esc(snapshot.get('resultHash') or '')}"
                 if snapshot else f"Tính từ inventory hiện tại lúc {esc(str(res.get('generatedAt') or '')[:16].replace('T', ' '))} UTC · hash {esc(res.get('resultHash') or '')}")
     body = f"""
@@ -359,7 +359,7 @@ def render_license_html(res: Dict[str, Any], logo_data_url: Optional[str] = None
     {_basis_html(res)}
     <div class="small-note">{snap_txt}. Báo cáo chỉ dựa trên inventory vCenter, ghi đè thủ công, entitlement và rule đã khai báo trong hệ thống; không thay thế tư vấn licensing của hãng/đối tác. Số lượng và chi phí cuối cùng cần đối chiếu hợp đồng, Product Terms hiện hành và báo giá nhà cung cấp.{(' Người lập: ' + esc(prepared_by) + '.') if prepared_by else ''}</div>
   </div>"""
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{_base_css('Tổng quan license theo cluster', generated_at)}{_exec_visual_css()}{_planning_css()}
+    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{_base_css(title, generated_at, doc)}{_exec_visual_css()}{_planning_css()}
 .two-col {{ display:flex; gap:6px; }}
 .two-col .chart-card {{ flex:1; }}
 .lic-table th, .lic-table td {{ font-size:8px; padding:3.5px 5px; vertical-align:middle; }}
@@ -368,13 +368,7 @@ def render_license_html(res: Dict[str, Any], logo_data_url: Optional[str] = None
 .rec-sum-item .priority-pill {{ flex:0 0 96px; }}
 </style></head>
 <body>
-  <div class="cover-header">
-    <div>
-      <div class="eyebrow">Infrastructure Capacity Ops · License Assessment · {esc(scope_eyebrow)} · {esc(generated_at.split(' ')[-1])}</div>
-      <div class="cover-title" style="margin-bottom:6px;">Tổng quan license theo cluster — tóm tắt</div>
-    </div>
-    {logo_html}
-  </div>
+  {report_head(doc, title, f"{esc(scope_txt)} · {esc(generated_at.split(' ')[-1])}", logo_data_url)}
   {body}
 </body></html>"""
 

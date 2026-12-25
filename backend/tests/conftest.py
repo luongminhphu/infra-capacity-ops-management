@@ -64,6 +64,8 @@ def _fresh_run_cache():
     """Tests wipe and recreate snapshot runs / backup jobs (SQLite may reuse ids): start each test without cached rows."""
     from app import data_access
     from app.backup import analysis
+    from app.documents import service as documents
+    documents.invalidate()
     data_access.invalidate_run_cache()
     analysis.invalidate_jobs_cache()
     from app import history

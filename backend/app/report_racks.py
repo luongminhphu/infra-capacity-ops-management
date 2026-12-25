@@ -4,8 +4,7 @@ OME servers missing from the DC list. Numbers come from racks.service.report (sa
   Tổng kết → 1 Rack → 2 Thiết bị theo rack → 3 Lỗi vị trí → 4 Máy OME chưa có trong danh sách DC → 5 Sơ đồ mặt sàn → 6 Tổng hợp theo khu vực → 7 Chỗ giữ"""
 from typing import Any, Dict
 
-from .pdf_kit import (base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, now_str,
-                      stat_tiles_html, status_pill, vn as _vn)
+from .pdf_kit import data_table as _table, esc, html_to_pdf_bytes, now_str, report_page, stat_tiles_html, status_pill, vn as _vn
 from .racks.text import (FACE_TEXT, NOT_IN_SITE, POWER_STATUS_TEXT, SITE_NOTE, area_summary, btu_text, feed_text, date_text, feeds_text, floor_grids, held_rows,
                          hold_u_text, kg_text, kind_text, level_mark, miss_text, overall, redundancy_text, site_text)
 
@@ -83,14 +82,8 @@ def render_html(d: Dict[str, Any], username: str) -> str:
                     esc(" · ".join(filter(None, [h["project"], h["holder"]])) or "—"), date_text(h["until"]),
                     ("Còn hạn" if h["active"] else "Hết hạn") + ("; chồng thiết bị" if h["overlapsDevice"] else "")] for r, h in held], (3, 4)) \
         if held else '<div class="small-note">Chưa có chỗ giữ.</div>'
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Rack & điện', generated)}{exec_visual_css()}</style></head>
-<body>
-  <div class="cover-header"><div>
-    <div class="eyebrow">Infrastructure Capacity Ops · Kiểm kê · {esc(generated.split(' ')[-1])}</div>
-    <div class="cover-title" style="margin-bottom:6px;">Rack &amp; điện — U trống và công suất</div>
-    <div class="meta-row"><span>Rack: <b>{_vn(k['racks'])}</b></span><span>Lập bởi: <b>{esc(username)}</b></span>{f"<span><b>{esc(site_text(d))}</b></span>" if cut else ""}</div>
-  </div></div>
-  <div class="exec-brief {worst}">
+    return report_page("racks", "Rack &amp; điện — U trống và công suất",
+                       f"""<span>Rack: <b>{_vn(k['racks'])}</b></span><span>Người lập: <b>{esc(username)}</b></span>{f"<span><b>{esc(site_text(d))}</b></span>" if cut else ""}""", f"""  <div class="exec-brief {worst}">
     <div class="exec-brief-head">{status_pill({"text": worst_text, "cls": worst})}<span class="exec-brief-title">Tổng kết — {esc(worst_text)}</span></div>
     <div class="exec-brief-headline">{esc(headline)}</div>
     <div class="stat-row" style="margin-bottom:0;">{tiles}</div>
@@ -104,8 +97,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
   <div class="section"><div class="section-title">5. Sơ đồ mặt sàn</div>{_floor(d)}</div>
   <div class="section"><div class="section-title">6. Tổng hợp theo khu vực</div>{_areas(d)}</div>
   <div class="section"><div class="section-title">7. Chỗ giữ</div>
-    <div class="section-sub">U, điện và kg đã giữ cho dự án; hết hạn thì không tính.</div>{sec7}</div>
-</body></html>"""
+    <div class="section-sub">U, điện và kg đã giữ cho dự án; hết hạn thì không tính.</div>{sec7}</div>""", generated)
 
 
 def build_pdf(d: Dict[str, Any], username: str) -> bytes:

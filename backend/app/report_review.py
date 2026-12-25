@@ -4,8 +4,7 @@
 Numbers come from owners.review.summary (the same dict as the web page and the Excel)."""
 from typing import Any, Dict
 
-from .shared.levels import LEVEL_TEXT
-from .pdf_kit import base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, now_str, short_date, stat_tiles_html, vn as _vn
+from .pdf_kit import data_table as _table, esc, html_to_pdf_bytes, now_str, report_page, short_date, stat_tiles_html, level_pill, vn as _vn
 
 
 def render_html(d: Dict[str, Any], username: str) -> str:
@@ -13,7 +12,6 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     c, t, r = d["campaign"], d["totals"], d["reclaim"]
     resp = t["responsePct"]
     worst = "ok" if (resp or 0) >= 90 else ("warn" if (resp or 0) >= 60 else "bad")
-    word = LEVEL_TEXT[worst]
     money = f"{_vn(r['vndMonthly'])} đ/tháng · {_vn(r['vndYearly'])} đ/năm" if r["vndMonthly"] is not None else "chưa khai đơn giá"
     status = "Đã đóng" if c["status"] == "closed" else "Đang mở"
     headline = (f"Kỳ {c['periodLabel']}: {_vn(t['decided'])}/{_vn(t['owned'])} VM có quyết định của owner "
@@ -59,16 +57,10 @@ def render_html(d: Dict[str, Any], username: str) -> str:
                             esc(i["ownerEmail"] or "chưa có owner"), esc(i["decisionLabel"] + extra), esc(i["decidedBy"] or "—"),
                             esc("; ".join(i["reasons"]) or "—")])
     detail = _table(["VM", "IP", "Hệ thống"] + (["Đợt"] if "batches" in d else []) + ["Owner", "Quyết định", "Người quyết định", "Tín hiệu lúc mở kỳ"], detail_rows)
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Kết quả rà soát owner', generated)}{exec_visual_css()}</style></head>
-<body>
-  <div class="cover-header"><div>
-    <div class="eyebrow">Infrastructure Capacity Ops · Rà soát owner · {esc(generated.split(' ')[-1])}</div>
-    <div class="cover-title" style="margin-bottom:6px;">Kết quả rà soát owner — kỳ {esc(c['periodLabel'])}</div>
-    <div class="meta-row"><span>Trạng thái: <b>{esc(status)}</b></span><span>Hạn xác nhận: <b>{esc(short_date(c['dueAt']))}</b></span>
-      <span>VM trong kỳ: <b>{_vn(t['items'])}</b></span><span>Lập bởi: <b>{esc(username)}</b></span></div>
-  </div></div>
-  <div class="exec-brief {worst}">
-    <div class="exec-brief-head"><span class="status-pill {worst}">{esc(word)}</span><span class="exec-brief-title">Tổng kết — phản hồi &amp; tài nguyên thu hồi</span></div>
+    return report_page("review", f"""Kết quả rà soát owner — kỳ {esc(c['periodLabel'])}""",
+                       f"""<span>Trạng thái: <b>{esc(status)}</b></span><span>Hạn xác nhận: <b>{esc(short_date(c['dueAt']))}</b></span>
+      <span>VM trong kỳ: <b>{_vn(t['items'])}</b></span><span>Người lập: <b>{esc(username)}</b></span>""", f"""  <div class="exec-brief {worst}">
+    <div class="exec-brief-head">{level_pill(worst)}<span class="exec-brief-title">Tổng kết — phản hồi &amp; tài nguyên thu hồi</span></div>
     <div class="exec-brief-headline">{esc(headline)}</div>
     <ol class="rec-sum">{lst}</ol>
     <div class="stat-row" style="margin-bottom:0;">{tiles}</div>
@@ -77,8 +69,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
   <div class="section"><div class="section-title">2. Phản hồi theo owner</div>{owners or '<div class="small-note">Không có owner.</div>'}</div>
   {batches}
   <div class="section"><div class="section-title">{4 if batches else 3}. Chi tiết VM</div>
-    <div class="section-sub">Bằng chứng rà soát: quyết định, người quyết định và tín hiệu tại lúc mở kỳ.</div>{detail}</div>
-</body></html>"""
+    <div class="section-sub">Bằng chứng rà soát: quyết định, người quyết định và tín hiệu tại lúc mở kỳ.</div>{detail}</div>""", generated)
 
 
 def build_pdf(d: Dict[str, Any], username: str) -> bytes:

@@ -166,7 +166,7 @@ class SizingPayload(BaseModel):
     documentCode: str = Field(default="", max_length=60)
     # Document control & scope (full report)
     customerContact: str = Field(default="", max_length=120)
-    version: str = Field(default="1.0", max_length=20)
+    version: str = Field(default="", max_length=20)
     versionNote: str = Field(default="", max_length=200)
     approvedBy: str = Field(default="", max_length=80)
     inputSource: str = Field(default="", max_length=200)

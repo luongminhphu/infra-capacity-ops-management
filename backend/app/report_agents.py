@@ -5,8 +5,8 @@ Numbers come from std_agents.compliance.build, the same dict as the page and the
   Kỹ thuật  → như trên + ma trận VM × agent + VM thiếu theo agent + ô ghép yếu + miễn trừ + nguồn"""
 from typing import Any, Dict, List
 
-from .pdf_kit import (bar_rows_html, base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, level_pill as _pill,
-                      name_ip_cell, now_str, short_date, stat_tiles_html, vn as _vn)
+from .pdf_kit import (bar_rows_html, data_table as _table, esc, html_to_pdf_bytes, level_pill as _pill, name_ip_cell, now_str, report_page,
+                      short_date, stat_tiles_html, vn as _vn)
 from .report_pdf import _level_glyph        # pdf_kit has no public glyph-only helper (glyph_word adds the level word)
 
 MATRIX_ROWS = 60                      # rows of the matrix in the technical PDF; the rest is in the Excel
@@ -165,17 +165,10 @@ def _tech_part(d: Dict[str, Any]) -> str:
 def render_html(d: Dict[str, Any], author: str, view: str = "technical") -> str:
     generated = now_str()
     title = "Tuân thủ agent tiêu chuẩn — " + ("điều hành" if view == "executive" else "kỹ thuật")
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Tuân thủ agent', generated)}{exec_visual_css()}</style></head>
-<body>
-  <div class="cover-header"><div>
-    <div class="eyebrow">Infrastructure Capacity Ops · Tuân thủ agent · {esc(generated.split(' ')[-1])}</div>
-    <div class="cover-title" style="margin-bottom:6px;">{esc(title)}</div>
-    <div class="meta-row"><span>VM: <b>{_vn(d['total']['vms'])}</b></span><span>Phạm vi: <b>{esc(d.get('ownerScope') or 'toàn bộ')}</b></span>
-      <span>Lập bởi: <b>{esc(author)}</b></span></div>
-  </div></div>
-  {_exec_part(d, 22 if view == "executive" else 11)}   <!-- bar height fills the one-page executive sheet -->
-  {_tech_part(d) if view == "technical" else ''}
-</body></html>"""
+    return report_page("agents", title,
+                       f"""<span>VM: <b>{_vn(d['total']['vms'])}</b></span><span>Phạm vi: <b>{esc(d.get('ownerScope') or 'toàn bộ')}</b></span>
+      <span>Người lập: <b>{esc(author)}</b></span>""", f"""  {_exec_part(d, 22 if view == "executive" else 11)}   <!-- bar height fills the one-page executive sheet -->
+  {_tech_part(d) if view == "technical" else ''}""", generated)
 
 
 def build_pdf(d: Dict[str, Any], author: str, view: str = "technical") -> bytes:

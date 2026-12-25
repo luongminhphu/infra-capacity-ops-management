@@ -3,7 +3,7 @@
   Tổng kết → 1 Cơ cấu chi phí → 2 Theo hệ thống → 3 Theo phòng ban → 4 Đơn giá và cách tính"""
 from typing import Any, Dict, List
 
-from .pdf_kit import bar_rows_html, base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, now_str, stat_tiles_html, vn as _vn
+from .pdf_kit import bar_rows_html, data_table as _table, esc, html_to_pdf_bytes, now_str, report_page, stat_tiles_html, vn as _vn
 from .showback.calc import COLUMNS, NO_PRICE, missing_note
 
 
@@ -49,14 +49,8 @@ def render_html(d: Dict[str, Any], username: str) -> str:
                         ("GB backup (front-end)", "backup", pr["backup_gb"]), ("VM Windows (license)", "license", pr["win_vm"]))], (1,))
     note = (f"Gợi ý từ chi phí: Opex hạ tầng năm {d['year']} {_vn(b.get('opexYear'))} đ / 12 + Capex 5 năm {_vn(b.get('capex5y'))} đ / 60 = "
             f"{_vn(b.get('monthly'))} đ / tháng, chia vCPU 50 % · RAM 35 % · disk 15 % theo tài nguyên đang cấp. Đơn giá dùng là số người duyệt nhập.") if b else ""
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Chi phí hạ tầng theo hệ thống', generated)}{exec_visual_css()}</style></head>
-<body>
-  <div class="cover-header"><div>
-    <div class="eyebrow">Infrastructure Capacity Ops · Showback · {esc(generated.split(' ')[-1])}</div>
-    <div class="cover-title" style="margin-bottom:6px;">Chi phí hạ tầng theo hệ thống — năm {d['year']}</div>
-    <div class="meta-row"><span>Showback (không thu tiền)</span>{f'<span>Phạm vi: <b>{esc(d["ownerScope"])}</b></span>' if d.get('ownerScope') else ''}<span>Lập bởi: <b>{esc(username)}</b></span></div>
-  </div></div>
-  <div class="exec-brief na">
+    return report_page("showback", f"""Chi phí hạ tầng theo hệ thống — năm {d['year']}""",
+                       f"""<span>Showback (không thu tiền)</span>{f'<span>Phạm vi: <b>{esc(d["ownerScope"])}</b></span>' if d.get('ownerScope') else ''}<span>Người lập: <b>{esc(username)}</b></span>""", f"""  <div class="exec-brief na">
     <div class="exec-brief-head"><span class="exec-brief-title">Tổng kết</span></div>
     <div class="exec-brief-headline">{esc(headline)}</div>
     {f'<ol class="rec-sum">{lst}</ol>' if lst else ''}
@@ -66,8 +60,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
   <div class="section"><div class="section-title">2. Theo hệ thống (đồng / tháng)</div>{_table(['Hệ thống'] + head, _rows(d['bySystem'], miss), tuple(range(1, 9)))}</div>
   <div class="section"><div class="section-title">3. Theo phòng ban (đồng / tháng)</div>{_table(['Phòng ban'] + head, _rows(d['byDepartment'], miss), tuple(range(1, 9)))}</div>
   <div class="section"><div class="section-title">4. Đơn giá và cách tính</div>{prices}
-    <div class="small-note">VM tắt chỉ tính disk và backup. Backup tính theo dung lượng đã dùng của VM có bản backup trong catalog. {esc(note)}</div></div>
-</body></html>"""
+    <div class="small-note">VM tắt chỉ tính disk và backup. Backup tính theo dung lượng đã dùng của VM có bản backup trong catalog. {esc(note)}</div></div>""", generated)
 
 
 def build_pdf(d: Dict[str, Any], username: str) -> bytes:

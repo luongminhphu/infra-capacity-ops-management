@@ -7,8 +7,8 @@ from typing import Any, Dict, List, Tuple
 
 from .dr.rules import parse_rpo
 from .outage.calc import STATES, parse_target
-from .pdf_kit import COLORS, base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, level_pill, now_str, stat_tiles_html, vn as _vn
-from .shared.levels import LEVEL_TEXT, worst
+from .pdf_kit import COLORS, data_table as _table, esc, html_to_pdf_bytes, level_pill, now_str, report_page, stat_tiles_html, vn as _vn
+from .shared.levels import worst
 from .spend.service import money_vn
 from .timeutil import parse_iso_to_vn_str
 
@@ -107,7 +107,7 @@ def note_lines(d: Dict[str, Any]) -> List[str]:
     return [HAS_ASSUMED[k].format(_vn(v)) for k, v in a.items() if v and k in HAS_ASSUMED] + list(d["assumptions"]) + list(d["warnings"])
 
 
-def timeline_svg(d: Dict[str, Any], width: int = 680, height: int = 190) -> str:
+def timeline_svg(d: Dict[str, Any], width: int = 680, height: int = 165) -> str:
     """Step chart: % of stopped VMs running again by hour; dashed marks = RTO of criticality 1 and 2."""
     total = sum(d["kpi"]["vmStates"].values())
     rto = _rto(d)
@@ -208,16 +208,9 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     more = f'<div class="small-note">Hiển thị {_vn(len(vms))} / {_vn(len(d["vms"]))} VM đầu; đủ danh sách trong file Excel.</div>' if len(d["vms"]) > VM_CAP else ""
     empty = '<div class="small-note">Không có.</div>'
     chart = timeline_svg(d)
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Mô phỏng sự cố', generated)}{exec_visual_css()}
-.outage-params td{{padding:2px 10px 2px 0;font-size:9px;vertical-align:top}} .outage-notes{{margin:4px 0 0 14px;padding:0;font-size:9px}}</style></head>
-<body>
-  <div class="cover-header"><div>
-    <div class="eyebrow">Infrastructure Capacity Ops · Mô phỏng sự cố · {esc(generated.split(' ')[-1])}</div>
-    <div class="cover-title" style="margin-bottom:6px;">Nếu {esc(target_labels(d))} ngừng hoạt động</div>
-    <div class="meta-row">{f'<span>Phạm vi: <b>{esc(d["ownerScope"])}</b></span>' if d.get('ownerScope') else ''}<span>Lập bởi: <b>{esc(username)}</b></span></div>
-  </div></div>
-  <div class="exec-brief {lv}">
-    <div class="exec-brief-head"><span class="status-pill {lv}">{esc(LEVEL_TEXT[lv])}</span><span class="exec-brief-title">Kết luận</span></div>
+    return report_page("outage", f"""Nếu {esc(target_labels(d))} ngừng hoạt động""",
+                       f"""{f'<span>Phạm vi: <b>{esc(d["ownerScope"])}</b></span>' if d.get('ownerScope') else ''}<span>Người lập: <b>{esc(username)}</b></span>""", f"""  <div class="exec-brief {lv}">
+    <div class="exec-brief-head">{level_pill(lv)}<span class="exec-brief-title">Kết luận</span></div>
     <div class="exec-brief-headline">{esc(headline(d))}</div>
     <div class="stat-row" style="margin-bottom:0;">{stat_tiles_html(tiles[:4])}</div>
     <div class="stat-row" style="margin-bottom:0;">{stat_tiles_html(tiles[4:])}</div>
@@ -229,8 +222,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     <ul class="outage-notes">{notes}</ul></div>
   <div class="section" style="break-before:page;margin-top:0;"><div class="section-title">1. Theo hệ thống</div>{sysrows if d['systems'] else empty}</div>
   <div class="section"><div class="section-title">2. Kịch bản phục hồi</div>{scen if d['scenario'] else empty}</div>
-  <div class="section"><div class="section-title">3. Phụ lục VM</div>{vmrows if vms else empty}{more}</div>
-</body></html>"""
+  <div class="section"><div class="section-title">3. Phụ lục VM</div>{vmrows if vms else empty}{more}</div>""", generated, """.outage-params td{padding:1px 10px 1px 0;font-size:9px;vertical-align:top} .outage-notes{margin:3px 0 0 14px;padding:0;font-size:9px;line-height:1.35}""")
 
 
 def build_pdf(d: Dict[str, Any], username: str) -> bytes:

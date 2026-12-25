@@ -2,7 +2,7 @@
 (excel_ransomware.py, also the A.8.7 evidence) reads the same rows, so coverage and unmeasured reasons are never dropped."""
 from typing import Any, Dict
 
-from .pdf_kit import base_css, data_table as _table, esc, html_to_pdf_bytes, level_pill, name_ip_cell, now_str, vn as _vn
+from .pdf_kit import data_table as _table, esc, html_to_pdf_bytes, level_pill, name_ip_cell, now_str, report_page, vn as _vn
 from .ransomware.calc import GROUPS
 from .ransomware.service import KPI, NO_SCORE, coverage_text, failing, group_score
 
@@ -46,20 +46,13 @@ def render_html(d: Dict[str, Any], username: str) -> str:
                    + (f'<ul class="small-note">{notes}</ul>' if notes else "") + "</div>")
     notes = "".join(f"<li>{esc(n)}</li>" for n in d["notes"])
     method = _table(["Nhóm", "Thành phần", "Trọng số", "Đạt khi"], [[esc(g), esc(c), _vn(w), esc(PASS_WHEN[k])] for _gk, g, defs in GROUPS for k, c, w in defs], (2,))
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Sẵn sàng chống ransomware', generated)}</style></head>
-<body>
-  <div class="cover-header"><div>
-    <div class="eyebrow">Infrastructure Capacity Ops · Sẵn sàng chống ransomware · {esc(generated.split(' ')[-1])}</div>
-    <div class="cover-title" style="margin-bottom:6px;">Sẵn sàng chống ransomware theo hệ thống</div>
-    <div class="meta-row"><span>Phạm vi: <b>{esc(d.get('ownerScope') or 'Toàn tổ chức')}</b></span><span>Lập lúc: <b>{esc(generated)}</b></span><span>Xuất bởi: <b>{esc(username)}</b></span></div>
-  </div></div>
-  <div class="section"><div class="section-title">Tổng quan</div>{kpi}</div>
+    return report_page("ransomware", "Sẵn sàng chống ransomware theo hệ thống",
+                       f"""<span>Phạm vi: <b>{esc(d.get('ownerScope') or 'Toàn tổ chức')}</b></span><span>Người lập: <b>{esc(username)}</b></span>""", f"""  <div class="section"><div class="section-title">Tổng quan</div>{kpi}</div>
   <div class="section"><div class="section-title">Điểm theo hệ thống</div>{table}</div>
   {detail}
   <div class="section"><div class="section-title">Cách tính</div>{method}
     <div class="small-note">Mỗi thành phần đạt / không áp dụng / chưa đo được. Chưa đo được (nguồn chưa khai, lỗi, dữ liệu cũ, đo được dưới 60 % đối tượng) không bao giờ tính là đạt: nhóm có thành phần chưa đo được, hoặc phần áp dụng dưới 60 % trọng số đầy đủ, thì không có điểm. Mức chung = mức xấu hơn của hai nhóm (≥ 85 an toàn, ≥ 70 theo dõi, ≥ 50 cảnh báo).</div></div>
-  <div class="section"><div class="section-title">Ghi chú</div><ul class="small-note">{notes}</ul></div>
-</body></html>"""
+  <div class="section"><div class="section-title">Ghi chú</div><ul class="small-note">{notes}</ul></div>""", generated)
 
 
 def build_pdf(d: Dict[str, Any], username: str) -> bytes:

@@ -5,7 +5,7 @@ contract code, because the PDF is kept in the report archive that everyone may r
 from typing import Any, Dict, List, Tuple
 
 from .dc_assets import COVER_TEXT, age_text
-from .pdf_kit import (COLORS, base_css, data_table, esc, exec_visual_css, html_to_pdf_bytes, level_pill, now_str, short_date, stat_tiles_html,
+from .pdf_kit import (COLORS, data_table, esc, html_to_pdf_bytes, level_pill, now_str, report_page, short_date, stat_tiles_html,
                       vn)
 from .racks import calc, draw
 from .racks.text import level_mark, miss_text, site_text
@@ -128,18 +128,16 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     missing = (f'<div class="small-note">{vn(d["noSite"])} thiết bị chưa xác định site không nằm trong báo cáo này.</div>' if d["noSite"] else "")
     level_note = ("Đánh giá ở mục này theo tuổi và bảo hành phần cứng, như trang Thiết bị. Hết bảo hành là hết hợp đồng bảo hành phần cứng ghi trong Opex; "
                   "Chưa rõ gồm chưa ghép hợp đồng, hợp đồng chưa bắt đầu và không mua bảo hành.")
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Danh mục thiết bị và tủ rack', generated)}{exec_visual_css()}{_css()}</style></head><body>
-<div class="cover-header"><div><div class="eyebrow">Infrastructure Capacity Ops · Trung tâm dữ liệu · {esc(generated.split(' ')[-1])}</div>
-<div class="cover-title" style="margin-bottom:6px">Danh mục thiết bị và tủ rack</div>
-<div class="meta-row"><span>Phạm vi: <b>{esc(site_text(d) or 'Tất cả site')}</b></span><span>Lập bởi: <b>{esc(username)}</b></span></div></div></div>
-<div class="exec-brief {d['level']}"><div class="exec-brief-head">{level_pill(d['level'])}<span class="exec-brief-title">Tuổi và bảo hành</span></div>
+    meta = f"<span>Phạm vi: <b>{esc(site_text(d) or 'Tất cả site')}</b></span><span>Người lập: <b>{esc(username)}</b></span>"
+    body = f"""<div class="exec-brief {d['level']}"><div class="exec-brief-head">{level_pill(d['level'])}<span class="exec-brief-title">Tuổi và bảo hành</span></div>
 <div class="exec-brief-headline">{esc(headline)}</div><div class="stat-row" style="margin-bottom:0">{tiles}</div></div>{missing}
 <div class="section"><div class="section-title">1. Cơ cấu theo loại</div>{_types(d, limit) if d["types"] else '<div class="small-note">Chưa có thiết bị.</div>'}</div>
 <div class="section"><div class="section-title">2. Tủ rack <span class="small-note">(mức theo U, điện và tải trọng)</span></div>
 {_minis(racks, len(d["types"])) or '<div class="small-note">Chưa có tủ rack.</div>'}{note}</div>
 {f'<div class="brk">{pages}</div>' if pages else ""}
 <div class="section{' brk' if drawn else ''}"><div class="section-title">{4 if drawn else 3}. Danh mục thiết bị</div><div class="section-sub">{level_note}</div>
-<div class="lst">{_lists(d) or '<div class="small-note">Chưa có thiết bị.</div>'}</div></div></body></html>"""
+<div class="lst">{_lists(d) or '<div class="small-note">Chưa có thiết bị.</div>'}</div></div>"""
+    return report_page("dc-catalog", "Danh mục thiết bị và tủ rack", meta, body, generated, _css())
 
 
 def build_pdf(d: Dict[str, Any], username: str) -> bytes:
