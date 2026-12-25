@@ -89,7 +89,8 @@ def _next(kind: str, current: Optional[str], f: Dict[str, Any], finished: bool) 
     if current == "approve":
         return {"label": "Duyệt dự án", "action": "cpx-approve", "code": None, "role": "approver"}
     if current == "contract":
-        todo = next((c for c in cts if not contract_reached(c)), None)
+        # a renewed line never sends the user back to sign the previous term's contract: it gets its own
+        todo = None if f.get("inheritedFrom") else next((c for c in cts if not contract_reached(c)), None)
         if todo is None:
             return {"label": "Tạo hợp đồng", "action": "ct-new", "code": None, "role": "editor"}
         return _next_of(contract_step(todo))

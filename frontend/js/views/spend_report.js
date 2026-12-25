@@ -302,7 +302,7 @@ function srDrawCash() {
   const past = (i) => cols[i].key === 'before' || (/^\d{4}-\d\d$/.test(cols[i].key) && cols[i].key < ym);   // quarters have no single month: never marked
   const overdueBand = (c) => ({ id: 'srOverdue', beforeDatasetsDraw(ch) {
     const { ctx, chartArea: a, scales: { x } } = ch, step = a.width / cols.length;
-    ctx.save(); ctx.fillStyle = c.bandWarn;
+    ctx.save(); ctx.fillStyle = c.grid; ctx.globalAlpha = 0.45;      // past months: neutral, not a warning level
     cols.forEach((_, i) => { if (past(i)) ctx.fillRect(x.getPixelForValue(i) - step / 2, a.top, step, a.height); });
     ctx.restore();
   } });

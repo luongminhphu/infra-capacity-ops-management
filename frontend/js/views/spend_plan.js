@@ -124,7 +124,8 @@ function bpRender() {
       ${anyLv ? `<span class="hm-lv lv-${level}" aria-hidden="true"></span>` : ''}${editable ? `<input type="checkbox" class="hm-pick" data-bp-inc="${esc(l.id)}" ${l.included ? 'checked' : ''} aria-label="Đưa vào kế hoạch: ${esc(l.title)}">` : `<span aria-hidden="true">${l.included ? '✓' : '—'}</span>`}
       <span class="hm-t">${esc(l.title)}</span>
       <span class="hm-r"><b>${bpNoPrice(l) ? 'Chưa có giá' : spMoney(l.amountGross)}</b>${esc(l.included ? first || BP_PRIORITY[l.priority] : 'Ngoài kế hoạch')}</span>
-      <span class="hm-m">${esc([BP_SOURCE[l.source], l.startDate ? spDate(l.startDate) : ''].filter(Boolean).join(' · '))}${l.l8Code ? ` ${uiTag('L8', `Mã L8: ${l.l8Code}`)}` : ''}</span></li>`;
+      <span class="hm-m">${esc([BP_SOURCE[l.source], l.startDate ? spDate(l.startDate) : ''].filter(Boolean).join(' · '))}${l.l8Code ? ` ${uiTag('L8', `Mã L8: ${l.l8Code}`)}` : ''}</span>${
+        editable && l.included && !l.appliedCode && bpNoPrice(l) ? `<label class="bp-inline"><span>Giá trước VAT (đ)</span><input type="number" data-money data-bp-price="${esc(l.id)}" min="1" step="1" placeholder="Enter để lưu" aria-label="Giá dự toán trước VAT — ${esc(l.title)}"></label>` : ''}</li>`;
   const heads = byFad ? [...new Set(flagged.map(x => x.l.fadOrder ?? ''))] : [''];   // by place, not name: same screen order as `flagged`
   const rows = heads.map(o => {
     const items = flagged.filter(x => (x.l.fadOrder ?? '') === o);
@@ -239,12 +240,12 @@ function bpItemHtml(it, can) {
   const clusters = (it.clusters || []).map(c => `${c.name}: CPU ${uiNumber(c.cpuPct, 1)}\u00a0% → ${uiNumber(c.cpuPctAfter, 1)}\u00a0%, RAM ${uiNumber(c.ramPct, 1)}\u00a0% → ${uiNumber(c.ramPctAfter, 1)}\u00a0%, thêm ${c.hostsAdded} host.`);
   const why = [...clusters, ...it.why];
   const rows = it.lines.map(l => `<tr><td class="wrap">${esc(l.title)}${l.note ? `<span class="muted-sub bp-detail">${esc(l.note)}</span>` : ''}</td>
-    <td>${esc(BP_PRIORITY[l.priority] || '')}</td><td class="num">${spMoney(l.amountNet)}</td><td class="wrap bp-price">${bpPriceCell(l, can)}</td></tr>`).join('');
+    <td>${esc(BP_PRIORITY[l.priority] || '')}</td><td class="num">${l.amountNet ? spMoney(l.amountNet) : 'Chưa có giá'}</td><td class="wrap bp-price">${bpPriceCell(l, can)}</td></tr>`).join('');
   return `<section class="panel bp-item">
     <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">${esc(it.title)}</div>
-      <p class="panel-sub">${esc(it.lines.length)} dòng · trước VAT ${spMoney(it.amountNet)}${it.price ? ` · giá gợi ý ${spMoney(it.price.amountNet)}` : ''}</p></div>
+      <p class="panel-sub">${esc(it.lines.length)} dòng · ${it.amountNet ? `trước VAT ${spMoney(it.amountNet)}${it.lines.some(l => !l.amountNet) ? ' (chưa đủ giá)' : ''}` : 'chưa có giá'}${it.price ? ` · giá gợi ý ${spMoney(it.price.amountNet)}` : ''}</p></div>
       <div class="panel-toolbar">${it.priceNote ? uiTag(it.priceNote) : ''}</div></div>
-    ${why.length ? `<ul class="bp-why">${why.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
+    ${why.length ? `<ul class="bp-why">${why.map(w => `<li>${bpDetail(w)}</li>`).join('')}</ul>` : ''}
     <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Dòng</th><th>Ưu tiên</th><th class="num">Số tiền (trước VAT)</th><th>Gợi ý giá</th></tr></thead>
     <tbody>${rows}</tbody></table></div>
     ${it.bom ? bpBomHtml(it.bom) : ''}</section>`;
@@ -257,16 +258,17 @@ function bpDossierHtml() {
   const p = bpState.plan, can = p.status === 'draft' && spCan('editor');
   const need = d.items.reduce((n, it) => n + it.lines.filter(l => !bpUsable(l.price)).length, 0);
   const warns = d.items.flatMap(it => it.warnings.map(w => [it.title, w]));
+  const unpriced = d.items.reduce((n, it) => n + it.lines.filter(l => !l.amountNet).length, 0);
   return `<section class="panel">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">${esc(d.plan.code)} ${bpStatusTag(p.status, d.plan.statusLabel)}</div>
-        <p class="panel-sub">Dự toán hồ sơ ${spMoney(d.totals.itemsGross)} (sau VAT) · ${esc(d.totals.itemsCount)} dòng${d.totals.outsideGross ? ` · ngoài hồ sơ ${spMoney(d.totals.outsideGross)}` : ''} · <b>${BP_QUOTE}: ${esc(need)} dòng</b></p></div>
+        <p class="panel-sub">Dự toán hồ sơ ${d.totals.itemsGross ? `${spMoney(d.totals.itemsGross)} (sau VAT)${unpriced ? `, chưa gồm ${uiNumber(unpriced)} dòng chưa có giá` : ''}` : 'chưa có giá'} · ${esc(d.totals.itemsCount)} dòng${d.totals.outsideGross ? ` · ngoài hồ sơ ${spMoney(d.totals.outsideGross)}` : ''} · <b>${BP_QUOTE}: ${esc(need)} dòng</b></p></div>
         <div class="panel-toolbar">
           <button class="btn btn-secondary btn-sm" type="button" data-bp-dl="dossier.pdf"><i data-lucide="file-text"></i>Xuất tờ trình PDF</button>
           <button class="btn btn-secondary btn-sm" type="button" data-bp-dl="dossier-bom.xlsx"><i data-lucide="sheet"></i>Xuất Excel BOM</button>
           <select class="input input-sm" data-bp-docx-kind aria-label="Mẫu tờ trình Word">${['A', 'B'].map(k => `<option value="${k}"${k === bpState.docxKind ? ' selected' : ''}>Mẫu ${k}</option>`).join('')}</select>
           <button class="btn btn-secondary btn-sm" type="button" data-bp-dl="dossier.docx"><i data-lucide="file-text"></i>Word</button></div></div>
       <p class="criteria-status" id="bpDosMsg" role="status">${esc(bpState.dossierMsg)}</p>
-      ${warns.length ? `<div class="insight-box src-warning"><strong>${esc(warns.length)} cảnh báo</strong><ul class="bp-why">${warns.map(([t, w]) => `<li><b>${esc(t)}:</b> ${esc(w)}</li>`).join('')}</ul></div>` : ''}
+      ${warns.length ? `<div class="insight-box src-warning"><strong>${uiLevelPill('warn')} ${esc(warns.length)} cảnh báo</strong><ul class="bp-why">${warns.map(([t, w]) => `<li><b>${esc(t)}:</b> ${esc(w)}</li>`).join('')}</ul></div>` : ''}
     </section>
     ${d.items.map(it => bpItemHtml(it, can)).join('') || `<section class="panel">${uiEmpty('Kế hoạch chưa có hạng mục.')}</section>`}`;
 }
@@ -297,18 +299,20 @@ async function bpCall(call, okText) {
 function bpLineForm(l) {
   const m = spState.meta, isNew = !l || BP_USER(l);
   const v = l || { kind: 'opex', priority: 'should', vatPct: 10, included: true };
+  const long = !isNew && (l.detail || '').split('; ').length >= 4;      // serial walls go behind a summary, the price stays in view
+  const src = long ? { ...l, detail: '' } : l;
   const fixed = isNew ? '' : l.source === 'extend'
-    ? `<div class="insight-box">Thiết bị dùng tiếp, không thay (Trung tâm dữ liệu → Thiết bị), chưa có Opex bảo hành để gia hạn. Nhập “Giá dự toán” gia hạn bảo hành; khi kế hoạch được duyệt, dòng này tạo Opex Dự kiến kèm danh sách SN.${l.detail ? `<br>${esc(l.detail)}` : ''}</div>`
+    ? `<div class="insight-box">Thiết bị dùng tiếp, không thay (Trung tâm dữ liệu → Thiết bị), chưa có Opex bảo hành để gia hạn. Nhập “Giá dự toán” gia hạn bảo hành; khi kế hoạch được duyệt, dòng này tạo Opex Dự kiến kèm danh sách SN.${src.detail ? `<br>${esc(src.detail)}` : ''}</div>`
     : l.source === 'warranty'
-    ? `<div class="insight-box">Máy chủ Dell còn chạy, bảo hành Dell (OME) hết trước cuối năm và chưa có Opex gia hạn. Nhập “Giá dự toán”; khi kế hoạch được duyệt, dòng này tạo Opex Dự kiến kèm danh sách service tag.${l.detail ? `<br>${esc(l.detail)}` : ''}</div>`
+    ? `<div class="insight-box">Máy chủ Dell còn chạy, bảo hành Dell (OME) hết trước cuối năm và chưa có Opex gia hạn. Nhập “Giá dự toán”; khi kế hoạch được duyệt, dòng này tạo Opex Dự kiến kèm danh sách service tag.${src.detail ? `<br>${esc(src.detail)}` : ''}</div>`
     : l.source === 'lifecycle'
-    ? `<div class="insight-box">Host ESXi / vCenter hết hỗ trợ chung (EoGS) trước cuối năm (Cấu hình &amp; bản vá → Vòng đời &amp; bản vá). Nhập “Giá dự toán” nâng cấp; khi kế hoạch được duyệt, dòng này tạo dự án Capex nháp.${l.detail ? `<br>${esc(l.detail)}` : ''}</div>`
+    ? `<div class="insight-box">Host ESXi / vCenter hết hỗ trợ chung (EoGS) trước cuối năm (Cấu hình &amp; bản vá → Vòng đời &amp; bản vá). Nhập “Giá dự toán” nâng cấp; khi kế hoạch được duyệt, dòng này tạo dự án Capex nháp.${src.detail ? `<br>${esc(src.detail)}` : ''}</div>`
     : l.source === 'license'
-    ? `<div class="insight-box">License cho host mới dự báo (Quy hoạch → Kế hoạch năm sau): ${spMoney(l.baseNet)} trước VAT.${l.detail ? `<br>${esc(l.detail)}` : ''}</div>`
+    ? `<div class="insight-box">License cho host mới dự báo (Quy hoạch → Kế hoạch năm sau): ${spMoney(l.baseNet)} trước VAT.${src.detail ? `<br>${esc(src.detail)}` : ''}</div>`
     : l.source === 'replace'
-    ? `<div class="insight-box">Thay thế thiết bị dùng từ 5 năm (Trung tâm dữ liệu → Thiết bị). Nhập “Giá dự toán”; khi kế hoạch được duyệt, dòng này tạo dự án Capex nháp.${l.detail ? `<br>${esc(l.detail)}` : ''}</div>`
+    ? `<div class="insight-box">Thay thế thiết bị dùng từ 5 năm (Trung tâm dữ liệu → Thiết bị). Nhập “Giá dự toán”; khi kế hoạch được duyệt, dòng này tạo dự án Capex nháp.${src.detail ? `<br>${esc(src.detail)}` : ''}</div>`
     : `<div class="insight-box">${esc(BP_SOURCE[l.source])} ${esc(l.sourceCode || '')}: hiện tại ${spMoney(l.baseNet)} trước VAT${l.terms > 1 ? ` (${esc(l.terms)} kỳ)` : ''}. Để trống “Số tiền kế hoạch” để tính theo % tăng.</div>`;
-  return `${fixed}<div class="src-grid">
+  return `${fixed}${long ? `<details class="sp-history"><summary>Chi tiết nguồn</summary>${bpDetail(l.detail)}</details>` : ''}<div class="src-grid">
     ${isNew ? `<label class="field"><span>Loại</span><select id="bpKind">${uiOption('opex', 'Opex (chi phí vận hành)', v.kind)}${uiOption('capex', 'Capex (đầu tư)', v.kind)}</select></label>
       <label class="field"><span>Nội dung</span><input required id="bpTitle" maxlength="255" value="${esc(v.title || '')}" placeholder="vd: Dịch vụ SOC 24/7"></label>
       <label class="field"><span>Loại chi phí</span><select required id="bpCat">${uiOption('', '— Chọn —', '')}${m.categories.map(c => uiOption(c.id, c.name, v.categoryId)).join('')}</select></label>
@@ -334,6 +338,23 @@ function bpFormData(isNew) {
   return d;
 }
 
+/* The price typed on a row: Enter saves (then the next unpriced row), Esc drops it, a bad value is said on the box. */
+async function bpPriceKey(e, box) {
+  e.stopPropagation();
+  if (e.key === 'Escape') { e.preventDefault(); box.value = ''; box.dispatchEvent(new Event('input', { bubbles: true })); box.closest('[role="option"]').focus(); return; }
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  if (!box.value) box.setCustomValidity('Nhập giá lớn hơn 0.');
+  const bad = uiFieldCheck(box);
+  box.setCustomValidity('');
+  if (bad) return;
+  const p = bpState.plan, id = Number(box.dataset.bpPrice), ids = $$('#bpList [data-bp-price]').map(x => x.dataset.bpPrice);
+  bpState.hold = bpState.shown.map(x => x.l.id);
+  if (!await bpCall(() => api.spendPlans.updateLine(p.id, id, { body: { amountNet: box.value } }), 'Đã lưu giá.')) return;
+  const after = [...ids.slice(ids.indexOf(String(id)) + 1), ...ids].find(x => x !== String(id) && $(`[data-bp-price="${x}"]`));
+  (after ? $(`[data-bp-price="${after}"]`) : $(`#bp-opt-${id}`))?.focus();
+}
+
 /* A line taken out of (or back into) the plan: say the new total, and offer the way back. */
 function bpIncToast(planId, lineId, included, note) {
   const l = bpState.plan.lines.find(x => x.id === lineId);
@@ -348,7 +369,7 @@ function bpDetail(text) {
   if (parts.length < 4) return esc(text);
   const lead = parts[0].match(/^(.*?: )(.*)$/);      // "n devices: SN1; SN2…": the lead stays a sentence, the first serial is a list item
   if (lead) parts[0] = lead[2];
-  return `${lead ? esc(lead[1].trim()) : ''}<ul class="bp-detail">${parts.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
+  return `${lead ? esc(lead[1].trim()) : ''}<details><summary>${uiNumber(parts.length)} mục</summary><ul class="bp-detail">${parts.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>`;
 }
 function bpOpenLine(id, focus) {
   const p = bpState.plan, l = p.lines.find(x => x.id === id);
@@ -385,6 +406,7 @@ function bpEditLine(l) {
     ${device ? `<button class="btn btn-secondary btn-sm" type="button" id="bpKeep">${l.source === 'replace' ? 'Không thay — dùng tiếp' : 'Chuyển sang thay thế'}</button>` : ''}
     <span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
     <button class="btn btn-primary btn-sm" type="button" id="bpSave" data-validate>Lưu</button>`);
+  if (BP_DEVICE(l)) setTimeout(() => $('#bpAmount')?.focus());      // the one missing figure
   spOnce('#bpSave', async () => {
     try {
       const body = bpFormData(isNew);
@@ -467,6 +489,8 @@ function bpBind() {
     const dl = e.target.closest('[data-bp-dl]');
     if (dl) {
       const f = dl.dataset.bpDl;                          // file name comes from the server (Content-Disposition)
+      const zero = (bpState.dossier?.items || []).reduce((n, it) => n + it.lines.filter(l => !l.amountNet).length, 0);
+      if (zero && !await uiConfirm(`${uiNumber(zero)} dòng chưa có giá, trong file xuất ghi 0 đ. Vẫn xuất?`, { okLabel: 'Vẫn xuất', danger: false })) return;
       const fn = { 'dossier.pdf': api.spendPlans.dossierPdf, 'dossier-bom.xlsx': api.spendPlans.dossierXlsx, 'dossier.docx': api.spendPlans.dossierDocx }[f];
       try { await fn.download(p.id, f === 'dossier.docx' ? { query: { template: bpState.docxKind } } : undefined, `ho-so-mua-sam-${p.fiscalYear}-v${p.version}.${f.split('.').pop()}`); }
       catch (err) { bpState.dossierMsg = err.message; bpRender(); }
@@ -515,7 +539,7 @@ function bpBind() {
       return;
     }
     if (spHandleRef(e)) return;
-    if (e.target.closest('[data-bp-inc]')) return;           // handled by change
+    if (e.target.closest('[data-bp-inc], .bp-inline')) return;           // handled by change / Enter
     const row = e.target.closest('[data-bp-line]');
     if (row) bpOpenLine(Number(row.dataset.bpLine));
   });
@@ -538,8 +562,10 @@ function bpBind() {
       if (await bpCall(() => api.spendPlans.updateLine(p.id, l.id, { body: { included: inc.checked } }))) bpIncToast(p.id, l.id, inc.checked);
     }
   });
-  mount.addEventListener('keydown', (e) => {
+  mount.addEventListener('keydown', async (e) => {
     if (spState.sub !== 'plan' || !e.target.closest('#bpList')) return;
+    const price = e.target.closest('[data-bp-price]');
+    if (price) return bpPriceKey(e, price);
     uiListKeys(e, 'bpLine', String(bpState.line), (k, focus) => bpOpenLine(Number(k), focus));
   });
 }

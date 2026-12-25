@@ -93,7 +93,8 @@ const spStale = (error, at) => at ? `${error} Đang hiện số liệu lúc ${ne
 /* A record that cannot be opened (unknown ?code=): say so in the pane instead of leaving "Đang mở…". */
 function spOpenFailed(paneSel, err) {
   const pane = $(paneSel), missing = err.status === 404;
-  if (pane && uiWide()) pane.innerHTML = uiError(err.message, '', '', missing ? 'Không tìm thấy' : undefined, missing ? 'missing' : undefined);
+  const back = missing ? `<a class="btn btn-secondary btn-sm" href="${esc(uiPageHash())}">Về danh sách</a>` : '';
+  if (pane && uiWide()) pane.innerHTML = uiError(err.message, '', back, missing ? 'Không tìm thấy' : undefined, missing ? 'missing' : undefined);
   else uiFail('Chưa mở được mục này', err);
 }
 
@@ -182,7 +183,7 @@ const spTime = (iso) => {
 };
 const spPill = (tone, label) => uiPill(tone, label);
 /* Payment / vendor states are finance words, not health levels: a neutral tag coloured by tone (never the 4 pill words). */
-const spFinTag = (tone, label) => `<span class="tag${tone === 'crit' || tone === 'bad' ? ' tone-crit' : tone === 'warn' ? ' tone-warn' : ''}">${esc(label)}</span>`;
+const spFinTag = (tone, label) => `<span class="tag${tone === 'crit' ? ' tone-crit' : tone === 'bad' ? ' tone-bad' : tone === 'warn' ? ' tone-warn' : ''}">${esc(label)}</span>`;
 /* A tick list with a search box and a running total: [{value, label, amount}]. Read with spCheckValues. */
 function spCheckList(name, title, items, value = []) {
   return `<div class="field sp-span2 sp-check" data-chk="${esc(name)}"><span class="field-label">${esc(title)}</span>
@@ -214,7 +215,9 @@ function spFlowHtml(wf) {
   if (!wf) return '';
   if (wf.terminal) return `<p class="sp-flow-closed"><span aria-hidden="true">✓</span>${esc(wf.label)}</p>`;   // renewed / stopped / closed: no open step
   const cur = wf.steps.findIndex(x => x.state === 'current');   // < 640 px only the current step + "n/N" shows (modules.css)
-  return `<div class="sp-flow">${uiFlow(wf.steps, { label: 'Các bước của khoản này' })}<span class="sp-flow-n" aria-hidden="true">${cur < 0 ? wf.steps.length : cur + 1}/${wf.steps.length}</span></div>${wf.note ? uiNote(wf.note, 'warn') : ''}`;
+  const seen = new Set();      // one note ("Hợp đồng ở …" of a renewed line) is said once, not under each of four steps
+  const steps = wf.steps.map(x => !x.note ? x : seen.has(x.note) ? { ...x, note: null } : (seen.add(x.note), x));
+  return `<div class="sp-flow">${uiFlow(steps, { label: 'Các bước của khoản này' })}<span class="sp-flow-n" aria-hidden="true">${cur < 0 ? wf.steps.length : cur + 1}/${wf.steps.length}</span></div>${wf.note ? uiNote(wf.note, 'warn') : ''}`;
 }
 /* The next step the viewer may do, else null. */
 const spNext = (wf) => (wf && wf.next && spCan(wf.next.role) ? wf.next : null);
@@ -486,7 +489,7 @@ function spRenderPage() {
   const extraFilters = [f.fy, f.category, f.vendor, f.costCenter].filter(v => v !== '' && v !== null).length + (SP_VIEWS.some(([v]) => v === f.status) ? 0 : 1);
   const newBtn = spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" data-sp-new><i data-lucide="plus"></i>Thêm khoản</button>' : '';
   const more = uiMoreMenu([spCan('editor') && { attr: `data-sp-pick-mode aria-pressed="${spState.pick.on}"`, label: 'Chọn nhiều' },
-    { attr: 'data-sp-xlsx', label: 'Xuất Excel danh sách' }, spCan('editor') && { attr: 'data-sp-import="opex"', label: 'Nhập Excel' }]);
+    { attr: 'data-sp-xlsx', label: 'Xuất Excel danh sách' }, spCan('editor') && { attr: 'data-sp-import="opex"', label: 'Nhập Excel' }], 'Thao tác danh sách', { text: 'Danh sách' });
   $('#spendMount').innerHTML = `
     ${spVerdict(l, c, maxDays)}
     <p class="src-result" id="spListMsg" role="status"></p>
@@ -522,7 +525,7 @@ function spRenderPage() {
           <button class="btn btn-ghost btn-sm" type="button" data-sp-page="${f.page + 1}" ${f.page >= pages ? 'disabled' : ''}>Sau</button>` : ''}
           ${l.total ? '<span><kbd>J</kbd> <kbd>K</kbd> chuyển</span>' : ''}</div>
       </div>
-      <div class="hm-detail sp-detail" id="spDetail" aria-live="polite" aria-labelledby="spPaneTitle">${l.items.length ? uiNote('Đang mở…') : uiEmpty('Chọn một khoản ở danh sách bên trái.')}</div>
+      <div class="hm-detail sp-detail" id="spDetail" aria-live="polite" aria-labelledby="spPaneTitle">${l.items.length ? uiNote('Đang mở…') : uiEmpty(l.items.length ? 'Chọn một khoản ở danh sách bên trái.' : 'Không có khoản nào để xem.')}</div>
     </section>`;
   refreshIcons();
   spPickSync(l.items);
@@ -697,6 +700,7 @@ function spMsg(text, ok, reopen, opts) {
   if (ok) uiMarkClean();
   el.classList.add('src-result');
   uiSetStatus(el, text, text ? (ok ? 'ok' : 'error') : '');
+  if (ok) spKeepFocus(el);
   const undo = ok && opts && opts.undo;
   if (!stale && !undo) return;
   const b = document.createElement('button');
@@ -714,6 +718,17 @@ function spMsg(text, ok, reopen, opts) {
     b.onclick = async () => { if (await uiMayLeave()) { b.disabled = true; try { await reopen(); } catch (err) { b.disabled = false; spMsg(err.message); } } };
   }
   el.append(undo ? ' · ' : ' ', b);
+}
+/* A redraw after a saved action removes the button that had the focus: put it on the pane's next step (else its title),
+   never on <body>. */
+function spKeepFocus(el) {
+  const at = document.activeElement;
+  if (at !== document.body && at?.isConnected) return;
+  const box = el.closest('.sp-detail, #spDialog, .hm-detail, .table-card, .panel');
+  const to = box && (box.querySelector('.btn-primary:not(:disabled)') || box.querySelector('[role="heading"]'));
+  if (!to) return;
+  if (!to.matches('button, a[href], input, select, textarea')) to.tabIndex = -1;
+  to.focus({ preventScroll: true });
 }
 /* `text` of the delete confirmation + its undo goes above the list (selector `#spListMsg`): it outlives the closed detail and shows on an empty list. */
 const spListNotice = (text, undo) => spMsg(text, true, null, { undo, target: '#spListMsg' });
@@ -1110,6 +1125,26 @@ function spChanges(detail) {
   return '';
 }
 
+/* A typed name that is no vendor yet: say it will be created, and name the close ones (accents and "Công ty TNHH" ignored). */
+const SP_NAME_FILLER = new Set(['cong', 'ty', 'cty', 'tnhh', 'cp', 'co', 'phan', 'ltd', 'company', 'viet', 'nam']);
+const spNameKey = (s) => uiFold(s).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+function spVendorNote(typed, vendors) {
+  const t = spNameKey(typed);
+  if (!t) return '';
+  const names = (v) => [v.name, v.shortName, ...(v.aliases || [])].filter(Boolean).map(spNameKey);
+  if (vendors.some(v => names(v).includes(t))) return '';
+  const words = t.split(' ').filter(w => w.length > 1 && !SP_NAME_FILLER.has(w));
+  const near = vendors.filter(v => names(v).some(n => words.some(w => n.split(' ').includes(w)))).slice(0, 3);
+  return `Sẽ tạo nhà cung cấp mới “${typed.trim()}”.${near.length ? ` Gần giống: ${near.map(v => v.name).join('; ')}.` : ''}`;
+}
+document.addEventListener('input', (e) => {
+  const t = /** @type {HTMLInputElement} */ (e.target);
+  if (!t.matches?.('input[list="spVendorList"]')) return;
+  let help = t.parentElement.querySelector('.sp-vendor-note');
+  if (!help) { help = Object.assign(document.createElement('span'), { className: 'field-help sp-vendor-note' }); help.setAttribute('role', 'status'); t.after(help); }
+  help.textContent = spVendorNote(t.value, spState.meta?.vendors || []);
+});
+
 /* ---------- Create / edit ---------- */
 async function spLoadHosts() {
   if (spState.hosts) return spState.hosts;
@@ -1333,7 +1368,7 @@ function spOpenRenew(it) {
         : `<label class="field"><span>VAT (%)</span><input type="number" name="vatPct" min="0" max="100" step="0.01" value="${esc(it.vatPct)}"></label>`}
       <label class="field"><span>Mã hợp đồng mới</span><input name="contractRef" maxlength="64" value="${esc(it.contractRef || '')}"></label>
       <label class="field"><span data-tip="PO (Purchase Order) là đơn đặt hàng gửi nhà cung cấp; kỳ gia hạn thường có PO mới.">Mã PO mới</span><input name="poRef" maxlength="64" value=""></label>
-      <label class="field"><span>Trạng thái khoản mới</span><select name="status">${uiOption('active', 'Đang hiệu lực (đã ký)', 'active')}${uiOption('planned', 'Dự kiến (chưa ký)', '')}</select></label>
+      <label class="field"><span>Trạng thái khoản mới</span><select name="status" aria-describedby="spRenewStatusH">${uiOption('active', 'Đang hiệu lực (đã ký)', 'active')}${uiOption('planned', 'Dự kiến (chưa ký)', '')}</select><span class="field-help" id="spRenewStatusH" aria-live="polite"></span></label>
     </form>`;
   uiPanelDialog(`Gia hạn ${esc(it.code)}`, body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
     <button class="btn btn-primary btn-sm" type="button" id="spRenewSave" data-validate>Gia hạn</button>`);
@@ -1343,6 +1378,10 @@ function spOpenRenew(it) {
     $('#spRenewDiff').textContent = `Kỳ cũ ${spMoney(was)} → kỳ mới ${v === null ? 'chưa nhập' : spMoney(v)}${v !== null && was && v !== was ? ` (${v > was ? '+' : ''}${uiNumber((v - was) * 100 / was, 1)}\u00a0%)` : ''}`;
   };
   rf.addEventListener('input', diff); diff();
+  const statusHint = () => {      // the choice writes a signed commitment or a plan; neither can be taken back once saved
+    $('#spRenewStatusH').textContent = rf.status.value === 'active' ? `Đã ký: ${it.code} dừng nhắc ngay, không hoàn tác được. Chưa ký thì chọn “Dự kiến”.` : 'Chưa ký: khoản mới chờ người duyệt xác nhận.';
+  };
+  rf.status.addEventListener('change', statusHint); statusHint();
   setTimeout(() => uiFocusForm('input:not([type="hidden"])', rf));
   spOnce('#spRenewSave', async () => {
     const p = Object.fromEntries(new FormData($('#spRenewForm')).entries());
