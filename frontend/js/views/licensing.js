@@ -79,7 +79,7 @@ function renderLicScopeBar() {
   const all = sel.size === 0;
   const chips = list.map(c => {
     const on = all || sel.has(c.key);
-    return `<button type="button" class="lic-chip${on ? ' on' : ''}" data-lic-scope="${esc(c.key)}" title="${esc(c.vcenterKey || 'import')} · ${c.hostCount} host · ${szNum(c.physicalCores)} core · ${c.vmCount} VM">${esc(c.cluster)} <span class="lic-chip-sub">${esc(c.vcenterKey || 'import')} · ${c.hostCount}H · ${szNum(c.physicalCores)}C</span></button>`;
+    return `<button type="button" class="lic-chip${on ? ' on' : ''}" data-lic-scope="${esc(c.key)}" title="${esc(c.vcenterKey || 'import')} · ${c.hostCount} host · ${szNum(c.physicalCores)} core · ${c.vmCount} VM">${esc(c.cluster)} <span class="lic-chip-sub">${esc(c.vcenterKey || 'import')} · ${c.hostCount} host · ${szNum(c.physicalCores)} core</span></button>`;
   }).join('');
   const inScope = all ? list.length : list.filter(c => sel.has(c.key)).length;
   const note = all ? `Đang tính cho toàn bộ ${list.length} cluster. Bấm vào cluster để giới hạn phạm vi mua license (ví dụ chỉ production trước).`

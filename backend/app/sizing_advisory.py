@@ -96,8 +96,8 @@ THRESHOLD_META = [
     ("failover_margin_pct", "Coi là sát ngưỡng khi tải lúc mất host cách mức tối đa ≤", "điểm %"),
     ("vsan_free_min_pct", "Dung lượng trống khuyến nghị cho lưu trữ HCI ≥", "%"),
     ("cheaper_alt_pct", "Nêu phương án rẻ hơn khi TCO thấp hơn ≥", "%"),
-    ("cluster_info_hosts", "Gợi ý chia cụm khi số host >", "host"),
-    ("cluster_warn_hosts", "Cảnh báo cụm quá lớn khi số host >", "host"),
+    ("cluster_info_hosts", "Gợi ý chia cluster khi số host >", "host"),
+    ("cluster_warn_hosts", "Cảnh báo cluster quá lớn khi số host >", "host"),
     ("db_keywords", "Từ khoá nhận diện VM CSDL / middleware", ""),
     ("dc_keywords", "Từ khoá nhận diện Domain Controller", ""),
     ("backup_keywords", "Từ khoá nhận diện máy chủ backup", ""),
@@ -548,7 +548,7 @@ def findings(demand, params, best, workload, proj, results=None) -> List[Dict[st
     worst = max(f["cpuPct"] or 0, f["ramPct"] or 0)
     if red == 0:
         out.append(_finding("critical", "Chịu lỗi", "Không có host dự phòng (N)",
-                            "Khi một host hỏng hoặc bảo trì, cụm không đủ tài nguyên để chạy toàn bộ VM.",
+                            "Khi một host hỏng hoặc bảo trì, cluster không đủ tài nguyên để chạy toàn bộ VM.",
                             "Bổ sung tối thiểu 1 host dự phòng (N+1) cho môi trường Production."))
     elif not f["ok"]:
         out.append(_finding("critical", "Chịu lỗi", f"Chưa đạt dự phòng N+{red}",
@@ -561,11 +561,11 @@ def findings(demand, params, best, workload, proj, results=None) -> List[Dict[st
                             "Chọn cấu hình có thêm RAM/CPU mỗi host, hoặc thêm 1 host."))
     else:
         out.append(_finding("ok", "Chịu lỗi", f"Đạt dự phòng N+{red}",
-                            f"Khi mất {red} host, cụm vẫn chạy ở mức {vn_num(f['cpuPct'] or 0)}% CPU và {vn_num(f['ramPct'] or 0)}% RAM.",
+                            f"Khi mất {red} host, cluster vẫn chạy ở mức {vn_num(f['cpuPct'] or 0)}% CPU và {vn_num(f['ramPct'] or 0)}% RAM.",
                             f"Cấu hình {pf['ha']} (tự khởi động lại VM khi host lỗi) dành sẵn năng lực N+{red}; bật {pf['balancer']} để cân bằng tải."))
     if best["hostsTotal"] == 2 and red >= 1:
-        out.append(_finding("info", "Chịu lỗi", "Cụm 2 host: một nửa năng lực dành cho dự phòng",
-                            "Trong lúc một host bảo trì, cụm không còn dự phòng.",
+        out.append(_finding("info", "Chịu lỗi", "Cluster 2 host: một nửa năng lực dành cho dự phòng",
+                            "Trong lúc một host bảo trì, cluster không còn dự phòng.",
                             "Cân nhắc 3 host cấu hình nhỏ hơn để bảo trì an toàn."))
 
     # Platform services that run on every host (Nutanix CVM, Ceph OSDs on Proxmox).
@@ -584,11 +584,11 @@ def findings(demand, params, best, workload, proj, results=None) -> List[Dict[st
     if multi:
         out.append(_finding("info", "Bố trí VM", "Nhóm VM chạy nhiều bản nên được tách host",
                             f"{', '.join(multi[:5])}{'…' if len(multi) > 5 else ''} có từ 2 VM trở lên cùng vai trò.",
-                            "Đặt quy tắc tách host (anti-affinity) cho các cặp/cụm ứng dụng cần sẵn sàng cao."))
+                            "Đặt quy tắc tách host (anti-affinity) cho các cặp hoặc nhóm ứng dụng cần sẵn sàng cao."))
     if workload.get("backupVms"):
-        out.append(_finding("warning", "Sao lưu", "Máy chủ backup chạy chung cụm với dữ liệu cần backup",
-                            f"{', '.join(workload['backupVms'][:3])}: khi cụm hoặc hệ thống lưu trữ gặp sự cố, mất cả dữ liệu lẫn bản sao lưu.",
-                            "Lưu bản sao ra thiết bị hoặc vị trí khác cụm (nguyên tắc 3-2-1); cân nhắc đặt máy chủ backup ngoài cụm."))
+        out.append(_finding("warning", "Sao lưu", "Máy chủ backup chạy chung cluster với dữ liệu cần backup",
+                            f"{', '.join(workload['backupVms'][:3])}: khi cluster hoặc hệ thống lưu trữ gặp sự cố, mất cả dữ liệu lẫn bản sao lưu.",
+                            "Lưu bản sao ra thiết bị hoặc vị trí khác cluster (nguyên tắc 3-2-1); cân nhắc đặt máy chủ backup ngoài cluster."))
 
     # Fit / NUMA
     numa = a["numa"]
@@ -641,8 +641,8 @@ def findings(demand, params, best, workload, proj, results=None) -> List[Dict[st
     run = a["runway"]["extraGrowthPct"]
     if run is not None and run < th.low_runway_pct:
         out.append(_finding("warning", "Tăng trưởng", "Không còn dư địa tăng trưởng" if run < 1 else "Dư địa tăng trưởng thấp",
-                            (f"Ngoài +{vn_g(params.growth_pct)}% đã dự phòng, cụm không nhận thêm được tải nào mà vẫn giữ N+{red}."
-                             if run < 1 else f"Ngoài +{vn_g(params.growth_pct)}% đã dự phòng, cụm chỉ nhận thêm khoảng {vn_num(run)}% tải mà vẫn giữ N+{red}."),
+                            (f"Ngoài +{vn_g(params.growth_pct)}% đã dự phòng, cluster không nhận thêm được tải nào mà vẫn giữ N+{red}."
+                             if run < 1 else f"Ngoài +{vn_g(params.growth_pct)}% đã dự phòng, cluster chỉ nhận thêm khoảng {vn_num(run)}% tải mà vẫn giữ N+{red}."),
                             "Thêm RAM/CPU mỗi host hoặc thêm 1 host nếu ứng dụng có kế hoạch mở rộng."))
     et = expand_text(proj)
     if proj and proj.get("expandYear") is not None:
@@ -672,12 +672,12 @@ def findings(demand, params, best, workload, proj, results=None) -> List[Dict[st
 
     # Cluster size
     if best["hostsTotal"] > th.cluster_warn_hosts:
-        out.append(_finding("warning", "Kiến trúc", f"Cụm quá lớn ({best['hostsTotal']} host)",
+        out.append(_finding("warning", "Kiến trúc", f"Cluster quá lớn ({best['hostsTotal']} host)",
                             "Khó vận hành, nâng cấp và khoanh vùng sự cố.",
-                            f"Chia thành nhiều cụm {th.cluster_info_hosts}–{th.cluster_warn_hosts} host hoặc dùng host lớn hơn."))
+                            f"Chia thành nhiều cluster {th.cluster_info_hosts}–{th.cluster_warn_hosts} host hoặc dùng host lớn hơn."))
     elif best["hostsTotal"] > th.cluster_info_hosts:
-        out.append(_finding("info", "Kiến trúc", f"{best['hostsTotal']} host — nên chia nhiều cụm",
-                            "Vẫn trong giới hạn của nền tảng nhưng nên tách theo tầng ứng dụng.", "Thiết kế từ 2 cụm, mỗi cụm có N+1 riêng."))
+        out.append(_finding("info", "Kiến trúc", f"{best['hostsTotal']} host — nên chia nhiều cluster",
+                            "Vẫn trong giới hạn của nền tảng nhưng nên tách theo tầng ứng dụng.", "Thiết kế từ 2 cluster, mỗi cluster có N+1 riêng."))
 
     # Storage
     st = best["storage"]
@@ -691,7 +691,7 @@ def findings(demand, params, best, workload, proj, results=None) -> List[Dict[st
         min_nodes = max(int(pf.get("hci_min_nodes", 3)), 4 if 1.0 < prot < 1.9 else 0)
         if best["hostsTotal"] < min_nodes:
             out.append(_finding("warning", "Lưu trữ", f"{hci} cần tối thiểu {min_nodes} host",
-                                f"Mức bảo vệ ×{vn_g(prot)} trên {hci} yêu cầu từ {min_nodes} host.", f"Nâng cụm lên {min_nodes} host."))
+                                f"Mức bảo vệ ×{vn_g(prot)} trên {hci} yêu cầu từ {min_nodes} host.", f"Nâng cluster lên {min_nodes} host."))
         elif best["hostsTotal"] == min_nodes and prot >= 1.9:
             out.append(_finding("warning", "Lưu trữ", f"{hci} {min_nodes} host: không còn chỗ dựng lại dữ liệu khi 1 host bảo trì",
                                 "Với mức bảo vệ chịu lỗi 1 host (2 bản sao), khi 1 host bảo trì hoặc hỏng, dữ liệu chỉ còn một bản cho đến khi host trở lại.",
@@ -726,7 +726,7 @@ def next_steps(demand, params, best, n_findings_crit: int) -> List[Dict[str, str
          "what": f"Hoàn thiện cấu hình {best['hostsTotal']} host {p['name']}, gửi báo giá gồm phần cứng, license, bảo hành, dịch vụ triển khai và TCO {best['advisory']['costs']['years']} năm."},
         {"phase": "Phê duyệt", "when": "Tuần 3–4", "what": "Khách hàng phê duyệt phương án và ngân sách; báo cáo này dùng làm thuyết minh kỹ thuật."},
         {"phase": "Triển khai", "when": "Sau khi giao thiết bị",
-         "what": f"Lắp đặt, cấu hình cụm {pf['label']}: {pf['ha']}, {pf['balancer']} (kèm {pf['anti_affinity']}), {pf['cpu_compat']}, "
+         "what": f"Lắp đặt, cấu hình cluster {pf['label']}: {pf['ha']}, {pf['balancer']} (kèm {pf['anti_affinity']}), {pf['cpu_compat']}, "
                  f"mạng quản lý / {pf['migration']}" + (f" / {pf['hci']}" if params.storage_mode == "local" else " / lưu trữ") + ", mẫu VM chuẩn."},
         {"phase": "Kiểm thử & nghiệm thu", "when": "Trước vận hành chính thức",
          "what": f"Kiểm thử chịu lỗi: tắt {max(1, best['redundancy'])} host, xác nhận VM tự khởi động lại và hiệu năng đạt yêu cầu; nghiệm thu."},

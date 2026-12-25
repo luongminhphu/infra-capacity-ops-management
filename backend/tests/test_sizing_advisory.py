@@ -318,7 +318,7 @@ def test_report_options_sections_and_content():
     html = report_sizing_full.render_full_html(vms, sizing.SizingParams(), prof, report_options=opts)
     assert 'id="sec-scope"' not in html and 'id="app-glossary"' not in html and "BOM sơ bộ" not in html and "Bảng điểm" not in html
     assert "Câu kết luận riêng." in html and "Ghi chú A<br/>Ghi chú B" in html and "Thiếu switch 25GbE" in html
-    assert "Máy chủ backup chạy chung cụm" not in html
+    assert "Máy chủ backup chạy chung cluster" not in html
     assert "CẦN XỬ LÝ RỦI RO" in html  # readiness recomputed from the printed findings (custom critical)
     assert 'Phụ lục A. Danh sách máy ảo' in html and 'id="sec-demand"><div class="section-title"><span class="sec-num">2</span>' in html
 

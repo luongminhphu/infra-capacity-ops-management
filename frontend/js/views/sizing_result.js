@@ -2,6 +2,17 @@
    Loaded right after views/sizing.js (state, params, VM table, profiles, run, view bindings). */
 
 /* ---------- Result rendering ---------- */
+/* The option's load measured like every capacity page does (core.js, policy overcommit), shown when the scenario ratios differ. */
+const szPolicyDiffers = (p) => Number(p.cpu_ratio) !== appState.policy.cpuOvercommitMax || Number(p.ram_ratio) !== appState.policy.ramOvercommitMax;
+function szPolicyCell(r, d) {
+  const vm = [{ isPoweredOn: true, vcpu: d.vcpuPlanned, ramGB: d.ramPlannedGB, diskProvGB: 0, diskUsedGB: 0 }];
+  const load = (n) => {
+    if (n < 1) return '—';
+    const m = buildCapacityModel(Array.from({ length: n }, () => ({ cores: r.profile.cores, ramGB: r.profile.ramGB })), vm);
+    return `${fmtPct(m.cpuPct)} / ${fmtPct(m.ramPct)}`;
+  };
+  return `${load(r.hostsTotal)}<div class="muted-sub">mất host: ${load(r.hostsTotal - r.redundancy)}</div>`;
+}
 /* Once a result exists the assumption form folds into one line (CSS keys off #sizingResult); the button reopens it. */
 /* The class on the layout frame lets CSS fold the form without :has(). */
 function szShowResult(on) {
@@ -29,6 +40,7 @@ function renderSizingResult(result, payload, scroll = true) {
   const p = result.params;
   const anyPrice = rows.some(r => r.budget != null);
   const local = p.storage_mode === 'local';
+  const differs = szPolicyDiffers(p);
 
   const tiles = `
     <div class="kpi-strip sz-kpis">
@@ -51,17 +63,18 @@ function renderSizingResult(result, payload, scroll = true) {
     return `
       <tr class="${r.recommended ? 'sz-best' : ''}${r.suggested ? ' sz-suggested' : ''}">
         <td><b>${esc(pr.name)}</b><div class="muted-sub">${esc(pr.sockets)}×${esc(pr.coresPerSocket)}C = ${esc(pr.cores)} cores · ${szGB(pr.ramGB)} RAM${local ? ` · ${szGB(pr.diskGB)} đĩa` : ''}</div></td>
-        <td class="num">${r.hostsForCpu}</td>
-        <td class="num">${r.hostsForRam}</td>
-        <td class="num">+${r.redundancy}</td>
-        <td class="num sz-hosts"><b>${r.hostsTotal}</b></td>
-        <td>${esc(r.binding)}</td>
-        <td class="num">${szNum(r.totals.cores)} / ${szGB(r.totals.ramGB)}</td>
-        <td class="num">${r.vcpuPerCore == null ? '—' : szNum(r.vcpuPerCore, 2) + ' : 1'}</td>
-        <td class="num">${failTxt} ${failPill}</td>
-        <td class="num">${r.spare.extraAvgVms == null ? '—' : (r.spare.extraAvgVms <= 0 ? '0' : '~' + szNum(r.spare.extraAvgVms))}</td>
-        ${local ? `<td>${storageCell}</td>` : ''}
-        ${anyPrice ? `<td class="num">${r.budget == null ? '—' : szMoney(r.budget)}</td>` : ''}
+        <td class="num sz-hosts" data-label="Tổng host" data-fold-keep><b>${r.hostsTotal}</b></td>
+        <td class="num" data-label="Host theo CPU">${r.hostsForCpu}</td>
+        <td class="num" data-label="Host theo RAM">${r.hostsForRam}</td>
+        <td class="num" data-label="Dự phòng">+${r.redundancy}</td>
+        <td data-label="Yếu tố quyết định">${esc(r.binding)}</td>
+        <td class="num" data-label="Tổng cores / RAM">${szNum(r.totals.cores)} / ${szGB(r.totals.ramGB)}</td>
+        <td class="num" data-label="vCPU : core">${r.vcpuPerCore == null ? '—' : szNum(r.vcpuPerCore, 2) + ' : 1'}</td>
+        <td class="num" data-label="Khi mất host (CPU / RAM)" data-fold-keep><span>${failTxt} ${failPill}</span></td>
+        ${differs ? `<td class="num" data-label="% so với chính sách (CPU / RAM)" data-fold-keep><span>${szPolicyCell(r, d)}</span></td>` : ''}
+        <td class="num" data-label="Chứa thêm (VM)">${r.spare.extraAvgVms == null ? '—' : (r.spare.extraAvgVms <= 0 ? '0' : '~' + szNum(r.spare.extraAvgVms))}</td>
+        ${local ? `<td data-label="Đĩa cục bộ">${storageCell}</td>` : ''}
+        ${anyPrice ? `<td class="num" data-label="Ngân sách ước tính">${r.budget == null ? '—' : szMoney(r.budget)}</td>` : ''}
         <td>${status}</td>
       </tr>`;
   }).join('');
@@ -72,10 +85,10 @@ function renderSizingResult(result, payload, scroll = true) {
     <div id="szAbsorb"></div>
     ${tiles}
     <div class="sz-section-title">So sánh cấu hình host</div>
-    <div class="table-scroll"><table class="data-table sz-compare">
+    <div class="table-scroll"><table class="data-table sz-compare table-stack" data-fold="2">
       <thead><tr>
-        <th>Cấu hình</th><th title="Số host cần để đáp ứng vCPU ở overcommit mục tiêu và mức dùng tối đa">Host theo CPU</th><th title="Số host cần để đáp ứng RAM">Host theo RAM</th><th>Dự phòng</th><th>Tổng host</th><th>Yếu tố quyết định</th>
-        <th>Tổng cores / RAM</th><th title="Số vCPU (sau tăng trưởng) trên mỗi core vật lý của cụm">vCPU : core</th><th title="% năng lực mục tiêu đang dùng khi mất đúng số host dự phòng">Khi mất host (CPU / RAM)</th><th title="Số VM cỡ trung bình của dự án còn chứa thêm được mà vẫn giữ dự phòng">Chứa thêm (VM)</th>
+        <th>Cấu hình</th><th>Tổng host</th><th title="Số host cần để đáp ứng vCPU ở overcommit mục tiêu và mức dùng tối đa">Host theo CPU</th><th title="Số host cần để đáp ứng RAM">Host theo RAM</th><th>Dự phòng</th><th>Yếu tố quyết định</th>
+        <th>Tổng cores / RAM</th><th title="Số vCPU (sau tăng trưởng) trên mỗi core vật lý của cluster">vCPU : core</th><th title="% năng lực mục tiêu đang dùng khi mất đúng số host dự phòng">Khi mất host (CPU / RAM)</th>${differs ? '<th title="% ngưỡng overcommit của chính sách hiện hành, như ở các trang Capacity">% so với chính sách (CPU / RAM)</th>' : ''}<th title="Số VM cỡ trung bình của dự án còn chứa thêm được mà vẫn giữ dự phòng">Chứa thêm (VM)</th>
         ${local ? '<th>Đĩa cục bộ</th>' : ''}${anyPrice ? '<th>Ngân sách ước tính</th>' : ''}<th></th>
       </tr></thead>
       <tbody>${cmpRows}</tbody>
@@ -127,6 +140,7 @@ function renderSizingVerdict(result, target, canAbsorb, hasClusters) {
     sentence = rec.headline;                                      // no inventory to compare with: the buy recommendation alone
   }
   if (ready !== 'ok' && buy) points.push(`Phương án mua host: ${SZ_READY[ready][2].toLowerCase()}.`);
+  if (szPolicyDiffers(result.params)) points.unshift(`Tính theo overcommit CPU ${uiNumber(result.params.cpu_ratio, 1)}x · RAM ${uiNumber(result.params.ram_ratio, 1)}x, khác chính sách (${uiNumber(appState.policy.cpuOvercommitMax, 1)}x · ${uiNumber(appState.policy.ramOvercommitMax, 1)}x); mức của phương án so với chính sách ở bảng cấu hình host.`);
   if (rec.detail) points.push(rec.detail);
   if (rec.why) points.push(rec.why);
   if (result.costBasisNote) points.push(result.costBasisNote);   // why the options were not compared on cost (missing prices)
@@ -147,10 +161,10 @@ function renderSizingAbsorb() {
   const absorbRows = absorption.map(a => `
     <tr${a === target ? ' class="sz-target"' : ''}>
       <td><b>${esc(a.name)}</b><div class="muted-sub">${a.hostCount} host · ${a.before.poweredOnCount} VM bật</div></td>
-      <td class="num">${fmtPct(a.before.cpuPct)} → <b>${fmtPct(a.after.cpuPct)}</b></td>
-      <td class="num">${fmtPct(a.before.ramPct)} → <b>${fmtPct(a.after.ramPct)}</b></td>
-      <td class="num">${a.n1 ? `${fmtPct(a.n1.cpuPct)} / ${fmtPct(a.n1.ramPct)} ${uiN1Pill(a.n1)}` : '—'}</td>
-      <td>${a.cls === 'na' ? uiTag(SIZING_ABSORB_LABEL.na) : `${uiLevelPill(a.cls)}<span class="muted-sub">${esc(SIZING_ABSORB_LABEL[a.cls])}</span>`}</td>
+      <td class="num" data-label="CPU % ngưỡng"><span>${fmtPct(a.before.cpuPct)} → <b>${fmtPct(a.after.cpuPct)}</b></span></td>
+      <td class="num" data-label="RAM % ngưỡng"><span>${fmtPct(a.before.ramPct)} → <b>${fmtPct(a.after.ramPct)}</b></span></td>
+      <td class="num" data-label="Khi mất 1 host"><span>${a.n1 ? `${fmtPct(a.n1.cpuPct)} / ${fmtPct(a.n1.ramPct)} ${uiN1Pill(a.n1)}` : '—'}</span></td>
+      <td data-label="Kết luận" data-fold-keep><span>${a.cls === 'na' ? uiTag(SIZING_ABSORB_LABEL.na) : `${uiLevelPill(a.cls)}<span class="muted-sub">${esc(SIZING_ABSORB_LABEL[a.cls])}</span>`}</span></td>
     </tr>`).join('');
   box.innerHTML = `
     <div class="sz-section-title">Hạ tầng hiện hữu có hấp thụ được không?</div>
@@ -158,10 +172,11 @@ function renderSizingAbsorb() {
     <label class="planning-field sz-target-pick">Cluster đích
       <select id="szTargetCluster">${sizingClusterOptions(absorption, 'Chưa chọn — xem tất cả cluster')}</select>
     </label>
-    <div class="table-scroll"><table class="data-table sz-compare">
+    <details class="rpt-opts"${matchMedia('(max-width: 599px)').matches ? '' : ' open'}><summary>Bảng theo cluster (${absorption.length} cluster)</summary>
+    <div class="table-scroll"><table class="data-table sz-compare table-stack" data-fold="3">
       <thead><tr><th>Cluster</th><th>CPU % ngưỡng (trước → sau)</th><th>RAM % ngưỡng (trước → sau)</th><th>Khi mất 1 host (CPU / RAM)</th><th>Kết luận</th></tr></thead>
       <tbody>${absorbRows}</tbody>
-    </table></div>`;
+    </table></div></details>`;
   const sel = $('#szTargetCluster');
   sel.value = target ? target.name : '';
   sel.addEventListener('change', e => setSizingTargetCluster(e.target.value));
