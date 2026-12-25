@@ -442,12 +442,26 @@ def test_reopen_restores_state_and_next_round_keeps_it(db, admin):  # noqa: F811
     got = post("reopen").json()
     assert (got["status"], got["ackedAt"], got["ackedBy"], got["resolvedAt"], got["level"]) == ("open", None, None, None, "crit")
     post("ack")
-    post("resolve")
+    admin.post(f"/api/incidents/{iid}/resolve", json={"note": "Đã xem"})
     got = post("reopen").json()
     assert got["status"] == "acked" and got["ackedAt"]
     _round(db, "crit", minutes=10)
     db.expire_all()
     assert [(i.id, i.status) for i in db.query(OpsIncident)] == [(iid, "acked")]
+
+
+def test_closing_a_critical_incident_still_broken_needs_a_note(db, admin):  # noqa: F811
+    iid = _incident(db)
+    _round(db, "crit", minutes=5)
+    close = lambda **kw: admin.post(f"/api/incidents/{iid}/resolve", **kw)          # noqa: E731
+    r = close(json={"note": "  "})
+    assert r.status_code == 400 and "ghi lý do" in r.json()["detail"] and admin.get(f"/api/incidents/{iid}").json()["status"] == "open"
+    admin.post(f"/api/incidents/{iid}/note", json={"note": "Chờ thay PSU"})
+    got = close(json={"note": ""}).json()                                            # the note already written counts and stays
+    assert (got["status"], got["note"]) == ("resolved", "Chờ thay PSU")
+    admin.post(f"/api/incidents/{iid}/reopen")
+    admin.post(f"/api/incidents/{iid}/note", json={"note": ""})
+    assert close(json={"note": "Lỗi giả của cảm biến"}).json()["note"] == "Lỗi giả của cảm biến"
 
 
 def test_reopen_409_without_open_events_with_successor_or_too_old(db, admin):  # noqa: F811

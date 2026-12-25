@@ -200,6 +200,8 @@ def purge_all(db: Session, now: Optional[dt.datetime] = None, months: Optional[i
     counts["ip_binding"] = purge_correlation(db, now)      # IP history, resolved findings, unseen serial rows
     from ..showback.models import ReclaimItem
     counts["reclaim_item"] = purge_older_than(db, ReclaimItem, ReclaimItem.decided_at, RECLAIM_KEEP_MONTHS, now)      # open rows: NULL, kept
+    from .. import undo
+    counts["undo"] = undo.purge(db)
     return counts
 
 

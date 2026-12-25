@@ -953,6 +953,9 @@ vCenter cùng lần đồng bộ kiểm kê, chỉ đọc, và đối chiếu v�
   - Thiết bị con **đặt rack** (disk shelf) là thiết bị riêng (U, điện, serial) và ghi *Thuộc <chassis>*. Con không có *Vị trí trong thiết bị*, hoặc cha đã thanh lý, tính như thiết bị thường (vào số *chưa đặt* nếu chưa có rack).
   - Chi tiết thiết bị cha có bảng *Thành phần*; chi tiết thiết bị con ghi *Thuộc thiết bị*. Sổ CI nối con —thuộc (member_of)→ cha, nên tìm Ctrl + K theo serial nào cũng ra hệ thống; chassis chưa ghép được mảng storage thì nhận liên kết qua serial của controller. Cửa sổ bảo trì và gom sự cố trên chassis phủ cả thành phần.
   - Nhập lại Excel giữ quan hệ (không có trong file); khoá thiết bị đổi (vd thêm asset tag) thì quan hệ chuyển sang dòng mới. Xoá thiết bị cha thì con thành thiết bị độc lập. Giới hạn: chưa nhập quan hệ từ Excel; blade trong chassis (con không U) không cộng điện vào tủ.
+- **Hoàn tác xoá** (UI13): xoá thiết bị hoặc xoá kế hoạch năm sau có thông báo kèm nút *Hoàn tác*. Bản ghi về đúng như cũ (vị trí tủ, thành phần,
+  liên kết Capex; các dòng kế hoạch), một lần, chừng nào thông báo còn hiện; dữ liệu trùng phát sinh sau đó thì báo lý do và không ghi đè.
+- **Bản vẽ tủ** gập từ 6 U trống liền nhau ở đầu tủ; bấm dòng *U… trống* để hiện đủ.
 - **Điện còn dùng được và điện kẹt** (RD-5): *Điện còn dùng được* = W của thêm một máy A+B mà tủ còn nhận dưới 90 %, tính theo nhánh chật nhất, sau chỗ giữ. *Điện kẹt*: tủ không còn 1 U liền nào (sau chỗ giữ) mà điện còn dùng được ≥ 500 W. *U kẹt*: còn ≥ 2 U trống mà điện còn dùng được < 300 W. Thẻ số đầu trang cộng hai số này cho cả site.
 - **Đầu trang** (gọn lại 21/12): câu kết luận nêu tủ xấu nhất và lý do (lỗi vị trí U, hoặc U / công suất / tải trọng ở đúng mức của tủ), khớp nhãn mức; thẻ số luôn có *Rack*, các thẻ khác (chưa đặt rack, OME thiếu, lỗi phần cứng, điện kẹt, chỗ giữ quá / sắp hết hạn) chỉ hiện khi khác 0. Thanh nút có *Thêm tủ rack*, *Xuất báo cáo* và *Khác* (*Mẫu thiết bị theo model*, *Nhập vị trí thiết bị từ Excel*, *Tải lại*); Thêm / Sửa / Xoá khu vực nằm trong nút **⋯** cạnh ô chọn khu vực.
 - **Màn hình**: danh sách rack bên trái (mức, thanh U %, thanh công suất %), khung chi tiết bên phải (màn hẹp mở thành sheet toàn màn hình): sơ đồ U (U1 ở dưới, thiết bị chồng U viền đỏ có glyph), thẻ số liệu, lỗi vị trí, bảng thiết bị kèm nguồn số công suất.
@@ -2017,6 +2020,8 @@ Menu **Vận hành → Sự cố** (`#/incidents`, chi tiết `#/incidents?id=<s
   - Mục không gắn được đối tượng (vd. “184 VM chưa có backup”) là một sự cố riêng.
   - Mọi sự kiện đã hết → sự cố tự đóng (*tự động*).
   - Người dùng có thể **Nhận xử lý**, **Giao cho…**, **Đóng sự cố** (kèm ghi chú); mỗi thao tác ghi `audit_log`.
+  - **Đóng khi chưa xử lý xong**: sự cố từng ở mức VƯỢT NGƯỠNG mà lỗi ở nguồn vẫn còn thì phải ghi nguyên nhân / cách xử lý mới đóng được
+    (cả khi đóng nhiều sự cố, cả từ Inbox). Ghi chú cũ được giữ nếu ô để trống ở các trường hợp khác.
   - **Ghi cách xử lý** dùng được cả khi sự cố đã đóng (đa số tự đóng). Ghi chú bị thay được giữ trong nhật ký thao tác.
   - Đóng tay khi còn sự kiện mở: sự kiện mới trên đối tượng đó mở sự cố mới.
   - **Hoàn tác**: sau khi nhận hoặc đóng có thông báo 8 giây kèm nút *Hoàn tác*. Muộn hơn: **Bỏ nhận** (người đã nhận hoặc admin),
@@ -2556,6 +2561,10 @@ Kế hoạch diễn tập: hạn của hệ thống mức 1–2 = lần diễn t
 Trong hộp thoại ghi diễn tập, VM và bản backup dùng được điền sẵn từ VM của hệ thống có bản khôi phục mới nhất (chữ đã gõ được giữ nguyên).
 
 API: `GET /api/dr`, `POST /api/dr/drills`, `DELETE /api/dr/drills/{id}` (ghi: admin), `GET /api/dr/report.pdf|xlsx`.
+
+**Lệch job và catalog** (UI13): VM có bản trong catalog nhưng không khớp job thành công gần nhất trong 30 ngày — bản catalog cũ hơn job quá
+36 giờ hoặc mới hơn job quá 12 giờ — được ghi trên dòng hệ thống, dòng VM và ở kết luận. Kiểm tra trên NetBackup
+trước khi dựa vào bản đó. Chỉ có ở trang, không ở PDF / Excel.
 
 #### Điểm khôi phục của một VM và giả định policy mới
 
@@ -3163,6 +3172,8 @@ tờ trình PDF, Excel BOM và Word.
     được; chỉ lưu khi bấm **Lưu đánh giá**.
   - **Chọn NCC** (quyền Duyệt): chỉ báo giá đã kiểm tra; ít hơn số báo giá tối thiểu thì phải ghi lý do; kết luận mặc
     định “Đề xuất chọn <tên viết tắt>”. Mở lại được để sửa. Mọi thao tác ghi nhật ký kiểm toán.
+  - Số đếm tách *mời* và *nhận*: "Nhận 1 / mời 3 NCC". NCC mới thêm tên mà chưa có file hay dòng giá không tính là một báo giá, kể cả ở
+    hồ sơ nhà cung cấp.
 
 **V2 — Cải tạo văn phòng, phần IT (đã có)** (menu *Quản lý dự án*; dự án IT: quy mô tự đặt, tiền từ Capex hoặc nhập tay, so sánh theo chỉ số với dự án IT tương đồng)
 
@@ -3345,6 +3356,7 @@ nút *Bước tiếp* của dòng ngân sách luôn nói cùng một việc.
     Nút *Gắn vào đợt N* mở cùng hộp thoại.
 - **Tờ trình → hợp đồng**: tờ trình đã duyệt, gắn một dòng Opex hoặc một dự án Capex và chưa có hợp đồng có nút
   *Tạo hợp đồng*. Hợp đồng mới tự gắn với tờ trình; chỉ gắn được tờ trình đã duyệt của cùng dòng.
+- **Từ chối tờ trình** phải ghi lý do (≤ 500 ký tự). Lý do hiện trên tờ trình cho người soạn và mất khi trình lại.
 
 ### Hồ sơ chứng từ (miền Tài chính)
 

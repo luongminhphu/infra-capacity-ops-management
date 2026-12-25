@@ -10,9 +10,10 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .. import downloads
+from .. import downloads, undo
 from ..database import get_db
 from ..features import require_feature
 from ..models import User
@@ -201,10 +202,26 @@ def delete_plan(plan_id: int, request: Request, user: User = Depends(require_spe
     p = _plan(db, plan_id)
     _draft(p)
     service.audit(db, user, request, "spend.plan.delete", plan=bp.plan_label(p))
+    undo.keep(db, "plan", p.id, [p, *db.query(BudgetPlanLine).filter(BudgetPlanLine.plan_id == p.id).order_by(BudgetPlanLine.id)])
     db.query(BudgetPlanLine).filter(BudgetPlanLine.plan_id == p.id).delete(synchronize_session=False)
     db.delete(p)
     service.commit_or_409(db)
     return {"ok": True}
+
+
+@router.post("/{plan_id}/restore", summary="Hoàn tác xoá kế hoạch nháp trong 24 giờ")
+def restore_plan(plan_id: int, request: Request, user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+    """Puts the deleted draft and its lines back as they were (same id), once."""
+    conflict = "Không khôi phục được: năm này đã có bản kế hoạch cùng số, hoặc danh mục của kế hoạch đã bị xoá."
+    try:
+        undo.put_back(db, undo.take(db, "plan", plan_id)["rows"])
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(409, conflict) from exc
+    p = _plan(db, plan_id)
+    service.audit(db, user, request, "spend.plan.restore", plan=bp.plan_label(p))
+    service.commit_or_409(db, conflict)
+    return _detail(db, p, user)
 
 
 # ---------------------------------------------------------------- lines

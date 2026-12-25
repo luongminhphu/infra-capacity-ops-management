@@ -34,6 +34,8 @@ const outLink = (target) => `#/simulate/outage?${outQuery([target], {})}`;      
 async function renderOutageView() {
   const mount = $('#outageMount');
   if (!mount) return;
+  // back from another page through the menu (an address without targets): the last run of this visit, not an empty page
+  if (outState.last && !outParams().targets.length) uiReplaceHash(outState.last);
   const seq = ++outState.seq;
   const p = outParams();
   outState.targets = p.targets;
@@ -102,6 +104,7 @@ async function outRun(seq = outState.seq) {
   outDrawChart(d);
   refreshIcons();
   outState.sig = String(outQuery(targets, opts));
+  if (location.hash.startsWith('#/simulate/outage?')) outState.last = location.hash;
   outMarkStale();
 }
 
@@ -267,6 +270,7 @@ document.addEventListener('change', (e) => {
   if (!sel || !outState.data) return;
   outState.state = sel.value;
   uiSetHashParams({ state: sel.value });
+  outState.last = location.hash;
   $('#outVms').innerHTML = outVmsHtml(outState.data);
   refreshIcons();
 });

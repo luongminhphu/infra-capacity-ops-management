@@ -343,7 +343,7 @@ function incDrawDetail(i) {
   const all = [...chg, ...ev], min = Math.min(open - 36e5, ...all.map(x => x.t)), last = Math.max(end, ...all.map(x => x.t));
   const max = i.resolvedAt || last > now ? last + Math.max(36e5, (last - min) * 0.05) : now;
   const marks = [{ t: open, label: 'Mở' }, ...(ack ? [{ t: ack, label: 'Nhận' }] : []), ...(i.resolvedAt ? [{ t: end, label: 'Đóng' }] : [])];
-  const areas = [{ from: open, to: ack || end, label: 'Chờ nhận' }, ...(end > open ? [{ from: open, to: end, label: 'Xử lý (từ lúc mở)' }] : [])];
+  const areas = [{ from: open, to: ack || end }, ...(end > open ? [{ from: open, to: end }] : [])];
   uiTimelineDraw(root, ['Thay đổi', 'Sự kiện'], all, { min, max, marks, areas, describedBy: 'incEvList incChgList' });
 }
 
@@ -490,11 +490,16 @@ function incCloseFacts(rows) {
     still && `${rows.length > 1 ? `${fmtInt(still)} sự cố` : 'Sự cố'} vẫn còn lỗi ở nguồn: đóng không sửa được lỗi.`].filter(Boolean).join(' ');
 }
 
+/* A close that needs a reason (the server refuses it without one): the worst level, still broken at the source, no note written yet. */
+const incNeedsNote = (i) => i.level === 'crit' && !!i.activeFaults && !(i.note || '').trim();
+const INC_NOTE_WHY = 'Sự cố VƯỢT NGƯỠNG còn lỗi ở nguồn: ghi lý do đóng.';
+
 /* Close the ticked incidents with one shared note, INC_BULK_MAX at most; "Hoàn tác" reopens what was closed. An empty note keeps the old ones. */
 async function incBulkClose(btn) {
   const all = [...incState.picked].map(Number), ids = all.slice(0, INC_BULK_MAX);
-  const note = await uiPrompt('Nguyên nhân / cách xử lý chung (có thể để trống)', '', { title: `Đóng ${fmtInt(ids.length)} sự cố`, okLabel: `Đóng ${fmtInt(ids.length)} sự cố`, maxLength: 2000, multiline: true,
-    note: `${incCloseFacts(ids.map(id => incState.rows.get(String(id))).filter(Boolean))} Sự cố đóng cho mọi người. Sự cố đã có ghi chú riêng thì giữ ghi chú đó.${all.length > ids.length ? ` Mỗi lần tối đa ${fmtInt(INC_BULK_MAX)}: còn ${fmtInt(all.length - ids.length)} sự cố chưa đóng lần này.` : ''}` });
+  const rows = ids.map(id => incState.rows.get(String(id))).filter(Boolean), must = rows.some(incNeedsNote);
+  const note = await uiPrompt(`Nguyên nhân / cách xử lý chung${must ? '' : ' (có thể để trống)'}`, '', { required: must && INC_NOTE_WHY, title: `Đóng ${fmtInt(ids.length)} sự cố`, okLabel: `Đóng ${fmtInt(ids.length)} sự cố`, maxLength: 2000, multiline: true,
+    note: `${incCloseFacts(rows)} Sự cố đóng cho mọi người. Sự cố đã có ghi chú riêng thì giữ ghi chú đó.${all.length > ids.length ? ` Mỗi lần tối đa ${fmtInt(INC_BULK_MAX)}: còn ${fmtInt(all.length - ids.length)} sự cố chưa đóng lần này.` : ''}` });
   if (note === null) return;
   btn.disabled = true;
   const plain = new Set(note.trim() ? ids.filter(id => { const i = incState.rows.get(String(id)); return i && !i.note; }) : []), done = [];      // never overwrite a note written for one incident
@@ -654,7 +659,8 @@ function incBind(mount) {
         if (note === null) return;
         body = { note };
       } else if (action === 'resolve') {
-        const note = await uiPrompt('Nguyên nhân / cách xử lý', was, { title: `Đóng sự cố #${id}`, note: `${incCloseFacts([(incState.detail && String(incState.detail.id) === String(id) ? incState.detail : incState.rows.get(String(id))) || {}])} Sự cố đóng cho mọi người. Ghi chú này hiện lại ở Sự cố tương tự khi gặp lần sau.`, okLabel: 'Đóng sự cố', maxLength: 2000, multiline: true });
+        const row = (incState.detail && String(incState.detail.id) === String(id) ? incState.detail : incState.rows.get(String(id))) || {};
+        const note = await uiPrompt('Nguyên nhân / cách xử lý', was, { required: incNeedsNote({ ...row, note: '' }) && INC_NOTE_WHY, title: `Đóng sự cố #${id}`, note: `${incCloseFacts([row])} Sự cố đóng cho mọi người. Ghi chú này hiện lại ở Sự cố tương tự khi gặp lần sau.`, okLabel: 'Đóng sự cố', maxLength: 2000, multiline: true });
         if (note === null) return;
         body = { note };
       }

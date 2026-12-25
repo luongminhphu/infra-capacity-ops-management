@@ -328,3 +328,51 @@ def test_config_backup_keeps_links_and_old_file_without_the_table(world, app_, a
         assert _count(CapexAsset) == 0 and _count(CapexProject) == 1
     finally:
         _empty()
+
+
+def test_deleted_device_comes_back_once_with_its_links(world, app_, admin, editor):  # noqa: F811
+    from app.models import CacheEntry
+    db, dev = world["db"], world["dev"]
+    a = dev("ua", "UNDA0001", notes="Giữ cho dự án X", decision="extend", decision_reason="good", power_w=750, u_start=5, u_height=2)
+    kid, moved, other = dev("uk", "UNDK0001", parent_id=a.id), dev("um", "UNDM0001", parent_id=a.id), dev("uo", "UNDO0001")
+    rack = DcRack(name="T-RK-L1", u_count=42)
+    db.add(rack)
+    db.flush()
+    a.rack_id = rack.id
+    db.commit()
+    aid, kid_id, moved_id, other_id = a.id, kid.id, moved.id, other.id
+    code, gone = _capex(editor), _capex(editor)
+    for c in (code, gone):
+        editor.put(f"/api/spend/capex/{c}/assets", json={"role": "replaced", "add": [aid]})
+    assert admin.post(f"/api/assets/dc/{aid}/restore").status_code == 409                   # nothing deleted yet
+    assert admin.delete(f"/api/assets/dc/{aid}").status_code == 200
+    assert admin.delete(f"/api/spend/capex/{gone}").status_code == 200                      # its link is not brought back
+    db.expire_all()
+    db.query(DcRack).filter_by(name="T-RK-L1").delete()                                     # optional reference gone: comes back empty
+    db.get(DcAsset, moved_id).parent_id = other_id                                          # got another parent meanwhile: left alone
+    db.commit()
+    assert editor.post(f"/api/assets/dc/{aid}/restore").status_code == 403
+    assert admin.post(f"/api/assets/dc/{aid}/restore").json() == {"ok": True, "id": aid}
+    db.expire_all()
+    a = db.get(DcAsset, aid)
+    assert (a.device_id, a.notes, a.decision, a.power_w, a.u_start, a.u_height, a.rack_id) == ("ua", "Giữ cho dự án X", "extend", 750, None, None, None)
+    assert (db.get(DcAsset, kid_id).parent_id, db.get(DcAsset, moved_id).parent_id) == (aid, other_id)
+    assert [x["deviceId"] for x in editor.get(f"/api/spend/capex/{code}").json()["assets"]["replaced"]] == ["ua"]
+    assert db.query(CapexAsset).filter_by(asset_id=aid).count() == 1
+    assert admin.post(f"/api/assets/dc/{aid}/restore").status_code == 409                   # once
+    # the same tag / serial was imported again: refused, nothing written, the copy is still there for a retry
+    admin.delete(f"/api/assets/dc/{aid}")
+    twin = dev("ua", "UNDA0001")
+    twin.id = aid + 1000
+    db.commit()
+    r = admin.post(f"/api/assets/dc/{aid}/restore")
+    assert r.status_code == 409 and "cùng asset tag" in r.json()["detail"]
+    db.expire_all()
+    db.delete(db.get(DcAsset, aid + 1000))
+    db.commit()
+    kept = db.query(CacheEntry).filter_by(key=f"undo.dc_asset.{aid}").one()
+    kept.computed_at -= dt.timedelta(hours=25)
+    db.commit()
+    assert admin.post(f"/api/assets/dc/{aid}/restore").status_code == 409                   # past 24 hours
+    db.query(CacheEntry).filter(CacheEntry.key.like("undo.%")).delete()
+    db.commit()

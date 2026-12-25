@@ -1,23 +1,15 @@
-# CHALLENGES (UI12) — Gate 1: PASS WITH CONCERNS, 0 Blocker / 4 Major / 4 Minor
-- C-01 [Major] Việc Capacity / N+1 chuyển sang tab Phát hiện sẽ trỏ tới trang không hiện nó: Accepted → giữ ở Tổng quan, chỉ chuyển việc ổ đĩa HĐH.
-- C-02 [Major] Khối kênh nhận hỏng khi module Chi phí tắt / thiếu quyền: Accepted → nói lý do + bước tiếp, không đổi quyền.
-- C-03 [Major] 9 coder ghi đè file chung: Accepted → mỗi phần một worktree + nhánh, ghép bằng git, khối CSS có sẵn.
-- C-04 [Major] `uiRowFold` lệch ngưỡng 599 / 639 px, có thể giấu mức xấu: Accepted → cùng 599 px, tự giữ ô có mức xấu / nút / ô nhập.
-- C-05 [Minor] Mở khoá làm token MCP sống lại: Accepted → thu hồi khi khoá, thêm test mật khẩu + token.
-- C-06 [Minor] `neterr` khớp quá rộng: Accepted → bỏ qua khi máy chủ đã trả mã HTTP; `lastTest` có `detail`.
-- C-07 [Minor] Khoá không đòi xác nhận lại danh tính: Rejected, khoá là thao tác phòng vệ, giống thu hồi passkey; pod cũ lúc rollout chưa biết `disabled_at` vài phút: ghi vào PR.
-- C-08 [Minor] Một lần chấm lại có phân biệt được với nhiễu không: chấp nhận, báo cáo kèm độ lệch giữa hai lượt.
-## Gate 2 (hai nửa, PASS WITH CONCERNS, 0 Blocker / 4 Major)
-- C-09 [Major] Ô tiền kẹt lỗi sau khi gõ nhầm chữ: Accepted → chỉ nhắc, không khoá ô.
-- C-10 [Major] Handler của hộp "Gán owner" rò sang hộp khác: Accepted → `uiPanelDialog` xoá mọi handler cũ.
-- C-11 [Major] Kiểm tra nhiều mục tiêu kết luận "Có thể làm" khi chưa tính cùng vắng: Accepted → cao nhất là "Cần xem lại".
-- C-12 [Major] `/infra/snapshots` gọi `find_vms` hai lần: Accepted → `attach_system` trả luôn `ciId`; độ phủ backup dùng chung.
-- C-13 [Minor] `client_extras` chỉ chạy ở trang Backup; "Nhận việc" so thêm vCenter; khối gập trùng tên; hoàn tác khi bấm "Dừng": Accepted.
-- C-14 [Minor] Tên người thêm từ khoá loại trừ hiện cho mọi người xem Backup: Rejected, cùng kiểu tên người nhận việc.
-- C-15 [Minor] Dòng gia hạn: hợp đồng kỳ trước đã ký thì vẫn phủ kỳ mới, chưa ký thì tạo hợp đồng riêng: giữ.
-- C-16 [Minor] Khoá dòng ổ đĩa thiếu vCenter: Rejected, trang đã ghép vCenter vào khoá.
-## UI12-b Gate 2 (PASS WITH CONCERNS, 0 Blocker / 2 Major / 5 Minor)
-- G-1 [Major] khoá `bkf` đổi dạng làm việc backup đã nhận / hoãn hiện lại một lần sau deploy: Accepted risk — khoá cũ vốn đổi mỗi khi số đếm đổi; ghi vào PR.
-- G-2 [Major] "Không đêm nào đạt" tính theo hệ thống: Accepted → chỉ policy mà mọi lần chạy đều một phần + test 2 policy.
-- G-3 job kẹt đổi khoá mỗi giờ, G-5 hoàn tác theo bản xem trước, G-6 `ready` thiếu khi rollout: Accepted, đã sửa.
-- G-4 diễn tập lỗi quá 90 ngày rời lịch việc, G-7 mã lạ ở `spOpenLink`: Rejected — vẫn còn ở Inbox / trang DR; mã lạ không do app sinh ra.
+# CHALLENGES (UI13)
+Gate 1: PASS WITH CONCERNS, 0 Blocker / 5 Major / 3 Minor
+- C-01 [Major] Trang chủ đánh dấu xong rồi mới đóng sự cố, bị từ chối giữa chừng: Accepted → đóng trước, xong mới đánh dấu; nút "Đóng cả" đòi ghi chú khi VƯỢT NGƯỠNG hoặc gộp nhiều.
+- C-02 [Major] Đóng nhiều bị từ chối một phần: Accepted → hỏi bắt buộc khi có dòng crit + còn lỗi + chưa ghi chú; mức = mức cao nhất của sự cố, "còn lỗi" = `_active_faults`.
+- C-03 [Major] Khoá trùng của thiết bị là `asset_key`: Accepted → IntegrityError → 409, có test nhập lại rồi hoàn tác.
+- C-04 [Major] FK tuỳ chọn đã mất không nên 409: Accepted → về NULL, FK bắt buộc mới 409, kiểm cả trên SQLite; giữ một tầng cha – con. Chỗ U đã bị chiếm: khôi phục và để trang tủ báo chồng chỗ như mọi lỗi vị trí.
+- C-05 [Major] Kiểu dữ liệu khi chụp: Accepted (đã làm theo mọi cột của bảng, dùng chung bộ mã hoá của sao lưu cấu hình).
+- C-06 [Minor] Dọn bản chụp + audit khôi phục: Accepted → job retention.
+- C-07 [Minor] Hạn 24 giờ trong chính câu DELETE: Accepted.
+- C-08 [Minor] Ghi chú trống giữ ghi chú cũ: chấp nhận. Sự kiện một lần (HA restart) đóng không cần lý do vì không còn lỗi đang mở.
+## Gate 2 (PASS WITH CONCERNS, 0 Blocker / 0 Major / 6 Minor); rà bảo mật: không có lỗi khai thác được
+- F2 VM ngừng backup > 30 ngày bị báo "lệch": Accepted → không có job thành công thì để RPO lo, không báo lệch.
+- F5 Tủ đã xoá mà còn vị trí U khi hoàn tác: Accepted → về chưa đặt + test.
+- F1 Nút Hoàn tác chỉ hiện theo toast, server giữ 24 giờ: chấp nhận, ghi rõ trong tài liệu.
+- F3 API chưa bắt lý do từ chối: Deferred tới bản sau (trang cũ còn mở lúc rollout). F4 hai pod: ghi ở PR. F6 tên hàm riêng của `config_backup`: bỏ qua.

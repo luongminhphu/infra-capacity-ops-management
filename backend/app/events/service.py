@@ -582,6 +582,9 @@ def act(db: Session, user, iid: int, action: str, assignee: Optional[str] = None
     elif action == "resolve":
         if inc.status == "resolved":
             raise HTTPException(409, "Sự cố đã đóng.")
+        note = note if (note or "").strip() else None      # an empty box keeps the note already written
+        if inc.peak_level == "crit" and note is None and not inc.note and _active_faults(db, [iid]):
+            raise HTTPException(400, "Sự cố VƯỢT NGƯỠNG còn lỗi ở nguồn: ghi lý do đóng.")
         inc.status, inc.resolved_at, inc.resolved_by = "resolved", now, who
         inc.acked_at, inc.acked_by = inc.acked_at or now, inc.acked_by or who
     elif action != "note":

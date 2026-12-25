@@ -161,7 +161,9 @@ async function loadMcpPanel() {
 const MCP_FIELD_LABEL = { enabled: 'Bật MCP', maskHosts: 'Che host / IP', infraTools: 'Tool dữ liệu hạ tầng', tokenMaxDays: 'Hạn token', ratePerMinute: 'Giới hạn / phút', allowedOrigins: 'Trang web được gọi' };
 let mcpLoaded = null;
 function mcpFillConfig(info) {
+  if (!mcpLoaded) $('#mcpPanel').open = !!(info.config || {}).enabled;      // off: one folded line with its state
   mcpLoaded = info;
+  $('#mcpOn').textContent = (info.config || {}).enabled ? 'đang bật' : 'đang tắt';
   const c = info.config || {}, d = info.defaults || {}, saved = new Set(info.saved || []);
   $('#mcpUrl').textContent = `${location.origin}/mcp`;
   $('#mcpCfgEnabled').checked = !!c.enabled;

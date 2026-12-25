@@ -961,7 +961,7 @@ function uiPrompt(message, defaultValue = '', opts = {}) {
   const dlg = uiDialog('uiPrompt', { title: opts.title || '', narrow: true });
   dlg.el.setAttribute('aria-labelledby', 'uiPromptLabel');      // the question is the name, with or without a title
   dlg.body.innerHTML = `<form method="dialog" class="ui-prompt-form">${opts.note ? `<p class="panel-sub">${esc(opts.note)}</p>` : ''}<label class="field"><span id="uiPromptLabel"></span>
-      ${opts.multiline ? `<textarea id="uiPromptInput" rows="4" maxlength="${Number(opts.maxLength) || 500}"></textarea>` : `<input id="uiPromptInput" maxlength="${Number(opts.maxLength) || 500}">`}</label>
+      ${opts.multiline ? `<textarea id="uiPromptInput" data-field="answer" rows="4" maxlength="${Number(opts.maxLength) || 500}"></textarea>` : `<input id="uiPromptInput" data-field="answer" maxlength="${Number(opts.maxLength) || 500}">`}</label>
       <div class="src-dialog-actions">
         <button class="btn btn-ghost btn-sm" value="no" type="button" data-prompt="no">Huỷ</button><span class="src-spacer"></span>
         ${opts.altLabel ? `<button class="btn btn-secondary btn-sm" value="alt" type="button" data-prompt="alt">${esc(opts.altLabel)}</button>` : ''}
@@ -970,7 +970,12 @@ function uiPrompt(message, defaultValue = '', opts = {}) {
   const input = $('#uiPromptInput', dlg.el);
   input.value = defaultValue || '';
   // Enter submits the form with its only submit button (the primary); Huỷ / the other choice close with their own value
+  // `required` = message when the answer is empty; with a second choice it guards that choice only (the primary stays optional)
+  const lacks = (how) => how === (opts.altLabel ? 'alt' : 'yes') && opts.required && !input.value.trim()
+    && uiFieldError(dlg.body, { field: 'answer', message: opts.required });
+  $('form', dlg.body).onsubmit = (e) => { if (lacks('yes')) e.preventDefault(); };
   const leave = async (how) => {      // a typed text is not dropped by one Esc
+    if (lacks(how)) return;
     if (how !== 'alt' && opts.multiline && input.value.trim() !== (defaultValue || '').trim()
       && !await uiConfirm('Bỏ nội dung vừa nhập?', { okLabel: 'Bỏ nội dung', cancelLabel: 'Tiếp tục sửa' })) return;
     dlg.el.close(how);
@@ -1538,6 +1543,7 @@ function uiTimelineBuckets(pts, size) {
   });
 }
 
+const UI_TL_LABEL_PX = 52;      // one mark label ("Bây giờ") with its gap
 function uiTimelineDraw(root, lanes, pts, opts = {}) {
   const el = root.querySelector('[data-ui-tl]');
   if (!el) return null;
@@ -1578,7 +1584,13 @@ function uiTimelineDraw(root, lanes, pts, opts = {}) {
   const symbol = opts.symbol || ((x) => UI_TL_SYMBOL[x.level] || 'circle');
   return uiEChart(el, (p) => {
     const color = { ok: p.ok, warn: p.warn, bad: p.bad, crit: p.crit };
-    const lines = [...(showNow ? [{ t: now, label: 'Bây giờ' }] : []), ...(opts.marks || [])].filter(m => m.t >= min && m.t <= max);
+    const lines = [...(opts.marks || []), ...(showNow ? [{ t: now, label: 'Bây giờ' }] : [])].filter(m => m.t >= min && m.t <= max).sort((a, b) => a.t - b.t);
+    // marks closer than a label is wide share one label ("Mở · Nhận"): every line stays, the texts never overlap
+    const pxMs = ((zoom.endValue ?? max) - (zoom.startValue ?? min)) / Math.max(1, el.clientWidth - 120);
+    lines.forEach((m, i) => {
+      const head = lines.slice(0, i).findLast(x => x.text);
+      if (head && (m.t - head.t) / pxMs < UI_TL_LABEL_PX * head.k) { head.text += ` · ${m.label}`; head.k++; m.text = ''; } else { m.text = m.label; m.k = 1; }
+    });
     return {
       grid: { left: 8, right: 36, top: 28, bottom: 58, containLabel: true },
       // dense hours stay readable: wheel / pinch zoom on the chart + a slider under the axis
@@ -1590,9 +1602,9 @@ function uiTimelineDraw(root, lanes, pts, opts = {}) {
       yAxis: { type: 'category', data: lanes, inverse: true, axisLabel: { color: p.muted }, axisLine: { lineStyle: { color: p.axis } }, splitLine: { show: true, lineStyle: { color: p.grid } } },
       series: [{ type: 'scatter', cursor: 'pointer', labelLayout: { hideOverlap: true },
         markLine: lines.length ? { silent: true, symbol: 'none', lineStyle: { color: p.muted, type: 'dashed' }, label: { color: p.muted, fontSize: 11, position: 'start' },
-          data: lines.map(m => ({ xAxis: m.t, label: { formatter: m.label } })) } : undefined,
+          data: lines.map(m => ({ xAxis: m.t, label: { formatter: m.text, show: !!m.text } })) } : undefined,
         markArea: opts.areas && opts.areas.length ? { silent: true, itemStyle: { color: chartAlpha(p.muted, 0.1) }, label: { color: p.muted, fontSize: 11, position: 'insideBottom' },
-          data: opts.areas.map(a => [{ xAxis: a.from, name: a.label }, { xAxis: a.to }]) } : undefined,
+          data: opts.areas.map(a => [{ xAxis: a.from, name: a.label || '' }, { xAxis: a.to }]) } : undefined,
         data: data.map(x => ({ value: [x.t, x.lane], tip: x.tip, href: x.href,
           symbol: symbol(x.raw || x), symbolSize: x.n > 1 ? 18 : 13,
           label: { show: x.n > 1, position: 'top', formatter: String(x.n), color: p.text, fontSize: 11 },

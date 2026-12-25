@@ -9,7 +9,7 @@ POST   /api/assets/dc/receive                  — nhận một lô cùng model 
 POST   /api/assets/dc/lookup                   — dán một serial / một dòng Excel → ô điền sẵn cho form Thêm thiết bị, không ghi (admin)
 POST   /api/assets/dc/bulk-update              — sửa hàng loạt 10 trường của tối đa 2000 thiết bị; dryRun = xem trước (admin)
 POST   /api/assets/dc/decision                 — quyết định Thay thế / Dùng tiếp (admin hoặc Biên tập Chi phí)
-DELETE /api/assets/dc/{id}                     — xoá một thiết bị (admin)
+DELETE /api/assets/dc/{id} · POST /{id}/restore — xoá một thiết bị, hoàn tác xoá trong 24 giờ (admin)
 GET    /api/assets/dc/kinds                    — loại thiết bị + mẫu mã tài sản (mọi người dùng)
 POST · PUT · DELETE /api/assets/dc/kinds[/{code}] — danh mục loại (admin)
 POST · PUT · DELETE /api/assets/dc/categories[/{code}] — nhóm thiết bị tự thêm; danh sách trả cùng GET /kinds (admin)
@@ -36,7 +36,7 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .. import dc_assets, dc_lookup, dc_profile, dc_suggest, dcim_linkage, inbox
+from .. import dc_assets, dc_lookup, dc_profile, dc_suggest, dcim_linkage, inbox, undo
 from ..config import get_settings
 from ..database import get_db
 from ..downloads import attachment, stamp
@@ -60,7 +60,6 @@ router = APIRouter(prefix="/api/assets/dc", tags=["dc-assets"])
 MAX_BYTES = 10 * 1024 * 1024
 MAX_LIST_ROWS = 5000
 SUGGEST_MAX = 500
-UNDO_WINDOW = dt.timedelta(hours=24)
 APPLY_ACTION, UNDO_ACTION = "dc_assets.suggest_apply", "dc_assets.suggest_undo"
 
 
@@ -147,7 +146,7 @@ def _commit_cells(db: Session, request: Request, user: User, changes, action: st
 
 @router.get("/suggestions", summary="Đề xuất điền dữ liệu thiết bị Data Center")
 def list_suggestions(user: User = Depends(require_admin), db: Session = Depends(get_db)):
-    since = utcnow() - UNDO_WINDOW
+    since = utcnow() - undo.WINDOW
     logs = db.query(AuditLog).filter(AuditLog.action.in_((APPLY_ACTION, UNDO_ACTION)), AuditLog.at >= since).order_by(AuditLog.id.desc()).all()
     undone = {json.loads(r.detail)["runId"] for r in logs if r.action == UNDO_ACTION}
     runs = [{"id": r.id, "at": to_iso_utc(r.at), "user": r.username, "count": len(json.loads(r.detail)["items"]), "undone": r.id in undone}
@@ -206,7 +205,7 @@ def undo_suggestions(request: Request, data: Dict[str, Any] = Body(...), user: U
     run = db.query(AuditLog).filter(AuditLog.id == run_id, AuditLog.action == APPLY_ACTION).with_for_update().first()
     if run is None:
         raise HTTPException(404, "Không có lần ghi này.")
-    if run.at < utcnow() - UNDO_WINDOW:
+    if run.at < utcnow() - undo.WINDOW:
         raise HTTPException(409, "Đã quá 24 giờ, không hoàn tác được.")
     logs = [(i, act, json.loads(d)) for i, act, d in db.query(AuditLog.id, AuditLog.action, AuditLog.detail).filter(
         AuditLog.action.in_((APPLY_ACTION, UNDO_ACTION)), AuditLog.id > run_id)]
@@ -747,9 +746,39 @@ def delete_asset(asset_id: int, request: Request, user: User = Depends(require_a
     links = db.query(CapexAsset).filter(CapexAsset.asset_id == a.id)       # SQLite demo does not cascade
     codes = sorted({c for (c,) in db.query(CapexProject.code).filter(CapexProject.id.in_(links.with_entities(CapexAsset.project_id)))})
     _audit(request, db, user, "dc_assets.delete", {"deviceId": a.device_id, "assetTag": a.asset_tag, **({"capex": codes} if codes else {})})
+    kids = db.query(DcAsset).filter(DcAsset.parent_id == a.id)
+    undo.keep(db, "dc_asset", a.id, [a, *links], children=[i for (i,) in kids.with_entities(DcAsset.id)])
     links.delete(synchronize_session=False)
-    db.query(DcAsset).filter(DcAsset.parent_id == a.id).update({"parent_id": None})   # SQLite does not enforce ON DELETE SET NULL
+    kids.update({"parent_id": None})   # SQLite does not enforce ON DELETE SET NULL
     db.delete(a)
     db.commit()
     inbox.invalidate()
     return {"ok": True}
+
+
+@router.post("/{asset_id}/restore", summary="Hoàn tác xoá thiết bị Data Center trong 24 giờ")
+def restore_asset(asset_id: int, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """Puts the deleted device back as it was (same id, once): rack position, decision, notes, Capex links whose project still
+    exists, inner components that got no other parent meanwhile. A position taken meanwhile shows as a rack error, as any clash does."""
+    from ..spend.models import CapexProject
+    try:
+        kept = undo.take(db, "dc_asset", asset_id)
+        live = {i for (i,) in db.query(CapexProject.id).filter(CapexProject.id.in_([r["project_id"] for t, r in kept["rows"] if t == "capex_asset"]))}
+        undo.put_back(db, [[t, r] for t, r in kept["rows"] if t != "capex_asset" or r["project_id"] in live])
+        a = db.get(DcAsset, asset_id)
+        if not a.rack_id:                                     # the rack is gone: unplaced, as delete_rack leaves it
+            a.u_start = a.u_height = a.face = a.feed = None
+        parent = db.get(DcAsset, a.parent_id) if a.parent_id else None
+        if parent and parent.parent_id:                       # one level only: the parent became a component meanwhile
+            a.parent_id = parent = None
+        if not parent:
+            busy = {p for (p,) in db.query(DcAsset.parent_id).filter(DcAsset.parent_id.in_(kept["children"]))}
+            db.query(DcAsset).filter(DcAsset.id.in_(set(kept["children"]) - busy), DcAsset.parent_id.is_(None)).update(
+                {"parent_id": asset_id}, synchronize_session=False)
+        _audit(request, db, user, "dc_assets.restore", {"deviceId": a.device_id, "assetTag": a.asset_tag})
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(409, "Không khôi phục được: đã có thiết bị cùng asset tag hoặc serial.") from exc
+    inbox.invalidate()
+    return {"ok": True, "id": asset_id}

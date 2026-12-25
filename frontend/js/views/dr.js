@@ -36,11 +36,16 @@ function drHealth(h) {
 const drReason = (r) => { const t = String(r).replace(/^([a-z]+): (đỏ|cam|vàng)$/, (m, k, c) => (DR_HEALTH[k] ? `thành phần ${DR_HEALTH[k]} của VCSA đang báo ${c}` : m)); return t.charAt(0).toUpperCase() + t.slice(1); };
 const drReasons = (list) => esc((list || []).map(drReason).join('; ') || '—');
 
+/* VMs whose last good job and newest catalog image disagree (same check as Client & RPO); only VMs with an image are compared. */
+const drGaps = (s) => (s.vmRows || []).filter(drGap);
+/* No good job in the last 30 days is a late backup (RPO), not a mismatch. */
+function drGap(v) { return !v.lastSuccessAt ? '' : bkCatalogGap({ lastSuccessAt: v.lastSuccessAt, catalogAt: v.lastBackupAt }); }
+
 function drSystemRow(s, i) {
   return `<li class="hm-row" role="option" id="dr-r-${i}" data-dr-sys="${esc(s.id)}" aria-selected="${drState.sel === String(s.id)}">
     <span class="hm-lv lv-${esc(s.level)}" aria-hidden="true"></span><span class="hm-t">${esc(s.code)} <span class="muted-sub">${esc(s.name)}</span></span>
     <span class="hm-r"><b>Quan trọng mức ${esc(s.criticality)}</b>RPO ${uiNumber(s.rpoHours)} giờ${s.level === 'ok' ? uiRowLevel('ok') : ` · ${uiRowLevel(s.level)}`}</span>
-    <span class="hm-m">${uiNumber(s.protected)} / ${uiNumber(s.vms)} VM có backup${s.overRpo ? ` · ${uiNumber(s.overRpo)} quá RPO` : ''}
+    <span class="hm-m">${uiNumber(s.protected)} / ${uiNumber(s.vms)} VM có backup${s.overRpo ? ` · ${uiNumber(s.overRpo)} quá RPO` : ''}${drGaps(s).length ? ` · ${uiNumber(drGaps(s).length)} lệch job và catalog` : ''}
       <span class="muted-sub">${s.lastDrill ? `Diễn tập ${uiDate(s.lastDrill.on)} (${esc(s.lastDrill.resultLabel)})` : 'Chưa diễn tập'}${s.reasons.length ? ` · ${esc(drReason(s.reasons[0]))}${s.reasons.length > 1 ? ` (+${uiNumber(s.reasons.length - 1)})` : ''}` : ''}</span></span></li>`;
 }
 
@@ -52,7 +57,8 @@ function drVerdict(d) {
   const meta = `${fmtInt(s.systems)} hệ thống · ${fmtInt(s.critical)} mức 1–2`;
   const overRpo = d.systems.reduce((n, x) => n + (x.overRpo || 0), 0);
   const noBackup = d.systems.reduce((n, x) => n + Math.max(0, x.vms - x.protected), 0);
-  const extra = [...(overRpo ? [`${fmtInt(overRpo)} VM quá RPO.`] : []), ...(noBackup ? [`${fmtInt(noBackup)} VM chưa có bản backup.`] : [])];
+  const gaps = d.systems.reduce((n, x) => n + drGaps(x).length, 0);
+  const extra = [...(gaps ? [`${fmtInt(gaps)} VM có job và catalog không khớp: kiểm tra trên NetBackup trước khi dựa vào bản đó để khôi phục.`] : []), ...(overRpo ? [`${fmtInt(overRpo)} VM quá RPO.`] : []), ...(noBackup ? [`${fmtInt(noBackup)} VM chưa có bản backup.`] : [])];
   if (lv === 'ok') return uiVerdict('ok', meta, 'Diễn tập còn hạn; VM có backup đều có bản immutable.', extra, 'Kết luận khôi phục và DR');
   const parts = [[s.drillDue, 'hệ thống mức 1–2 cần diễn tập khôi phục (quá hạn, không đạt hoặc chưa có)'], [s.noImmutable, 'hệ thống thiếu bản immutable'], [s.vcsaIssues, 'VCSA có vấn đề']]
     .filter(([n]) => n).map(([n, t]) => `${fmtInt(n)} ${t}`);
@@ -102,7 +108,7 @@ function drRender(mount, deep, keep) {
         <div class="hm-detail" id="drDetail" aria-live="polite">${uiEmpty('Chọn một hệ thống ở danh sách bên trái.')}</div></section>`
         : d.systems.length ? uiNoMatch(d.systems.length, 'data-dr-clear', 'hệ thống') : uiEmpty('Chưa có hệ thống — tạo ở Tài sản & Tuân thủ → Hệ thống & Owner.') })}
     <details class="chart-table"><summary>Cách tính</summary><p class="muted-sub">RPO theo mức quan trọng (${[1, 2, 3, 4].map(k => `mức ${k}: ${uiNumber(d.rpo[k])} giờ`).join(', ')}; sửa ở Cài đặt → Ngưỡng backup).
-        Bản khôi phục được lấy từ catalog NetBackup 8 ngày gần nhất (${uiNumber(s.catalogClients)} client); diễn tập mức 1–2 tối thiểu 12 tháng / lần.</p></details>
+        Bản khôi phục được lấy từ catalog NetBackup 8 ngày gần nhất (${uiNumber(s.catalogClients)} client), so với job thành công gần nhất trong 30 ngày; diễn tập mức 1–2 tối thiểu 12 tháng / lần.</p></details>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Sắp đến hạn diễn tập</div>
       <p class="panel-sub">Hệ thống mức 1–2 có hạn diễn tập trong 60 ngày tới, đã quá hạn hoặc lần gần nhất không đạt.</p>
       <div class="table-scroll"><table class="data-table table-stack" data-ui-sort data-fold="3"><thead><tr><th>Tình trạng</th><th>Hệ thống</th><th class="num">Mức quan trọng</th><th>Diễn tập gần nhất</th><th>Hạn</th></tr></thead>
@@ -143,7 +149,7 @@ function drVmTable(s, lead = true) {
     <div class="table-scroll"><table class="data-table"><thead><tr><th>VM</th><th>Backup · immutable${uiInfo('Immutable (WORM): bản backup không sửa, không xoá được trước khi hết hạn, kể cả bằng tài khoản quản trị. Cần để khôi phục sau ransomware.', 'Immutable')}</th></tr></thead>
     <tbody>${s.vmRows.map(v => `<tr><td>${uiEntityLink('vm', v.vm, v.vcenterKey, false)}<span class="muted-sub mono">${esc(v.ip || '—')}</span></td>
       <td>${v.lastBackupAt ? `${uiDateTime(v.lastBackupAt, 'short')}<span class="muted-sub">cách đây ${uiNumber(v.hoursSince, 1)} giờ · ${uiNumber(v.copies)} bản${v.hoursSince > s.rpoHours ? ' — quá RPO' : ''}</span>` : `${uiLevelPill('bad')}<span class="muted-sub">Không có trong catalog</span>`}
-        ${v.immutable ? uiTag('WORM') : (v.lastBackupAt ? uiPill('warn', 'THEO DÕI', 'Không có bản bất biến') : '')}</td></tr>`).join('') || uiEmptyRow(2, 'Hệ thống chưa có VM.')}</tbody></table></div>`;
+        ${v.immutable ? uiTag('WORM') : (v.lastBackupAt ? uiPill('warn', 'THEO DÕI', 'Không có bản bất biến') : '')}${drGap(v) ? `<span class="muted-sub">${uiPill('warn', UI_LEVELS.warn[1])} Job và catalog không khớp: ${esc(drGap(v))}</span>` : ''}</td></tr>`).join('') || uiEmptyRow(2, 'Hệ thống chưa có VM.')}</tbody></table></div>`;
 }
 
 /* Hệ thống & Owner → system pane: the DR block of system `id` from a DR report `d` ('' when it is not in it). */

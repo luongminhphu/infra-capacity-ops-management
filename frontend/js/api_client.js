@@ -317,6 +317,7 @@
     'applyMeasured': _apiFn('POST', '/assets/dc/{asset_id}/apply-measured', ['asset_id'], 'dcAssets.applyMeasured'),
     'clearPrevTag': _apiFn('POST', '/assets/dc/{asset_id}/clear-prev-tag', ['asset_id'], 'dcAssets.clearPrevTag'),
     'deviceProfile': _apiFn('GET', '/assets/dc/{asset_id}/profile', ['asset_id'], 'dcAssets.deviceProfile'),
+    'restoreAsset': _apiFn('POST', '/assets/dc/{asset_id}/restore', ['asset_id'], 'dcAssets.restoreAsset'),
   };
 
   api.dr = {
@@ -885,6 +886,7 @@
     'updateLine': _apiFn('PUT', '/spend/plans/{plan_id}/lines/{line_id}', ['plan_id', 'line_id'], 'spendPlans.updateLine'),
     'usePrice': _apiFn('POST', '/spend/plans/{plan_id}/lines/{line_id}/use-price', ['plan_id', 'line_id'], 'spendPlans.usePrice'),
     'refreshPlan': _apiFn('POST', '/spend/plans/{plan_id}/refresh', ['plan_id'], 'spendPlans.refreshPlan'),
+    'restorePlan': _apiFn('POST', '/spend/plans/{plan_id}/restore', ['plan_id'], 'spendPlans.restorePlan'),
     'movePlan': _apiFn('POST', '/spend/plans/{plan_id}/{command}', ['plan_id', 'command'], 'spendPlans.movePlan'),
   };
 
