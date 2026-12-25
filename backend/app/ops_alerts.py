@@ -50,6 +50,21 @@ def chunks(new: List[Dict[str, Any]], resolved: List[OpsAlertState], limit: int 
     return out
 
 
+def mail_html(new: List[Dict[str, Any]], resolved: List[OpsAlertState]) -> str:
+    from .shared.mail_frame import b, button, join, page, pill, small, table
+    count = [f"{len(new)} cảnh báo mới"] if new else []
+    if resolved:
+        count.append(f"{len(resolved)} cảnh báo đã hết")
+    def what(it):
+        ip = next((str(f["value"]) for f in it.get("facts") or [] if f.get("label") == "IP"), "")
+        extra = f" · IP {ip}" if ip and ip not in it["title"] else ""          # same content as the text part: the detail stays in the app
+        return join(b(it["title"]), extra, "\n", small(inbox.SOURCE_LABELS.get(it.get("source"), "")))
+    rows = [(pill(it["level"], inbox.LEVEL_LABELS[it["level"]]), what(it)) for it in new]
+    rows += [(pill("ok", "ĐÃ HẾT"), join(b(r.title), "\n", small(inbox.SOURCE_LABELS.get(_source_of(r), "")))) for r in resolved]
+    return page("Cảnh báo vận hành", ", ".join(count), [table(("Mức", "Vấn đề"), rows, nowrap=(0,)), button("Mở danh sách sự cố", "/#/incidents")],
+                "Thư tự động từ ICO. Bạn nhận vì nằm trong kênh cảnh báo vận hành. Đổi người nhận: Cài đặt → Cảnh báo.")
+
+
 def messages(new: List[Dict[str, Any]], resolved: List[OpsAlertState], limit: int = 1900) -> List[str]:
     return [text for text, _, _ in chunks(new, resolved, limit)]
 
@@ -118,7 +133,6 @@ def _deliveries(db: Session, ch, to_new, to_resolve, post, mail):
             head, *lines = text.split("\n")
             out.append((lambda h=head, ls=lines: post(url, teams_payload(h, ls)), n, r))
         return out
-    import html
     from .spend.notify import NotifyError, parse_recipients, smtp_settings
     to = parse_recipients(ch.recipients)
     if not to:
@@ -128,13 +142,12 @@ def _deliveries(db: Session, ch, to_new, to_resolve, post, mail):
         raise NotifyError(mailer.SMTP_MISSING)
     subject = f"[ICO] Cảnh báo vận hành: {len(to_new)} mới, {len(to_resolve)} đã hết"
 
-    def send_mail(text):
-        body = "".join(f"<p style='margin:2px 0'>{html.escape(ln)}</p>" for ln in text.split("\n"))
+    def send_mail(text, n, r):
         try:
-            mail(cfg, to, subject, text, f"<div style='font-family:Arial,sans-serif;font-size:13px'>{body}</div>")
+            mail(cfg, to, subject, text, mail_html(n, r))
         except mailer.MailError as exc:
             raise NotifyError(str(exc)) from None
-    return [(lambda t=text: send_mail(t), n, r) for text, n, r in chunks(to_new, to_resolve, MAIL_LIMIT, str, "ICO — cảnh báo vận hành")]
+    return [(lambda t=text, n=n, r=r: send_mail(t, n, r), n, r) for text, n, r in chunks(to_new, to_resolve, MAIL_LIMIT, str, "ICO — cảnh báo vận hành")]
 
 
 _run_lock = threading.Lock()

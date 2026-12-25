@@ -11,7 +11,6 @@ outbox that sends it once per recipient per month.
   claim leaves it "sending" and it is never resent (at most once). dry_run keeps the rows as "preview"."""
 import datetime as dt
 import hashlib
-import html
 import logging
 import re
 from collections import Counter
@@ -23,6 +22,7 @@ from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..shared import blobstore, mailer
+from ..shared.mail_frame import button, p, page
 from ..timeutil import to_vn_str
 from .models import MonthlyReportConfig, MonthlyReportNotice, MonthlyReportRun
 
@@ -344,9 +344,11 @@ def _deliver(db: Session, run: MonthlyReportRun, recipients: List[str], send, no
     def message():
         text = (f"{run.headline or ''}\n\nBáo cáo đầy đủ ở file PDF đính kèm (cũng có trong Kho báo cáo của ICO).\n"
                 "Email gửi tự động mỗi tháng — đổi người nhận ở Cài đặt → Cảnh báo → Báo cáo tháng.")
-        body = "".join(f"<p>{html.escape(p)}</p>" for p in text.split("\n") if p)
         return (f"[ICO] Báo cáo vận hành tháng {label(run.month)}", text,
-                f"<div style='font-family:Arial,sans-serif;font-size:13px'>{body}</div>",
+                page("Báo cáo tháng", f"Báo cáo vận hành tháng {label(run.month)}",
+                     [p(run.headline or ""), p("Báo cáo đầy đủ ở file PDF đính kèm, cũng có trong Kho báo cáo của ICO."),
+                      button("Mở Kho báo cáo", "/#/docs/archive")],
+                     "Thư tự động mỗi tháng từ ICO. Đổi người nhận: Cài đặt → Cảnh báo → Báo cáo tháng.", doc="monthly"),
                 [(filename(run.month), pdf_of(run), "application/pdf")])
     return deliver_notices(db, MonthlyReportNotice.month, run.month, recipients, "ICO – Báo cáo tháng", message, send, now)
 

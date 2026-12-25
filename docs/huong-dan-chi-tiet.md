@@ -448,6 +448,9 @@ Mọi file xuất của app ở một chỗ, chia theo nhóm. Ngoài các báo c
   - Excel dùng cùng mã: logo, tiêu đề, dòng *Mã tài liệu · Phiên bản · Phân loại* ở ba dòng đầu; khi in là khổ A4, chân trang có mã, mức phân loại, số trang và
     dòng tiêu đề bảng lặp lại ở mỗi trang. Bảng quá rộng thì in thành 2–3 trang ngang thay vì chữ quá nhỏ. Ngày giờ là ô ngày thật theo giờ Việt Nam, lọc và
     sắp xếp được. File dữ liệu (bảng đang xem, mẫu nhập, BOM) chỉ có mức phân loại, không có mã.
+  - Email ICO gửi (cảnh báo, nhắc hạn, rà soát owner, báo cáo tháng, bản tin tuần) và bản nháp .eml dùng một khung: logo, tiêu đề, bảng có mức trạng thái, IP cạnh tên VM, nút mở
+    ICO, mức phân loại ở chân. Trên điện thoại, bảng rộng xếp thành từng mục. Logo nằm trong email, không tải từ Internet. Email không có mã tài liệu. Nút chỉ hiện khi đã
+    khai `PUBLIC_URL`.
   - Mã đi theo quy tắc `ITD-Loại-Lĩnh vực-Số`, ví dụ `ITD-BC-BK-01`. Loại: QT quy trình, HD hướng dẫn, BM biểu mẫu, BC báo cáo. Lĩnh vực: HT vận
     hành hạ tầng, BK backup, AT an toàn thông tin, TS tài sản, HS hệ thống và owner, TC tài chính.
   - Bốn mức: CÔNG KHAI, NỘI BỘ, HẠN CHẾ (mặc định), BẢO MẬT. Mức phân loại chỉ là nhãn trên tài liệu, không đổi ai được tải báo cáo.

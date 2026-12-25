@@ -4,7 +4,6 @@ Excel, so no Opex contract code can reach the reader. The draft is an .eml file 
 The grouping is dc_assets.recommend()["action"]: "must" also covers devices whose warranty is only unknown, so asking to
 replace every "must" would be wrong."""
 import datetime as dt
-import html
 from typing import Any, Dict, List, Sequence, Tuple
 
 from . import excel_dc_aged, report_dc_aged
@@ -14,6 +13,7 @@ from .owners.service import norm_email
 from .pdf_kit import short_date, vn
 from .shared import mailer
 from .shared.filetype import XLSX
+from .shared.mail_frame import h2, p, page, table, ul
 
 MAX_ROWS = 30                       # device rows in the body; the attached Excel has all of them
 MAX_TO, MAX_CC, MAX_HEADER = 10, 20, 1000
@@ -66,15 +66,6 @@ def clean(data: Dict[str, Any], today: dt.date) -> Dict[str, Any]:
 
 def _qty(rows: Sequence[Dict[str, Any]]) -> int:
     return sum(x["qty"] or 1 for x in rows)
-
-
-def _table(head: Sequence[str], rows: Sequence[Sequence[Any]], num: Sequence[int] = (), nowrap: Sequence[int] = ()) -> str:
-    def cell(tag: str, i: int, v: Any, extra: str = "") -> str:
-        style = f"padding:6px 9px;border:1px solid #D5DCE6;vertical-align:top;text-align:{'right' if i in num else 'left'}{extra}"
-        return f"<{tag} style='{style}'>{html.escape(str(v)).replace(chr(10), '<br>')}</{tag}>"
-    out = "".join(cell("th", i, h, ";background:#0B2D5C;color:#FFFFFF") for i, h in enumerate(head))
-    body = "".join("<tr>" + "".join(cell("td", i, v, ";white-space:nowrap" if i in nowrap else "") for i, v in enumerate(r)) + "</tr>" for r in rows)
-    return f"<table cellpadding='0' cellspacing='0' style='border-collapse:collapse;font-size:13px;margin:0 0 14px'><tr>{out}</tr>{body}</table>"
 
 
 def _facts(d: Dict[str, Any]) -> List[str]:
@@ -136,17 +127,14 @@ def render(d: Dict[str, Any], opts: Dict[str, Any], sender: str) -> Tuple[str, s
     for kind, first, *rest in (b for b in doc if b[1]):
         if kind == "t":
             text.append("\n".join(" | ".join(str(v).replace("\n", " · ") for v in r) for r in (first, *rest[0])))
-            body.append(_table(first, *rest))
+            body.append(table(first, *rest))
         elif kind == "ul":
             text.append("\n".join(f"- {t}" for t in first))
-            lis = "".join(f"<li style='margin:0 0 4px'>{html.escape(t).replace(chr(10), '<br>')}</li>" for t in first)
-            body.append(f"<ul style='margin:0 0 12px;padding-left:20px'>{lis}</ul>")
+            body.append(ul(first))
         else:
-            style = "margin:18px 0 8px;font-size:15px;font-weight:bold;color:#0B2D5C" if kind == "h" else "margin:0 0 12px"
             text.append(first)
-            body.append(f"<p style='{style}'>{html.escape(first).replace(chr(10), '<br>')}</p>")
-    return subject, "\n\n".join(text), ("<div style='font-family:Arial,sans-serif;font-size:14px;color:#1F2A37;line-height:1.5'>"
-                                        + "".join(body) + "</div>")
+            body.append(h2(first) if kind == "h" else p(first))
+    return subject, "\n\n".join(text), page("Trình duyệt thiết bị Data Center", "", body, doc="dc-aged", width=900)
 
 
 def eml(d: Dict[str, Any], opts: Dict[str, Any], sender: str) -> bytes:

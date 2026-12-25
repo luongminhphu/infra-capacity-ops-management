@@ -10,7 +10,6 @@ Idempotency (what if it runs twice?):
   and retried next round, up to MAX_ATTEMPTS. dry_run campaigns keep the e-mails as "preview" and never send.
 """
 import datetime as dt
-import html
 import json
 import logging
 import re
@@ -20,10 +19,12 @@ from sqlalchemy import and_, case, func, not_, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from .. import vm_ip
 from ..cmdb.models import Ci
 from ..config import get_settings
 from ..models import AuditLog
 from ..shared import mailer
+from ..shared.mail_frame import b, button, join, p, page, public_url, small, table, vm as vm_cell
 from .models import ReviewCampaign, ReviewItem, ReviewNotice, System, SystemMember
 
 logger = logging.getLogger("vco.owners.review")
@@ -218,6 +219,7 @@ def _build_items(db: Session, c: ReviewCampaign, today: dt.date, due: dt.date, b
 def _open_notices(db: Session, c: ReviewCampaign, rows: List[dict], now: dt.datetime) -> int:
     """One "open" e-mail per owner of `rows`; returns the number of owners."""
     by_owner: Dict[str, List[dict]] = {}
+    rows = vm_ip.attach(db, [dict(r) for r in rows], vm_key="vm_name", vc_key="vcenter_key")
     for r in rows:
         if r["owner_email"]:
             by_owner.setdefault(r["owner_email"], []).append(r)
@@ -359,14 +361,20 @@ def close_parent(db: Session, c: ReviewCampaign, by: str, now: Optional[dt.datet
 
 
 # ---------------------------------------------------------------- e-mail
+def portal_path(campaign_id: int) -> str:
+    return f"/#/owner/review/{campaign_id}"
+
+
 def portal_link(campaign_id: int) -> str:
-    base = get_settings().public_base()
-    return f"{base}/#/owner/review/{campaign_id}" if base else ""
+    return public_url(portal_path(campaign_id))
+
+
+WHY = ("Thư tự động từ ICO, dùng cho rà soát tài sản và quyền truy cập theo ISO/IEC 27001:2022, Phụ lục A 5.9 và A 5.18. "
+       "Email này không chứa liên kết đăng nhập; ICO yêu cầu đăng nhập bằng tài khoản công ty.")
 
 
 def build_open_email(c: ReviewCampaign, items: List[dict]) -> Tuple[str, str, str]:
     """(subject, text, html) of the e-mail of one owner. Every value from vCenter / users is HTML-escaped; no login token."""
-    e = html.escape
     due = c.due_at.strftime("%d/%m/%Y")
     items = sorted(items, key=lambda r: (not r["flagged"], r["system_code"] or "", r["vm_name"].lower()))
     flagged = sum(1 for r in items if r["flagged"])
@@ -380,33 +388,22 @@ def build_open_email(c: ReviewCampaign, items: List[dict]) -> Tuple[str, str, st
     text = [intro, "", f"Tổng: {_vn(tot['vcpu'])} vCPU · {_vn(tot['ramGB'])} GB RAM · {_vn(tot['diskProvGB'])} GB disk", ""]
     for r, s in zip(items[:MAX_ROWS_IN_MAIL], sig[:MAX_ROWS_IN_MAIL]):
         why = "; ".join(json.loads(r["reasons"]))
-        text.append(f"- {r['vm_name']} ({r['system_code'] or '—'}): {_vn(s.get('vcpu'))} vCPU, {_vn(s.get('ramGB'))} GB RAM"
+        text.append(f"- {r['vm_name']}{' · ' + r['ip'] if r.get('ip') else ''} ({r['system_code'] or '—'}): {_vn(s.get('vcpu'))} vCPU, {_vn(s.get('ramGB'))} GB RAM"
                     + (f" — NÊN RÀ: {why}" if why else ""))
     if len(items) > MAX_ROWS_IN_MAIL:
         text.append(f"… và {len(items) - MAX_ROWS_IN_MAIL} VM khác (xem trên ICO).")
     text += ["", f"Xác nhận trên ICO: {link}" if link else "Xác nhận trên ICO: đăng nhập ICO bằng tài khoản Microsoft → Cổng Owner.",
              "Email này không chứa liên kết đăng nhập; ICO yêu cầu đăng nhập bằng tài khoản công ty."]
-    td = "padding:6px 8px;border-bottom:1px solid #CED5DE;vertical-align:top"
-    rows = "".join(
-        f"<tr><td style='{td}'><b>{e(r['vm_name'])}</b><br><span style='color:#465F83'>{e(r['vcenter_key'])}</span></td>"
-        f"<td style='{td}'>{e(r['system_code'] or '—')}<br><span style='color:#465F83'>{e(r['system_name'] or '')}</span></td>"
-        f"<td style='{td};text-align:right'>{e(_vn(s.get('vcpu')))}</td><td style='{td};text-align:right'>{e(_vn(s.get('ramGB')))}</td>"
-        f"<td style='{td};text-align:right'>{e(_vn(s.get('diskProvGB')))}</td>"
-        f"<td style='{td}'>{('<b style=' + chr(34) + 'color:#9A3412' + chr(34) + '>Nên rà</b>: ' + e('; '.join(json.loads(r['reasons'])))) if r['flagged'] else 'Đang dùng bình thường'}</td></tr>"
-        for r, s in zip(items[:MAX_ROWS_IN_MAIL], sig[:MAX_ROWS_IN_MAIL]))
-    more = f"<p style='color:#465F83'>… và {len(items) - MAX_ROWS_IN_MAIL} VM khác — xem đủ trên ICO.</p>" if len(items) > MAX_ROWS_IN_MAIL else ""
-    button = (f"<p><a href=\"{e(link)}\" style='display:inline-block;background:#165AB8;color:#FFFFFF;padding:10px 18px;"
-              f"border-radius:6px;text-decoration:none;font-weight:bold'>Xác nhận trên ICO</a></p>") if link else \
-        "<p><b>Xác nhận trên ICO:</b> đăng nhập ICO bằng tài khoản Microsoft → Cổng Owner.</p>"
-    body = (f"<div style='font-family:Arial,sans-serif;font-size:14px;color:#0B2D5C'>"
-            f"<p>{e(intro)}</p>"
-            f"<p><b>Tổng tài nguyên:</b> {e(_vn(tot['vcpu']))} vCPU · {e(_vn(tot['ramGB']))} GB RAM · {e(_vn(tot['diskProvGB']))} GB disk</p>"
-            f"<table style='border-collapse:collapse;font-size:13px' cellspacing='0'><tr>"
-            f"<th style='{td};text-align:left'>VM</th><th style='{td};text-align:left'>Hệ thống</th><th style='{td}'>vCPU</th>"
-            f"<th style='{td}'>RAM (GB)</th><th style='{td}'>Disk (GB)</th><th style='{td};text-align:left'>Tín hiệu</th></tr>"
-            f"{rows}</table>{more}{button}"
-            f"<p style='color:#465F83;font-size:12px'>Email này không chứa liên kết đăng nhập; ICO yêu cầu đăng nhập bằng tài khoản công ty. "
-            f"Hạn xác nhận: {e(due)}.</p></div>")
+    rows = [(vm_cell(r["vm_name"], r.get("ip"), r["vcenter_key"]), join(r["system_code"] or "—", "\n", small(r["system_name"] or "")),
+             _vn(s.get("vcpu")), _vn(s.get("ramGB")), _vn(s.get("diskProvGB")),
+             join(b("Nên rà: "), "; ".join(json.loads(r["reasons"]))) if r["flagged"] else "Đang dùng bình thường")
+            for r, s in zip(items[:MAX_ROWS_IN_MAIL], sig[:MAX_ROWS_IN_MAIL])]
+    body = page(f"Rà soát hệ thống, kỳ {c.period_label}", f"Xác nhận {len(items)} VM trước {due}", [
+        p(intro), p(b("Tổng tài nguyên:"), f" {_vn(tot['vcpu'])} vCPU · {_vn(tot['ramGB'])} GB RAM · {_vn(tot['diskProvGB'])} GB disk"),
+        table(("VM", "Hệ thống", "vCPU", "RAM (GB)", "Disk (GB)", "Ghi nhận"), rows, num=(2, 3, 4)),
+        p(f"… và {len(items) - MAX_ROWS_IN_MAIL} VM khác, xem đủ trên ICO.") if len(items) > MAX_ROWS_IN_MAIL else "",
+        button("Xác nhận trên ICO", portal_path(c.id)) or p(b("Xác nhận trên ICO:"), " đăng nhập ICO bằng tài khoản Microsoft → Cổng Owner.")],
+        WHY, doc="review")
     return subject, "\n".join(text), body
 
 
@@ -632,26 +629,21 @@ def _add_notice(db: Session, c: ReviewCampaign, recipient: str, kind: str, mail:
     return True
 
 
-def _mail(title: str, intro: str, items: List[ReviewItem], c: ReviewCampaign, extra: str = "") -> Tuple[str, str, str]:
-    e = html.escape
+def _mail(title: str, intro: str, items: List[ReviewItem], c: ReviewCampaign, ips: Dict[int, str], extra: str = "") -> Tuple[str, str, str]:
     link = portal_link(c.id)
-    lines = [intro, ""] + [f"- {i.vm_name} ({i.system_code or '—'}){' — owner ' + i.owner_email if i.owner_email else ''}"
+    lines = [intro, ""] + [f"- {i.vm_name}{' · ' + ips[i.id] if ips.get(i.id) else ''} ({i.system_code or '—'}){' — owner ' + i.owner_email if i.owner_email else ''}"
                            for i in items[:MAX_ROWS_IN_MAIL]]
     if len(items) > MAX_ROWS_IN_MAIL:
         lines.append(f"… và {len(items) - MAX_ROWS_IN_MAIL} VM khác.")
     if extra:
         lines += ["", extra]
     lines += ["", f"Xác nhận trên ICO: {link}" if link else "Xác nhận trên ICO: đăng nhập ICO → Cổng Owner."]
-    td = "padding:6px 8px;border-bottom:1px solid #CED5DE;vertical-align:top"
-    rows = "".join(f"<tr><td style='{td}'><b>{e(i.vm_name)}</b></td><td style='{td}'>{e(i.system_code or '—')} {e(i.system_name or '')}</td>"
-                   f"<td style='{td}'>{e(i.owner_email or '—')}</td></tr>" for i in items[:MAX_ROWS_IN_MAIL])
-    button = (f"<p><a href=\"{e(link)}\" style='display:inline-block;background:#165AB8;color:#FFFFFF;padding:10px 18px;"
-              f"border-radius:6px;text-decoration:none;font-weight:bold'>Xác nhận trên ICO</a></p>") if link else ""
-    body = (f"<div style='font-family:Arial,sans-serif;font-size:14px;color:#0B2D5C'><p>{e(intro)}</p>"
-            f"{f'<p><b>{e(extra)}</b></p>' if extra else ''}"
-            f"<table style='border-collapse:collapse;font-size:13px' cellspacing='0'><tr><th style='{td};text-align:left'>VM</th>"
-            f"<th style='{td};text-align:left'>Hệ thống</th><th style='{td};text-align:left'>Owner</th></tr>{rows}</table>{button}"
-            f"<p style='color:#465F83;font-size:12px'>Email này không chứa liên kết đăng nhập.</p></div>")
+    body = page(f"Rà soát hệ thống, kỳ {c.period_label}", title.replace("[ICO] ", ""), [
+        p(intro), p(b(extra)) if extra else "",
+        table(("VM", "Hệ thống", "Owner"), [(vm_cell(i.vm_name, ips.get(i.id)), join(i.system_code or "—", "\n", small(i.system_name or "")), i.owner_email or "—")
+                                            for i in items[:MAX_ROWS_IN_MAIL]]),
+        p(f"… và {len(items) - MAX_ROWS_IN_MAIL} VM khác.") if len(items) > MAX_ROWS_IN_MAIL else "",
+        button("Xác nhận trên ICO", portal_path(c.id))], WHY, doc="review")
     return title, "\n".join(lines), body
 
 
@@ -670,6 +662,8 @@ def advance(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, int]:
         due = c.due_at.strftime("%d/%m/%Y")
         open_items = db.query(ReviewItem).filter(ReviewItem.campaign_id == c.id, ReviewItem.owner_email.isnot(None),
                                                  ReviewItem.decision.is_(None)).order_by(ReviewItem.vm_name).all()
+        index = vm_ip.index(db)
+        ips = {i.id: vm_ip.ip_of(index, i.vm_name, i.vcenter_key) for i in open_items}
         if stage in ("reminder1", "reminder2"):
             by_owner: Dict[str, List[ReviewItem]] = {}
             for it in open_items:
@@ -678,7 +672,7 @@ def advance(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, int]:
                 lead = "Nhắc lần cuối" if stage == "reminder2" else "Nhắc rà soát"
                 title = f"[ICO] {lead} {c.period_label} — còn {len(its)} VM chưa xác nhận, hạn {due}"
                 intro = f"Kỳ rà soát {c.period_label} còn {len(its)} VM của bạn chưa được xác nhận. Hạn: {due}."
-                out["reminders"] += _add_notice(db, c, email, stage, _mail(title, intro, its, c), len(its), now)
+                out["reminders"] += _add_notice(db, c, email, stage, _mail(title, intro, its, c, ips), len(its), now)
         elif stage == "escalation":
             sys_ids = {i.system_id for i in open_items if i.system_id}
             managers = dict(db.query(System.id, System.manager_email).filter(System.id.in_(sys_ids))) if sys_ids else {}
@@ -694,7 +688,7 @@ def advance(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, int]:
                 title = f"[ICO] Rà soát {c.period_label} quá hạn — {len(its)} VM chưa được owner xác nhận"
                 intro = (f"Kỳ rà soát {c.period_label} đã đến hạn {due}. {len(its)} VM của nhóm bạn quản lý (owner: {owners}) "
                          f"chưa được xác nhận. Đề nghị nhắc owner hoặc xác nhận thay trước khi kỳ đóng.")
-                out["escalations"] += _add_notice(db, c, email, "escalation", _mail(title, intro, its, c), len(its), now)
+                out["escalations"] += _add_notice(db, c, email, "escalation", _mail(title, intro, its, c, ips), len(its), now)
             if missing:
                 out["missingManager"] += len(missing)
                 if infra:
@@ -702,7 +696,7 @@ def advance(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, int]:
                     intro = (f"Kỳ rà soát {c.period_label} đã đến hạn {due}. {len(missing)} VM chưa được xác nhận và hệ thống của chúng "
                              f"chưa khai quản lý trực tiếp, nên email leo thang gửi về team hạ tầng.")
                     out["escalations"] += _add_notice(db, c, infra, "escalation",
-                                                      _mail(title, intro, missing, c, "Cảnh báo: thiếu quản lý trực tiếp — bổ sung ở Hệ thống & Owner."),
+                                                      _mail(title, intro, missing, c, ips, "Cảnh báo: thiếu quản lý trực tiếp — bổ sung ở Hệ thống & Owner."),
                                                       len(missing), now)
                 else:
                     logger.warning("Review %s: %d VM escalated without manager and REVIEW_INFRA_EMAIL is empty", c.period_label, len(missing))
@@ -713,7 +707,7 @@ def advance(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, int]:
                 title = f"[ICO] Đóng kỳ rà soát {c.period_label} — {len(open_items)} VM chờ team hạ tầng xác nhận"
                 intro = (f"Kỳ rà soát {c.period_label} đã đóng. {len(open_items)} VM chưa có quyết định của owner, "
                          f"chờ team hạ tầng xác nhận (Trang chủ → Inbox, nguồn Rà soát owner).")
-                _add_notice(db, c, infra, "closing", _mail(title, intro, open_items, c), len(open_items), now)
+                _add_notice(db, c, infra, "closing", _mail(title, intro, open_items, c, ips), len(open_items), now)
             db.add(AuditLog(username="system", action="owners.review.close",
                             detail=json.dumps({"period": c.period_label, "undecided": len(open_items)})))
         db.commit()
@@ -800,7 +794,6 @@ def summary(db: Session, c: ReviewCampaign) -> Dict[str, Any]:
         o = per_owner.setdefault(i.owner_email, {"items": 0, "decided": 0})
         o["items"] += 1
         o["decided"] += bool(i.decision)
-    from .. import vm_ip
     vm_ip.attach(db, rows)
     extra: Dict[str, Any] = {}
     if c.batched:

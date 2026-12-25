@@ -5,13 +5,13 @@
 * E-mail headers drop CR/LF; the HTML part escapes every value.
 * Error messages returned to the UI / log never contain the webhook URL or the password.
 """
-import html
 import re
 from dataclasses import dataclass
 from typing import Callable, Iterable, List, Optional, Sequence
 
 from .. import secrets_box
 from ..shared import mailer
+from ..shared.mail_frame import b, join, link as mail_link, p, page, small, table
 from .models import SpendNotifyChannel, SpendSmtpConfig
 from .service import EMAIL_RE
 
@@ -132,18 +132,13 @@ def email_content(lines: Sequence[ReminderLine], test: bool = False):
         facts = [f"hết hạn {ln.end_date} ({_days(ln.days_left)})", ln.amount, f"phụ trách {ln.owner}" if ln.owner else ""]
         text.append(f"- {ln.code} — {ln.title}" + (f" ({ln.vendor})" if ln.vendor else "") + ": "
                     + ", ".join(f for f in facts if f) + (f"\n  {ln.link}" if ln.link else ""))
-    e = html.escape
-    rows = "".join(
-        f"<tr><td style='padding:4px 8px'><b>{e(ln.code)}</b></td><td style='padding:4px 8px'>{e(ln.title)}</td>"
-        f"<td style='padding:4px 8px'>{e(ln.vendor)}</td><td style='padding:4px 8px'>{e(ln.end_date)}<br><small>{e(_days(ln.days_left))}</small></td>"
-        f"<td style='padding:4px 8px;text-align:right'>{e(ln.amount)}</td><td style='padding:4px 8px'>{e(ln.owner)}</td>"
-        f"<td style='padding:4px 8px'>{('<a href=' + chr(34) + e(ln.link) + chr(34) + '>Mở</a>') if ln.link else ''}</td></tr>"
-        for ln in lines)
-    table = ("<table style='border-collapse:collapse;font-size:13px' border='1' cellspacing='0'><tr>"
-             "<th>Mã</th><th>Dịch vụ</th><th>Nhà cung cấp</th><th>Hết hạn</th><th>Số tiền</th><th>Phụ trách</th><th></th></tr>"
-             + rows + "</table>") if lines else ""
-    body_html = f"<div style='font-family:Arial,sans-serif'><p>{e(intro)}</p>{table}</div>"
-    return subject, "\n".join(text), body_html
+    body = [p(intro)]
+    if lines:
+        body.append(table(("Mã", "Dịch vụ", "Hết hạn", "Số tiền", "Phụ trách"),
+                          [(b(ln.code), join(ln.title, *(("\n", small(ln.vendor)) if ln.vendor else ()), *(("\n", mail_link("Mở trên ICO", ln.link)) if ln.link else ())),
+                            join(b(ln.end_date), "\n", small(_days(ln.days_left))), ln.amount, ln.owner) for ln in lines], num=(3,), nowrap=(0, 2)))
+    return subject, "\n".join(text), page("Nhắc gia hạn", subject.replace("[ICO] ", ""), body,
+                                          "Thư tự động từ ICO. Đổi người nhận: Cài đặt → Ngưỡng & thông báo → Chi phí & nhắc hạn.")
 
 
 # ---------------------------------------------------------------- transport

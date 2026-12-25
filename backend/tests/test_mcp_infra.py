@@ -93,7 +93,7 @@ def test_masking_keeps_enums_and_hides_names_emails_and_phrases(infra):
     db.commit()
     db.close()
     inc = _ok(infra, tok, "ico_open_incidents")
-    row = inc["incidents"][0]
+    row = next(r for r in inc["incidents"] if (r["ci"] or {}).get("id") == vm)      # other tests may leave incidents behind
     assert row["status"] == "open" and row["level"] == "crit" and row["source"] == "health"      # enums untouched
     assert "Web Server 01" not in json.dumps(inc) and "<host:" in row["title"] and "<host:" in row["ci"]["name"]
     assert "(active node)" not in row["title"] and row["ci"]["id"] == vm and row["ci"]["type"] == "vm"

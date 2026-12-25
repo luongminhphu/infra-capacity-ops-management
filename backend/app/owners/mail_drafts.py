@@ -20,9 +20,9 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from sqlalchemy.orm import Session
 
-from ..config import get_settings
 from ..models import AuditLog, User
 from ..shared import mailer
+from ..shared.mail_frame import Html, add_html, link as mail_link, p, page, public_url
 from . import inventory, review
 from .models import OwnerMailTemplate
 
@@ -137,8 +137,7 @@ def reset_template(db: Session, user: User) -> Dict[str, Any]:
 
 # ---------------------------------------------------------------- recipients
 def portal_link() -> str:
-    base = get_settings().public_base()
-    return f"{base}/#/owner" if base else ""
+    return public_url("/#/owner")
 
 
 def clean_period(period: Optional[str], due: Optional[str], today: Optional[dt.date] = None) -> Tuple[str, dt.date]:
@@ -264,11 +263,9 @@ def render(tpl: Dict[str, Any], o: Dict[str, Any], period: str, due: dt.date, se
             continue
         h = _fill(html.escape(block.strip("\n")), values, html.escape)
         if link:
-            esc_link = html.escape(link)
-            h = h.replace(esc_link, f"<a href=\"{esc_link}\">{esc_link}</a>")
-        paras.append(f"<p style='margin:0 0 12px'>{h.replace(chr(10), '<br>')}</p>")
-    body = f"<div style='font-family:Arial,sans-serif;font-size:14px;color:#0B2D5C;line-height:1.5'>{''.join(paras)}</div>"
-    return subject, text, body
+            h = h.replace(html.escape(link), mail_link(link, link))
+        paras.append(p(Html(h.replace("\n", "<br>"))))
+    return subject, text, page(f"Rà soát hệ thống, kỳ {period}", "", paras, doc="review")
 
 
 # ---------------------------------------------------------------- .eml
@@ -297,7 +294,7 @@ def build_eml(to: str, cc: Sequence[str], subject: str, text: str, body: str, sm
     msg["Subject"] = subject
     msg["X-Unsent"] = "1"                   # open as a draft (Outlook)
     msg.set_content(text, cte="base64")              # base64, not quoted-printable: no soft line breaks for a client to mangle
-    msg.add_alternative(body, subtype="html", cte="base64")
+    add_html(msg, body, cte="base64")
     for data, maintype, subtype, filename in attachments:
         msg.add_attachment(data, maintype=maintype, subtype=subtype, filename=filename)
     return bytes(msg)
