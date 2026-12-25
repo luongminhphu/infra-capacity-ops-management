@@ -168,7 +168,7 @@ def test_blocking_and_non_blocking_events(db, world):
     db.add(OpsEventOpen(source="config", event_key="k1", ci_id=world["esxA"], level="crit", title="Lệch cấu hình", opened_at=NOW, last_seen=NOW))
     db.commit()
     r = run(db)
-    assert [x["level"] for x in r["reasons"] if x["kind"] == "incident"] == ["bad"] and r["verdict"]["code"] == "review"
+    assert [(x["kind"], x["level"]) for x in r["reasons"] if x["kind"] in ("incident", "target")] == [("target", "bad")] and r["verdict"]["code"] == "review"
     db.add(OpsEventOpen(source="hardware", event_key="k2", ci_id=world["esxA"], level="crit", title="PSU hỏng", opened_at=NOW, last_seen=NOW))
     db.commit()
     r = run(db)
@@ -320,3 +320,16 @@ def test_backup_off_vms_checked_only_for_datastore_target(db, world, monkeypatch
     assert [v["vm"] for v in r["vms"] if v["backup"]] == ["vm2"] and "1 VM tắt không kiểm backup." in [x["text"] for x in r["reasons"]]
     r = run(db, "datastore:vct:DS1")
     assert sorted(v["vm"] for v in r["vms"] if v["backup"]) == ["vm1", "vm2", "vm3", "vm4"] and not [x for x in r["reasons"] if "VM tắt" in x["text"]]
+
+
+def test_worst_event_on_the_target_gets_its_own_line_without_changing_the_verdict():
+    from app.prechange import calc
+    ha = {"source": "vcenter", "level": "crit", "title": "HA: host lỗi: esx02", "ciId": 1}
+    others = [{"source": "alarm", "level": "warn", "title": "Alarm CPU", "ciId": 1}, {"source": "vcenter", "level": "crit", "title": "VM mất kết nối", "ciId": 2}]
+    got = calc.event_reasons([*others, ha], {1}, target_cis={1})
+    assert got[0] == {"level": "bad", "kind": "target", "text": "Đang mở trên chính mục tiêu, mức VƯỢT NGƯỠNG: HA: host lỗi: esx02."}
+    assert [r["text"][:2] for r in got[1:]] == ["1 ", "1 "]          # one bad / crit left, one warn
+    assert calc.verdict(got)["code"] == calc.verdict(calc.event_reasons([*others, ha], {1}))["code"] == "review"
+    # a blocking crit keeps its own crit line, not a second one
+    disk = {"source": "hardware", "level": "crit", "title": "Ổ đĩa dự báo hỏng", "ciId": 1}
+    assert [r["level"] for r in calc.event_reasons([disk], {1}, target_cis={1})] == ["crit"]
