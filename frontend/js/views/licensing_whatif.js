@@ -60,9 +60,12 @@ function renderLicWhatifResult(r) {
     const ha = (c) => !c.haEligible ? uiTag('1 host') : c.haSurvives ? uiPill('ok', 'AN TOÀN', 'N+1 đạt') : uiPill('crit', 'VƯỢT NGƯỠNG', 'N+1 không đạt');
     return `<tr><td>${uiEntityLink('cluster', a.cluster, a.vcenterKey)}</td><td class="num">${b.hosts} → ${a.hosts}</td><td class="num">${b.vms} → ${a.vms}</td><td class="num">${pct(b.cpuPct)} → <b>${pct(a.cpuPct)}</b></td><td class="num">${pct(b.ramPct)} → <b>${pct(a.ramPct)}</b></td><td class="wrap">${ha(b)} → ${ha(a)}</td></tr>`;
   }).join('');
+  // demand only (what is short is in the table, and unknown while no entitlement is declared): a neutral tag, never a level
+  const licDelta = (x, name) => (x && x.delta ? `${x.delta > 0 ? '+' : ''}${szNum(x.delta)} core ${name}` : '');
+  const licText = [licDelta(d.vmwareCores, 'VMware'), [licDelta(d.wsStandardCores, 'Windows Standard'), licDelta(d.wsDatacenterCores, 'Windows Datacenter')].filter(Boolean).join(' hoặc ')].filter(Boolean).join(', ');
   const reasons = r.capacityVerdicts.flatMap(v => v.reasons.map(x => `${v.cluster}: ${x}`));
   return `<section class="sim-card sim-result">
-    <div class="lic-opt-head"><b>${esc(r.description)}</b> ${uiPill(...verdict)}</div>
+    <div class="lic-opt-head"><b>${esc(r.description)}</b> <span>${uiPill(...verdict)} ${uiTag(licText ? `Nhu cầu license: ${licText}` : 'Nhu cầu license không đổi')}</span></div>
     <div class="insight-box">${r.insights.map(x => `<div>• ${esc(x)}</div>`).join('')}${reasons.length ? `<div class="lic-reasons">${reasons.map(x => `<div>⚠ ${esc(x)}</div>`).join('')}</div>` : ''}</div>
     <div class="lic-2col lic-wi-stack">
       <div><h3 class="lic-h4">License trước → sau</h3><div class="table-scroll" role="region" tabindex="0" aria-label="License trước và sau"><table class="data-table lic-table"><thead><tr><th>Chỉ số</th><th class="num">Trước</th><th class="num">Sau</th><th class="num">Δ</th></tr></thead><tbody>

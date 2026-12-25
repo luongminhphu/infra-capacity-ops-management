@@ -770,7 +770,7 @@ def verdict(findings: List[Dict[str, Any]], readiness: str) -> Optional[str]:
     order = {"Storage": 0, "Nguyên nhân lỗi": 1}
     top = min(worst, key=lambda f: order.get(f["area"], 2))
     todo = "xử lý ngay" if sev == "critical" else "theo dõi"
-    rest = f"; còn {len(worst) - 1} nhóm vấn đề khác cần {todo}" if len(worst) > 1 else ""
+    rest = f"; còn {len(worst) - 1} phát hiện khác cần {todo}" if len(worst) > 1 else ""
     return f"{top['title']}{rest}."
 
 

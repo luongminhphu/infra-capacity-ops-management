@@ -31,7 +31,7 @@ async function renderDocsPage(keepCounts) {
   // the waiting-instalment count only changes with payments, not with the search box: reuse it then
   const [list, pend] = await Promise.allSettled([dbListBundles(),
     keepCounts ? Promise.resolve(dbState.pendingPayments) : api.spendPayments.allPayments({ query: { status: 'open', limit: 1 } }).then(r => (r.global || {}).missingDocs || 0)]);
-  if (list.status === 'fulfilled') { dbState.list = list.value.items.sort((a, b) => DB_ORDER.indexOf(a.status) - DB_ORDER.indexOf(b.status)); dbState.error = null; }
+  if (list.status === 'fulfilled') { dbState.list = dbSort(list.value.items); dbState.error = null; }
   else { dbState.list = []; dbState.error = list.reason.message; }
   dbState.pendingPayments = pend.status === 'fulfilled' ? pend.value : 0;
   const ai = await aiStatus();
@@ -39,6 +39,8 @@ async function renderDocsPage(keepCounts) {
   dbRenderList();
   await uiShowFirst(dbState.list.map(b => b.code), dbState.selected, dbOpen);
 }
+
+const dbSort = (items) => items.sort((a, b) => DB_ORDER.indexOf(a.status) - DB_ORDER.indexOf(b.status));
 
 function dbVerdict(list) {
   const pend = dbState.pendingPayments || 0;
@@ -353,9 +355,11 @@ function dbHistoryHtml(b) {
 
 /* Refresh the rows (status, counts, links) without redrawing the open detail pane. */
 async function dbReloadList() {
-  try { dbState.list = (await dbListBundles()).items; } catch (err) { return; }
+  try { dbState.list = dbSort((await dbListBundles()).items); } catch (err) { return; }
   const lb = $('#dbList');
   if (lb) { lb.innerHTML = dbState.list.map(dbRow).join(''); uiListSelect('#dbList', 'dbCode', dbState.selected); }
+  const old = lb && lb.closest('.sp-split').parentElement.firstElementChild;      // the conclusion counts the same rows
+  if (old && !old.matches('h2')) old.outerHTML = dbVerdict(dbState.list);
 }
 
 /* Thumbnails grid + item forms from dbState.items (kept in sync by dbRead before every structural edit). */

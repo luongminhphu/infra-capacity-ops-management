@@ -402,9 +402,23 @@ function itsmBind(mount) {
     if (f) { itsmFilterSet(mount, f.dataset.itsmFilter, f.value.trim()); return; }
     const pm = e.target.closest('[data-itsm-project]');
     if (pm) {
-      const body = { project: pm.dataset.itsmProject, systemId: pm.value ? Number(pm.value) : null };
-      try { await api.itsm.mapProject({ body }); renderItsmView(); }
-      catch (err) { uiAlert(err.message); }
+      const project = pm.dataset.itsmProject, was = itsmState.projects?.projects.find(p => p.project === project);
+      const save = async (systemId) => {
+        await api.itsm.mapProject({ body: { project, systemId } });
+        await renderItsmView();
+        document.querySelector(`[data-itsm-project="${CSS.escape(project)}"]`)?.focus();
+      };
+      if (!pm.value && was && was.system && was.how !== 'mapped') {
+        pm.value = String(was.system.id);
+        uiToast(`Dự án “${project}” khớp tự động theo mã / tên hệ thống nên không bỏ gán được. Muốn đổi thì chọn hệ thống khác.`);
+        return;
+      }
+      try {
+        await save(pm.value ? Number(pm.value) : null);
+        const back = !pm.value && itsmState.projects?.projects.find(p => p.project === project)?.system;
+        // only a person's own mapping can come back as it was; an automatic match returns by itself once the mapping is gone
+        uiToast(pm.value ? `Đã gán dự án “${project}” cho ${pm.selectedOptions[0].text}.` : `Đã bỏ gán dự án “${project}”.${back ? ` Dự án nay khớp tự động với ${back.name || back.code}.` : ''}`, { undo: () => save(was && was.system && was.how === 'mapped' ? was.system.id : null) });
+      } catch (err) { uiAlert(err.message); }
       return;
     }
     const l = e.target.closest('[data-itsm-label]');

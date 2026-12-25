@@ -36,9 +36,12 @@ function uiFlow(steps, { label = 'Các bước' } = {}) {
 const uiWide = () => matchMedia('(min-width: 1024px)').matches;
 const uiPhone = () => matchMedia('(max-width: 639px)').matches;
 /* Wide screens: open the selected item of a list, else the first. `paneSel` given → skip when the pane already shows that item. */
+let uiShowLink = '';      // the ?code= the page was entered with: opened once even when the list lacks it (the opener says "Không tìm thấy"), never swapped for the first row
 async function uiShowFirst(codes, selected, open, paneSel) {
-  if (!codes.length || !uiWide()) return;
-  const code = codes.includes(selected) ? selected : codes[0];
+  const link = uiShowLink;
+  uiShowLink = '';
+  const code = codes.includes(selected) || (link && link === selected) ? selected : codes[0];
+  if (!uiWide() || !code) return;
   if (paneSel && $(`${paneSel} .ui-dhead .muted-sub`)?.textContent === code) return;
   await open(code);
 }
@@ -689,6 +692,11 @@ function uiMoreMenu(items, label = 'Thêm thao tác', { text = 'Khác', icon = '
     const r = btn.nextElementSibling.getBoundingClientRect(), de = document.documentElement;
     const clip = wrap.closest('.hm-detail');      // a detail pane scrolls on its own: its edge clips the menu before the viewport does
     wrap.classList.toggle('ui-more-end', r.right > Math.min(de.clientWidth, clip ? clip.getBoundingClientRect().right : Infinity)); wrap.classList.toggle('ui-more-up', r.bottom > de.clientHeight);
+    // a table that scrolls cuts off whatever leaves it: pin the menu to the window there (a scroll closes it)
+    if (wrap.closest('.table-scroll')) {
+      const b = btn.getBoundingClientRect(), top = b.bottom + r.height + 4 > de.clientHeight ? Math.max(8, b.top - r.height - 4) : b.bottom + 4;
+      btn.nextElementSibling.style.cssText = `position:fixed;inset:${top}px auto auto ${Math.max(8, Math.min(b.left, de.clientWidth - r.width - 8))}px`;
+    }
     const its = items(wrap); if (its.length) its[at < 0 ? its.length - 1 : 0].focus();
   };
   document.addEventListener('click', (e) => {
@@ -696,6 +704,12 @@ function uiMoreMenu(items, label = 'Thêm thao tác', { text = 'Khác', icon = '
     if (btn) { if (btn.getAttribute('aria-expanded') === 'true') closeAll(); else open(btn, 0); return; }
     closeAll();
   });
+  document.addEventListener('scroll', () => {
+    const b = document.querySelector('.table-scroll .ui-more-btn[aria-expanded="true"]');
+    if (!b) return;
+    if (b.parentElement.contains(document.activeElement)) b.focus({ preventScroll: true });
+    closeAll();
+  }, true);
   // before the item's own handler: a dialog it opens gives the focus back to the menu button, not to an item that is hidden by then
   document.addEventListener('click', (e) => {
     const it = e.target.closest && e.target.closest('.ui-more-item');

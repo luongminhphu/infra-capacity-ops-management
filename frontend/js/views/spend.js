@@ -396,7 +396,7 @@ async function spRenderSpendSub() {
     return;
   }
   const want = uiHashParams().get('code') || '';
-  spState.selected = want;
+  spState.selected = uiShowLink = want;
   if (typeof cpxState !== 'undefined') cpxState.selected = want;
   if (typeof ctState !== 'undefined') ctState.selected = want;
   if (typeof ppState !== 'undefined') ppState.selected = want;
@@ -412,7 +412,7 @@ async function spRenderSpendSub() {
   if (spState.sub === 'renovations' && typeof renderRenovationsPage === 'function') { await renderRenovationsPage(); return; }
   if (spState.sub === 'docs' && typeof renderDocsPage === 'function') { await renderDocsPage(); return; }
   if (spState.sub === 'item' && typeof renderWorkspacePage === 'function') { await renderWorkspacePage(); return; }
-  if (spState.sub === 'payments' && typeof renderPaymentsPage === 'function') { await renderPaymentsPage(); return; }
+  if (spState.sub === 'payments' && typeof renderPaymentsPage === 'function') { await renderPaymentsPage(false, false, uiHashParams().get('p') || ''); return; }
   spFilterLoad('opex', spState.filter, SP_OPEX_DEFAULT, SP_OPEX_HASH);
   spState.filter.page = 1;
   await spLoadList();
@@ -519,6 +519,7 @@ function spRenderPage() {
   spPickSync(l.items);
   // a deep link (?code=) is opened by renderSpendView: do not race it with the first row
   if (!(spPendingLink && spPendingLink.kind === 'code' && !/^(CPX|HD|TT|BG|CTVP|DAIT)-/.test(spPendingLink.value))) return uiShowFirst(l.items.map(it => it.code), spState.selected, spOpenDetail, '#spDetail');
+  uiShowLink = '';
 }
 
 /* "Xuất Excel" of the filtered Opex list: one request with the server's largest page (200), rows in the on-screen (bucket) order. */

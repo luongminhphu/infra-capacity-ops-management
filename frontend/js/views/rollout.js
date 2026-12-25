@@ -203,7 +203,7 @@ function roSaveState() {
   if (!btn) return;
   const p = roState.preview;
   const why = !p ? 'Bấm “Xem trước” trước khi lưu.' : roPreviewKey(roReadForm()) !== roState.previewKey ? 'Thông số đã đổi: bấm “Xem trước” lại trước khi lưu.'
-    : !p.totals.hosts ? 'Không có host nào cần nâng cấp nên không lưu được.' : (p.conflicts || []).length ? 'Có host đã nằm trong kế hoạch khác nên không lưu được.'
+    : !p.totals.hosts ? (p.skippedTaken ? 'Mọi host cần nâng cấp đã ở kế hoạch khác nên không lưu được.' : 'Không có host nào cần nâng cấp nên không lưu được.') : (p.conflicts || []).length ? 'Có host đã nằm trong kế hoạch khác nên không lưu được.'
     : !$('#roRisk').hidden && !$('#roAccept').checked ? 'Có đợt không đủ sức chứa: tích “Vẫn lưu” nếu chấp nhận.' : '';
   btn.disabled = !!why;
   $('#roWhy').textContent = why;
@@ -218,7 +218,7 @@ function roReadForm() {
 }
 
 function roPreviewHtml(d) {
-  if (!d.totals.hosts) return roNote(d.vlcmNote) + uiNote('Không có host nào cần nâng cấp theo phạm vi này.');
+  if (!d.totals.hosts) return roNote(d.vlcmNote) + uiNote(d.skippedTaken ? `${uiNumber(d.skippedTaken)} host cần nâng cấp trong phạm vi này đều đang ở kế hoạch khác, không còn host nào để xếp đợt.` : 'Không có host nào cần nâng cấp theo phạm vi này.');
   const groups = d.groups.map(g => `<tr><td>${esc(g.label)}<span class="muted-sub"> · ${esc(g.vcenter)}</span></td><td class="num">${uiNumber(g.hosts.length)}</td><td class="num">${uiNumber(g.safeParallel)}</td>
       <td><select data-ro-par="${esc(g.key)}" aria-label="Số host song song của ${esc(g.label)}">${Array.from({ length: g.safeParallel }, (_, i) => `<option${i + 1 === g.parallel ? ' selected' : ''}>${i + 1}</option>`).join('')}</select></td>
       <td>${roReasons(g.reasons)}</td></tr>`).join('');
@@ -356,7 +356,7 @@ function roDetailHtml(d) {
   const tab = roState.tab === 'all' ? 'all' : 'next';
   const tabs = [['next', 'Đợt cần làm'], ['all', `Cả kế hoạch (${uiNumber(byWave.length)} đợt)`]];
   const body = tab === 'next'
-    ? (next ? roWaveHtml(next, canAct, true, tag) : uiEmpty('Kế hoạch chưa có host nào.'))
+    ? byWave.filter(x => x !== next && x.g.some(i => i.overdue)).map(x => roWaveHtml(x, canAct, true, 'Quá giờ')).join('') + (next ? roWaveHtml(next, canAct, true, tag) : uiEmpty('Kế hoạch chưa có host nào.'))
     : `${d.items.length ? roGridHtml(d.items, byWave) : ''}
     <div class="sp-h" role="heading" aria-level="4">Các đợt</div>${byWave.map(x => roWaveHtml(x, canAct, opened.has(x.w), '')).join('')}
     <details class="ro-wave-d"><summary><b>Các bước thực hiện</b></summary><ol class="ro-runbook">${d.runbook.map(s => `<li>${esc(s)}</li>`).join('')}</ol></details>${roNote(d.vlcmNote)}`;
@@ -417,7 +417,8 @@ async function roWindows(id, wave, btn) {
       const months = mwSlaMonths(todo.map(i => [i.startsAt, i.endsAt]));
       const lines = todo.slice(0, 10).map(i => `${i.currentHost || i.host}: ${uiDateTime(i.startsAt, 'short')} → ${uiDateTime(i.endsAt, 'short')}`);
       if (todo.length > lines.length) lines.push(`và ${uiNumber(todo.length - lines.length)} host khác`);
-      if (!(await uiConfirm(`Mở cửa sổ bảo trì cho ${uiNumber(todo.length)} host của đợt ${wave}? Trong khung giờ này cảnh báo của các host được giữ im và không tính vào SLA.\n\n${lines.join('\n')}${months.length ? `\n\nĐã quá giờ bắt đầu: SLA tháng ${months.join(', ')} sẽ tính lại.` : ''}`,
+      const short = [...new Set(todo.flatMap(i => i.capacity || []).filter(c => c.level === 'bad' || c.level === 'crit').map(c => c.text))];
+      if (!(await uiConfirm(`${short.length ? `Đợt này không đủ sức chứa: ${short.join(' ')}\n\n` : ''}Mở cửa sổ bảo trì cho ${uiNumber(todo.length)} host của đợt ${wave}? Trong khung giờ này cảnh báo của các host được giữ im và không tính vào SLA.\n\n${lines.join('\n')}${months.length ? `\n\nĐã quá giờ bắt đầu: SLA tháng ${months.join(', ')} sẽ tính lại.` : ''}`,
         { okLabel: `Mở ${uiNumber(todo.length)} cửa sổ`, danger: false }))) { btn.disabled = false; return; }
     }
     const r = await api.rollout.openWaveWindows(id, wave);

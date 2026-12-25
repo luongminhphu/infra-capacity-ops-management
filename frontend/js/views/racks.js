@@ -156,7 +156,7 @@ function rkLensCell(r, lens, ov) {
     const w = o.warranty;
     if (!w.n) return { html: '<span class="muted-sub">Chưa có thiết bị</span>', label: 'chưa có thiết bị' };
     const t = `Còn ${fmtInt(w.active)}/${fmtInt(w.n)}`;
-    return { html: `${rkLvPill(w.level)}<span>${esc(t)}</span><span class="muted-sub">${[w.expired ? `${fmtInt(w.expired)} hết` : '', w.none ? `${fmtInt(w.none)} chưa ghép` : '', w.planned ? `${fmtInt(w.planned)} chưa bắt đầu` : ''].filter(Boolean).join(' · ') || 'Đủ bảo hành'}</span>`,
+    return { html: `${w.level ? rkLvPill(w.level) : uiTag('Chưa đủ dữ liệu')}<span>${esc(t)}</span><span class="muted-sub">${[w.expired ? `${fmtInt(w.expired)} hết` : '', w.none ? `${fmtInt(w.none)} chưa ghép` : '', w.planned ? `${fmtInt(w.planned)} chưa bắt đầu` : ''].filter(Boolean).join(' · ') || 'Đủ bảo hành'}</span>`,
       label: `bảo hành còn ${w.active} trên ${w.n}, ${w.expired} hết, ${w.none} chưa ghép` };
   }
   if (lens === 'incidents') {

@@ -14,8 +14,8 @@ function renderBackupSettings() {
     <p class="muted-sub cb-note">Bí mật (mật khẩu nguồn, webhook, mật khẩu người dùng) được mã hoá bằng mật khẩu file. <b>Phần còn lại (hợp đồng, số tiền, email…) ở dạng đọc được</b> — cất file như tài liệu mật.
       Không gồm: nguồn khai bằng biến môi trường, passkey và API token (tạo lại), dữ liệu đồng bộ (tự đọc lại từ nguồn). Mất mật khẩu file là không khôi phục được.</p>
     <div class="src-grid">
-      <label class="field"><span>Mật khẩu file (từ ${CB_MIN_PASS} ký tự)</span><input type="password" id="cbPass1" autocomplete="new-password" aria-describedby="cbPass1H"><span class="field-help" id="cbPass1H" role="status"></span></label>
-      <label class="field"><span>Nhập lại mật khẩu file</span><input type="password" id="cbPass2" autocomplete="new-password" aria-describedby="cbPass2H"><span class="field-help" id="cbPass2H" role="status"></span></label></div>
+      <label class="field"><span>Mật khẩu file (từ ${CB_MIN_PASS} ký tự)</span><input type="password" id="cbPass1" autocomplete="new-password" aria-describedby="cbPass1H"><span class="field-error" id="cbPass1H" role="status"></span></label>
+      <label class="field"><span>Nhập lại mật khẩu file</span><input type="password" id="cbPass2" autocomplete="new-password" aria-describedby="cbPass2H"><span class="field-error" id="cbPass2H" role="status"></span></label></div>
     <div class="panel-toolbar"><button class="btn btn-primary btn-sm" type="button" id="cbExport" disabled><i data-lucide="download"></i>Tải file cấu hình</button></div>
     <span class="src-result" id="cbExportMsg" role="status"></span>
 

@@ -166,8 +166,9 @@ function dcimHolds(mount) {
       <td data-label="Dự án">${dcimEditName(h.project, `Sửa chỗ giữ ${h.project}`)}${h.holder ? `<span class="muted-sub">${esc(h.holder)}</span>` : ''}${h.notes ? `<span class="muted-sub">${esc(h.notes)}</span>` : ''}</td>
       <td data-label="U · mặt">${esc(h.uText)}</td><td class="num" data-label="Công suất (W)">${h.powerW == null ? '—' : fmtInt(h.powerW)}</td><td class="num" data-label="Khối lượng (kg)">${h.weightKg == null ? '—' : fmtInt(h.weightKg)}</td>
       <td data-label="Hạn giữ">${esc(dcimDate(h.until))}</td><td data-label="Trạng thái">${state(h)}</td></tr>`).join('');
-  mount.innerHTML = `${uiVerdict(k.expiring ? 'warn' : 'ok', `${fmtInt(k.reservations)} chỗ giữ còn hạn · mọi site`,
-      k.expiring ? `${fmtInt(k.expiring)} chỗ giữ quá hạn hoặc sắp hết hạn: gia hạn hoặc xoá.` : 'Không có chỗ giữ quá hạn hoặc sắp hết hạn.', [], 'Kết luận giữ chỗ')}
+  const clash = holds.filter(h => h.active && h.overlapsDevice).length, late = k.expiring ? `${fmtInt(k.expiring)} chỗ giữ quá hạn hoặc sắp hết hạn: gia hạn hoặc xoá.` : '';
+  mount.innerHTML = `${uiVerdict(clash ? 'bad' : late ? 'warn' : 'ok', `${fmtInt(k.reservations)} chỗ giữ còn hạn · mọi site`,
+      clash ? `${fmtInt(clash)} chỗ giữ chồng lên U đang có thiết bị: đổi U hoặc xoá.` : late || 'Không có chỗ giữ quá hạn hoặc sắp hết hạn.', clash && late ? [late] : [], 'Kết luận giữ chỗ')}
     <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Chỗ giữ trên các tủ</div>
       <p class="panel-sub">U / điện giữ cho dự án sắp lắp.${uiIsAdmin() ? ' Bấm dòng để sửa hoặc xoá.' : ''}</p></div>
       <div class="panel-toolbar"><button class="btn btn-ghost btn-sm" type="button" data-dcim-reload><i data-lucide="refresh-cw"></i>Tải lại</button>

@@ -634,6 +634,7 @@ async function qtAction(act, qid, btn) {
     const vendor = $('#qtVendor').value.trim(), file = $('#qtFile').files[0];
     $('#qtVendor').value = vendor;
     if (!uiFormValid($('.qt-up'))) return;
+    if (!file && !await uiConfirm(`Chưa chọn file. Thêm báo giá trống của “${vendor}” để nhập dòng bằng tay? Tên chưa có trong danh mục sẽ thành nhà cung cấp mới.`, { okLabel: 'Thêm báo giá trống', danger: false })) return;
     const fd = new FormData(); fd.append('vendorName', vendor); if (file) fd.append('file', file);
     return run(() => api.spendQuotes.addQuotation(code, { body: fd }), file ? 'Đã thêm báo giá.' : 'Đã thêm báo giá — nhập dòng bằng tay.');
   }

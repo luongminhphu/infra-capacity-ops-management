@@ -214,7 +214,7 @@ def test_clean_inputs_validates():
     params, projects = annual.clean_inputs({"params": {"unitPrice": "450.000.000", "targetPct": "85"},
                                             "projects": [{"name": "A", "vcpu": "16", "ramGB": "64"}, {"name": "", "vcpu": ""}]})
     assert (params["unitPrice"], params["targetPct"], len(projects), projects[0]["vcpu"]) == (450_000_000, 85.0, 1, 16)
-    for bad in ({"params": {"targetPct": 120}}, {"projects": [{"vcpu": 4}]}, {"projects": [{"name": "x", "vcpu": -1}]}):
+    for bad in ({"params": {"targetPct": 120}}, {"projects": [{"vcpu": 4}]}, {"projects": [{"vms": 3}]}, {"projects": [{"name": "x", "vcpu": -1}]}):
         with pytest.raises(ValueError):
             annual.clean_inputs(bad)
 

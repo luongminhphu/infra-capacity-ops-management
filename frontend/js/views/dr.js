@@ -164,7 +164,7 @@ function drDrillForm(mount, s) {
       <label class="field"><span>VM khôi phục</span><select id="drVm" name="vm"><option value="">Không ghi VM</option>${[...new Set((s.vmRows || []).map(r => r.vm))].sort().map(v => `<option value="${esc(v)}"${best && v === best.vm ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
       <label class="field"><span>Bản backup dùng</span><input id="drRef" maxlength="255" value="${esc(drRefOf(best))}" placeholder="VD: bản 20/11 copy 2 (WORM)"></label>
       <label class="field"><span>RTO đo được (phút)</span><input id="drRto" type="number" inputmode="numeric" min="0" max="43200" step="1"></label>
-      <label class="field"><span>Kết quả</span><select id="drRes"><option value="ok">Đạt</option><option value="partial">Đạt một phần</option><option value="failed">Không đạt</option></select></label>
+      <label class="field"><span>Kết quả</span><select id="drRes" required><option value="">Chọn kết quả</option><option value="ok">Đạt</option><option value="partial">Đạt một phần</option><option value="failed">Không đạt</option></select></label>
       <label class="field"><span>Biên bản</span><input id="drEv" maxlength="500" placeholder="số biên bản / link tài liệu"></label>
     </div></form>`, `<button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button><button class="btn btn-primary btn-sm" type="submit" form="drForm">Lưu lần diễn tập</button>`);
   const form = $('#drForm');

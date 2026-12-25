@@ -297,6 +297,8 @@ def diagnose(jobs: List[Dict[str, Any]], day: dt.date, *, pool_history: List[Dic
         head = f"{len(failed)} / {len(today)} job lỗi — {len(diagnoses)} chẩn đoán: " + "; ".join(part(d) for d in diagnoses[:3])
     elif rest:
         head = f"Không có cụm lỗi bất thường — {len(rest)} lỗi rải rác"
+    elif not today:                         # nothing ran or nothing was read: not good news
+        head = "Không có dữ liệu job trong ngày này: backup không chạy hoặc ICO chưa đọc được"
     elif owner_clients is not None and failed:
         head = "Không có job lỗi của owner đang lọc"
     else:

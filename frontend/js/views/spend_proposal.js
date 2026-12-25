@@ -215,7 +215,7 @@ async function ppOpenImport(prefill) {
 async function ppOpenDetail(code, note, focus) {
   let p;
   try { await spLoadMeta(); await ppLoadCommon(); p = await api.spendProposals.getProposal(code); }
-  catch (err) { uiAlert(err.message); return; }
+  catch (err) { spOpenFailed('#ppDetail', err); return; }
   try { ppDrawDetail(p, note, focus); }
   catch (err) {      // one broken record shows an error card; the list stays usable
     console.error(err);
@@ -293,7 +293,9 @@ function ppDrawDetail(p, note, focus) {
     } catch (err) { spMsg(err.message); host.querySelectorAll('[data-pp-gen]').forEach(x => { x.disabled = false; }); }
   });
   host.querySelectorAll('[data-pp-cmd]').forEach(b => b.onclick = async () => {
-    try { await api.spendProposals.changeStatus(p.code, b.dataset.ppCmd); await reopen(); }
+    const cmd = b.dataset.ppCmd;
+    if (cmd === 'approve' && !await uiConfirm(`Duyệt tờ trình ${p.code} “${p.subject}”? Tên bạn và ngày duyệt được ghi lại, không hoàn tác được.`, { okLabel: 'Duyệt', danger: false })) return;
+    try { await api.spendProposals.changeStatus(p.code, cmd); await reopen({ submit: 'Đã đánh dấu đã trình.', approve: 'Đã duyệt tờ trình.', reject: 'Đã ghi không duyệt.', reopen: 'Đã mở lại để sửa.' }[cmd]); }
     catch (err) { spMsg(err.message); }
   });
   host.querySelectorAll('[data-pp-unlink]').forEach(b => b.onclick = async () => {

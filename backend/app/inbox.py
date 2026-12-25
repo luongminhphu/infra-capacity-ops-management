@@ -901,7 +901,7 @@ def hardware_items(db: Session) -> List[Dict[str, Any]]:
         names = sorted(devs[k].name for k in behind)
         out.append(item("hardware", "warn", _key("hwf", len(behind)), f"{vn_g(len(behind))} máy chủ có firmware lệch baseline OME",
                         ", ".join(names[:6]) + (f" và {len(names) - 6} máy khác" if len(names) > 6 else "") + ".",
-                        page="set-sources", alert_key="hwf"))
+                        page="hardware", page_label="Xem máy chủ", alert_key="hwf"))
     return out
 
 

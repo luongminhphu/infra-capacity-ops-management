@@ -66,7 +66,7 @@ def render_html(d: Dict[str, Any], username: str, scope_label: str = "") -> str:
     generated = now_str()
     t = d["totals"]
     day = short_date(d["day"])
-    worst = d["diagnoses"][0]["level"] if d["diagnoses"] else ("warn" if t["failed"] else "ok")
+    worst = d["diagnoses"][0]["level"] if d["diagnoses"] else ("warn" if t["failed"] else "ok" if t["leafJobs"] else "")
     tiles = stat_tiles_html([{"label": "Job leaf", "value": _vn(t["leafJobs"]), "sub": "", "cls": "na"},
                              {"label": "Job lỗi", "value": _vn(t["failed"]), "sub": "", "cls": "na"},
                              {"label": "Client lỗi", "value": _vn(t["failedClients"]), "sub": "", "cls": "na"}])
@@ -83,7 +83,7 @@ pre{{white-space:pre-wrap;font-size:8pt;margin:2px 0;}}</style></head>
     <div class="cover-title" style="margin-bottom:6px;">Chẩn đoán lỗi backup — ngày {esc(day)}</div>
     <div class="meta-row">{meta}</div>
   </div></div>
-  <div class="section"><div class="section-title">{level_pill(worst)} Tổng kết</div><p>{esc(d['headline'])}</p><div class="stat-row">{tiles}</div></div>
+  <div class="section"><div class="section-title">{level_pill(worst) if worst else ""} Tổng kết</div><p>{esc(d['headline'])}</p><div class="stat-row">{tiles}</div></div>
   <div class="section"><div class="section-title">14 ngày gần nhất</div>{_history_html(d)}</div>
   <div class="section"><div class="section-title">Cách đọc</div>{READING}</div>
   {blocks}

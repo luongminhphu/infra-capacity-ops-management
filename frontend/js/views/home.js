@@ -10,7 +10,7 @@ const homeRows = () => (matchMedia('(max-width:1023px)').matches ? 5 : 20);   //
 const HOME_EVENTS = 5;           // related events shown before "Xem thêm"
 /* pin = row order kept after assigning, until the list changes; url = the hash written from the filters (R1) */
 const homeState = { show: 'open', view: 'open', level: '', entry: '', source: '', data: null, brief: null, bound: false, prefsLoaded: false, more: {}, picked: new Set(),
-  selected: '', assignees: null, bulkPeople: null, pin: null, hold: null, url: '', q: '', open_: {}, shown: [] };
+  selected: '', pin: null, hold: null, url: '', q: '', open_: {}, shown: [] };
 const agState = { days: 120, kind: '', data: null, bound: false };
 const HOME_LEVEL_TONE = { crit: 'crit', bad: 'bad', warn: 'warn', task: 'na', info: 'na' };
 const HOME_LEVEL_TEXT = { crit: 'VƯỢT NGƯỠNG', bad: 'CẢNH BÁO', warn: 'THEO DÕI', task: 'Chờ xử lý', info: 'Thông tin' };
@@ -26,7 +26,7 @@ function homeHandler(i) {
   const inc = i.incident;
   return inc && inc.status === 'acked' ? { name: inc.assigneeName || inc.assignee || inc.ackedBy || 'đã nhận', user: inc.assignee || '' } : null;
 }
-const homeMine = (i, me) => !!me && ((i.assignee && i.assignee.username === me) || (!i.assignee && i.incident && i.incident.status !== 'resolved' && i.incident.assignee === me));
+const homeMine = (i, me) => !!me && ((i.assignee && i.assignee.username === me) || (!i.assignee && i.incident && i.incident.status !== 'resolved' && (i.incident.assignee ? i.incident.assignee === me : i.incident.status === 'acked' && i.incident.ackedBy === (currentUser.displayName || currentUser.username))));      // ackedBy is a display name
 const HOME_GROUP_MIN = 4;          // that many rows of one cause fold into one (3 malware hosts stay visible)
 /* "Nên làm gì" for a source whose items carry no "→ action" of their own (test_home_next_action.py keeps it complete). */
 const HOME_NEXT = {
@@ -360,9 +360,7 @@ function homeRender() {
 ${allShown && picked.length < bulk.length ? `<button class="link-btn" type="button" data-home-picktotal>Chọn cả ${esc(fmtInt(bulk.length))} việc</button>` : ''}
 ${picked.length ? `<span role="status">Đang chọn <b>${esc(fmtInt(picked.length))}</b> việc${picked.length > HOME_BULK_MAX ? `, mỗi lần xử lý ${esc(fmtInt(HOME_BULK_MAX))} việc đầu` : ''}</span>
           <button class="btn btn-secondary btn-sm" type="button" data-home-take-bulk>Nhận</button>
-          ${homeState.bulkPeople ? `<label class="hm-lvsel"><span class="sr-only">Giao các việc đã chọn cho</span><select data-home-bulk-assign data-nodirty><option value="">Giao cho…</option>${
-            homeState.bulkPeople.map(p => uiOption(p.username, p.displayName, '')).join('')}</select></label>`
-          : `<button class="btn btn-secondary btn-sm" type="button" data-home-bulk-people>Giao cho…</button>`}
+          <button class="btn btn-secondary btn-sm" type="button" data-home-bulk-people>Giao cho…</button>
           <button class="btn btn-secondary btn-sm" type="button" data-home-bulk="snooze">Ẩn 7 ngày</button>
           <button class="btn btn-secondary btn-sm" type="button" data-home-bulk="done">Đánh dấu xong</button>` : ''}</div>` : ''}
         ${groups ? `<ul class="hm-rows" role="listbox" tabindex="0" aria-label="Việc, sắp theo mức">${groups}</ul>`
@@ -390,15 +388,12 @@ function homeRenderDetail() {
   const i = homeState.data.items.find(x => x.key === homeState.selected);
   if (!i) { box.innerHTML = homeState.data.error ? '' : uiEmpty('Chọn một việc ở danh sách bên trái.'); return; }
   const sd = homeSplitDetail(i.detail);
-  const people = homeState.assignees && homeState.assignees.key === i.key ? homeState.assignees.list : null;
-  const assignSel = people ? `<label class="field hm-assign"><span>Ai xử lý</span><select data-home-assign data-nodirty>
-      <option value="">— Chưa giao —</option>${people.map(p => `<option value="${esc(p.username)}"${i.assignee && i.assignee.username === p.username ? ' selected' : ''}>${esc(p.displayName)}</option>`).join('')}</select></label>`
-    : `<button class="btn btn-secondary btn-sm" type="button" data-home-load-people><i data-lucide="user-plus"></i>${i.assignee ? 'Đổi người xử lý' : 'Giao việc'}</button>`;
+  const assignBtn = `<button class="btn btn-secondary btn-sm" type="button" data-home-load-people><i data-lucide="user-plus"></i>${i.assignee ? 'Đổi người xử lý' : 'Giao việc'}</button>`;
   const list = homeListParts(sd.context);
   // one "Nhận" for the item and its open incident; taking or opening leads while nobody has it
   const me = currentUser ? currentUser.username : '', unowned = !homeHandler(i), inc = i.incident && i.incident.status === 'open' ? i.incident : null;
   const takeBtn = me && !i.ack && (!homeMine(i, me) || inc) ? `<button class="btn btn-${unowned ? 'primary' : 'secondary'} btn-sm" type="button" data-home-take data-key="${esc(i.key)}"><i data-lucide="user-plus"></i>Nhận việc${
-    inc ? ` (và ${inc.openIds.length > 1 ? `${esc(fmtInt(inc.openIds.length))} sự cố` : `sự cố #${esc(String(inc.id))}`})` : ''} <kbd>N</kbd></button>` : '';
+    inc ? ` (và ${inc.openIds.length > 1 ? `${esc(fmtInt(inc.openIds.length))} sự cố` : `sự cố #${esc(String(inc.id))}`}${homeMates(i) ? `, ${esc(fmtInt(homeMates(i)))} việc liên quan` : ''})` : ''} <kbd>N</kbd></button>` : '';
   const openBtn = i.page ? `<a class="btn btn-secondary btn-sm" href="${esc(homeLink(i.page, i.query))}"><i data-lucide="arrow-up-right"></i>${esc(i.pageLabel && i.pageLabel !== 'Mở trang' ? i.pageLabel : `Mở ${NAV_ITEMS[i.page] ? NAV_ITEMS[i.page].label : i.sourceLabel}`)}</a>` : '';
   box.innerHTML = `
     ${uiSheetBar('data-home-back', 'Về danh sách việc')}
@@ -417,7 +412,7 @@ function homeRenderDetail() {
            <button class="btn btn-${unowned ? 'secondary' : 'primary'} btn-sm" type="button" data-home-ack="done" data-key="${esc(i.key)}"><i data-lucide="check"></i>Đánh dấu xong <kbd>E</kbd></button>
            ${uiSheetMode() ? '' : `<button class="btn btn-secondary btn-sm" type="button" data-home-ack="snooze" data-key="${esc(i.key)}"><i data-lucide="clock"></i>Ẩn 7 ngày <kbd>H</kbd></button>`}
            ${uiMoreMenu((uiSheetMode() ? [1, 7, 30] : [1, 30]).map(n => ({ attr: `data-home-ack="snooze" data-days="${n}" data-key="${esc(i.key)}"`, label: `Ẩn ${n} ngày` })), 'Thời gian ẩn', { text: uiSheetMode() ? 'Ẩn…' : 'Ẩn khác', icon: 'clock' })}`}
-      ${i.ack ? openBtn : ''}${assignSel}
+      ${i.ack ? openBtn : ''}${assignBtn}
     </div>
     <div class="hm-d-sec"><h4>Nên làm gì</h4><p>${esc(sd.action || HOME_NEXT[i.source] || 'Mở trang để xem chi tiết và xử lý.')}</p></div>
     ${!sd.context || ((i.objects || 0) > 1 && (i.events || []).length) ? '' : list ? `<details class="hm-d-sec hm-objs"><summary>${homeListCut(sd.context, i.title) ? `${esc(fmtInt(list.length))} đối tượng đầu danh sách` : `${esc(fmtInt(list.length))} đối tượng`}</summary><p>${esc(sd.context)}</p></details>`
@@ -494,6 +489,13 @@ async function homeAckMany(keys, action, still = '') {
   uiToast(`${action === 'done' ? 'Đã đánh dấu xong' : 'Đã ẩn 7 ngày'} ${fmtInt(keys.length)} việc.${still}`, { undo: () => homeAckMany(keys, 'undo') });
 }
 
+/* Who gets the item(s): the same dialog as an incident; null = cancelled. */
+const homePickPerson = (key, now, opts = {}) => incPickAssignee(key, now ? now.username : '', now ? now.displayName : '',
+  { title: 'Giao việc', load: () => api.home.inboxAssignees({ query: { key } }), ...opts });
+
+/* Other unclaimed items of the same open incidents: taking this one claims them too, so say how many. */
+const homeMates = (i, ids = i.incident.openIds) => homeState.data.items.filter(x => x !== i && !x.ack && !homeHandler(x) && x.incident && x.incident.openIds.some(id => ids.includes(id))).length;
+
 /* Give items to people ([[key, username | null]], one call each). The rows stay put and keep the focus; the toast
    hands them back to who had them. */
 async function homeAssign(pairs, { undoing = false, bulk = false, unack = [] } = {}) {
@@ -519,8 +521,9 @@ async function homeAssign(pairs, { undoing = false, bulk = false, unack = [] } =
   for (const id of (mineInc && mineInc.openIds) || []) {
     try { await api.incidents.incidentAction(id, 'ack'); took.push(id); } catch (err) { if (err.status !== 409) failed.push(err.message); }      // 409: someone has it
   }
+  const mates = took.length ? homeMates(homeState.data.items.find(x => x.key === pairs[0][0]), took) : 0;
   homeInboxInvalidate();
-  if (bulk) { homeState.picked.clear(); homeState.bulkPeople = null; }
+  if (bulk) { homeState.picked.clear(); }
   if (took.length || unack.length) await renderHomeView(); else homeRender();
   $($('#homeMount .hm-split.hm-open') ? '#homeDetail [data-home-ack]' : '#homeMount .hm-rows')?.focus({ preventScroll: true });
   homeShowSelected();
@@ -528,7 +531,7 @@ async function homeAssign(pairs, { undoing = false, bulk = false, unack = [] } =
   if (!was.length) { uiToast(miss.trim() || 'Việc này không còn trong danh sách.'); return; }
   if (undoing) { uiToast(`Đã trả lại người xử lý cũ.${miss}`); return; }
   const what = pairs.length > 1 ? `${fmtInt(was.length)} việc` : title;
-  uiToast(`${who ? `Đã giao cho ${who}` : 'Đã bỏ giao'}: ${what}.${took.length ? ` Đã nhận cả ${took.length > 1 ? `${fmtInt(took.length)} sự cố` : `sự cố #${took[0]}`}.` : ''}${miss}`, { undo: () => homeAssign(was, { undoing: true, unack: took }) });
+  uiToast(`${who ? `Đã giao cho ${who}` : 'Đã bỏ giao'}: ${what}.${took.length ? ` Đã nhận cả ${took.length > 1 ? `${fmtInt(took.length)} sự cố` : `sự cố #${took[0]}`}${mates ? `, nên ${fmtInt(mates)} việc khác cùng sự cố cũng tính là đã có người nhận` : ''}.` : ''}${miss}`, { undo: () => homeAssign(was, { undoing: true, unack: took }) });
 }
 
 /* The one count of open items, shared by the menu badges, the "Cần xử lý" tab and the domain filter: per menu
@@ -638,7 +641,7 @@ let homeInvalidateTimer = null;
 /* A run of writes (paying 20 instalments) reads the inbox once, after the last one. */
 function homeInboxInvalidate() { homeInboxShared = null; clearTimeout(homeInvalidateTimer); homeInvalidateTimer = setTimeout(homeRefreshBadges, 1000); }
 function homeRefreshBadges() {
-  const run = () => homeInboxOpen().then(homeNavBadges).catch(() => { /* badges are optional */ });
+  const run = () => homeInboxOpen().then(homeNavBadges).catch(() => { /* the last counts stay */ });
   run();
   if (!homeBadgeTimer) homeBadgeTimer = setInterval(run, 5 * 60 * 1000);
 }
@@ -655,9 +658,9 @@ function homeBind() {
     if ((b = t('[data-home-take]'))) { b.disabled = true; return homeAssign([[b.dataset.key, currentUser.username]]); }
     if ((b = t('[data-home-take-bulk]'))) { b.disabled = true; return homeAssign([...homeState.picked].slice(0, HOME_BULK_MAX).map(k => [k, currentUser.username]), { bulk: true }); }
     if (t('[data-home-bulk-people]')) {
-      try { homeState.bulkPeople = await api.home.inboxAssignees({ query: { key: [...homeState.picked][0] } }); homeRender(); $('[data-home-bulk-assign]')?.focus(); }
-      catch (err) { uiToast(err.message); }
-      return;
+      const keys = [...homeState.picked].slice(0, HOME_BULK_MAX), n = `${fmtInt(keys.length)} việc`;
+      const who = await homePickPerson(keys[0], null, { title: `Giao ${n}`, ok: `Giao ${n}`, required: true });
+      return who ? homeAssign(keys.map(k => [k, who]), { bulk: true }) : undefined;
     }
     if ((b = t('[data-home-bulk]'))) {
       const keys = [...homeState.picked].slice(0, HOME_BULK_MAX);   // the bulk buttons show only once something is picked
@@ -699,9 +702,9 @@ function homeBind() {
     if (t('[data-home-unfilter]')) { homeState.pin = null; homeState.level = ''; homeState.entry = ''; homeState.source = ''; homeState.q = ''; homeRender(); return $('[data-home-q]').focus(); }
     if ((b = t('.hm-row'))) return homeSelect(b.dataset.key);
     if (t('[data-home-load-people]')) {
-      try { homeState.assignees = { key: homeState.selected, list: await api.home.inboxAssignees({ query: { key: homeState.selected } }) }; homeRenderDetail(); const s = $('[data-home-assign]'); if (s) s.focus(); }
-      catch (err) { uiAlert(err.message); }
-      return;
+      const key = homeState.selected, now = homeState.data.items.find(x => x.key === key)?.assignee;
+      const who = await homePickPerson(key, now);
+      return who === null || who === (now ? now.username : '') ? undefined : homeAssign([[key, who || null]]);
     }
     if ((b = t('[data-home-ack]'))) {
       b.disabled = true;
@@ -727,10 +730,6 @@ function homeBind() {
     }
     if (lv) { homeState.pin = null; homeState.level = lv.value; homeRender(); return $('[data-home-level-sel]').focus(); }      // the redraw replaced the select under the keyboard
     if (dm) { homeState.pin = null; [homeState.entry, homeState.source] = dm.value.split('|'); homeRender(); return $('[data-home-domain-sel]').focus(); }
-    const bulk = e.target.closest('[data-home-bulk-assign]');
-    if (bulk) { if (!bulk.value) return; bulk.disabled = true; return homeAssign([...homeState.picked].slice(0, HOME_BULK_MAX).map(k => [k, bulk.value]), { bulk: true }); }
-    const s = e.target.closest('[data-home-assign]');
-    if (s) { s.disabled = true; return homeAssign([[homeState.selected, s.value || null]]); }
   });
   const search = (e) => {
     if (!e.target.matches('[data-home-q]') || e.isComposing) return;      // IME: wait for the finished word

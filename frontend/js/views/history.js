@@ -11,6 +11,8 @@
    ========================================================= */
 
 const HISTORY_MONTH_OPTIONS = [3, 6, 12];
+/* Days the snapshots really cover. */
+const historyDays = (data) => Math.round((Date.parse(data.overall.summary.lastDate) - Date.parse(data.overall.summary.firstDate)) / 864e5) + 1;
 const HISTORY_MIN_DAYS = 7;      // fewer days of snapshots: no trend is claimed
 // Series colours come from the --chart-s1…8 tokens (chartPalette().series).
 
@@ -125,7 +127,7 @@ function renderHistoryVerdict(mountId, data) {
   // today's "lose one host" failures lead: a calm trend must not read as all clear
   const inScope = new Set(getFilteredHosts().map(h => clusterKey(h.vcenterKey, h.cluster)));
   const lost = evaluateHaHeadroom().filter(h => h.eligible && !h.survives && inScope.has(clusterKey(h.vcenterKey, h.cluster)));
-  const days = fmtInt((Date.parse(data.overall.summary.lastDate) - Date.parse(data.overall.summary.firstDate)) / 864e5 + 1);
+  const days = fmtInt(historyDays(data));
   const highest = `Cao nhất: ${top.label} ${what} ${fmtPct(peak(top))} ngưỡng.`;
   const short = data.pointCount < HISTORY_MIN_DAYS ? `Chưa đủ dữ liệu để nói xu hướng: mới có ${fmtInt(data.pointCount)} ngày.` : '';
   box.innerHTML = uiVerdict(lost.length ? 'crit' : cpuRamStatus(top.last.cpuPct, top.last.ramPct).cls, `${days} ngày dữ liệu · mức hôm nay`,
@@ -259,7 +261,7 @@ function renderHistoryTable(mountId, data) {
   }).join('') || `<tr><td colspan="8" class="muted">Chưa có dữ liệu.</td></tr>`;
 }
 
-function renderHistoryVmChanges(mountId, changes) {
+function renderHistoryVmChanges(mountId, changes, days) {
   const box = document.getElementById(`${mountId}VmChanges`);
   if (!box) return;
   if (!changes || !changes.available) {
@@ -363,7 +365,7 @@ function renderHistoryVmChanges(mountId, changes) {
   const moved = changes.moved || [], renamedVms = changes.renamedVms || [], resized = changes.resized || [];
 
   if (![changes.added, changes.removed, moved, renamedVms, resized].some(x => (x || []).length)) {
-    box.innerHTML = `${uiNote(`Không có VM thêm, bớt, chuyển, đổi tên hay đổi cấu hình trong ${changes.months} tháng gần nhất.`)}${renamedBox}`;
+    box.innerHTML = `${uiNote(`Không có VM thêm, bớt, chuyển, đổi tên hay đổi cấu hình trong ${days && days < changes.months * 28 ? `${fmtInt(days)} ngày có dữ liệu` : `${changes.months} tháng gần nhất`}.`)}${renamedBox}`;
     return;
   }
   box.innerHTML = `
@@ -480,7 +482,7 @@ async function renderHistoryPanel(mountId, opts = {}, preload = null) {
     const ch = changes && changes.available ? changes : null;
     const changed = ch && ['added', 'removed', 'moved', 'renamed', 'resized'].some(k => (ch[k] || []).length);
     if (opts.showVmChanges && changed) {
-      renderHistoryVmChanges(mountId, changes);
+      renderHistoryVmChanges(mountId, changes, 1);
       const box = document.getElementById(`${mountId}VmChanges`);
       if (box) box.classList.remove('hidden');
     }
@@ -506,5 +508,5 @@ async function renderHistoryPanel(mountId, opts = {}, preload = null) {
     body.replaceWith(fold);
     fold.append(body);
   }
-  if (opts.showVmChanges) { renderHistoryVmChanges(mountId, changes); if (typeof aiGate === 'function') aiGate(document.getElementById(`${mountId}VmChanges`)); }
+  if (opts.showVmChanges) { renderHistoryVmChanges(mountId, changes, historyDays(data)); if (typeof aiGate === 'function') aiGate(document.getElementById(`${mountId}VmChanges`)); }
 }

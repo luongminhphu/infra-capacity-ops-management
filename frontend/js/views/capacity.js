@@ -482,7 +482,7 @@ function renderComplianceTable() {
         <span class="hm-r"><b>${isFinite(pct(f)) ? fmtPct(pct(f)) : esc(FINDING_LABEL[findingLevel(f)])}</b></span>
         <span class="hm-m">${cpCode(f) ? `<code>${esc(f.code)}</code> · ` : ''}${esc(f.typeLabel)}${f.ip ? ' · IP ' + esc(f.ip) : ''} · ${esc(f.cluster || '—')}${f.vcenterKey ? ' · ' + esc(uiVcName(f.vcenterKey)) : ''}</span></li>`).join('');
   }).join('');
-  const total = groups ? 0 : capScopedFindings().length;
+  const total = groups ? 0 : capScopedFindings().length;      // clusters without N+1 are in the verdict, not in this list
   list.innerHTML = groups || `<li role="presentation">${total ? uiNoMatch(total, 'data-cap-clear="finding"', 'phát hiện') : uiEmpty('Không có phát hiện nào.')}</li>`;
   // deep link: that finding even when the filters hide it (D7, its sheet stays); else keep the open one while listed, else the first on a wide screen
   cpState.selected = uiListSettle('#complianceList', 'cp', deep || cpState.selected, !deep, keep);
