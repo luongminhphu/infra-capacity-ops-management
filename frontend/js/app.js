@@ -29,20 +29,39 @@ const featureOn = (f) => !f || appFeatures[f] !== false;
 /* Pages of the Chi phí & Hợp đồng module also need a spend role (the API checks it again). */
 const SPEND_RANK = { none: 0, viewer: 1, editor: 2, approver: 3, admin: 4 };
 const spendRoleOk = (min) => !min || !currentUser || (SPEND_RANK[(currentUser && currentUser.spendRole) || 'none'] || 0) >= SPEND_RANK[min];
-const navItemVisible = (id) => !!NAV_ITEMS[id] && featureOn(NAV_ITEMS[id].feature) && spendRoleOk(NAV_ITEMS[id].spendRole) && (!NAV_ITEMS[id].admin || !currentUser || uiIsAdmin());
+const navItemVisible = (id) => !!NAV_ITEMS[id] && featureOn(NAV_ITEMS[id].feature) && spendRoleOk(NAV_ITEMS[id].spendRole) && (!NAV_ITEMS[id].admin || !currentUser || uiIsAdmin())
+  && uiCan(NAV_ITEMS[id].area, NAV_ITEMS[id].min);
+
+/* Buttons that only lead to a page this user cannot open are not drawn, wherever a view puts them (one stylesheet, rebuilt with the rights). */
+const closedPages = new CSSStyleSheet();
+function hideClosedPages() {
+  const rules = Object.entries(PAGE_ROUTE).filter(([id]) => !navItemVisible(id)).flatMap(([id, r]) =>
+    [`button[data-nav-link="${id}"]`, `.btn[data-nav-link="${id}"]`, `.btn[href="#/${r.path}"]`, `.btn[href^="#/${r.path}?"]`]);
+  closedPages.replaceSync(rules.length ? `${rules.join(',')}{display:none!important}` : '');
+  if (!document.adoptedStyleSheets.includes(closedPages)) document.adoptedStyleSheets = [...document.adoptedStyleSheets, closedPages];
+  $$('[data-edit-area]').forEach(el => el.classList.toggle('hidden', !uiCanEdit(el.dataset.editArea)));
+}
 
 function applyFeatures(features) {
   appFeatures = features || {};
+  hideClosedPages();
   renderNav();
   // Report centre: hide groups whose modules are all off.
   const groupOn = { backup: featureOn('backup'), planning: featureOn('sizing') || featureOn('planning'),
-    spend: featureOn('spend') && spendRoleOk('viewer') && !!currentUser, compliance: !!currentUser && uiIsAdmin() };
+    spend: featureOn('spend') && spendRoleOk('viewer') && !!currentUser, compliance: true };
   Object.entries(groupOn).forEach(([g, on]) => {
     $$(`[data-rpt-group="${g}"]`).forEach(el => el.classList.toggle('feature-off', !on));
   });
-  $('#rptVcaccessCard')?.classList.toggle('hidden', !uiIsAdmin());   // admin only: the API answers 403 to others
   // Shortcuts to pages (Mở trang, report of one record) follow the page's own module / role switch.
   $$('#viewReports [data-nav-link]').forEach(el => el.classList.toggle('hidden', !navItemVisible(el.dataset.navLink)));
+  // Files the role may not export (exports list) go away; a card, then a group, with nothing left goes with them.
+  if (rptAllowed) {
+    $$('#viewReports [data-report]').forEach(b => b.classList.toggle('hidden', !rptAllowed.has(b.dataset.report)));
+    $$('#viewReports .report-card').forEach(c => c.classList.toggle('feature-off', !c.querySelector('.report-card-actions .btn:not(.hidden)')));
+    $$('#viewReports .rpt-group').forEach(g => {
+      if (!g.querySelector('.report-card:not(.feature-off)')) $$(`[data-rpt-group="${g.dataset.rptGroup}"]`).forEach(el => el.classList.add('feature-off'));
+    });
+  }
   if (!navItemVisible(currentNavId())) {
     uiReplaceHash('#/home');
     applyInitialRoute();
@@ -50,9 +69,12 @@ function applyFeatures(features) {
   syncNavState();
 }
 
+let rptAllowed = null;      // buttons of Trung tâm báo cáo this user may press; null = all (an administrator, who also switches modules on)
 async function loadFeatures() {
-  try { const r = await api.appConfig.listFeatures(); applyFeatures(r.features); }
-  catch (err) { applyFeatures({}); }
+  const [exp, r] = await Promise.all([uiIsAdmin() ? null : api.exports.listExports().catch(() => ({ items: [] })),
+    api.appConfig.listFeatures().catch(() => ({ features: {} }))]);
+  rptAllowed = exp && new Set(exp.items.flatMap(e => e.center));
+  applyFeatures(r.features);
 }
 
 function refreshIcons() {
@@ -452,7 +474,7 @@ function routeUnknown(asked) {
   routeMissing = asked;
   $$('.view-section').forEach(sec => sec.classList.add('hidden'));
   const sec = $('#viewNotFound');
-  sec.innerHTML = uiError(`Đường dẫn “/${m[1]}” không có trong ICO, hoặc tính năng của nó đang tắt (Cài đặt → Tính năng). Link cũ trong email / bookmark có thể đã đổi.`, '',
+  sec.innerHTML = uiError(`Đường dẫn “/${m[1]}” không có trong ICO, hoặc tính năng của nó đang tắt, hoặc vai trò của bạn không được xem. Link cũ trong email / bookmark có thể đã đổi.`, '',
     `<a class="btn btn-primary btn-sm" href="#/home">Về Trang chủ</a>
      <button class="btn btn-secondary btn-sm" type="button" data-nf-find>Tìm trang (Ctrl K)</button>`, 'Không có trang này', 'missing');
   sec.querySelector('[data-nf-find]').onclick = () => openPalette();
@@ -789,6 +811,7 @@ async function refreshVcenterList() {
 
 /* ---------- Live data loading (replaces/augments file-import flow) ---------- */
 async function loadLiveData() {
+  if (!uiCan(['capacity', 'inventory', 'simulate'])) { refreshAll(); return; }      // the role sees no host / VM list: the API would refuse it
   try {
     const includeImport = currentVcenterFilter !== 'import' ? true : true;
     const vcenterParam = currentVcenterFilter === 'import' ? 'none' : currentVcenterFilter;

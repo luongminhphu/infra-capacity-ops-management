@@ -510,8 +510,9 @@ function osProfileParts(p, linkTo = {}) {      // linkTo: {kind: name → link};
   const place = (kind, label, rows = p.placement[kind], a = linkTo[kind] || esc) => rows.length ? `<div class="sp-dl-item"><dt>${esc(label)}</dt><dd>${rows.slice(0, 6).map(r => `<span class="nowrap">${a(r.name)} <span class="muted-sub">${esc(fmtInt(r.vms))} VM</span></span>`).join(', ')}${rows.length > 6 ? ` <span class="muted-sub">và ${fmtInt(rows.length - 6)} nơi khác</span>` : ''}</dd></div>` : '';
   const sla = p.sla ? `<p class="muted-sub">SLA tháng này: <b>${esc(uiNumber(p.sla.availability, 3))} %</b> (mục tiêu ${esc(uiNumber(p.sla.target, 2))} %,
       ${esc(uiNumber(p.sla.downtimeMinutes))} phút gián đoạn) ${uiLevelPill(p.sla.level)}</p>` : '';
-  const counts = `<p class="muted-sub os-counts">${[`${fmtInt(c.vms)} VM (${fmtInt(c.on)} đang bật)`, `${fmtInt(c.noBackup || 0)} VM bật chưa có backup`, `${fmtInt(c.sophos || 0)} VM có agent Sophos`,
-    `${fmtInt(c.incidents || 0)} sự cố mở`, `${fmtInt(c.findings || 0)} phát hiện đối soát`].map(x => `<span class="nowrap">${x}</span>`).join(' ')}</p>`;
+  // null = the role may not see that part: left out, never shown as 0
+  const counts = `<p class="muted-sub os-counts">${[`${fmtInt(c.vms)} VM (${fmtInt(c.on)} đang bật)`, ...[[c.noBackup, 'VM bật chưa có backup'], [c.sophos, 'VM có agent Sophos'],
+    [c.incidents, 'sự cố mở'], [c.findings, 'phát hiện đối soát']].filter(([n]) => n !== null).map(([n, t]) => `${fmtInt(n || 0)} ${t}`)].map(x => `<span class="nowrap">${x}</span>`).join(' ')}</p>`;
   return { sla, counts, facets, place: `<dl class="sp-dl">${place('server', 'Máy chủ vật lý')}${place('host', 'Host')}${place('datastore', 'Datastore')}</dl>` };
 }
 function osProfileHtml(p, linkTo) {
@@ -521,7 +522,7 @@ function osProfileHtml(p, linkTo) {
 /* The pane: the status in one sentence on top, the detail folded under the VM list. */
 function osStatusHtml(p) {
   const top = p.facets[0], n = p.counts.incidents || 0;
-  return `<p class="os-status">${uiLevelPill(p.level)} ${[top ? `${fmtInt(p.facets.length)} mảng có vấn đề, nặng nhất: ${esc(top.label)} (${fmtInt(top.count)} mục)` : 'Không có vấn đề đang mở', n && `${fmtInt(n)} sự cố mở`].filter(Boolean).join('; ')}.</p>`;
+  return `<p class="os-status">${uiLevelPill(p.level)} ${[top ? `${fmtInt(p.facets.length)} mảng có vấn đề, nặng nhất: ${esc(top.label)} (${fmtInt(top.count)} mục)` : 'Không có vấn đề đang mở', n && `${fmtInt(n)} sự cố mở`].filter(Boolean).join('; ')}.${uiPartialRole() ? ' <span class="muted-sub">Chỉ tính các phần bạn được xem.</span>' : ''}</p>`;
 }
 const osMore = (title, body) => `<details class="os-more"><summary>${title}</summary>${body}</details>`;
 /* A block that brings its own heading ('.sp-h') becomes a folded section headed by it. */
@@ -608,9 +609,9 @@ function osBlocks(id, seq) {
     put('profile', osMore(`Vấn đề đang mở (${fmtInt(p.facets.length)}) và SLA`, x.sla + x.counts + x.facets) + osMore('Máy chủ, host, datastore', x.place));
   }).catch(() => put('status', uiNote('Chưa đọc được tình trạng hệ thống. Chọn lại hệ thống để thử.', 'warn')));
   const fill = (name, title, html) => html.then((h) => put(name, h && osFold(h, title))).catch(() => {});      // optional block
-  if (featureOn('backup')) fill('dr', 'Khôi phục & DR', osReport('dr').then(d => drSystemHtml(d, id)));
+  if (featureOn('backup') && uiCan('backup')) fill('dr', 'Khôi phục & DR', osReport('dr').then(d => drSystemHtml(d, id)));
   fill('sb', 'Chi phí hạ tầng', osReport('sb').then(d => sbSystemHtml(d, id)));
-  fill('hs', 'Điểm sức khoẻ', hsSystemHtml(id));
+  if (uiCan('capacity')) fill('hs', 'Điểm sức khoẻ', hsSystemHtml(id));
 }
 
 /* Show one system in the pane (phones: the sheet) from GET /systems/{id} — works without the list (deep link, retired, filtered out, beyond 500 rows).

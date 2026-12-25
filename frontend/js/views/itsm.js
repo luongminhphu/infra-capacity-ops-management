@@ -206,7 +206,7 @@ function itsmListVerdict(s, st) {
   const pts = [`12 tháng gần nhất: ${uiNumber(n('new_vm'))} yêu cầu cấp mới, ${uiNumber(n('resize'))} nâng cấp, ${uiNumber(n('decommission'))} xoá VM.`];
   return uiVerdict(s.pending ? 'warn' : s.total ? 'ok' : 'na', `${uiNumber(s.total)} yêu cầu mọi thời gian`,
     !s.total ? 'Chưa có yêu cầu nào từ ServiceDesk Plus.' : s.pending ? `${uiNumber(s.pending)} yêu cầu đang chờ duyệt, chưa vào thống kê.` : 'Không có yêu cầu nào chờ duyệt.', pts, 'Kết luận yêu cầu ServiceDesk',
-    uiIsAdmin() && itsmWaiting().length > 1 ? '<button class="btn btn-secondary btn-sm" type="button" data-itsm-bulk>Duyệt / bỏ qua nhiều yêu cầu</button>' : '');
+    uiCanEdit('demand') && itsmWaiting().length > 1 ? '<button class="btn btn-secondary btn-sm" type="button" data-itsm-bulk>Duyệt / bỏ qua nhiều yêu cầu</button>' : '');
 }
 
 const itsmUnread = (r) => !r.lineCount;      // nothing read from the body: approving it would fail
@@ -258,7 +258,7 @@ const ITSM_KINDS = [['new_vm', 'Cấp phát mới (VM provisioning)'], ['resize'
 const ITSM_NUM_FIELDS = ['vcpu', 'ram_gb', 'disk_gb', 'qty', 'vcpu_before', 'ram_gb_before', 'disk_gb_before'];
 
 function itsmDetailHtml(r) {
-  const admin = uiIsAdmin(), decided = !!r.reviewedAt, skipped = r.parseStatus === 'failed';
+  const admin = uiCanEdit('demand'), decided = !!r.reviewedAt, skipped = r.parseStatus === 'failed';
   const table = r.lines.length ? `<div class="table-scroll" role="region" tabindex="0" aria-label="Tài nguyên đọc được"><table class="data-table"><thead><tr>${r.fields.map(f => `<th>${esc(f.label)}</th>`).join('')}</tr></thead>
       <tbody>${r.lines.map(ln => `<tr>${r.fields.map(f => `<td>${esc(itsmNum(ln[f.key]) || '—')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : uiEmpty(itsmNoLines(r));
   const labels = r.unknownLabels.length ? `<div class="panel-sub">Nhãn chưa biết trong bảng — gán vào trường chuẩn để lần sau đọc tự động:</div>
@@ -531,7 +531,7 @@ function itsmProjectsHtml(d) {
       `<option value="${s.id}"${p.system && p.system.id === s.id ? ' selected' : ''}>${esc(`${s.code} — ${s.name}${s.hint}`)}</option>`).join('')}</select>`;
   };
   const rows = list.map(p => `<tr><td><b>${esc(p.project)}</b><span class="muted-sub">${uiNumber(p.requests)} yêu cầu</span></td>
-      <td data-label="Hệ thống">${uiIsAdmin() ? pick(p) : (p.system ? esc(`${p.system.code} — ${p.system.name}`) : '—')}</td>
+      <td data-label="Hệ thống">${uiCanEdit('demand') ? pick(p) : (p.system ? esc(`${p.system.code} — ${p.system.name}`) : '—')}</td>
       <td data-label="Ghép">${p.system ? uiTag(how[p.how]) : p.suggestions.length ? itsmSuggestCell(p) : uiPill('na', 'Chưa khớp')}</td></tr>`).join('');
   const open = list.filter(p => !p.system), sugg = open.filter(p => p.suggestions.length).length;
   return itsmFold('projects', 'Dự án → hệ thống', `${uiNumber(open.length)} dự án chưa gán${sugg ? `, ${uiNumber(sugg)} có gợi ý` : ''}`, `
@@ -541,7 +541,7 @@ function itsmProjectsHtml(d) {
 
 function itsmSuggestCell(p) {
   const s = p.suggestions[0];
-  return `<span class="muted-sub">Gợi ý ${esc(s.code)} (${uiNumber(s.score * 100)}\u00a0%)</span>${uiIsAdmin() ? `<button class="btn btn-secondary btn-sm" type="button" data-itsm-apply="${esc(p.project)}" data-system="${s.systemId}" aria-label="Áp dụng gợi ý ${esc(s.code)} cho dự án ${esc(p.project)}">Áp dụng</button>` : ''}`;
+  return `<span class="muted-sub">Gợi ý ${esc(s.code)} (${uiNumber(s.score * 100)}\u00a0%)</span>${uiCanEdit('demand') ? `<button class="btn btn-secondary btn-sm" type="button" data-itsm-apply="${esc(p.project)}" data-system="${s.systemId}" aria-label="Áp dụng gợi ý ${esc(s.code)} cho dự án ${esc(p.project)}">Áp dụng</button>` : ''}`;
 }
 
 /* One year of VM provisioning / reconfiguration / decommission (counted requests only: read automatically or reviewed). */
@@ -736,7 +736,7 @@ function itsmAnnualHtml(d) {
 /* A host line without a unit price would put 0 đ in next year's budget: ask for the price instead of offering the push. */
 function itsmPushBtn(d) {
   if (!featureOn('spend') || Number(d.planYear) < new Date().getFullYear()) return '';      // a past year's budget is not planned again
-  if (d.forecast.totals.nodes > 0 && d.forecast.node.unitPrice === null) return uiIsAdmin() ? '<button class="btn btn-primary btn-sm" type="button" data-itsm-price>Nhập đơn giá host</button>' : '';
+  if (d.forecast.totals.nodes > 0 && d.forecast.node.unitPrice === null) return uiCanEdit('demand') ? '<button class="btn btn-primary btn-sm" type="button" data-itsm-price>Nhập đơn giá host</button>' : '';
   return '<button class="btn btn-primary btn-sm" type="button" data-itsm-push>Đưa vào Kế hoạch ngân sách</button>';
 }
 function itsmPlanVerdict(d) {
@@ -750,7 +750,7 @@ function itsmPlanVerdict(d) {
 }
 
 function itsmPlanHtml(d) {
-  const fc = d.forecast, t = fc.totals, n = fc.node, p = d.inputs.params, admin = uiIsAdmin();
+  const fc = d.forecast, t = fc.totals, n = fc.node, p = d.inputs.params, admin = uiCanEdit('demand');
   const clusterOpts = (name, vc) => fc.clusters.map(c => `<option value="${esc(c.cluster)}" data-vc="${esc(c.vcenterKey)}"${name && c.cluster === name && (c.vcenterKey === (vc || '') || !vc && fc.clusters.filter(x => x.cluster === name).length === 1) ? ' selected' : ''}>${esc(c.name)}</option>`).join('');
   const pctCell = (c, b) => { const st = cpuRamStatus(c, b);
     return `${itsmPct(c)} / ${itsmPct(b)}${st.cls === 'na' ? '' : `<span class="muted-sub">${uiPill(st.cls, st.text)}</span>`}`; };

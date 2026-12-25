@@ -20,6 +20,8 @@ class UserOut(BaseModel):
     spend_role: str = "none"     # effective role in Chi phí & Hợp đồng: none|viewer|editor|approver|admin
     owner_admin: bool = False    # may manage Hệ thống & Owner (admins always may)
     access_scope: str = "full"   # "full" = the app, "owner" = the owner portal only
+    role: str = "engineer"       # admin | operator | engineer | auditor | finance (app/access)
+    areas: Dict[str, str] = {}   # feature area → none | view | edit
 
 
 class ImportPayload(BaseModel):

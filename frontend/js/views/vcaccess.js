@@ -74,6 +74,7 @@ const vaMatch = (r) => (!vaState.vc || r.vcenterKey === vaState.vc) && (!vaState
 const vaStale = (r) => !!vaState.data.vcenters.find(v => v.key === r.vcenterKey)?.stale;   // old data: confirming it would vouch for a state not seen today
 
 function vaPick(r) {
+  if (!uiIsAdmin()) return '<td class="va-pick"></td>';      // confirming a right is the administrator's; an auditor only reads
   const stale = vaStale(r);
   return `<td class="va-pick"><input type="checkbox" data-va-sel="${r.id}" aria-label="${esc(`Chọn ${r.principal} · ${r.roleName}`)}"${vaState.sel.has(r.id) ? ' checked' : ''}${stale ? ' disabled title="Dữ liệu vCenter đã cũ"' : ''}></td>`;
 }
@@ -166,18 +167,18 @@ function vaVerdict(d) {
 function vaRender(mount) {
   const d = vaState.data, s = d.summary;
   const th = (k, t) => `<th data-key="${k}">${t}</th>`;
-  mount.innerHTML = `${vaVerdict(d)}<section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Quyền cần rà soát${uiInfo('Đánh dấu dòng để xác nhận đã rà soát. ' + Object.entries(d.rules).map(([k, t]) => `${VA_RULE[k] || k} (${k}): ${t}`).join('. ') + '.', 'Các loại phát hiện')}</div>
+  mount.innerHTML = `${vaVerdict(d)}<section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Quyền cần rà soát${uiInfo((uiIsAdmin() ? 'Đánh dấu dòng để xác nhận đã rà soát. ' : '') + Object.entries(d.rules).map(([k, t]) => `${VA_RULE[k] || k} (${k}): ${t}`).join('. ') + '.', 'Các loại phát hiện')}</div>
       </div>
       ${uiListBar({ qAttr: 'data-va-filter="q"', q: vaState.q, placeholder: 'Tài khoản, role, phạm vi', extra: uiPhoneFold(`<label class="field"><span>vCenter</span><select data-va-filter="vc"><option value="">Mọi vCenter</option>${d.vcenters.map(v => uiOption(v.key, v.name, vaState.vc)).join('')}</select></label>
         <label class="infra-check"><input type="checkbox" data-va-filter="todo"${vaState.todo ? ' checked' : ''}> Chỉ chưa xác nhận</label>
         ${uiMoreMenu([{ attr: 'data-va-report="pdf"', label: 'Quyền quản trị (PDF)' }, { attr: 'data-va-report="xlsx"', label: 'Quyền quản trị (Excel)' },
         { attr: 'data-va-list', label: 'Danh sách đang lọc (Excel)' }], 'Xuất báo cáo', { text: 'Xuất báo cáo', icon: 'download' })}`, { active: (vaState.vc ? 1 : 0) + (vaState.todo ? 1 : 0) }) })}
       <div id="vaFilterLine"></div>
-      <label class="infra-check sel-all-ph"><input type="checkbox" data-va-all> Chọn mọi dòng đang hiện</label>
+      ${uiIsAdmin() ? '<label class="infra-check sel-all-ph"><input type="checkbox" data-va-all> Chọn mọi dòng đang hiện</label>' : ''}
       <div class="dc-bulk bulk-bar" id="vaBulk"><button class="btn btn-primary btn-sm" type="button" id="vaConfirm" disabled hidden><i data-lucide="check"></i><span>Xác nhận đã rà soát</span></button>
         <button class="btn btn-ghost btn-sm" type="button" data-va-desel hidden>Bỏ chọn</button></div>
       <div class="table-scroll" role="region" tabindex="0" aria-label="Quyền cần rà soát"><table class="data-table table-stack ph-grid" id="vaTable"><thead><tr>
-        <th><input type="checkbox" data-va-all aria-label="Chọn tất cả dòng đang hiện"></th>${th('principal', 'Tài khoản / nhóm')}${th('role', 'Role')}${th('scope', 'Phạm vi')}${th('review', 'Xác nhận lần cuối')}${th('findings', 'Phát hiện')}</tr></thead>
+        <th>${uiIsAdmin() ? '<input type="checkbox" data-va-all aria-label="Chọn tất cả dòng đang hiện">' : ''}</th>${th('principal', 'Tài khoản / nhóm')}${th('role', 'Role')}${th('scope', 'Phạm vi')}${th('review', 'Xác nhận lần cuối')}${th('findings', 'Phát hiện')}</tr></thead>
         <tbody id="vaBody"></tbody></table></div></section>
     <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Quyền quản trị vCenter</div>
       <p class="panel-sub">Ai đang có quyền đặc quyền trên từng vCenter, tài khoản ICO có thừa quyền không và quyền nào chưa được xác nhận trong 6 tháng.

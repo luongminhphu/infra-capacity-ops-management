@@ -111,7 +111,7 @@ const INC_BULK_MAX = 200;      // same cap as the API
 const incSameKey = (i) => (i.flapping || !i.sig ? `#${i.id}` : [i.level, i.source, i.status, i.assignee || '', i.sig].join('|'));
 
 function incRowHtml(i) {
-  const id = String(i.id), pick = i.status !== 'resolved';      // ticked rows can be picked up (the open ones) or closed
+  const id = String(i.id), pick = i.status !== 'resolved' && uiCanEdit('incidents');      // ticked rows can be picked up (the open ones) or closed
   return `<li class="hm-row${pick ? ' has-pick' : ''}" role="option" id="inc-${esc(String(i.id))}" data-inc="${esc(String(i.id))}" aria-selected="${String(i.id) === String(incState.sel)}">
         <span class="hm-lv lv-${esc(i.level)}" aria-hidden="true"></span>${pick ? `<input type="checkbox" class="hm-pick" tabindex="-1" data-inc-pick="${esc(id)}" aria-label="Chọn sự cố #${esc(id)}: ${esc(homeCleanTitle(i.title))}"${incState.picked.has(id) ? ' checked' : ''}>` : ''}
         <span class="hm-t">${esc(homeCleanTitle(i.title))}</span>
@@ -128,7 +128,7 @@ function incRowsHtml(ordered) {
     return `<li class="hm-group" role="presentation"><span>${esc(UI_GROUP_LABEL[lvl] || lvl)}</span><span>${g.length}</span></li>` + [...same].map(([k, xs]) => {
       const fold = xs.length >= INC_SAME && !incState.open.has(k) && !xs.slice(1).some(i => String(i.id) === String(incState.sel));
       const first = esc(String(xs[0].id));
-      const take = xs.length >= INC_SAME && xs[0].status === 'open' ? `<button class="link-btn" type="button" data-inc-bulk="${first}">Nhận cả nhóm (${esc(fmtInt(xs.length))})</button>` : '';
+      const take = uiCanEdit('incidents') && xs.length >= INC_SAME && xs[0].status === 'open' ? `<button class="link-btn" type="button" data-inc-bulk="${first}">Nhận cả nhóm (${esc(fmtInt(xs.length))})</button>` : '';
       const more = fold ? `<button class="link-btn" type="button" data-inc-more="${first}">Xem thêm ${esc(fmtInt(xs.length - 1))} đối tượng cùng lỗi</button>`
         : incState.open.has(k) && xs.length >= INC_SAME ? `<button class="link-btn" type="button" data-inc-less="${first}">Thu gọn ${esc(fmtInt(xs.length))} đối tượng cùng lỗi</button>` : '';
       return (fold ? incRowHtml(xs[0]) : xs.map(incRowHtml).join('')) + (more || take ? `<li class="hm-more" role="presentation">${more}${take}</li>` : '');
@@ -156,7 +156,7 @@ function incMatches(i) {
 }
 function incRowsBox(ordered, total, changed) {
   const groups = incRowsHtml(ordered);
-  return `${incOpen(ordered).length ? `<div class="hm-bulk" id="incBulk">${incBulkHtml(ordered)}</div>` : ''}${groups ? `<ul class="hm-rows" id="incList" role="listbox" tabindex="0" aria-label="Sự cố, sắp theo mức">${groups}</ul>`
+  return `${incOpen(ordered).length && uiCanEdit('incidents') ? `<div class="hm-bulk" id="incBulk">${incBulkHtml(ordered)}</div>` : ''}${groups ? `<ul class="hm-rows" id="incList" role="listbox" tabindex="0" aria-label="Sự cố, sắp theo mức">${groups}</ul>`
     : total ? uiNoMatch(total, 'data-inc-reset', 'sự cố') : uiEmpty(incState.q.trim() ? 'Không có sự cố khớp từ khoá.' : changed ? 'Chưa có sự cố nào.' : 'Không có sự cố nào đang mở.')}`;
 }
 const incCountText = (ordered) => `${fmtInt(ordered.length)}${ordered.length < incState.all.length ? ` / ${fmtInt(incState.all.length)}` : ''} sự cố${incState.list.truncated ? ' (500 mới nhất)' : ''}`;
@@ -351,7 +351,7 @@ function incDetailHtml(i, imp) {
   const note = `<button class="btn btn-secondary btn-sm" type="button" data-inc-act="note">${i.note ? 'Sửa ghi chú' : 'Ghi cách xử lý'}</button>`;
   const mine = i.status === 'acked' && !!currentUser && (uiIsAdmin() || i.ackedBy === (currentUser.displayName || currentUser.username));
   const canReopen = i.canReopen && i.resolvedBy !== 'system';
-  const act = i.status === 'resolved' ? `<div class="hm-d-actions">${canReopen ? '<button class="btn btn-secondary btn-sm" type="button" data-inc-act="reopen">Mở lại</button>' : ''}${note}<button class="btn btn-secondary btn-sm" type="button" data-inc-act="ticket">Số phiếu SDP</button></div>` : `<div class="hm-d-actions">
+  const act = !uiCanEdit('incidents') ? '' : i.status === 'resolved' ? `<div class="hm-d-actions">${canReopen ? '<button class="btn btn-secondary btn-sm" type="button" data-inc-act="reopen">Mở lại</button>' : ''}${note}<button class="btn btn-secondary btn-sm" type="button" data-inc-act="ticket">Số phiếu SDP</button></div>` : `<div class="hm-d-actions">
       ${i.status === 'open' ? '<button class="btn btn-primary btn-sm" type="button" data-inc-act="ack">Nhận xử lý <kbd>N</kbd></button>' : ''}
       <button class="btn ${i.status === 'open' ? 'btn-secondary' : 'btn-primary'} btn-sm" type="button" data-inc-act="resolve"><i data-lucide="check"></i>Đóng sự cố <kbd>E</kbd></button>
       ${note}${uiMoreMenu([mine && { attr: 'data-inc-act="unack"', label: 'Bỏ nhận' }, { attr: 'data-inc-act="assign"', label: 'Giao việc' }, { attr: 'data-inc-act="ticket"', label: 'Số phiếu SDP' }], 'Thao tác khác của sự cố')}</div>`;

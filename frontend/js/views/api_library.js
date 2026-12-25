@@ -2,7 +2,7 @@
 
 const apiLibState = { group: '', q: '', data: null, all: false };
 const API_LIB_FIRST = 100;      // ~700 rows: the first screenfuls, the rest on request (search always looks at all)
-const API_ACCESS = { user: 'Người dùng', admin: 'Quản trị', 'spend:viewer': 'Chi phí · xem', 'spend:editor': 'Chi phí · sửa', 'spend:approver': 'Chi phí · duyệt',
+const API_ACCESS = { user: 'Người dùng', operate: 'Vai trò · Thao tác', admin: 'Quản trị', 'spend:viewer': 'Chi phí · xem', 'spend:editor': 'Chi phí · sửa', 'spend:approver': 'Chi phí · duyệt',
   'spend:admin': 'Chi phí · quản trị', owner_admin: 'Quản trị owner', owner: 'Cổng Owner', public: 'Công khai', session: 'Phiên đăng nhập' };
 
 const apiLibFn = (x) => `api.${x.ns}.${x.jsName}`;

@@ -4,6 +4,7 @@ from typing import Any, Dict, Optional, Tuple
 from fastapi import APIRouter, Body, Depends, HTTPException, Path, Query, Request
 from sqlalchemy.orm import Session
 
+from ..access import require_operate
 from ..database import get_db
 from ..downloads import attachment
 from ..events import assist, service
@@ -95,14 +96,14 @@ def incident_assignees(iid: int, user: User = Depends(get_current_user), db: Ses
 
 
 @router.post("/bulk/ack", summary="Nhận nhiều sự cố đang mở trong một lần")
-def bulk_ack(request: Request, data: Dict[str, Any] = Body(default={}), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def bulk_ack(request: Request, data: Dict[str, Any] = Body(default={}), user: User = Depends(require_operate), db: Session = Depends(get_db)):
     """{ids: [1–200]} → {acked: [ids picked up by this call], skipped: n (not open any more, hidden or unknown)}."""
     return service.bulk_ack(db, user, data.get("ids"), client_ip(request))
 
 
 @router.post("/{iid}/{action}", summary="Nhận, giao, ghi phiếu, ghi chú, đóng hoặc hoàn tác sự cố")
 def incident_action(iid: int, request: Request, action: str = Path(pattern="^(ack|unack|assign|ticket|note|resolve|reopen)$"),
-                    data: Dict[str, Any] = Body(default={}), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+                    data: Dict[str, Any] = Body(default={}), user: User = Depends(require_operate), db: Session = Depends(get_db)):
     """ack / unack / reopen / assign {assignee} / ticket {note} / note {note} / resolve {note?} — audit_log records who did it."""
     text = lambda k: str(data[k]) if isinstance(data.get(k), (str, int)) else None      # noqa: E731
     return service.act(db, user, iid, action, assignee=text("assignee"), note=text("note"),

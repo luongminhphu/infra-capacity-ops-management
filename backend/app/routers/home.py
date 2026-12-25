@@ -11,7 +11,9 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .. import inbox, ops_alerts, vm_ip
+from .. import access, inbox, ops_alerts, vm_ip
+from ..access import require_operate
+from ..access.routes import FEATURE_AREA, SOURCE_AREA
 from ..database import get_db
 from ..dc_assets import ALIASES as DC_COLUMNS
 from ..features import get_features, is_on
@@ -188,7 +190,7 @@ def get_inbox(show: str = Query(default="open", pattern="^(open|all|done)$"), fr
     fresh = {(src, key) for src, key in db.query(OpsEvent.source, OpsEvent.event_key).filter(
         OpsEvent.at >= utcnow() - dt.timedelta(hours=24), OpsEvent.transition.in_(("open", "worse"))).distinct()}
     # the incident an item belongs to, in one query: its detail shows "Sự cố #N · state · who" (one record, two views)
-    incs = db.query(OpsIncident).filter(OpsIncident.id.in_(set(incident_of.values()))).all() if incident_of else []
+    incs = db.query(OpsIncident).filter(OpsIncident.id.in_(set(incident_of.values()))).all() if incident_of and access.can(user, "incidents") else []
     names = _assignee_names(db, incs)
     inc_rows = {i.id: {"id": i.id, "status": i.status, "assignee": i.assignee, "assigneeName": names.get(i.assignee),
                        "ackedBy": i.acked_by} for i in incs}
@@ -237,18 +239,12 @@ def get_inbox(show: str = Query(default="open", pattern="^(open|all|done)$"), fr
         if s["worst"] is None or inbox.LEVEL_RANK[it["level"]] < inbox.LEVEL_RANK[s["worst"]]:
             s["worst"] = it["level"]
     hidden_inc = {k: v for k, v in hidden_inc.items() if k not in visible_inc}
-    if not is_on(features, "backup"):
-        sources.pop("backup")
-    if not is_on(features, "license"):
-        sources.pop("license")
-    if not is_on(features, "spend") or not has_role(user, "viewer"):
-        sources.pop("spend")
-    if not is_admin(user):
-        sources.pop("system")
+    sources = {s: v for s, v in sources.items() if access.can_open(user, SOURCE_AREA.get(s, "settings")) and is_on(features, FEATURE_AREA.get(s))
+               and (s != "spend" or (is_on(features, "spend") and has_role(user, "viewer"))) and (s != "system" or is_admin(user))}
     # capped: sources with more open items than listed, so the page can say "at least"; every count is of this list
     _add_ips(db, out)
     return {"items": out, "total": len(out), "capped":[s for s in sources if shown[s] > inbox.MAX_PER_SOURCE], "hidden": hidden_n, "counts": counts, "sources": sources,
-            "unavailable": [s for s in sources if s in errors], "incidents": _open_incidents(db),
+            "unavailable": [s for s in sources if s in errors], "incidents": _open_incidents(db) if access.can(user, "incidents") else None,
             "hiddenIncidents": {"count": len(hidden_inc), "worst": min(hidden_inc.values(), key=inbox.LEVEL_RANK.get) if hidden_inc else None}}
 
 
@@ -305,7 +301,7 @@ MAX_BULK_ACKS = 200
 
 
 @router.post("/inbox/ack", summary="Đánh dấu xong, hoãn hoặc khôi phục mục trong hộp việc")
-def ack_item(data: Dict[str, Any] = Body(...), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def ack_item(data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db)):
     """One item (`key`) or several (`keys`, ≤ MAX_BULK_ACKS: "Ẩn / xong cả nhóm") marked done, snoozed or restored."""
     raw = data.get("keys") if isinstance(data.get("keys"), list) else [data.get("key")]
     keys = list(dict.fromkeys(str(k or "")[:255] for k in raw if k))
@@ -400,7 +396,7 @@ def inbox_assignees(key: str = "", user: User = Depends(get_current_user), db: S
 
 
 @router.post("/inbox/assign", summary="Giao hoặc bỏ giao người xử lý một mục")
-def assign_item(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(get_current_user),
+def assign_item(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate),
                 db: Session = Depends(get_db)):
     """Set or clear "Ai xử lý" of an inbox item. The caller must see the item, and the assignee too
     (otherwise the item would vanish from their inbox)."""
@@ -463,14 +459,14 @@ def agenda(days: int = Query(default=120, ge=7, le=400), user: User = Depends(ge
         n = (d - today).days
         return "crit" if n < 0 else "bad" if n <= bad else "warn" if n <= warn else "ok"
 
-    if is_on(features, "license"):
+    if is_on(features, "license") and access.can(user, "license"):
         from ..models import LicenseEntitlement
         for e in db.query(LicenseEntitlement).filter(LicenseEntitlement.valid_to.isnot(None)):
             d = e.valid_to.date()
             if d <= end and (d - today).days >= -90:
                 add(d, "license", f"License {e.product} hết hạn", f"{vn_g(e.quantity)} {e.metric} · {e.scope_cluster or e.scope_vcenter or 'toàn bộ'}",
                     "lic-assess", tone_of(d))
-    if is_on(features, "backup"):
+    if is_on(features, "backup") and access.can(user, "backup"):
         from ..dr import service as dr_service
         for s in dr_service.due_drills(db, today, days):
             if s["daysLeft"] >= -90:

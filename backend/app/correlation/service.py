@@ -207,13 +207,14 @@ def findings(db: Session, spend_ok: bool, osc=None, offset: int = 0, limit: int 
 
 def decide(db: Session, user: User, code: str, action: str, reason: Optional[str] = None, until: Optional[dt.date] = None) -> Dict[str, Any]:
     """ignore (reason + until, default 90 days) / resolve (closed by hand; reopens next round if still true) / reopen."""
+    from ..access import can
     from ..owners.service import audit, can_manage
     from ..spend.roles import has_role
     f = db.query(XcheckFinding).filter(XcheckFinding.code == code).first()
     if f is None:
         raise HTTPException(404, "Không có phát hiện này.")
-    if not (can_manage(user) or (f.role_hint == "spend" and has_role(user, "editor"))):
-        raise HTTPException(403, "Cần quyền quản trị Hệ thống & Owner (quy tắc Opex: vai trò Chi phí từ editor).")
+    if not (can(user, "inventory", "edit") or can_manage(user) or (f.role_hint == "spend" and has_role(user, "editor"))):
+        raise HTTPException(403, "Cần quyền Thao tác ở phần Kiểm kê hoặc quyền quản trị Hệ thống & Owner (quy tắc Opex: vai trò Chi phí từ editor).")
     now = dt.datetime.utcnow()
     if action == "ignore":
         if not reason or len(reason.strip()) < 5:

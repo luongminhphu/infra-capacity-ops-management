@@ -6,6 +6,7 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
 from .. import inbox
+from ..access import require_operate
 from ..database import get_db
 from ..downloads import attachment
 from ..lifecycle import service
@@ -42,7 +43,7 @@ def scan_now(user: User = Depends(require_admin), db: Session = Depends(get_db))
 
 
 @router.post("/import/{kind}", summary="Thay bảng EoGS hoặc VMSA bằng file Excel")
-async def import_table(kind: str, request: Request, file: UploadFile = File(...), user: User = Depends(require_admin),
+async def import_table(kind: str, request: Request, file: UploadFile = File(...), user: User = Depends(require_operate),
                        db: Session = Depends(get_db)):
     """Replace the EoGS or VMSA table with the rows of an .xlsx (layout of the template)."""
     _kind(kind)
@@ -56,7 +57,7 @@ async def import_table(kind: str, request: Request, file: UploadFile = File(...)
 
 
 @router.post("/eogs", summary="Thêm hoặc sửa một dòng EoGS")
-def add_eogs(data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def add_eogs(data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db)):
     """Add or update one EoGS row (product + version line)."""
     try:
         r = service.clean_eogs(data)
@@ -69,7 +70,7 @@ def add_eogs(data: Dict[str, Any] = Body(...), user: User = Depends(require_admi
 
 
 @router.delete("/{kind}/{rid}", summary="Xoá một dòng EoGS hoặc VMSA")
-def delete_row(kind: str, rid: int, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def delete_row(kind: str, rid: int, user: User = Depends(require_operate), db: Session = Depends(get_db)):
     row = db.get(TABLES[_kind(kind)], rid)
     if row is None:
         raise HTTPException(404, "Không có dòng này.")

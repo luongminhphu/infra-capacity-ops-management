@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from .. import data_access, inbox
+from ..access import require_operate
 from ..backup import analysis
 from ..backup.client import NetBackupError
 from ..backup.collector import sync_netbackup
@@ -215,7 +216,7 @@ def get_scope(db: Session = Depends(get_db), user: User = Depends(get_current_us
 
 
 @router.put("/scope", summary="Lưu phạm vi hệ thống / policy được giám sát backup")
-def put_scope(payload: ScopeIn, db: Session = Depends(get_db), user: User = Depends(require_admin)):
+def put_scope(payload: ScopeIn, db: Session = Depends(get_db), user: User = Depends(require_operate)):
     clean, seen = [], set()
     for r in payload.rules:
         vc = (r.vcenterKey or "").strip()
@@ -304,7 +305,7 @@ def get_schedules(db: Session = Depends(get_db), user: User = Depends(get_curren
 
 
 @router.put("/schedules", summary="Lưu lịch backup theo hệ thống")
-def put_schedules(payload: SchedulesIn, db: Session = Depends(get_db), user: User = Depends(require_admin)):
+def put_schedules(payload: SchedulesIn, db: Session = Depends(get_db), user: User = Depends(require_operate)):
     try:
         rules = [bschedule.validate_rule(r.model_dump()) for r in payload.rules]
     except ValueError as exc:
@@ -314,7 +315,7 @@ def put_schedules(payload: SchedulesIn, db: Session = Depends(get_db), user: Use
 
 
 @router.post("/schedules/import", summary="Nhập lịch backup từ file Excel mẫu")
-def import_schedules(file: UploadFile = File(...), db: Session = Depends(get_db), user: User = Depends(require_admin)):
+def import_schedules(file: UploadFile = File(...), db: Session = Depends(get_db), user: User = Depends(require_operate)):
     """Load the schedule workbook (HSC-Backup-Management template). Systems already defined keep
     their policy mapping; systems not in the file are kept unchanged.
 

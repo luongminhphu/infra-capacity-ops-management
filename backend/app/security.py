@@ -96,13 +96,18 @@ def get_session_user(
 
 
 OWNER_ONLY = "Tài khoản owner chỉ dùng được cổng Owner."
+NO_AREA = "Vai trò của bạn không có quyền xem phần này. Liên hệ quản trị viên ICO nếu cần."
 
 
-def get_current_user(user: User = Depends(get_session_user)) -> User:
+def get_current_user(request: Request, user: User = Depends(get_session_user)) -> User:
     """Authentication + the full app: a user with access_scope "owner" is refused (403) — deny by default, so every
-    endpoint written before the owner portal (and every new one using this dependency) stays closed to owners."""
+    endpoint written before the owner portal (and every new one using this dependency) stays closed to owners.
+    Then the role matrix: the route's feature area (access/routes.py) must be at least "Xem" for the user's role."""
+    from . import access
     if (user.access_scope or "full") != "full":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=OWNER_ONLY)
+    if not access.can_open(user, access.area_of(request.scope["route"])):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=NO_AREA)
     return user
 
 

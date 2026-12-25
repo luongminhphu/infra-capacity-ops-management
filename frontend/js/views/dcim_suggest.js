@@ -23,10 +23,6 @@ async function dcsLoad() {
 async function renderDcimSuggestView() {
   const mount = $('#dcimSuggestMount');
   if (!mount) return;
-  if (!uiIsAdmin()) {
-    mount.innerHTML = uiError('Đề xuất điền dữ liệu chỉ dành cho quản trị viên ICO.', null, navLink('dc-assets', 'btn btn-secondary btn-sm', 'Mở Thiết bị'), 'Cần quyền quản trị');
-    return;
-  }
   const p = uiHashParams();      // filters live in the URL: ?field= ?source= ?q= ?dismissed=
   Object.assign(dcsState, { field: p.get('field') || '', source: p.get('source') || '', q: p.get('q') || '', dismissed: p.has('dismissed') });
   dcsState.sel.clear();

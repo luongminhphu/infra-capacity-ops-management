@@ -116,7 +116,7 @@ function bkScheduleEditor() {
   if (!ed) {
     return `<section class="table-card"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Lịch thủ công / nhập Excel</div>
       <p class="panel-sub">Mặc định lịch được đọc tự động từ schedule của từng policy NetBackup. Khai báo thủ công khi muốn gom nhiều policy thành một hệ thống, hoặc áp lịch đã duyệt khác với cấu hình NetBackup — lịch thủ công được ưu tiên cho các policy nó bao gồm.</p></div>
-      ${uiIsAdmin() ? `<div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-bk-action="sched-open"><i data-lucide="calendar-cog"></i>Quản lý lịch thủ công</button></div>` : `<span class="muted-sub">${ADMIN_ONLY_NOTE}</span>`}</div></section>`;
+      ${uiCanEdit('backup') ? `<div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-bk-action="sched-open"><i data-lucide="calendar-cog"></i>Quản lý lịch thủ công</button></div>` : `<span class="muted-sub">${ADMIN_ONLY_NOTE}</span>`}</div></section>`;
   }
   const dayBoxes = (i, field, days) => BK_DAYS.map((d, k) => `<label class="bk-day"><input type="checkbox" data-sched="${i}" data-field="${field}" data-day="${k}" ${days.includes(k) ? 'checked' : ''}/>${d}</label>`).join('');
   const rows = ed.rules.map((r, i) => `<tr>

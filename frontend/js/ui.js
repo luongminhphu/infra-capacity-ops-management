@@ -851,8 +851,22 @@ const UI_HOST_STATE = { connected: 'Đã kết nối', disconnected: 'Mất kế
    license rules and entitlements) is admin-only; the API enforces it, the UI only hides the controls. */
 const ADMIN_ONLY_NOTE = 'Chỉ quản trị viên được sửa.';
 function uiIsAdmin() { return !!(typeof currentUser !== 'undefined' && currentUser && currentUser.isAdmin); }
-/* Who may write systems / owners / maintenance windows: admin or the "owner admin" flag. */
-function uiCanManageOwners() { return uiIsAdmin() || !!(typeof currentUser !== 'undefined' && currentUser && currentUser.ownerAdmin); }
+/* Role matrix (Cài đặt → Người dùng & quyền): currentUser.areas = { area: none | view | edit } from the sign-in reply; administrators
+   have every area on "edit". The API decides, these only hide what it would refuse. */
+const ACCESS_LEVELS = ['none', 'view', 'edit'];
+const uiCan = (area, min = 'view') => {
+  if (!area || typeof currentUser === 'undefined' || !currentUser) return true;
+  if (area.all) return area.all.every(a => uiCan(a, min));
+  if (Array.isArray(area)) return area.some(a => uiCan(a, min));
+  return ACCESS_LEVELS.indexOf((currentUser.areas || {})[area] || 'none') >= ACCESS_LEVELS.indexOf(min);
+};
+/* The role leaves out some feature area: a page-wide verdict then only speaks for what the user may see. */
+const uiPartialRole = () => Object.entries((currentUser && currentUser.areas) || {}).some(([a, l]) => l === 'none' && a !== 'audit' && a !== 'settings');
+const uiCanEdit = (area) => !!(typeof currentUser !== 'undefined' && currentUser) && uiCan(area, 'edit');
+/* Who may write systems / owners: "Thao tác" on Hệ thống và Owner (the "owner admin" flag counts as that). */
+function uiCanManageOwners() { return uiCanEdit('owners'); }
+/* Maintenance windows: "Thao tác" on Thay đổi, or the owner-admin flag (access.can_manage_windows). */
+function uiCanManageWindows() { return uiCanEdit('change') || !!(currentUser && currentUser.ownerAdmin); }
 /* `input[data-datetime]` value (browser time) <-> ISO instant. */
 const uiLocalInput = (iso) => iso ? new Date(new Date(iso).getTime() - new Date().getTimezoneOffset() * 60e3).toISOString().slice(0, 16) : '';
 const uiIsoFromLocal = (v) => v ? new Date(v).toISOString() : '';
@@ -1389,7 +1403,7 @@ function uiEntityHref(type, name, vcenterKey, id) {
 }
 function uiEntityLink(type, name, vcenterKey, strong = true) {
   if (!name) return '—';
-  if (type === 'cluster' && !vcenterKey) return esc(name);   // a cluster is only unique per vCenter
+  if ((type === 'cluster' && !vcenterKey) || !uiCan(['inventory', 'capacity'])) return esc(name);   // a cluster is only unique per vCenter
   const label = strong ? `<strong>${esc(name)}</strong>` : esc(name);
   return `<a class="entity-link" href="${esc(uiEntityHref(type, name, vcenterKey))}" title="Mở trang ${{ host: 'host', cluster: 'cluster' }[type] || 'VM'}">${label}</a>`;
 }
@@ -1397,12 +1411,13 @@ function uiEntityLink(type, name, vcenterKey, strong = true) {
 /* System name → its detail pane (#/systems?id=N). The owner portal has no such page: plain text there. */
 function uiSystemLink(id, label) {
   if (!label) return '—';
-  if (!id || (typeof currentUser !== 'undefined' && currentUser && currentUser.accessScope === 'owner')) return esc(label);
+  if (!id || !uiCan('owners') || (typeof currentUser !== 'undefined' && currentUser && currentUser.accessScope === 'owner')) return esc(label);
   return `<a class="entity-link" href="#/systems?id=${encodeURIComponent(id)}" title="Mở hệ thống">${esc(label)}</a>`;
 }
 
 /* Datastore with no CI id at hand (alarm, volume, VM card): the datastore page, filtered by name. */
 function uiDsLink(name) {
+  if (!uiCan('capacity')) return esc(name || '—');
   return name ? `<a class="entity-link" href="#/health/datastores?q=${encodeURIComponent(name)}" title="Mở trang datastore">${esc(name)}</a>` : '—';
 }
 

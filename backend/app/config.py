@@ -9,7 +9,7 @@ import logging
 import os
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal, List, Optional
+from typing import Dict, List, Literal, Optional
 
 from dotenv import load_dotenv
 from pydantic import Field, model_validator
@@ -174,6 +174,11 @@ class Settings(BaseSettings):
     entra_admin_roles: str = Field(default="ICO.Admin")
     # App role of system owners: allowed to sign in; a user holding only this role gets the owner portal (access_scope=owner).
     entra_owner_role: str = Field(default="ICO.Owner")
+    # App roles that give a role of the feature matrix (app/access); comma separated.
+    entra_operator_roles: str = Field(default="ICO.Operator")
+    entra_engineer_roles: str = Field(default="ICO.Engineer")
+    entra_auditor_roles: str = Field(default="ICO.Auditor")
+    entra_finance_roles: str = Field(default="ICO.Finance")
 
     # ---- MCP server (read-only app logs & performance for an AI client) ----
     mcp_enabled: bool = Field(default=False)
@@ -297,6 +302,10 @@ class Settings(BaseSettings):
     def admin_user_list(self) -> List[str]:
         names = [u.strip().lower() for u in self.admin_users.split(",") if u.strip()]
         return names or [self.admin_username.strip().lower()]
+
+    def entra_app_role_lists(self) -> Dict[str, List[str]]:
+        return {r: [x.strip() for x in getattr(self, f"entra_{r}_roles").split(",") if x.strip()]
+                for r in ("operator", "engineer", "auditor", "finance")}
 
     def entra_owner_role_list(self) -> List[str]:
         return [r.strip() for r in self.entra_owner_role.split(",") if r.strip()]

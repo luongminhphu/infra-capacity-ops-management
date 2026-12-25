@@ -153,7 +153,7 @@ function sbRender(mount) {
       ${priced}</section>
     ${pricedAfter}
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Đơn giá nội bộ năm ${esc(d.year)}</div>
-      <p class="panel-sub">Đồng / đơn vị / tháng. ${edit ? 'Lưu là thay toàn bộ đơn giá của năm.' : 'Chỉ quản trị Chi phí được nhập đơn giá.'} ${b.monthly > 0 ? '' : 'Chưa có Opex hạ tầng để gợi ý đơn giá.'}</p>
+      <p class="panel-sub">Đồng / đơn vị / tháng. ${edit ? 'Lưu là thay toàn bộ đơn giá của năm.' : 'Chỉ quản trị Chi phí được nhập đơn giá.'} ${b.monthly > 0 || !d.basis ? '' : 'Chưa có Opex hạ tầng để gợi ý đơn giá.'}</p>
       ${b.monthly > 0 ? `<details class="chart-table"><summary>Giá gợi ý tính thế nào</summary><dl class="sp-dl">
         <div class="sp-dl-item"><dt>Opex hạ tầng năm ${esc(d.year)} / 12</dt><dd>${sbMoney(b.opexYear)} / 12</dd></div>
         <div class="sp-dl-item"><dt>Capex 5 năm / 60</dt><dd>${sbMoney(b.capex5y)} / 60</dd></div>

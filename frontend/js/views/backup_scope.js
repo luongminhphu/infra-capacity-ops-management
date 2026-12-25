@@ -111,7 +111,7 @@ function bkScopePanel(cov) {
     <section class="table-card bk-scope-card">
       <div class="panel-head panel-head-tight"><div><div class="panel-title" role="heading" aria-level="2">Phạm vi cần backup</div>
         <p class="panel-sub">Chỉ VM thuộc phạm vi này được tính độ phủ, đưa vào phát hiện và báo cáo PDF / Excel. Có thể chọn nhiều cluster trên nhiều vCenter.</p></div>
-        ${editing ? '' : uiIsAdmin() ? `<div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-bk-action="scope-edit"><i data-lucide="filter"></i>Chỉnh phạm vi</button></div>` : `<span class="muted-sub">${ADMIN_ONLY_NOTE}</span>`}</div>
+        ${editing ? '' : uiCanEdit('backup') ? `<div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-bk-action="scope-edit"><i data-lucide="filter"></i>Chỉnh phạm vi</button></div>` : `<span class="muted-sub">${ADMIN_ONLY_NOTE}</span>`}</div>
       ${editing ? `<div id="bkScopeEditor">${bkScopeEditorHtml()}</div>`
         : `<div class="bk-scope-summary">${cov.scopeActive ? bkPill('ok', 'Đang áp dụng') : bkPill('na', 'Chưa giới hạn')} <span>${label}</span>${cov.scopeActive ? `<span class="muted"> · ${bkNum(cov.outOfScope)} VM ngoài phạm vi không tính</span>` : ''}</div>`}
     </section>`;

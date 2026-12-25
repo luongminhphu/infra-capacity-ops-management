@@ -11,6 +11,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from . import vm_ip
+from .access import can, prune
 from .cmdb import query as cq
 from .cmdb.impact import reach
 from .cmdb.models import Ci, CiLink
@@ -24,7 +25,6 @@ from .owners.models import System, SystemMember
 from .shared.identity import norm_serial
 from .monitoring import devices as zdev
 from .monitoring.models import ZbxDevice, ZbxHost, ZbxSourceState
-from .security import is_admin
 from .shared.money import mul_minor
 from .timeutil import to_iso_utc
 from .spend.report import GROUP_LABELS
@@ -229,7 +229,7 @@ def measured(db: Session, user: User, a: DcAsset, now: Optional[dt.datetime] = N
                     "sourceName": srcs.get(d["source"]) or d["source"], "member": m.get("member"), "matchedBy": m.get("matchedBy"),
                     "level": None if stale else d["level"], "stale": stale, "components": comps, "measuredAt": to_iso_utc(at)})
     return {"devices": sorted(out, key=lambda x: (x["source"], x["hostid"])),
-            "proposals": _proposals(a, matches, devs, now), "canApply": is_admin(user)}
+            "proposals": _proposals(a, matches, devs, now), "canApply": can(user, "dcim", "edit")}
 
 
 def profile(db: Session, user: User, asset_id: int, osc, today: dt.date) -> Dict[str, Any]:
@@ -276,12 +276,14 @@ def profile(db: Session, user: User, asset_id: int, osc, today: dt.date) -> Dict
     links = opex_links(db, [a.serial_key]).get(a.serial_key or "", [])
     spend = _spend_ok(user, features)
     tag = norm_serial(a.serial)
-    return {
+    if not can(user, "owners"):
+        vms, systems = [{**v, "system": None} for v in vms], {}
+    return prune(user, {
         "id": a.id, "deviceId": a.device_id, "category": a.category, "removed": bool(a.removed),
         "targets": t["items"], "via": t["via"], "reason": _reason(a, t), "truncated": truncated,
         "ownerScope": osc.describe(db) if resolved is not None else "", "hiddenVms": len(dropped),
         "counts": dict(counts), "hosts": hosts,
-        "kpi": {"vms": len(vms), "vmsOn": sum(v["powerOn"] for v in vms), "systems": len(systems),
+        "kpi": {"vms": len(vms), "vmsOn": sum(v["powerOn"] for v in vms), "systems": len(systems) if can(user, "owners") else None,
                 "noBackupOn": sum(1 for v in vms if v["powerOn"] and v["backup"] is False) if backup_on else None},
         "backupTracked": backup_on,
         "systems": sorted(systems.values(), key=lambda s: (s["criticality"], s["code"])),
@@ -291,4 +293,4 @@ def profile(db: Session, user: User, asset_id: int, osc, today: dt.date) -> Dict
         "opexCount": len(links), "money": _money(db, links, today) if spend else None,
         "lifecycle": _lifecycle(db, a, spend),
         "measured": measured(db, user, a),
-    }
+    }, {"events": "incidents"})

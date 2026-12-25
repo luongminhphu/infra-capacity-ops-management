@@ -85,8 +85,14 @@ def _ent_dict(e: LicenseEntitlement) -> Dict[str, Any]:
             "updatedBy": e.updated_by, "updatedAt": to_iso_utc(e.updated_at)}
 
 
-def _entitlements(db: Session) -> List[Dict[str, Any]]:
-    return [_ent_dict(e) for e in db.query(LicenseEntitlement).order_by(LicenseEntitlement.product, LicenseEntitlement.id).all()]
+def _entitlements(db: Session, prices: bool = True) -> List[Dict[str, Any]]:
+    ents = [_ent_dict(e) for e in db.query(LicenseEntitlement).order_by(LicenseEntitlement.product, LicenseEntitlement.id).all()]
+    return ents if prices else without_prices(ents)
+
+
+def without_prices(ents: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Entitlements for a reader who may not see prices: the assessment made from them carries no cost either."""
+    return [{**e, "unitPrice": None, "unitPriceMinor": None, "priceHidden": e.get("unitPriceMinor") is not None or e.get("unitPrice") is not None} for e in ents]
 
 
 def _rules(db: Session) -> Dict[str, Dict[str, Any]]:

@@ -11,6 +11,7 @@ from fastapi.dependencies.utils import get_flat_dependant
 from fastapi.routing import APIRoute
 
 from .owners.access import get_owner_user, get_reviewer
+from .access.routes import ALWAYS, area_of
 from .security import get_current_user, get_session_user, require_admin
 from .spend.roles import RANK as SPEND_RANK
 
@@ -90,7 +91,7 @@ GROUPS: Dict[str, tuple] = {
 # Matched by module + name, not by object: the three router ones cannot be imported here without a cycle.
 _PARAM_DEPS = {"app.database.get_db", "app.scope.owner_scope_query", "app.routers.backup.offload_scenario",
                "app.routers.correlation.device_filter", "app.routers.outage._simulation"}
-_AUTH_ORDER = ("admin", "spend", "owner_admin", "owner", "user", "session", "public")
+_AUTH_ORDER = ("admin", "spend", "owner_admin", "operate", "owner", "user", "session", "public")
 
 
 def _calls(dependant, acc: list) -> list:
@@ -114,8 +115,8 @@ def access_of(route: APIRoute) -> str:
         fn = d.call
         if fn is require_admin:
             found.add("admin")
-        elif getattr(fn, "access", None) == "owner_admin":    # set on routers.owners.require_owner_admin
-            found.add("owner_admin")
+        elif getattr(fn, "access", None) in ("owner_admin", "operate"):    # routers.owners.require_owner_admin, access.require_operate
+            found.add(fn.access)
         elif fn in (get_owner_user, get_reviewer):
             found.add("owner")
         elif fn is get_current_user:
@@ -145,6 +146,11 @@ def _feature_of(route: APIRoute):
     return None
 
 
+def _area_out(area) -> List[str]:
+    """Areas of the role matrix that open the route; [] = every full-app account."""
+    return [] if area is ALWAYS else sorted(area) if isinstance(area, frozenset) else list(area) if isinstance(area, tuple) else [area]
+
+
 def _camel(name: str) -> str:
     head, *rest = [p for p in name.split("_") if p]
     return head + "".join(p[:1].upper() + p[1:] for p in rest)
@@ -166,7 +172,7 @@ def build(app) -> List[Dict[str, Any]]:
                 "group": tag, "groupLabel": label, "ns": ns, "summary": route.summary or "",
                 "pathParams": re.findall(r"{(\w+)(?::\w+)?}", route.path),
                 "queryParams": [{"name": q.name, "required": bool(q.required)} for q in flat.query_params],
-                "body": body, "access": access_of(route), "feature": _feature_of(route),
+                "body": body, "access": access_of(route), "area": _area_out(area_of(route)), "feature": _feature_of(route),
             })
     return sorted(items, key=lambda i: (i["ns"], i["path"], i["method"]))
 

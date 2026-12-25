@@ -67,7 +67,7 @@ async function renderEndpointView() {
   const k = d.kpi;
   const errs = d.sources.filter(s => s.lastError).map(s => `<li>${uiPill('crit', 'VƯỢT NGƯỠNG', 'Lỗi kết nối')} <b>${esc(s.name)}</b> — ${esc(s.lastError)}</li>`).join('');
   const ms = d.matchSummary || {}, unmatched = EP_UNMATCHED.reduce((n, x) => n + (ms[x] || 0), 0);
-  const orphans = uiIsAdmin() && (d.pinsOrphan || []).length ? `<section class="panel">${uiNote(`${d.pinsOrphan.length} ghép tay không còn endpoint tương ứng:`, 'warn')}
+  const orphans = uiCanEdit('security') && (d.pinsOrphan || []).length ? `<section class="panel">${uiNote(`${d.pinsOrphan.length} ghép tay không còn endpoint tương ứng:`, 'warn')}
     <ul class="home-list">${d.pinsOrphan.map(o => `<li class="home-item"><div class="home-item-main"><p class="home-item-title">${esc(o.endpointId)} → ${esc(o.vm)}
       <button class="btn btn-ghost btn-sm" type="button" data-ep-unpin="${esc(o.sourceKey)}|${esc(o.endpointId)}">Bỏ ghép tay</button></p>
       <p class="home-item-detail">${esc(o.reason || '')}${o.createdBy ? ` · bởi ${esc(o.createdBy)}` : ''}</p></div></li>`).join('')}</ul></section>` : '';
@@ -113,9 +113,9 @@ async function renderEndpointView() {
       ${d.alerts.length ? `${uiListFold(epAlertGroups(d.alerts.slice(0, EP_ALERT_SHOWN)).map(epAlertHtml), 'máy')}${k.alerts30d > EP_ALERT_SHOWN ? `<p class="muted-sub">Hiện ${uiNumber(EP_ALERT_SHOWN)} / ${uiNumber(k.alerts30d)} cảnh báo (mức nặng nhất, mới nhất trước). Báo cáo PDF / Excel có tối đa 500 dòng.</p>` : ''}` : uiEmpty('Không có cảnh báo trong 30 ngày.')}</details>
     ${d.missing.length ? `<details class="panel" id="epMissing"><summary class="panel-title">VM máy chủ chưa có agent (${fmtInt(k.vmsMissing ?? d.missing.length)})</summary>
       <p class="panel-sub">VM Windows / Linux đang chạy quá ${uiNumber(d.newDays)} ngày, không phải appliance, không khớp agent Sophos nào (quy tắc đối soát P01).</p>
-      ${uiIsAdmin() ? `<div class="dc-bulk bulk-bar" data-ep-gap-bar><label class="infra-check"><input type="checkbox" data-ep-gap-all> Chọn mọi VM</label>
+      ${uiCanEdit('security') ? `<div class="dc-bulk bulk-bar" data-ep-gap-bar><label class="infra-check"><input type="checkbox" data-ep-gap-all> Chọn mọi VM</label>
         <button class="btn btn-primary btn-sm" type="button" data-ep-gap-go disabled>Xử lý VM đã chọn ở Agent tiêu chuẩn</button></div>` : ''}
-      ${uiListFold(d.missing.map(m => `<li class="home-item">${uiIsAdmin() && m.vm ? `<input type="checkbox" data-ep-gap="${m.vm.id}" aria-label="${esc(`Chọn ${m.vm.name}`)}">` : ''}<div class="home-item-main"><p class="home-item-title">${uiLevelPill(m.level)}
+      ${uiListFold(d.missing.map(m => `<li class="home-item">${uiCanEdit('security') && m.vm ? `<input type="checkbox" data-ep-gap="${m.vm.id}" aria-label="${esc(`Chọn ${m.vm.name}`)}">` : ''}<div class="home-item-main"><p class="home-item-title">${uiLevelPill(m.level)}
         ${m.vm ? xcCiLink(m.vm) : esc(m.title)}${m.code ? ` <span class="muted-sub">mã đối soát ${esc(m.code)}</span>` : ''}</p></div></li>`), 'VM')}</details>`
       : `<div id="epMissing">${uiNote(noServers ? 'Chưa có VM máy chủ nào ghép được agent — độ phủ chưa tính được.' : `Mọi VM máy chủ đang chạy đều có agent (${uiNumber(k.vmsProtected)} / ${uiNumber(k.vmsServers)} VM).`)}</div>`}
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Số liệu độ phủ và agent</div>
@@ -315,7 +315,7 @@ function epList() {
   if (!d || !tb) return;
   const list = applySort(epFiltered(), 'ep', (e, k) => ({ host: String(e.hostname || e.endpointId).toLowerCase(), vm: e.vm ? e.vm.name.toLowerCase() : '',
     level: -EP_LEVEL_RANK[e.level], seen: e.lastSeenAt || '' })[k]);
-  const admin = uiIsAdmin();
+  const admin = uiCanEdit('security');
   const rows = list.slice(0, 1000).map(e => `<tr tabindex="-1" data-ep-row="${esc(`${e.sourceKey}|${e.endpointId}`)}"><td class="ep-c-host"><b>${esc(e.hostname || e.endpointId)}</b><span class="muted-sub">${epOs(e.os)}</span></td>
       <td class="ep-c-vm">${epMatchCell(e, admin)}</td><td class="ep-c-lv">${uiLevelPill(e.level)}${e.reason ? ` <b>${esc(e.reason)}</b>` : ''} <span class="muted-sub">Sức khoẻ: ${esc(EP_HEALTH[e.health] || e.health)}${e.stale ? ' · mất liên lạc' : ''}${e.tamper === false ? ' · tắt chống gỡ agent' : ''}</span></td>
       <td class="ep-c-seen" data-label="Liên lạc cuối">${esc(uiDateTime(e.lastSeenAt))}</td></tr>`).join('');

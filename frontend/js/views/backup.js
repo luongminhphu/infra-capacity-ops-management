@@ -661,7 +661,7 @@ function bkExcludedBox(cov) {
     <p class="panel-sub">VM có tên chứa từ khoá loại trừ không được đếm hay cảnh báo. Danh sách từ khoá sửa ở trang <a href="#/settings/backup" data-nav-link="bk-config">Ngưỡng backup</a>.</p>
     <div class="table-scroll table-scroll-flat"><table class="data-table table-stack" data-ui-sort data-fold="3"><thead><tr><th>VM</th><th>IP</th><th>Từ khoá</th><th>Thêm bởi</th><th data-nosort><span class="sr-only">Thao tác</span></th></tr></thead>
     <tbody>${bkCells(list.map(v => `<tr><td>${uiEntityLink('vm', v.vm, v.vcenterKey)}</td><td class="mono">${esc(v.ip || '—')}</td><td>${esc(v.word)}</td><td>${v.by ? `${esc(v.by)}<span class="muted-sub">${bkDate(v.at)}</span>` : '<span class="muted">Mặc định hoặc không còn nhật ký</span>'}</td>
-      <td class="stack-actions">${uiIsAdmin() ? `<button class="btn btn-secondary btn-sm" type="button" data-bk-include="${esc(v.word)}">Bỏ loại trừ<span class="sr-only"> ${esc(v.vm)}</span></button>` : ''}</td></tr>`).join(''), ['', 'IP', 'Từ khoá', 'Thêm bởi', ''])}</tbody></table></div></details></section>`;
+      <td class="stack-actions">${uiCanEdit('backup') ? `<button class="btn btn-secondary btn-sm" type="button" data-bk-include="${esc(v.word)}">Bỏ loại trừ<span class="sr-only"> ${esc(v.vm)}</span></button>` : ''}</td></tr>`).join(''), ['', 'IP', 'Từ khoá', 'Thêm bởi', ''])}</tbody></table></div></details></section>`;
 }
 
 /* VM needing a backup check: the list as filtered on screen (the same array feeds the table and the Excel export). */
@@ -694,7 +694,7 @@ function bkCoverage(s) {
     <td class="num">${c.failing || 0}</td><td class="num">${c.unprotected ? `<b class="tone-crit">${c.unprotected}</b>` : 0}</td><td class="num">${bkPct(c.pct)}</td></tr>`).join('');
   const all = f.state === 'all';   // one state chosen = the column would repeat the filter
   const total = cov.unprotectedVms.length + cov.failingVms.length;
-  const admin = uiIsAdmin(), owners = uiCanManageOwners(), tick = admin || owners, cols = 5 + (all ? 1 : 0) + (tick ? 1 : 0);
+  const admin = uiCanEdit('backup'), owners = uiCanManageOwners(), tick = admin || owners, cols = 5 + (all ? 1 : 0) + (tick ? 1 : 0);
   const sel = bkState().covSel;
   const names = new Set(vms.map(v => bkCovKey(v)));
   [...sel].forEach(k => { if (!names.has(k)) sel.delete(k); });      // a row no longer listed is not acted on
@@ -1079,7 +1079,7 @@ function bkConfig() {
     <td class="wrap">${s.lastStatus === 'error' ? bkPill('crit', 'Lỗi') + `<span class="muted-sub bk-wrap">${esc(s.lastError)}</span>` : s.lastStatus === 'ok' ? bkPill('ok', 'OK') + (s.warning ? `<span class="muted-sub bk-wrap">${esc(s.warning)}</span>` : '') : bkPill('na', 'Chưa đồng bộ')}</td>
     <td><button class="btn btn-secondary btn-sm" type="button" data-bk-sync="${esc(s.key)}">Đồng bộ</button></td></tr>`).join('');
   const t = st.thresholds;
-  const admin = uiIsAdmin();
+  const admin = uiCanEdit('backup');
   const lock = admin ? '' : 'disabled';
   const form = t ? bkThForm(t, lock) : uiNote('Đang tải…');
   return `

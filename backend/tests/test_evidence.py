@@ -53,10 +53,10 @@ def test_pack_every_control_hashes_match_and_failures_kept(db, monkeypatch):  # 
     assert sums == {f["path"]: f["sha256"] for f in man["files"]}
 
 
-def test_report_center_entries_are_admin_only():
+def test_report_center_entries_need_the_audit_area():
     from app import exports, report_archive
     e = {x["id"]: x for x in exports.EXPORTS}
-    assert e["evidence-zip"]["role"] == e["evidence-pdf"]["role"] == "admin" and e["evidence-pdf"]["archive"]
+    assert e["evidence-zip"]["area"] == e["evidence-pdf"]["area"] == "audit" and e["evidence-pdf"]["archive"]
     assert report_archive.kind_of("/api/evidence/iso27001.pdf") == ("compliance", "admin")
 
 

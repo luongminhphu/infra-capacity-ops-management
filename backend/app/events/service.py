@@ -356,10 +356,16 @@ def purge(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, int]:
 
 
 # ---------------------------------------------------------------- reads
-def _hidden_sources(db: Session) -> Set[str]:
+def _hidden_sources(db: Session, user=None) -> Set[str]:
+    """Sources of modules that are off; with `user`, also those whose feature area their role cannot see (the event line of one object)."""
     from ..features import get_features, is_on
     f = get_features(db)
-    return {s for s, feat in SOURCE_FEATURE.items() if not is_on(f, feat)}
+    off = {s for s, feat in SOURCE_FEATURE.items() if not is_on(f, feat)}
+    if user is not None:
+        from ..access import can_open
+        from ..access.routes import SOURCE_AREA
+        off |= {s for s, area in SOURCE_AREA.items() if not can_open(user, area)}
+    return off
 
 
 def open_on(db: Session, ci_ids: Iterable[int]) -> Dict[str, List[Dict[str, Any]]]:
@@ -504,15 +510,19 @@ def incident_detail(db: Session, iid: int) -> Dict[str, Any]:
             "changesBefore": changes.before(db, cis, inc.opened_at)}        # G6: what changed on these CIs in the 24 h before
 
 
-def ci_timeline(db: Session, ci_id: int, limit: int = 300) -> List[Dict[str, Any]]:
-    hidden = _hidden_sources(db)
+def ci_timeline(db: Session, ci_id: int, user=None, limit: int = 300) -> List[Dict[str, Any]]:
+    hidden = _hidden_sources(db, user)
     q = db.query(OpsEvent).filter(OpsEvent.ci_id == ci_id)
     if hidden:
         q = q.filter(OpsEvent.source.notin_(hidden))
     out = [event_out(e) for e in q.order_by(OpsEvent.at.desc(), OpsEvent.id.desc()).limit(limit)]
-    out += _ip_points(db, ci_id, limit)              # IP held / released (đợt E6): ip_binding is already the history
-    from ..racks.service import placement_points
-    out += placement_points(db, ci_id, limit)        # DX-13: put in / moved / taken out of a rack (audit_log)
+    from ..access import can
+    sees = lambda area: user is None or can(user, area)  # noqa: E731
+    if sees("inventory"):
+        out += _ip_points(db, ci_id, limit)          # IP held / released (đợt E6): ip_binding is already the history
+    if sees("dcim"):
+        from ..racks.service import placement_points
+        out += placement_points(db, ci_id, limit)    # DX-13: put in / moved / taken out of a rack (audit_log)
     out.sort(key=lambda e: e["at"] or "", reverse=True)
     return out[:limit]
 

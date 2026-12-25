@@ -25,7 +25,10 @@ const xcRuleLink = (rule) => `<a class="inline-link mono" href="${esc(xcHref({ r
 const xcEvValue = (e) => ('ip' in e ? `${uiEntityLink('vm', e.value, '', false)} ${uiVmIp(e.ip)}` : esc(e.value));
 
 /* Decision buttons of one finding (list rows use ghost, the dialog secondary for the main action). */
+/* Same rule as the server (correlation/service.decide). */
+const xcMayDecide = (f) => uiCanEdit('inventory') || uiCanManageOwners() || (f.spend && spendRoleOk('editor'));
 function xcActionButtons(f, cls) {
+  if (!xcMayDecide(f)) return '';
   const btn = (act, c, label) => `<button class="btn ${c} btn-sm" type="button" data-xc="${act}" data-code="${esc(f.code)}">${label}</button>`;
   return f.state === 'open' ? btn('ignore', 'btn-ghost', 'Bỏ qua…') + btn('resolve', cls, 'Đã xử lý') : btn('reopen', cls, 'Mở lại');
 }
@@ -106,16 +109,16 @@ function xcListHtml(list) {
   const open = xcState.dev.kpi.findingsOpen;
   if (!list.length) return open && xcState.state === 'open' ? uiNoMatch(open, 'data-xc-clear', 'phát hiện') : uiEmpty(`Không có phát hiện nào ở trạng thái ${XC_STATE[xcState.state].toLowerCase()}${xcState.q || xcState.level || xcState.rule ? ' khớp bộ lọc' : ''}.`);
   const pick = xcState.state === 'open';      // only an open finding can be ignored
-  const codes = new Set(pick ? list.map(f => f.code) : []);
+  const codes = new Set(pick ? list.filter(xcMayDecide).map(f => f.code) : []);
   [...xcState.sel].forEach(c => { if (!codes.has(c)) xcState.sel.delete(c); });
   const rows = list.map(f => {
     const { t } = xcTitle(f);
-    return `<li class="hm-row${pick ? ' has-pick' : ''}" role="option" id="xc-${esc(f.code)}" data-xc-open="${esc(f.code)}" aria-selected="${f.code === xcState.cur}">
-      <span class="hm-lv lv-${f.level === 'info' ? 'na' : esc(f.level)}" aria-hidden="true"></span>${pick ? `<input type="checkbox" class="hm-pick" tabindex="-1" data-xc-pick="${esc(f.code)}"${xcState.sel.has(f.code) ? ' checked' : ''} aria-label="${esc(`Chọn ${f.code}`)}">` : ''}<span class="hm-t">${esc(t)}</span>
+    return `<li class="hm-row${codes.size ? ' has-pick' : ''}" role="option" id="xc-${esc(f.code)}" data-xc-open="${esc(f.code)}" aria-selected="${f.code === xcState.cur}">
+      <span class="hm-lv lv-${f.level === 'info' ? 'na' : esc(f.level)}" aria-hidden="true"></span>${codes.has(f.code) ? `<input type="checkbox" class="hm-pick" tabindex="-1" data-xc-pick="${esc(f.code)}"${xcState.sel.has(f.code) ? ' checked' : ''} aria-label="${esc(`Chọn ${f.code}`)}">` : ''}<span class="hm-t">${esc(t)}</span>
       <span class="hm-r"><b>${esc(uiLevelText(f.level))}</b></span><span class="hm-m">${esc(f.ruleLabel)} <span class="mono">${esc(f.rule)}</span></span></li>`;
   }).join('');
   return `<section class="hm-split hm-sheet cp-split" data-sel-param="code" aria-label="Phát hiện đối soát"><div class="hm-list">
-      ${pick ? `<div class="hm-bulk"><label><input type="checkbox" id="xcPickAll"> Chọn ${list.length > XC_BULK_MAX ? `${XC_BULK_MAX} dòng đầu` : 'tất cả đang hiện'}</label></div><div class="dc-bulk" id="xcBulk" role="status"></div>` : ''}
+      ${codes.size ? `<div class="hm-bulk"><label><input type="checkbox" id="xcPickAll"> Chọn ${list.length > XC_BULK_MAX ? `${XC_BULK_MAX} dòng đầu` : 'tất cả đang hiện'}</label></div><div class="dc-bulk" id="xcBulk" role="status"></div>` : ''}
       <ul class="hm-rows" id="xcList" role="listbox" tabindex="0" aria-label="Phát hiện đối soát">${rows}</ul>
       <p class="hm-hint"><span>${fmtInt(list.length)} phát hiện</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển${pick ? ' · <kbd>Space</kbd> chọn' : ''}</span></p></div>
     <div class="hm-detail" id="xcDetail" aria-live="polite">${uiEmpty('Chọn một phát hiện ở danh sách bên trái.')}</div></section>`;

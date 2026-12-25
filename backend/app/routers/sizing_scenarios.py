@@ -9,6 +9,7 @@ from sqlalchemy import func, or_, update
 from sqlalchemy.orm import Session, defer
 from sqlalchemy.orm.attributes import set_committed_value
 
+from ..access import require_operate
 from ..database import get_db
 from ..features import require_feature
 from ..login_guard import client_ip
@@ -113,7 +114,7 @@ def get_scenario(sid: int, db: Session = Depends(get_db), user: User = Depends(g
 
 
 @router.post("", summary="Lưu kịch bản sizing mới")
-def create_scenario(body: ScenarioCreate, request: Request, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def create_scenario(body: ScenarioCreate, request: Request, db: Session = Depends(get_db), user: User = Depends(require_operate)):
     if db.query(func.count(SizingScenario.id)).filter(SizingScenario.owner == _me(user)).scalar() >= MAX_PER_OWNER:
         raise HTTPException(409, f"Đã có {MAX_PER_OWNER} kịch bản — xoá bớt bản cũ trước khi lưu bản mới.")
     r = SizingScenario(name=body.name.strip(), owner=_me(user), shared=body.shared, data=_dump(body.data),
@@ -128,7 +129,7 @@ def create_scenario(body: ScenarioCreate, request: Request, db: Session = Depend
 
 
 @router.put("/{sid}", summary="Cập nhật kịch bản sizing")
-def update_scenario(sid: int, body: ScenarioUpdate, request: Request, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def update_scenario(sid: int, body: ScenarioUpdate, request: Request, db: Session = Depends(get_db), user: User = Depends(require_operate)):
     r = _editable(db, sid, user)
     # optimistic lock in the database (UPDATE … WHERE row_version = expected): two writers of the same version → one gets 409
     res = db.execute(update(SizingScenario).where(SizingScenario.id == r.id, SizingScenario.row_version == body.rowVersion)
@@ -152,7 +153,7 @@ def update_scenario(sid: int, body: ScenarioUpdate, request: Request, db: Sessio
 
 
 @router.delete("/{sid}", summary="Xoá một kịch bản sizing")
-def delete_scenario(sid: int, request: Request, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def delete_scenario(sid: int, request: Request, db: Session = Depends(get_db), user: User = Depends(require_operate)):
     r = _editable(db, sid, user)
     audit(db, user, "sizing_scenario.delete", client_ip(request), id=r.id, name=r.name, shared=bool(r.shared))
     db.delete(r)

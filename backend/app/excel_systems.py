@@ -34,6 +34,8 @@ def build_xlsx(d: Dict[str, Any], title: str = "Danh sách VM theo hệ thống"
     ws = wb.active
     ws.title = "Tổng hợp"
     sub = d["scope"] or "Phạm vi: toàn bộ hệ thống"
+    if d.get("backupHidden"):
+        sub += " · Cột Backup để trống vì vai trò của bạn không xem phần Backup"
     if cmp:
         sub += f" · So với kỳ rà soát {base['label']}"
     elif "baseline" in d:

@@ -1374,9 +1374,13 @@ def invalidate() -> None:
 
 
 def visible(it: Dict[str, Any], user, features: Dict[str, bool]) -> bool:
+    from .access import can_open
+    from .access.routes import ALWAYS, FEATURE_AREA, SOURCE_AREA
     from .security import is_admin
     from .spend.roles import has_role
     if it.get("feature") and features.get(it["feature"]) is False:
+        return False
+    if not (can_open(user, SOURCE_AREA.get(it["source"], "settings")) and can_open(user, FEATURE_AREA.get(it.get("feature"), ALWAYS))):
         return False
     role = it.get("role")
     if role == "admin":

@@ -3495,6 +3495,47 @@ Muốn thử trước khi có vCenter thật: đặt `VCENTER_i_DEMO=true` cho c
 docker compose exec app python -m app.seed --username <user> --password '<pass>' --display-name "Tên hiển thị"
 ```
 
+### Vai trò và ma trận phân quyền (Cài đặt → Người dùng & quyền, admin)
+
+Mỗi tài khoản có một vai trò. Vai trò cho biết với từng nhóm tính năng thì người đó **Không** thấy, chỉ **Xem**, hay được **Thao tác**.
+Không có quyền thì menu, tab, khối trên thẻ, nút và báo cáo của nhóm đó không hiện, và máy chủ từ chối nếu mở thẳng đường dẫn.
+
+| Nhóm tính năng | Vận hành | Kỹ thuật (mặc định) | Kiểm toán | Tài chính |
+|---|---|---|---|---|
+| Trang chủ, Inbox, KPI | Thao tác | Thao tác | Xem | Xem |
+| Capacity và sức khoẻ hạ tầng | Thao tác | Xem | Xem | Không |
+| Backup và DR | Thao tác | Xem | Xem | Không |
+| Sự cố | Thao tác | Thao tác | Xem | Không |
+| Thay đổi, bảo trì, kế hoạch nâng cấp | Thao tác | Xem | Xem | Không |
+| Mô phỏng, sizing, BOM | Thao tác | Thao tác | Xem | Không |
+| Nhu cầu hạ tầng (ServiceDesk) | Thao tác | Xem | Xem | Xem |
+| License | Thao tác | Xem | Xem | Xem |
+| Kiểm kê và đối soát | Thao tác | Xem | Xem | Không |
+| Trung tâm dữ liệu | Thao tác | Xem | Xem | Xem |
+| Hệ thống và Owner | Thao tác | Xem | Xem | Xem |
+| Bảo mật và tuân thủ | Thao tác | Xem | Xem | Không |
+| Quyền quản trị vCenter, bằng chứng ISO | Không | Không | Xem | Không |
+| Cài đặt | Không | Không | Không | Không |
+
+- **Quản trị viên** luôn có toàn quyền, cột này không chỉnh được. Mục Cài đặt chỉ dành cho quản trị viên.
+- **Chỉnh ma trận**: đổi mức ở từng ô rồi *Lưu*; có hiệu lực ngay ở lần tải tiếp theo của người dùng, kể cả phiên đang mở. *Về mặc định* trả về
+  bảng trên. Hai quản trị viên sửa cùng lúc thì người lưu sau phải tải lại. Mỗi lần đổi đều có trong nhật ký thao tác.
+- **Quyền Chi phí** (Xem, Biên tập, Duyệt, Quản trị) và cờ **Quản trị Hệ thống & Owner** đặt riêng cho từng người, không nằm trong ma trận. Người
+  làm Tài chính cần thêm quyền Chi phí để thấy tiền: tổng Opex / Capex ở trang Chi phí hệ thống và đơn giá license chỉ hiện với
+  người có quyền Chi phí (đơn giá license còn hiện với người được Thao tác ở License, vì họ là người nhập).
+- **Chỉ quản trị viên làm được, dù vai trò nào**: đồng bộ ngay, dò NetBackup, quét file datastore ngay, quét chứng chỉ, khai nguồn, tài khoản, AI, MCP, lưu giữ dữ liệu,
+  sao lưu cấu hình, ngưỡng, cảnh báo, quy tắc license / đối soát / baseline, báo cáo tháng, mở và đóng kỳ rà soát owner.
+- **Dữ liệu gộp**: thẻ VM, host, hệ thống, kết quả tìm kiếm, Inbox, dòng thời gian và Hỏi ICO bỏ phần thuộc nhóm không được xem. Tên và IP của VM là
+  định danh nên có thể xuất hiện ở mọi trang. Điểm sức khoẻ, Sẵn sàng ransomware, Kiểm tra trước thay đổi, báo cáo tháng và trang Sự cố tổng hợp từ nhiều nhóm; ai mở được trang thì thấy đủ.
+  Bốn báo cáo ghép theo đúng nhóm của trang chứa nó, kể cả khi có số liệu của nhóm khác: Dọn rác hệ thống (Hệ thống & Owner), đối soát phiếu cấp VM
+  (Nhu cầu hạ tầng), tổng hợp tài sản & license (Kiểm kê hoặc License) và gói bằng chứng ISO 27001 (Kiểm toán).
+- **Email và kênh cảnh báo** do quản trị viên chọn người nhận, không theo ma trận.
+- **Khi nâng cấp**: tài khoản đang có nhận vai trò Kỹ thuật, bằng quyền trước đây, trừ hai số tiền nêu trên. Đợi mọi pod chạy bản mới rồi mới
+  giao vai trò hẹp hơn; nếu lùi về bản cũ, mọi tài khoản trở lại quyền cũ vì bản cũ không đọc ma trận.
+- **Giao vai trò từ Entra ID** (tuỳ chọn): tạo app role `ICO.Operator`, `ICO.Engineer`, `ICO.Auditor`, `ICO.Finance` rồi gán cho nhóm (đổi tên bằng
+  `ENTRA_OPERATOR_ROLES`, `ENTRA_ENGINEER_ROLES`, `ENTRA_AUDITOR_ROLES`, `ENTRA_FINANCE_ROLES`). ICO đọc lại ở mỗi lần đăng nhập, vai trò từ Entra không sửa được trong ICO. Có nhiều role
+  thì lấy theo thứ tự trên. Bị thu role thì tài khoản về Tài chính (hẹp nhất) cho đến khi quản trị viên đặt lại.
+
 ## Kết nối nguồn dữ liệu trên giao diện (vCenter, NetBackup, storage)
 
 **Cài đặt → Kết nối nguồn dữ liệu** (chỉ admin) cho phép thêm / sửa / tắt / xoá vCenter và máy chủ

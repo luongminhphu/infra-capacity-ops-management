@@ -57,7 +57,7 @@ def ensure_schema() -> None:
         "spend_files": [("blob_backend", "VARCHAR(8)")],
         "opex_items": [("import_batch", "VARCHAR(32)")],
         "capex_projects": [("import_batch", "VARCHAR(32)")],
-        "report_archive": [("storage_key", "VARCHAR(80)"), ("blob_backend", "VARCHAR(8)")],
+        "report_archive": [("export_id", "VARCHAR(40)"), ("storage_key", "VARCHAR(80)"), ("blob_backend", "VARCHAR(8)")],
         "monthly_report_run": [("storage_key", "VARCHAR(80)"), ("blob_backend", "VARCHAR(8)"), ("sha256", "VARCHAR(64)")],
         "monthly_report_config": [("holidays", "TEXT"), ("weekly_enabled", "BOOLEAN NOT NULL DEFAULT FALSE"),
                                   ("weekly_dry_run", "BOOLEAN NOT NULL DEFAULT TRUE")],
@@ -158,6 +158,7 @@ def ensure_schema() -> None:
             ("owner_admin", "BOOLEAN NOT NULL DEFAULT FALSE"),
             ("access_scope", "VARCHAR(8) NOT NULL DEFAULT 'full'"),
             ("session_version", "INTEGER NOT NULL DEFAULT 0"), ("disabled_at", "TIMESTAMP"),
+            ("app_role", "VARCHAR(16) NOT NULL DEFAULT 'engineer'"), ("app_role_source", "VARCHAR(8)"),
         ],
     }
     indexed = {"instance_uuid", "external_id", "renovation_project_id", "quote_request_id"}

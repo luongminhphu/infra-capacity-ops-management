@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..downloads import attachment, stamp
 from ..models import AuditLog, User
-from ..security import require_admin
+from ..security import require_admin, get_current_user
 from ..vcaccess import service
 
 router = APIRouter(prefix="/api/vcaccess", tags=["vcaccess"])
@@ -26,7 +26,7 @@ class ConfirmBody(BaseModel):
 
 
 @router.get("", summary="Quyền quản trị trên các vCenter và phát hiện V01–V04")
-def report(vcenter: Optional[str] = None, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def report(vcenter: Optional[str] = None, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return service.report(db, vcenter=vcenter)
 
 
@@ -39,12 +39,12 @@ def confirm(body: ConfirmBody, user: User = Depends(require_admin), db: Session 
 
 
 @router.get("/report.pdf", summary="Tải PDF quyền quản trị vCenter")
-def report_pdf(vcenter: Optional[str] = None, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def report_pdf(vcenter: Optional[str] = None, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from ..report_vcaccess import build_pdf
     return attachment(build_pdf(service.report(db, vcenter=vcenter), user.display_name or user.username), f"ICO_Quyen_quan_tri_vCenter_{stamp()}.pdf")
 
 
 @router.get("/report.xlsx", summary="Tải Excel quyền quản trị vCenter")
-def report_xlsx(vcenter: Optional[str] = None, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def report_xlsx(vcenter: Optional[str] = None, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from ..excel_vcaccess import build_xlsx
     return attachment(build_xlsx(service.report(db, vcenter=vcenter)), f"ICO_Quyen_quan_tri_vCenter_{stamp()}.xlsx")

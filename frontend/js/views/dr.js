@@ -87,7 +87,7 @@ async function drExportList(btn) {
 /* deep: a ?sys= link opens the detail (phones: the sheet); keep: puts back a sheet that was open before the redraw. */
 function drRender(mount, deep, keep) {
   uiSetHashParams({ q: drState.q, issues: drState.issues ? '1' : '' });
-  const d = drState.data, s = d.summary, admin = uiIsAdmin(), systems = drListed();
+  const d = drState.data, s = d.summary, admin = uiCanEdit('backup'), systems = drListed();
   const vcsa = d.vcsa.map(v => `<tr><td>${DR_LV(v.level)}</td><td><b>${esc(v.vcenterKey)}</b><span class="muted-sub">${esc(v.location || '')}</span></td>
       <td>${drHealth(v.health)}</td>
       <td>${v.lastJobAt ? `${uiDateTime(v.lastJobAt, 'short')}<span class="muted-sub">${esc({ SUCCEEDED: 'Thành công', FAILED: 'Lỗi', INPROGRESS: 'Đang chạy' }[v.lastJobStatus] || v.lastJobStatus || '')}</span>` : '—'}</td>
@@ -138,7 +138,7 @@ function drSelect(id, open, focus) {
   if (!box) return;
   box.innerHTML = `${uiSheetBar('data-dr-back')}${s
     ? `${uiDetailHead(`${esc(s.code)} — ${esc(s.name)}`, `Quan trọng mức ${esc(s.criticality)} · RPO ${uiNumber(s.rpoHours)} giờ`,
-        `${DR_LV(s.level)}${s.reasons.length ? ` <span class="muted-sub">${drReasons(s.reasons)}</span>` : ''}`)}${uiIsAdmin() ? `<p><button class="btn btn-primary btn-sm" type="button" data-dr-new="${esc(s.id)}"><i data-lucide="plus"></i>Ghi lần diễn tập</button></p>` : ''}${drVmTable(s, false)}` : uiNote('Hệ thống này không còn trong danh sách.')}`;
+        `${DR_LV(s.level)}${s.reasons.length ? ` <span class="muted-sub">${drReasons(s.reasons)}</span>` : ''}`)}${uiCanEdit('backup') ? `<p><button class="btn btn-primary btn-sm" type="button" data-dr-new="${esc(s.id)}"><i data-lucide="plus"></i>Ghi lần diễn tập</button></p>` : ''}${drVmTable(s, false)}` : uiNote('Hệ thống này không còn trong danh sách.')}`;
   refreshIcons();
   if (uiSheetMode() && open) uiSheet(box.closest('.hm-split'), true);
 }

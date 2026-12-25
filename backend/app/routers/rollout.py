@@ -4,11 +4,12 @@ from typing import Any, Dict
 from fastapi import APIRouter, Body, Depends
 from sqlalchemy.orm import Session
 
+from ..access import require_operate
 from ..database import get_db
 from ..downloads import attachment
 from ..models import User
 from ..rollout import service
-from ..security import get_current_user, require_admin
+from ..security import get_current_user
 
 router = APIRouter(prefix="/api/rollout", tags=["rollout"])
 
@@ -24,7 +25,7 @@ def preview(data: Dict[str, Any] = Body(...), user: User = Depends(get_current_u
 
 
 @router.post("", summary="Lưu kế hoạch nâng cấp theo đợt")
-def create_plan(data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)) -> Dict[str, Any]:
+def create_plan(data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db)) -> Dict[str, Any]:
     return service.create(db, user, data.get("title"), data.get("scope"), data.get("params"))
 
 
@@ -34,25 +35,25 @@ def plan_detail(plan_id: int, user: User = Depends(get_current_user), db: Sessio
 
 
 @router.post("/{plan_id}/close", summary="Đóng kế hoạch nâng cấp")
-def close_plan(plan_id: int, user: User = Depends(require_admin), db: Session = Depends(get_db)) -> Dict[str, Any]:
+def close_plan(plan_id: int, user: User = Depends(require_operate), db: Session = Depends(get_db)) -> Dict[str, Any]:
     service.close(db, user, plan_id)
     return {"ok": True}
 
 
 @router.delete("/{plan_id}", summary="Xoá kế hoạch nâng cấp")
-def delete_plan(plan_id: int, user: User = Depends(require_admin), db: Session = Depends(get_db)) -> Dict[str, Any]:
+def delete_plan(plan_id: int, user: User = Depends(require_operate), db: Session = Depends(get_db)) -> Dict[str, Any]:
     service.delete(db, user, plan_id)
     return {"ok": True}
 
 
 @router.post("/items/{item_id}/mark", summary="Đánh dấu host: đã lên kế hoạch, bỏ qua hoặc lỗi")
-def mark_item(item_id: int, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)) -> Dict[str, Any]:
+def mark_item(item_id: int, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db)) -> Dict[str, Any]:
     service.mark(db, user, item_id, data.get("state"), data.get("note"))
     return {"ok": True}
 
 
 @router.post("/{plan_id}/waves/{wave}/maintenance", summary="Mở cửa sổ bảo trì cho các host của một đợt")
-def open_wave_windows(plan_id: int, wave: int, user: User = Depends(require_admin), db: Session = Depends(get_db)) -> Dict[str, Any]:
+def open_wave_windows(plan_id: int, wave: int, user: User = Depends(require_operate), db: Session = Depends(get_db)) -> Dict[str, Any]:
     return service.open_windows(db, user, plan_id, wave)
 
 

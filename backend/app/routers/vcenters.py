@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from .. import data_access
+from ..access import can_open
 from ..config import get_settings
 from ..collectors.locks import SourceBusy
 from ..collectors.scheduler import sync_vcenter, sync_vcenters, vcenter_result
@@ -19,7 +20,8 @@ logger = logging.getLogger("vco.routers.vcenters")
 router = APIRouter(prefix="/api/vcenters", tags=["vcenters"])
 
 
-def _vcenter_public(cfg, db: Session, admin: bool = False):
+def _vcenter_public(cfg, db: Session, user: User):
+    admin = is_admin(user)
     last_run = data_access.latest_run_for_key(db, cfg.key, source="live")
     last_error_run = (
         db.query(SnapshotRun)
@@ -30,7 +32,7 @@ def _vcenter_public(cfg, db: Session, admin: bool = False):
     return {
         "key": cfg.key,
         "name": cfg.name,
-        "host": cfg.host,
+        "host": cfg.host if can_open(user, ("capacity", "inventory")) else None,
         "demo": cfg.demo,
         "platform": getattr(cfg, "platform", "vmware"),
         "lastSyncAt": to_iso_utc(last_run.finished_at) if last_run else None,
@@ -44,7 +46,7 @@ def _vcenter_public(cfg, db: Session, admin: bool = False):
 @router.get("", summary="Danh sách vCenter và trạng thái đồng bộ")
 def list_vcenters(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     settings = get_settings()
-    return [_vcenter_public(cfg, db, is_admin(user)) for cfg in settings.vcenters()]
+    return [_vcenter_public(cfg, db, user) for cfg in settings.vcenters()]
 
 
 @router.post("/{key}/sync", summary="Đồng bộ một vCenter ngay")

@@ -446,7 +446,7 @@
               <button class="btn btn-secondary btn-sm" id="btnSizingSample" type="button">Nạp ví dụ</button>
               <button class="btn btn-secondary btn-sm" id="btnSizingAddRow" type="button"><i data-lucide="plus"></i>Thêm dòng</button>
               <button class="btn btn-secondary btn-sm btn-danger" id="btnSizingClear" type="button">Xoá danh sách</button>
-              <button class="btn btn-secondary btn-sm" id="btnSzSave" type="button"><i data-lucide="save"></i>Lưu kịch bản</button>
+              <button class="btn btn-secondary btn-sm" id="btnSzSave" data-edit-area="simulate" type="button"><i data-lucide="save"></i>Lưu kịch bản</button>
               <button class="btn btn-secondary btn-sm" id="btnSzOpen" type="button"><i data-lucide="folder-open"></i>Mở kịch bản</button>
               <button class="btn btn-secondary btn-sm hidden" id="btnSzToCase" type="button"><i data-lucide="file-plus"></i>Tạo hồ sơ giải pháp</button>
             </div>
@@ -1240,8 +1240,8 @@
             <!-- Chi phí & ngân sách (module spend) -->
             <section class="panel rpt-group" data-rpt-group="compliance">
               <div class="panel-head">
-                <div><div class="panel-title" role="heading" aria-level="2"><i data-lucide="shield-check"></i>Bằng chứng ISO 27001 <span class="badge-admin">Admin</span></div>
-                  <p class="panel-sub">Bằng chứng cho đánh giá ISO/IEC 27001:2022, gom từ các báo cáo sẵn có. Chỉ quản trị viên.</p></div>
+                <div><div class="panel-title" role="heading" aria-level="2"><i data-lucide="shield-check"></i>Bằng chứng ISO 27001</div>
+                  <p class="panel-sub">Bằng chứng cho đánh giá ISO/IEC 27001:2022, gom từ các báo cáo sẵn có.</p></div>
               </div>
               <div class="report-grid">
                 <article class="report-card">
@@ -1544,6 +1544,12 @@
             <div class="panel-head"><div><div class="panel-title sr-only" role="heading" aria-level="2">Người dùng &amp; quyền <span class="badge-admin">Admin</span></div>
               <p class="panel-sub">Mọi tài khoản ở một chỗ: nguồn đăng nhập (Entra ID / cục bộ), passkey, link mời và vai trò từng module.</p></div></div>
             <div id="usersSettingsMount"></div>
+          </section>
+
+          <section class="panel panel-wide" id="roleMatrixPanel" data-set-tab="users" data-guard>
+            <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Ma trận phân quyền</div>
+              <p class="panel-sub">Mỗi vai trò xem và thao tác được những nhóm tính năng nào. Quyền Chi phí &amp; Hợp đồng đặt riêng cho từng tài khoản ở bảng trên.</p></div></div>
+            <div id="roleMatrixMount"></div>
           </section>
 
           <section class="panel panel-wide" id="ownerSettingsPanel" data-set-tab="owners">

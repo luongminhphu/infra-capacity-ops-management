@@ -113,15 +113,15 @@ function renderLicSnapshots() {
       <td class="num">${sm.vmware ? `${szNum(sm.vmware.demandCores)} / ${licNoEnt(sm.vmware) ? LIC_NOT_DECLARED.toLowerCase() : `thiếu ${szNum(sm.vmware.shortfallCores)}`}` : '—'}</td>
       <td class="num">${sm.windowsServer ? `Std ${licRange(sm.windowsServer.standard.demandCores, sm.windowsServer.standard.demandCoresMax)} · DC ${szNum(sm.windowsServer.datacenter.demandCores)}` : '—'}</td>
       <td class="lic-actions"><div class="lic-btns"><a class="btn btn-secondary btn-sm" href="#/license/snapshots?id=${Number(s.id)}">Xem</a>${uiMoreMenu([
-        uiIsAdmin() && { attr: `data-lic-action="snap-recompute" data-id="${s.id}"`, label: 'Tái lập' },
+        uiCanEdit('license') && { attr: `data-lic-action="snap-recompute" data-id="${s.id}"`, label: 'Tái lập' },
         { attr: `data-lic-action="snap-pdf" data-id="${s.id}"`, label: 'Xuất PDF' },
-        uiIsAdmin() && { attr: `data-lic-action="snap-delete" data-id="${s.id}"`, label: 'Xoá', danger: true },
+        uiCanEdit('license') && { attr: `data-lic-action="snap-delete" data-id="${s.id}"`, label: 'Xoá', danger: true },
       ], `Thao tác khác với ảnh chụp #${s.id}`)}</div></td>
     </tr>`;
   }).join('');
   return `<section class="table-card">
     <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Ảnh chụp đánh giá</div><p class="panel-sub">Mỗi ảnh chụp lưu toàn bộ đầu vào (kiểm kê, ghi đè thủ công, phiên bản quy tắc và tham số, quyền sử dụng) cùng kết quả và mã kiểm tra. "Tái lập" tính lại trên đầu vào đã lưu và so mã để chứng minh kết quả tái lập được, độc lập với kiểm kê hiện tại.</p></div>
-      ${uiIsAdmin() ? '<div class="panel-toolbar"><input id="licSnapTitle" placeholder="Tiêu đề ảnh chụp"><button class="btn btn-primary btn-sm" data-lic-action="snap-save" type="button">Lưu ảnh chụp phạm vi hiện tại</button></div>' : `<span class="muted-sub">${ADMIN_ONLY_NOTE}</span>`}</div>
+      ${uiCanEdit('license') ? '<div class="panel-toolbar"><input id="licSnapTitle" placeholder="Tiêu đề ảnh chụp"><button class="btn btn-primary btn-sm" data-lic-action="snap-save" type="button">Lưu ảnh chụp phạm vi hiện tại</button></div>' : `<span class="muted-sub">${ADMIN_ONLY_NOTE}</span>`}</div>
     <div class="table-scroll"><table class="data-table lic-table"><thead><tr><th class="num">#</th><th>Thời điểm</th><th>Tiêu đề</th><th>Phạm vi</th><th>Kết luận</th><th class="num">VMware core</th><th class="num">Windows Server core</th><th></th></tr></thead>
     <tbody>${rows || uiEmptyRow(8, 'Chưa có ảnh chụp nào. Lưu một ảnh chụp trước mỗi đợt mua để đối chiếu sau.')}</tbody></table></div>
   </section>`;

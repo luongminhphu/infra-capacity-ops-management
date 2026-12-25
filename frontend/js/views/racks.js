@@ -13,6 +13,7 @@ const RK_FEED_MODE = [['2n', '2N — mỗi nhánh gánh được cả tủ'], ['
 const RK_RED = { ok: 'Đủ dự phòng', overload: 'Mất một nhánh sẽ quá tải' };
 /* DX-4 floor-plan overlay: one cell line per lens; age / warranty / incidents / owner come from api.racks.rackOverlay (loaded on demand). */
 const RK_LENS = [['all', 'Tổng'], ['u', 'U'], ['power', 'Điện'], ['age', 'Tuổi'], ['warranty', 'Bảo hành'], ['incidents', 'Sự cố'], ['owner', 'Owner']];
+const rkLenses = () => RK_LENS.filter(([k]) => uiCan({ incidents: 'incidents', owner: 'owners' }[k]));      // lenses the role may see
 const RK_LENS_NOTE = {
   all: 'Mức tủ = tệ nhất của U, công suất và tải trọng.',
   u: 'Mức theo U đã dùng so với ngưỡng của tủ.',
@@ -47,7 +48,7 @@ async function renderRacksView() {
   if (!mount) return;
   rkBind(mount);
   if (rkState.site === null) rkState.site = String(uiPref('rackSite', ''));
-  if (rkState.lens === null) { const lens = uiPref('rackLens', 'all'); rkState.lens = RK_LENS.some(([k]) => k === lens) ? lens : 'all'; }
+  if (rkState.lens === null) { const lens = uiPref('rackLens', 'all'); rkState.lens = rkLenses().some(([k]) => k === lens) ? lens : 'all'; }
   if (!rkState.data) mount.innerHTML = uiLoading();
   await rkLoad();
   const q = new URLSearchParams(location.hash.split('?')[1] || ''), id = q.get('id'), open = q.get('open');
@@ -197,7 +198,7 @@ function rkFloorHtml(d, admin) {
     }
   }
   const loose = rkRacks().filter(r => !r.cageId);
-  const lensBar = `<div class="hm-views rk-face rk-lens" role="group" aria-label="Lớp phủ sơ đồ">${RK_LENS.map(([k, t]) => `<button class="hm-view" type="button" data-rk-lens="${k}" aria-pressed="${k === lens}">${t}</button>`).join('')}</div>`;
+  const lensBar = `<div class="hm-views rk-face rk-lens" role="group" aria-label="Lớp phủ sơ đồ">${rkLenses().map(([k, t]) => `<button class="hm-view" type="button" data-rk-lens="${k}" aria-pressed="${k === lens}">${t}</button>`).join('')}</div>`;
   const ovNote = RK_LENS_NOTE[lens] + (rkOverlayLens(lens) && ownerScopeActive() ? ' Số theo toàn tổ chức, không áp bộ lọc Owner.' : '')
     + (ov && ov.truncated ? ' Đồ thị quá lớn, số có thể thiếu.' : '');
   const ovState = !rkOverlayLens(lens) || ov ? '' : rkState.ovErr ? uiError(rkState.ovErr, 'data-rk-lens-retry', '', 'Không tải được lớp phủ') : uiLoading();
@@ -228,7 +229,7 @@ function rkRender(deep) {
   if (!mount) return;
   const keep = uiSheetKeep(mount), floorX = (mount.querySelector('.rk-floor-scroll') || {}).scrollLeft || 0;
   if (rkState.error) { mount.innerHTML = uiError(rkState.error, 'data-rk-reload'); keep(); return; }
-  const d = rkState.data, admin = uiIsAdmin();
+  const d = rkState.data, admin = uiCanEdit('dcim');
   if (!d.cages.some(c => c.id === rkState.cage)) rkState.cage = d.cages.length ? d.cages[0].id : null;
   const racks = rkRacks().slice().sort((a, b) => uiLevelCmp(a.level, b.level) || !!b.gap - !!a.gap || (b.pctU ?? 0) - (a.pctU ?? 0));      // worst first: the wide screen opens it
   if (!racks.some(r => r.id === rkState.sel)) rkState.sel = racks.length && uiWide() ? racks[0].id : null;
@@ -271,7 +272,7 @@ function rkDetail(open) {
   uiListSelect('#rkList', 'rk', r.id, false);
   uiSelHash({ id: String(r.id) }, open);
   document.querySelectorAll('[data-rk-cell]').forEach(b => (Number(b.dataset.rkCell) === r.id ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current')));
-  const admin = uiIsAdmin();
+  const admin = uiCanEdit('dcim');
   const where = r.place === '—' ? '' : r.place;
   const free = r.freeBlocks.length ? r.freeBlocks.map(b => b.size > 1 ? `U${b.from}–${b.to}` : `U${b.from}`).join(', ') : 'không còn';
   const kw = r.powerKw ? `${fmtNum(r.powerKw, 1)} kW` : 'chưa khai';
@@ -426,7 +427,7 @@ function rkDiagram(r, admin) {
 function rkFitHtml() {
   const f = rkState.fit, i = rkState.fitIn;
   const go = (x) => `<a class="inline-link" href="${uiRackHref(x.rackId)}" data-rk-go="${Number(x.rackId)}"><b>${esc(x.name)}</b></a>`;
-  const acts = (x) => (uiIsAdmin() ? `<span class="rk-fix">${rkAllPlaced() ? '' : `<button class="btn btn-secondary btn-sm" type="button" data-rk-fit-place="${Number(x.rackId)}" aria-label="${esc(`Đặt thiết bị vào ${x.name}`)}">Đặt thiết bị</button>`}
+  const acts = (x) => (uiCanEdit('dcim') ? `<span class="rk-fix">${rkAllPlaced() ? '' : `<button class="btn btn-secondary btn-sm" type="button" data-rk-fit-place="${Number(x.rackId)}" aria-label="${esc(`Đặt thiết bị vào ${x.name}`)}">Đặt thiết bị</button>`}
       <button class="btn btn-secondary btn-sm" type="button" data-rk-fit-hold="${Number(x.rackId)}" aria-label="${esc(`Giữ chỗ ở ${x.name}`)}">Giữ chỗ</button></span>` : '');
   const item = (x, extra, act = '') => `<li>${go(x)}${!rkState.site && x.siteCode ? ` · ${esc(x.siteCode)}` : ''}${x.location ? ` · ${esc(x.location)}` : ''} · ${fmtInt(x.largestFree)} U trống liền<span class="muted-sub">${extra}</span>${act}</li>`;
   const group = (title, list, fn) => `<div class="rk-fit-g"><h4>${title} <span class="muted-sub sr-inline">${fmtInt(list.length)} tủ</span></h4>${list.length ? `<ul>${list.map(fn).join('')}</ul>` : '<p class="muted-sub">Không có.</p>'}</div>`;
@@ -1053,18 +1054,18 @@ function rkBind(mount) {
     if (t('[data-rk-tall]')) {
       rkState.tall = !rkState.tall;
       const r = rkRacks().find(x => x.id === rkState.sel);
-      if (r) { $('#rkDiagramBox').innerHTML = rkDiagram(r, uiIsAdmin()); refreshIcons(); $('[data-rk-tall]')?.focus(); }
+      if (r) { $('#rkDiagramBox').innerHTML = rkDiagram(r, uiCanEdit('dcim')); refreshIcons(); $('[data-rk-tall]')?.focus(); }
       return;
     }
     if ((b = t('[data-rk-face]'))) {
       rkState.face = b.dataset.rkFace;
       const r = rkRacks().find(x => x.id === rkState.sel), box = $('#rkDiagramBox');
-      if (r && box) { box.innerHTML = rkDiagram(r, uiIsAdmin()); refreshIcons(); $(`[data-rk-face="${rkState.face}"]`)?.focus(); }
+      if (r && box) { box.innerHTML = rkDiagram(r, uiCanEdit('dcim')); refreshIcons(); $(`[data-rk-face="${rkState.face}"]`)?.focus(); }
       return;
     }
     if ((b = t('[data-rk-find]'))) {      // a position error → its device on the diagram, on the face that shows it
       const id = b.dataset.rkFind, r = rkRacks().find(x => x.id === rkState.sel), d = r && r.devices.find(x => x.uid === id);
-      if (d && ['front', 'rear'].includes(d.face) && d.face !== rkState.face) { rkState.face = d.face; $('#rkDiagramBox').innerHTML = rkDiagram(r, uiIsAdmin()); refreshIcons(); }
+      if (d && ['front', 'rear'].includes(d.face) && d.face !== rkState.face) { rkState.face = d.face; $('#rkDiagramBox').innerHTML = rkDiagram(r, uiCanEdit('dcim')); refreshIcons(); }
       const at = document.querySelector(`[data-rk-uid="${CSS.escape(id)}"]`);
       uiGoTo(at);
       return;

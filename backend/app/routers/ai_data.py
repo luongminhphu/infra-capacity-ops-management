@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import ai_data, ai_platform
+from ..access import require_operate
 from ..database import get_db
 from ..features import ensure_feature
 from ..models import ImportMapping, User
@@ -77,7 +78,7 @@ def column_mapping(data: Dict[str, Any] = Body(...), user: User = Depends(get_cu
 
 
 @router.put("/import-mappings", summary="Lưu ánh xạ cột đã xác nhận")
-def mapping_save(data: Dict[str, Any] = Body(...), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def mapping_save(data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db)):
     """Store the mapping the user confirmed, keyed by the layout's header signature."""
     target, headers = _target(data.get("target")), _headers(data.get("headers"))
     mp = ai_data.clean_mapping(target, data.get("mapping"), headers)

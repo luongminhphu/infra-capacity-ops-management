@@ -16,7 +16,8 @@ def utcnow():
 
 class User(Base):
     __tablename__ = "users"
-    __table_args__ = (CheckConstraint("access_scope IN ('full', 'owner')", name="ck_user_access_scope"),)
+    __table_args__ = (CheckConstraint("access_scope IN ('full', 'owner')", name="ck_user_access_scope"),
+                      CheckConstraint(in_check("app_role", ("operator", "engineer", "auditor", "finance")), name="ck_user_app_role"))
 
     id = Column(Integer, primary_key=True)
     username = Column(String(255), unique=True, nullable=False, index=True)   # UPN can exceed 64 chars
@@ -42,6 +43,10 @@ class User(Base):
     # "full" = the app; "owner" = only the owner portal (Entra app role ICO.Owner alone). get_current_user refuses
     # "owner" (403), so every existing endpoint stays closed to them by default (ico-v2-plan.md §7).
     access_scope = Column(String(8), nullable=False, default="full")
+    # Role in the feature matrix (app/access): operator | engineer | auditor | finance; administrators ignore it.
+    # Source "entra" = granted by an app role, "ui" = set by an admin, NULL = default.
+    app_role = Column(String(16), nullable=False, default="engineer")
+    app_role_source = Column(String(8), nullable=True)
     # Local accounts only: set = locked by an admin (security.local_login_allowed refuses every way in). Entra: disable it there.
     disabled_at = Column(DateTime, nullable=True)
 
@@ -716,7 +721,8 @@ class ReportArchive(Base):
 
     id = Column(Integer, primary_key=True)
     kind = Column(String(32), nullable=False, index=True)        # capacity | backup | license | sizing | spend | renovation | other
-    scope = Column(String(8), nullable=False, default="general")  # general | spend (needs a spend role to read) | admin
+    scope = Column(String(8), nullable=False, default="general")  # general | spend (needs a spend role to read) | admin (area audit)
+    export_id = Column(String(40))                               # exports.EXPORTS id: its area decides who may read the copy; NULL = saved before the role matrix
     title = Column(String(255), nullable=False)
     filename = Column(String(255), nullable=False)
     params = Column(String(1000))                                # query string of the export (without secrets)
@@ -1093,3 +1099,4 @@ from .rollout import models as _rollout_models  # noqa: E402,F401
 from .dsfiles import models as _dsfiles_models  # noqa: E402,F401
 from .vlcm import models as _vlcm_models  # noqa: E402,F401
 from .vclicense import models as _vclicense_models  # noqa: E402,F401
+from .access import models as _access_models  # noqa: E402,F401

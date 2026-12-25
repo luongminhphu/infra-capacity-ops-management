@@ -37,6 +37,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import dc_assets, dc_lookup, dc_profile, dc_suggest, dcim_linkage, inbox, undo
+from ..access import can, require_operate
 from ..config import get_settings
 from ..database import get_db
 from ..downloads import attachment, stamp
@@ -48,12 +49,13 @@ from ..racks import service as rack_service
 from ..racks.models import DcSite
 from ..racks.text import site_suffix
 from ..scope import OwnerScope, owner_scope_query
-from ..security import get_current_user, require_admin, client_ip
+from ..security import get_current_user, client_ip
 from ..shared import workers
 from ..shared.fastjson import FastJSON
 from ..shared.xlsx_io import read_upload
 from ..spend import capex, service as spend_service
 from ..spend.fiscal import today_vn
+from ..spend.roles import has_role
 from ..timeutil import to_iso_utc
 
 router = APIRouter(prefix="/api/assets/dc", tags=["dc-assets"])
@@ -145,7 +147,7 @@ def _commit_cells(db: Session, request: Request, user: User, changes, action: st
 
 
 @router.get("/suggestions", summary="Đề xuất điền dữ liệu thiết bị Data Center")
-def list_suggestions(user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def list_suggestions(user: User = Depends(require_operate), db: Session = Depends(get_db)):
     since = utcnow() - undo.WINDOW
     logs = db.query(AuditLog).filter(AuditLog.action.in_((APPLY_ACTION, UNDO_ACTION)), AuditLog.at >= since).order_by(AuditLog.id.desc()).all()
     undone = {json.loads(r.detail)["runId"] for r in logs if r.action == UNDO_ACTION}
@@ -156,7 +158,7 @@ def list_suggestions(user: User = Depends(require_admin), db: Session = Depends(
 
 
 @router.post("/suggestions/apply", summary="Ghi các đề xuất đã chọn vào sổ thiết bị (xem trước / ghi)")
-def apply_suggestions(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
+def apply_suggestions(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate),
                       db: Session = Depends(get_db)):
     """All cells or none: every (id, field, old, new) must still be what the server derives now."""
     dry = data.get("dryRun", True)
@@ -196,7 +198,7 @@ def apply_suggestions(request: Request, data: Dict[str, Any] = Body(...), user: 
 
 
 @router.post("/suggestions/undo", summary="Hoàn tác một lần ghi đề xuất trong 24 giờ")
-def undo_suggestions(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
+def undo_suggestions(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate),
                      db: Session = Depends(get_db)):
     """Restores only the cells that still hold the written value. The run's audit row is locked, so a run is undone once."""
     run_id = data.get("runId")
@@ -225,7 +227,7 @@ def undo_suggestions(request: Request, data: Dict[str, Any] = Body(...), user: U
 
 
 @router.post("/suggestions/dismiss", summary="Bỏ qua hoặc đưa lại đề xuất")
-def dismiss_suggestions(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
+def dismiss_suggestions(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate),
                         db: Session = Depends(get_db)):
     restore = data.get("restore", False)
     if not isinstance(restore, bool):
@@ -255,7 +257,7 @@ def dismiss_suggestions(request: Request, data: Dict[str, Any] = Body(...), user
 
 
 @router.post("/receive", summary="Nhận thiết bị theo lô (xem trước / tạo)")
-def receive(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def receive(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db)):
     """All rows or none. `capexCode` = the devices are bought by that Capex project (role new)."""
     common, dry, gen = data.get("common"), data.get("dryRun", True), data.get("genTag", False)
     if not isinstance(dry, bool) or not isinstance(gen, bool):
@@ -263,6 +265,8 @@ def receive(request: Request, data: Dict[str, Any] = Body(...), user: User = Dep
     code = str(data.get("capexCode") or "").strip()
     if code and not is_on(get_features(db), "spend"):
         raise HTTPException(403, "Module Chi phí đang tắt, không gắn được dự án Capex.")
+    if code and not has_role(user, "editor"):
+        raise HTTPException(403, "Cần quyền Biên tập Chi phí để gắn thiết bị vào dự án Capex.")
     if isinstance(common, dict) and common.get("vendorId") not in (None, ""):
         _need_spend(db, user)
     project = None
@@ -305,7 +309,7 @@ def device_profile(asset_id: int, user: User = Depends(get_current_user), osc: O
 
 
 @router.post("/{asset_id}/apply-measured", summary="Cập nhật thiết bị Data Center từ số đo Zabbix")
-def apply_measured(asset_id: int, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
+def apply_measured(asset_id: int, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate),
                    db: Session = Depends(get_db)):
     """Takes field NAMES; the values are re-derived from the Zabbix rows here (never from the body). `expect` = the values the admin saw,
     compared only: a different value now → 409. asset_key stays."""
@@ -442,7 +446,7 @@ def warranty_check(user: User = Depends(get_current_user), db: Session = Depends
 
 
 @router.post("/bulk-update", summary="Sửa hàng loạt thiết bị Data Center")
-def bulk_update(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
+def bulk_update(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate),
                 db: Session = Depends(get_db)):
     if isinstance(data.get("fields"), dict) and "vendorId" in data["fields"]:
         _need_spend(db, user)
@@ -471,7 +475,7 @@ def bulk_update(request: Request, data: Dict[str, Any] = Body(...), user: User =
 
 
 @router.post("/import/preview", summary="Xem trước nhập danh sách thiết bị từ Excel")
-async def preview(request: Request, file: UploadFile = File(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
+async def preview(request: Request, file: UploadFile = File(...), user: User = Depends(require_operate), db: Session = Depends(get_db)):
     data = await read_upload(request, file, MAX_BYTES)
 
     def _run():
@@ -485,7 +489,7 @@ async def preview(request: Request, file: UploadFile = File(...), user: User = D
 
 @router.post("/import/commit", summary="Nhập danh sách thiết bị từ Excel")
 async def commit(request: Request, markMissing: bool = False, file: UploadFile = File(...),
-                 user: User = Depends(require_admin), db: Session = Depends(get_db)):
+                 user: User = Depends(require_operate), db: Session = Depends(get_db)):
     data = await read_upload(request, file, MAX_BYTES)
     name = (file.filename or "")[:120]
 
@@ -570,7 +574,7 @@ def list_kinds(user: User = Depends(get_current_user), db: Session = Depends(get
 
 
 @router.post("/kinds", summary="Thêm loại thiết bị")
-def create_kind(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
+def create_kind(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate),
                 db: Session = Depends(get_db)):
     code = str(data.get("code") or "")
     return _kind_write(request, db, user, "dc_assets.kind_create", code.upper(),
@@ -578,20 +582,20 @@ def create_kind(request: Request, data: Dict[str, Any] = Body(...), user: User =
 
 
 @router.put("/kinds/{code}", summary="Sửa loại thiết bị")
-def update_kind(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
+def update_kind(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate),
                 db: Session = Depends(get_db)):
     return _kind_write(request, db, user, "dc_assets.kind_update", code.upper(),
                        lambda: dc_assets.kind_dict(dc_assets.save_kind(db, code, data, user.username, False)))
 
 
 @router.delete("/kinds/{code}", summary="Xoá loại thiết bị")
-def remove_kind(code: str, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def remove_kind(code: str, request: Request, user: User = Depends(require_operate), db: Session = Depends(get_db)):
     return _kind_write(request, db, user, "dc_assets.kind_delete", code.upper(),
                        lambda: dc_assets.delete_kind(db, code) or {"ok": True})
 
 
 @router.post("/categories", summary="Thêm nhóm thiết bị")
-def create_category(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
+def create_category(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate),
                     db: Session = Depends(get_db)):
     code = str(data.get("code") or "")
     return _kind_write(request, db, user, "dc_assets.category_create", code,
@@ -599,14 +603,14 @@ def create_category(request: Request, data: Dict[str, Any] = Body(...), user: Us
 
 
 @router.put("/categories/{code}", summary="Đổi tên nhóm thiết bị")
-def update_category(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
+def update_category(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate),
                     db: Session = Depends(get_db)):
     return _kind_write(request, db, user, "dc_assets.category_update", code,
                        lambda: dc_assets.save_category(db, code, str(data.get("name") or ""), False))
 
 
 @router.delete("/categories/{code}", summary="Xoá nhóm thiết bị")
-def remove_category(code: str, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def remove_category(code: str, request: Request, user: User = Depends(require_operate), db: Session = Depends(get_db)):
     return _kind_write(request, db, user, "dc_assets.category_delete", code,
                        lambda: dc_assets.delete_category(db, code) or {"ok": True})
 
@@ -620,12 +624,12 @@ def _clear_prev(request: Request, db: Session, user: User, action: str, asset_id
 
 
 @router.post("/clear-prev-tags", summary="Xoá mã cũ của mọi thiết bị")
-def clear_prev_tags(request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def clear_prev_tags(request: Request, user: User = Depends(require_operate), db: Session = Depends(get_db)):
     return _clear_prev(request, db, user, "dc_assets.clear_prev_tags")
 
 
 @router.post("/{asset_id}/clear-prev-tag", summary="Xoá mã cũ của một thiết bị")
-def clear_prev_tag(asset_id: int, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def clear_prev_tag(asset_id: int, request: Request, user: User = Depends(require_operate), db: Session = Depends(get_db)):
     a = db.get(DcAsset, asset_id)
     if not a:
         raise HTTPException(404, "Không có thiết bị này.")
@@ -635,7 +639,7 @@ def clear_prev_tag(asset_id: int, request: Request, user: User = Depends(require
 
 
 @router.put("/asset-code-rule", summary="Lưu mẫu mã tài sản")
-def save_code_rule(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
+def save_code_rule(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate),
                    db: Session = Depends(get_db)):
     raw = str(data.get("template") or "").strip()
     try:
@@ -649,7 +653,7 @@ def save_code_rule(request: Request, data: Dict[str, Any] = Body(...), user: Use
 
 
 @router.post("/asset-code", summary="Sinh mã tài sản cho một thiết bị (không ghi)")
-def make_asset_code(data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def make_asset_code(data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db)):
     try:
         return dc_assets.make_code(db, data, today_vn())
     except dc_assets.ImportError_ as exc:
@@ -657,7 +661,7 @@ def make_asset_code(data: Dict[str, Any] = Body(...), user: User = Depends(requi
 
 
 @router.post("/lookup", summary="Tra serial hoặc dòng Excel để điền form thiết bị (không ghi)")
-def lookup_paste(data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def lookup_paste(data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db)):
     try:
         return dc_lookup.lookup(db, data.get("text"), data.get("columns"), _opex_detail(db, user), today_vn())
     except dc_assets.ImportError_ as exc:
@@ -665,7 +669,7 @@ def lookup_paste(data: Dict[str, Any] = Body(...), user: User = Depends(require_
 
 
 @router.post("/recode", summary="Đổi mã tài sản toàn bộ (xem trước / áp dụng)")
-def recode_assets(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
+def recode_assets(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate),
                   db: Session = Depends(get_db)):
     tpl = dc_assets.get_template(db)
     p = dc_assets.recode_plan(db, tpl, today_vn())
@@ -684,13 +688,13 @@ def recode_assets(request: Request, data: Dict[str, Any] = Body(...), user: User
 
 
 @router.post("", summary="Thêm thiết bị Data Center")
-def create_asset(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
+def create_asset(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate),
                  db: Session = Depends(get_db)):
     return _save(request, db, user, None, data, "dc_assets.create")
 
 
 @router.put("/{asset_id}", summary="Sửa thiết bị Data Center")
-def update_asset(asset_id: int, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
+def update_asset(asset_id: int, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate),
                  db: Session = Depends(get_db)):
     a = db.get(DcAsset, asset_id)
     if not a:
@@ -699,12 +703,10 @@ def update_asset(asset_id: int, request: Request, data: Dict[str, Any] = Body(..
 
 
 def _decider(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> User:
-    """Lifecycle decisions belong to the budget planners too: admin, or a spend editor (Chi phí bật)."""
-    from ..security import is_admin
-    from ..spend.roles import has_role
-    if is_admin(user) or (get_features(db).get("spend") is not False and has_role(user, "editor")):
+    """Lifecycle decisions belong to the budget planners too: "Thao tác" on Data Center, or a spend editor (Chi phí bật)."""
+    if can(user, "dcim", "edit") or (get_features(db).get("spend") is not False and has_role(user, "editor")):
         return user
-    raise HTTPException(403, "Cần quyền quản trị hoặc Biên tập Chi phí.")
+    raise HTTPException(403, "Cần quyền Thao tác ở phần Trung tâm dữ liệu hoặc Biên tập Chi phí.")
 
 
 @router.post("/decision", summary="Chọn Thay thế / Dùng tiếp cho thiết bị")
@@ -738,7 +740,7 @@ def decide(request: Request, data: Dict[str, Any] = Body(...), user: User = Depe
 
 
 @router.delete("/{asset_id}", summary="Xoá thiết bị Data Center")
-def delete_asset(asset_id: int, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def delete_asset(asset_id: int, request: Request, user: User = Depends(require_operate), db: Session = Depends(get_db)):
     a = db.get(DcAsset, asset_id)
     if not a:
         raise HTTPException(404, "Không có thiết bị này.")
@@ -757,7 +759,7 @@ def delete_asset(asset_id: int, request: Request, user: User = Depends(require_a
 
 
 @router.post("/{asset_id}/restore", summary="Hoàn tác xoá thiết bị Data Center trong 24 giờ")
-def restore_asset(asset_id: int, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def restore_asset(asset_id: int, request: Request, user: User = Depends(require_operate), db: Session = Depends(get_db)):
     """Puts the deleted device back as it was (same id, once): rack position, decision, notes, Capex links whose project still
     exists, inner components that got no other parent meanwhile. A position taken meanwhile shows as a rack error, as any clash does."""
     from ..spend.models import CapexProject

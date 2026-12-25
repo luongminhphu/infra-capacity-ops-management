@@ -200,7 +200,7 @@ def test_split_entries_keep_their_addresses():
 def test_feature_gated_tabs_do_not_leave_an_entry_of_other_features():
     """Turning a feature off hides its tabs; an entry must not be left holding tabs of an unrelated purpose (P1b F1).
     Tabs of one entry share one feature (or none), except these two historical mixes."""
-    feat = {m.group(1): m.group(2) for m in re.finditer(r"\{ id: '([a-z0-9-]+)'(?:, feature: '(\w+)')?", PAGES_SRC)}
+    feat = {m.group(1): m.group(2) for m in re.finditer(r"\{ id: '([a-z0-9-]+)'(?:, area: (?:'[^']*'|\[[^\]]*\]|\{[^}]*\}))?(?:, feature: '(\w+)')?", PAGES_SRC)}
     for key, _base, tabs in ENTRIES:
         ids = re.findall(r"\['([a-z0-9-]+)', '[a-z0-9-]*', '", tabs)
         assert len({feat.get(i) for i in ids}) == 1 or key in {"simulate", "settings"}, key

@@ -149,7 +149,7 @@ async function renderHomeView(fresh) {
   // the open list always comes along: verdict, counts and domain strip describe it, whatever list is on screen
   const done = homeState.show === 'done';
   const openReq = fresh && !done ? api.home.getInbox({ query: { show: 'open', fresh: 'true' } }) : homeInboxOpen();
-  const [open, doneBox, brief, ai] = await Promise.allSettled([openReq, done ? api.home.getInbox({ query: { show: 'done', fresh: fresh ? 'true' : undefined } }) : null, api.reports.managementBrief({ cache: { fresh, onFresh: apiFreshRedraw(mount, renderHomeView) } }),
+  const [open, doneBox, brief, ai] = await Promise.allSettled([openReq, done ? api.home.getInbox({ query: { show: 'done', fresh: fresh ? 'true' : undefined } }) : null, uiCan('capacity') ? api.reports.managementBrief({ cache: { fresh, onFresh: apiFreshRedraw(mount, renderHomeView) } }) : null,
     typeof aiStatus === 'function' ? aiStatus() : Promise.resolve({ tasks: {} })]);
   homeState.aiOn = ai.status === 'fulfilled' && !!(ai.value.tasks || {}).home_brief;
   const box = (r) => (r.status === 'fulfilled' ? { capped: [], ...r.value } : { items: [], counts: {}, sources: {}, unavailable: [], capped: [], error: r.reason.message });
@@ -301,7 +301,7 @@ function homeRender() {
       const first = lead.indexOf(i.key);
       if (!i.ack) shown.push(i.key);
       return `<li class="hm-row${i.ack ? ' is-done' : ' has-pick'}${inGroup ? ' is-member' : ''}" role="option" id="hm-${esc(btoa(unescape(encodeURIComponent(i.key))).replace(/[^a-zA-Z0-9]/g, ''))}" data-key="${esc(i.key)}" aria-selected="${i.key === homeState.selected}">
-        <span class="hm-lv lv-${esc(HOME_LEVEL_TONE[i.level])}" aria-hidden="true"></span>${i.ack ? '' : `<input type="checkbox" class="hm-pick" data-home-pick="${esc(i.key)}" aria-label="Chọn việc: ${esc(homeCleanTitle(i.title))}"${homeState.picked.has(i.key) ? ' checked' : ''}>`}
+        <span class="hm-lv lv-${esc(HOME_LEVEL_TONE[i.level])}" aria-hidden="true"></span>${i.ack || !uiCanEdit('home') ? '' : `<input type="checkbox" class="hm-pick" data-home-pick="${esc(i.key)}" aria-label="Chọn việc: ${esc(homeCleanTitle(i.title))}"${homeState.picked.has(i.key) ? ' checked' : ''}>`}
         <span class="hm-t">${esc(homeCleanTitle(i.title))}</span>
         <span class="hm-r">${(h => h ? `<b>${esc(h.name)}</b>` : '')(homeHandler(i))}${i.ack && i.ack.until ? `<b>tới ${esc(uiDate(i.ack.until))}</b>` : ''}${esc(i.sourceLabel)}</span>
         <span class="hm-m">${first < 0 ? '' : `<b class="hm-lead">Làm trước ${first + 1}: ${esc([homeRank(i).why, i.fresh ? 'mới' : ''].filter(Boolean).join(', ') || i.sourceLabel)}.</b> `}${i.ip ? `<span class="mono">${esc(i.ip)}</span> · ` : ''}${esc(i.due ? `Hạn ${uiDate(i.due)} · ` : '')}${esc(homeRowBrief(i, sd.context))}</span>
@@ -311,7 +311,7 @@ function homeRender() {
     const open = homeState.open_[key] || members.some(i => i.key === homeState.selected), head = members[0], cause = homeCause(head);
     const n = members.filter(i => homeState.picked.has(i.key)).length;
     const names = members.slice(0, 2).map(i => homeObjName(homeCleanTitle(i.title))).join(', ');
-    return `<li class="hm-grp" role="presentation"><span class="hm-lv lv-${esc(HOME_LEVEL_TONE[head.level])}" aria-hidden="true"></span>${head.ack ? '<span></span>' : `<input type="checkbox" class="hm-pick" data-home-pickgrp="${esc(key)}" aria-label="Chọn ${esc(fmtInt(members.length))} việc: ${esc(cause)}"${n === members.length ? ' checked' : ''}>`}
+    return `<li class="hm-grp" role="presentation"><span class="hm-lv lv-${esc(HOME_LEVEL_TONE[head.level])}" aria-hidden="true"></span>${head.ack || !uiCanEdit('home') ? '<span></span>' : `<input type="checkbox" class="hm-pick" data-home-pickgrp="${esc(key)}" aria-label="Chọn ${esc(fmtInt(members.length))} việc: ${esc(cause)}"${n === members.length ? ' checked' : ''}>`}
       <button type="button" class="hm-grp-t" data-home-grp="${esc(key)}" aria-expanded="${open}"><span class="hm-t">${esc(fmtInt(members.length))} việc: ${esc(cause)}</span><span class="hm-m">${esc(names)}${members.length > 2 ? ` và ${esc(fmtInt(members.length - 2))} khác` : ''} · ${esc(head.sourceLabel)}</span></button><i data-lucide="${open ? 'chevron-up' : 'chevron-down'}"></i></li>${open ? members.map(i => rowHtml(i, true)).join('') : ''}`;
   };
   const groups = (homeState.view === 'done' ? HOME_PUT_AWAY : HOME_GROUPS).map(([lvl, label]) => {
@@ -345,7 +345,7 @@ function homeRender() {
       <p class="hm-now-sub">${[v.sub && `${esc(v.sub)}${o.incidents ? uiInfo(`Inbox gom việc theo đối tượng, sự cố đếm riêng: đang mở ${fmtInt(o.total)} việc, ${fmtInt(o.incidents.count)} sự cố chưa ai nhận.`, 'Số việc và số sự cố') : ''}`, b && b.available && b.capacityReason ? `<button class="link-btn" type="button" data-nav-link="executive">Capacity: ${esc(b.capacityReason)}</button>` : '',
         nContention ? `<button class="link-btn" type="button" data-nav-link="cap-contention">${esc(fmtInt(nContention))} việc nghẽn tài nguyên</button>` : '',
         o.hidden && o.hidden.snooze ? `<button class="link-btn" type="button" data-home-view="done">${esc(fmtInt(o.hidden.snooze))} việc đang ẩn</button>` : '',
-        o.hiddenIncidents && o.hiddenIncidents.count ? `<a class="inline-link" href="#/incidents">${esc(fmtInt(o.hiddenIncidents.count))} sự cố (${esc(HOME_LEVEL_TEXT[o.hiddenIncidents.worst].toLowerCase())}) còn mở sau việc bạn đã ẩn / xong</a>` : ''].filter(Boolean).map(x => `<span>${x}</span>`).join('')}</p>
+        o.hiddenIncidents && o.hiddenIncidents.count ? `<a class="inline-link" href="#/incidents">${esc(fmtInt(o.hiddenIncidents.count))} sự cố (${esc(HOME_LEVEL_TEXT[o.hiddenIncidents.worst].toLowerCase())}) còn mở sau việc bạn đã ẩn / xong</a>` : '', uiPartialRole() ? 'Chỉ tính các phần bạn được xem.' : ''].filter(Boolean).map(x => `<span>${x}</span>`).join('')}</p>
       ${homeState.aiOn ? '<button class="btn btn-ghost btn-sm" type="button" data-home-ai><i data-lucide="sparkles"></i>AI tóm tắt hôm nay</button>' : ''}</section>
     <div id="homeAiBrief"></div>
         ${d.unavailable.length ? `<p class="criteria-status">Tạm thời không đọc được: ${esc(d.unavailable.map(k => d.sources[k].label).join(', '))}.</p>` : ''}
@@ -359,7 +359,7 @@ function homeRender() {
           <button class="btn btn-ghost btn-sm" type="button" data-home-refresh title="Đọc lại từ mọi module"><i data-lucide="refresh-cw"></i><span class="sr-only">Làm mới</span></button>`, { active: filters })}</div>
         ${filters || homeState.q ? `<div class="hm-filters"><span role="status">Đang hiện <b>${esc(fmtInt(items.length))} / ${esc(fmtInt(d.items.filter(i => homeInView(i, currentUser ? currentUser.username : '')).length))}</b> · ${
           esc([homeState.q && `“${homeState.q}”`, homeState.level && HOME_LEVEL_TEXT[homeState.level], (homeState.entry || homeState.source) && homeDomainText(d.error ? o : d)].filter(Boolean).join(' · '))}</span><button class="chip-x" type="button" data-home-unfilter>Bỏ lọc</button></div>` : ''}
-        ${homeState.view !== 'done' && bulk.length ? `<div class="hm-bulk">${shown.length ? `<label><input type="checkbox" data-home-pickall${allShown ? ' checked' : ''}> Chọn tất cả đang hiện (${esc(fmtInt(shown.length))})</label>` : ''}
+        ${homeState.view !== 'done' && bulk.length && uiCanEdit('home') ? `<div class="hm-bulk">${shown.length ? `<label><input type="checkbox" data-home-pickall${allShown ? ' checked' : ''}> Chọn tất cả đang hiện (${esc(fmtInt(shown.length))})</label>` : ''}
 ${allShown && picked.length < bulk.length ? `<button class="link-btn" type="button" data-home-picktotal>Chọn cả ${esc(fmtInt(bulk.length))} việc</button>` : ''}
 ${picked.length ? `<span role="status">Đang chọn <b>${esc(fmtInt(picked.length))}</b> việc${picked.length > HOME_BULK_MAX ? `, mỗi lần xử lý ${esc(fmtInt(HOME_BULK_MAX))} việc đầu` : ''}</span>
           <button class="btn btn-secondary btn-sm" type="button" data-home-take-bulk>Nhận</button>
@@ -395,7 +395,7 @@ function homeRenderDetail() {
   const sd = homeSplitDetail(i.detail);
   const list = homeListParts(sd.context);
   // taking: the item alone by default; its open incident too when no other unclaimed item hangs on it, else the choice is explicit
-  const me = currentUser ? currentUser.username : '', unowned = !homeHandler(i), inc = i.incident && i.incident.status === 'open' ? i.incident : null;
+  const me = currentUser ? currentUser.username : '', unowned = !homeHandler(i), inc = i.incident && i.incident.status === 'open' && uiCanEdit('incidents') ? i.incident : null;
   const mates = inc ? homeMates(i) : 0;
   const incName = inc && (inc.openIds.length > 1 ? `${fmtInt(inc.openIds.length)} sự cố` : `sự cố #${inc.id}`);
   const mine = !!me && homeMine(i, me);      // once mine, "done" is the next step; its open incident stays a second choice
@@ -415,13 +415,13 @@ function homeRenderDetail() {
       · ${[i.incident.status === 'acked' && i.incident.ackedBy ? `${esc(i.incident.ackedBy)} đã nhận` : i.incident.status === 'open' ? 'sự cố chưa có người nhận' : '',
         i.incident.assignee ? `giao cho <b>${esc(i.incident.assigneeName || i.incident.assignee)}</b>` : ''].filter(Boolean).join(' · ')}${
         i.incident.count > 1 ? ` · ${esc(fmtInt(i.incident.count))} sự cố trong việc gộp này` : ''}
-      ${i.incident.status !== 'resolved' ? '<span class="muted-sub">Đánh dấu xong sẽ hỏi có đóng cả sự cố này không.</span>' : ''}</p>` : ''}
+      ${i.incident.status !== 'resolved' && uiCanEdit('home') && uiCanEdit('incidents') ? '<span class="muted-sub">Đánh dấu xong sẽ hỏi có đóng cả sự cố này không.</span>' : ''}</p>` : ''}
     <div class="hm-d-actions">
-      ${i.ack ? `<button class="btn btn-secondary btn-sm" type="button" data-home-ack="undo" data-key="${esc(i.key)}">Hiện lại</button>${openBtn}` : `${takeBtn || `<button class="btn btn-primary btn-sm" type="button" data-home-ack="done" data-key="${esc(i.key)}"><i data-lucide="check"></i>Đánh dấu xong <kbd>E</kbd></button>${incTake}`}${openBtn}`}
+      ${!uiCanEdit('home') ? openBtn : `${i.ack ? `<button class="btn btn-secondary btn-sm" type="button" data-home-ack="undo" data-key="${esc(i.key)}">Hiện lại</button>${openBtn}` : `${takeBtn || `<button class="btn btn-primary btn-sm" type="button" data-home-ack="done" data-key="${esc(i.key)}"><i data-lucide="check"></i>Đánh dấu xong <kbd>E</kbd></button>${incTake}`}${openBtn}`}
       ${uiMoreMenu([
         ...(!i.ack && takeBtn ? [{ attr: `data-home-ack="done" data-key="${esc(i.key)}"`, label: 'Đánh dấu xong (E)' }] : []),
         ...(i.ack ? [] : [1, 7, 30].map(n => ({ attr: `data-home-ack="snooze" data-days="${n}" data-key="${esc(i.key)}"`, label: `Ẩn ${n} ngày${n === 7 ? ' (H)' : ''}` }))),
-        { attr: 'data-home-load-people', label: i.assignee ? 'Đổi người xử lý…' : 'Giao việc…' }], 'Thao tác khác', { text: 'Khác', icon: 'ellipsis' })}
+        { attr: 'data-home-load-people', label: i.assignee ? 'Đổi người xử lý…' : 'Giao việc…' }], 'Thao tác khác', { text: 'Khác', icon: 'ellipsis' })}`}
     </div>
     <div class="hm-d-sec"><h4>Nên làm gì</h4><p>${esc(sd.action || HOME_NEXT[i.source] || 'Mở trang để xem chi tiết và xử lý.')}</p></div>
     ${!sd.context || ((i.objects || 0) > 1 && (i.events || []).length) ? '' : list ? `<details class="hm-d-sec hm-objs"><summary>${homeListCut(sd.context, i.title) ? `${esc(fmtInt(list.length))} đối tượng đầu danh sách` : `${esc(fmtInt(list.length))} đối tượng`}</summary><p>${esc(sd.context)}</p></details>`
@@ -454,7 +454,7 @@ async function homeAck(key, action, days = 7) {
   if (action !== 'undo') homeState.pin = new Map(shown.map((k, n) => [k, n]));
   const it = homeState.data.items.find(i => i.key === key);
   // one model: a done item with an open incident asks first — close the incident for everyone too, only mark done, or cancel
-  const inc = action === 'done' && it && it.incident && it.incident.status !== 'resolved' ? it.incident : null;
+  const inc = action === 'done' && uiCanEdit('incidents') && it && it.incident && it.incident.status !== 'resolved' ? it.incident : null;
   const ids = inc ? inc.openIds : [], many = ids.length > 1, incs = many ? `${fmtInt(ids.length)} sự cố` : `sự cố #${ids[0]}`;
   let note = null;
   const closed = [];
@@ -534,7 +534,7 @@ async function homeAssign(pairs, opts = {}) {
   // then only "Nhận cả sự cố" (whole) does
   const own = pairs.length === 1 && !undoing && was.length && currentUser && pairs[0][1] === currentUser.username
     ? homeState.data.items.find(x => x.key === pairs[0][0]) : null;
-  const incOpen = own && own.incident && own.incident.status === 'open' ? own.incident : null;
+  const incOpen = own && own.incident && own.incident.status === 'open' && uiCanEdit('incidents') ? own.incident : null;
   const others = incOpen ? homeMates(own) : 0;
   const mineInc = incOpen && (whole ?? !others) ? incOpen : null;
   for (const id of (mineInc && mineInc.openIds) || []) {
@@ -771,6 +771,7 @@ function homeBind() {
     else if (k === 'arrowup' || k === 'k') { e.preventDefault(); if (keys.length) homeSelect(keys[Math.max(i - 1, 0)], true); }
     else if (k === 'home' || k === 'end') { e.preventDefault(); if (keys.length) homeSelect(k === 'home' ? keys[0] : keys[keys.length - 1], true); }
     else if (k === 'enter') { const it = homeState.data.items.find(x => x.key === homeState.selected); if (it && it.page) location.hash = homeLink(it.page, it.query); }
+    else if (!uiCanEdit('home')) return;
     else if (k === 'n' && currentUser && homeState.selected && homeState.view !== 'done') {
       e.preventDefault();
       const it = homeState.data.items.find(x => x.key === homeState.selected);

@@ -1,28 +1,27 @@
 """Vận hành → Sự cố & thay đổi → Cửa sổ bảo trì / SLA hệ thống (events/sla.py).
-Read: any user of the full app (SLA follows the owner filter). Windows: admin or owner admin (require_owner_admin)."""
+Read: any user of the full app (SLA follows the owner filter). Windows: "Thao tác" on Thay đổi, or owner admin (access.require_windows)."""
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Body, Depends, Query
 from sqlalchemy.orm import Session
 
+from ..access import can_manage_windows, require_windows
 from ..database import get_db
 from ..events import sla
 from ..models import User
 from ..scope import OwnerScope, owner_scope_query
 from ..security import get_current_user
-from .owners import require_owner_admin
 
 router = APIRouter(prefix="/api", tags=["sla"])
 
 
 @router.get("/maintenance", summary="Danh sách cửa sổ bảo trì")
 def list_windows(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    from ..owners.service import can_manage
-    return {"items": sla.list_windows(db), "canManage": can_manage(user)}
+    return {"items": sla.list_windows(db), "canManage": can_manage_windows(user)}
 
 
 @router.post("/maintenance", summary="Tạo cửa sổ bảo trì")
-def create_window(data: Dict[str, Any] = Body(...), user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
+def create_window(data: Dict[str, Any] = Body(...), user: User = Depends(require_windows), db: Session = Depends(get_db)):
     if data.get("repeat") or data.get("dryRun"):                 # dryRun must never fall through to a write
         return sla.save_series(db, user, data)
     return {"id": sla.save_window(db, user, data).id}
@@ -38,12 +37,12 @@ def window_targets(q: str = Query(min_length=2, max_length=80), user: User = Dep
 
 
 @router.put("/maintenance/{wid}", summary="Sửa một cửa sổ bảo trì lẻ")
-def update_window(wid: int, data: Dict[str, Any] = Body(...), user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
+def update_window(wid: int, data: Dict[str, Any] = Body(...), user: User = Depends(require_windows), db: Session = Depends(get_db)):
     return {"id": sla.update_window(db, user, wid, data).id}
 
 
 @router.delete("/maintenance/{wid}", summary="Xoá cửa sổ bảo trì")
-def delete_window(wid: int, series: bool = False, user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
+def delete_window(wid: int, series: bool = False, user: User = Depends(require_windows), db: Session = Depends(get_db)):
     if series:
         return {"ok": True, "count": sla.delete_series(db, user, wid)}
     sla.delete_window(db, user, wid)

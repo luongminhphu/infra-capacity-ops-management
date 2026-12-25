@@ -92,6 +92,7 @@ def summarize(db: Session, user: Optional[User], task: str, audience: str, facts
 # ---------------------------------------------------------------- facts builders (numbers from code only)
 def home_facts(db: Session, user: User) -> Dict[str, Any]:
     from . import inbox, report_pdf, data_access
+    from .access import can
     from .config import get_settings
     from .features import get_features
     items, _ = inbox.collect(db)
@@ -100,7 +101,7 @@ def home_facts(db: Session, user: User) -> Dict[str, Any]:
     facts: Dict[str, Any] = {"viec_can_lam": [{"muc": inbox.LEVEL_LABELS[i["level"]], "nguon": inbox.SOURCE_LABELS.get(i["source"], i["source"]),
                                                "noi_dung": i["title"], "chi_tiet": (i["detail"] or "")[:200],
                                                "han": i["due"].isoformat() if i.get("due") else None} for i in visible]}
-    hosts, vms, _ = data_access.get_latest_combined(db, None)
+    hosts, vms, _ = data_access.get_latest_combined(db, None) if can(user, "capacity") else ([], [], None)
     if hosts:
         b = report_pdf.build_management_brief(hosts, vms, data_access.get_effective_policy(db, get_settings()))
         facts["capacity"] = brief_facts(b)

@@ -33,7 +33,7 @@ FAMILY_OF_KIND = {"vcenter": "virtualization", "proxmox": "virtualization", "nut
 def sources_status(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Connection state of every polled source from its last sync (no host, no secret)."""
     from .. import source_status
-    items = source_status.status_all(db)
+    items = source_status.visible(source_status.status_all(db), user)
     return {"summary": source_status.summary(items), "items": items,
             "staleHours": round(source_status.stale_after().total_seconds() / 3600, 1)}
 
