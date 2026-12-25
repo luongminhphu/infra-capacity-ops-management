@@ -110,7 +110,7 @@ def public_filters(f: Dict[str, Any]) -> Dict[str, Any]:
 
 
 # ---------------------------------------------------------------- rows
-def _rows(db: Session, f: Dict[str, Any], lk: service.Lookups, fsm: int) -> List[Dict[str, Any]]:
+def _rows(db: Session, f: Dict[str, Any], lk: service.Lookups, fsm: int, today: dt.date) -> List[Dict[str, Any]]:
     rows: List[Dict[str, Any]] = []
 
     def keep(amount: int) -> bool:
@@ -151,7 +151,7 @@ def _rows(db: Session, f: Dict[str, Any], lk: service.Lookups, fsm: int) -> List
                 rows.append({"kind": "opex", "code": o.code, "title": o.title, "fiscalYear": fy,
                              **names(o.category_id, o.vendor_id, o.cost_center_id),
                              "startDate": o.start_date, "endDate": o.end_date, "status": o.status,
-                             "statusLabel": service.STATUS_LABELS[o.status], "origin": o.origin,
+                             "statusLabel": service.status_label(o, today), "origin": o.origin,
                              "originLabel": service.ORIGIN_LABELS[o.origin], "capexCode": cpx_codes.get(o.capex_project_id),
                              "owner": o.owner_name, "amountNet": net, "amountGross": gross,
                              "itemGross": o.amount_gross, "split": sh is not None and len(sh) > 1,
@@ -236,7 +236,7 @@ def build_budget_report(db: Session, filters: Dict[str, Any], cfg: SpendSettings
     """`cashflow` False (PDF / Excel) skips the monthly instalment series only the web chart reads."""
     today = today or fiscal.today_vn()
     lk = service.Lookups(db)
-    rows = _rows(db, filters, lk, cfg.fiscal_start_month)
+    rows = _rows(db, filters, lk, cfg.fiscal_start_month, today)
     cur = fiscal.fiscal_year(today, cfg.fiscal_start_month)
 
     by_year: Dict[int, Dict[str, int]] = {y: {"opex": 0, "capex": 0} for y in filters["fiscalYears"]}
@@ -277,7 +277,7 @@ def build_budget_report(db: Session, filters: Dict[str, Any], cfg: SpendSettings
     horizon = today + dt.timedelta(days=EXPIRY_HORIZON_DAYS)
     window = {} if filters["expiryFrom"] or filters["expiryTo"] else {"expiryFrom": today - dt.timedelta(days=90), "expiryTo": horizon}
     undecided = [s for s in filters["opexStatuses"] if s in ("planned", "active")]
-    exp_rows = (_rows(db, {**filters, **window, "kind": "opex", "fiscalYears": None, "opexStatuses": undecided}, lk, cfg.fiscal_start_month)
+    exp_rows = (_rows(db, {**filters, **window, "kind": "opex", "fiscalYears": None, "opexStatuses": undecided}, lk, cfg.fiscal_start_month, today)
                 if filters["kind"] in ("all", "opex") else [])
     quarters: Dict[str, Dict[str, Any]] = {}
     cells: Dict[Any, List[int]] = {}

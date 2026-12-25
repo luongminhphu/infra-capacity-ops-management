@@ -15,8 +15,8 @@ const WS_EMPTY = {
 const wsState = { data: null, bound: false };
 
 function wsParams() {
-  const q = uiHashParams();
-  return { kind: q.get('k') === 'capex' ? 'capex' : 'opex', code: q.get('c') || '' };
+  const q = uiHashParams(), code = q.get('c') || q.get('code') || '';      // ?code= : old budget/item links
+  return { kind: q.get('k') === 'capex' || /^CPX-/.test(code) ? 'capex' : 'opex', code };
 }
 
 const WS_UNIT = { proposal: 'tờ trình', quote: 'gói', contract: 'hợp đồng', payments: 'đợt', docs: 'bộ' };
