@@ -1,7 +1,6 @@
 """Host sizing API: calculate, import the Dev team's VM list, download a
 template, and export the sizing result to Excel."""
 import logging
-import io
 import unicodedata
 from typing import Any, Dict, List, Optional
 
@@ -15,6 +14,8 @@ from ..database import get_db
 from ..models import User
 from ..security import get_current_user
 
+from ..documents.service import frame
+from ..excel_style import head_row, to_bytes
 from ..features import require_feature
 from ..timeutil import now_vn_str
 logger = logging.getLogger("vco.routers.sizing")
@@ -314,24 +315,13 @@ def _attachment_headers(filename: str) -> Dict[str, str]:
     return {"Content-Disposition": f'attachment; filename="{safe}"'}
 
 
-def _xlsx_response(wb, base: str) -> StreamingResponse:
-    out = io.BytesIO()
-    wb.save(out)
-    out.seek(0)
+def _xlsx_response(wb, base: str, doc: Dict[str, Any]) -> StreamingResponse:
     filename = f"{base}_{now_vn_str('%Y%m%d_%H%M')}.xlsx"
     return StreamingResponse(
-        out,
+        iter([to_bytes(wb, doc)]),
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers=_attachment_headers(filename),
     )
-
-
-def _style_header(ws, row: int = 1):
-    from openpyxl.styles import Alignment, Font, PatternFill
-    for cell in ws[row]:
-        cell.font = Font(bold=True, color="FFFFFF")
-        cell.fill = PatternFill("solid", fgColor="074B9B")
-        cell.alignment = Alignment(vertical="center", wrap_text=True)
 
 
 def _autowidth(ws, min_w: int = 8, max_w: int = 60):
@@ -351,7 +341,7 @@ def sizing_template(user: User = Depends(get_current_user)):
     ws = wb.active
     ws.title = "VM list"
     ws.append(["Tên VM", "Số lượng", "vCPU", "RAM (GB)", "Disk (GB)", "Ghi chú"])
-    _style_header(ws)
+    head_row(ws, 1, [c.value for c in ws[1]])
     for r in sizing.TEMPLATE_ROWS:
         ws.append([r["name"], r["qty"], r["vcpu"], r["ramGB"], r["diskGB"], r["note"]])
     ws.freeze_panes = "A2"
@@ -365,7 +355,7 @@ def sizing_template(user: User = Depends(get_current_user)):
     ]:
         guide.append([line])
     guide.column_dimensions["A"].width = 110
-    return _xlsx_response(wb, "ICO_Sizing_mau_danh_sach_VM")
+    return _xlsx_response(wb, "ICO_Sizing_mau_danh_sach_VM", frame(None))
 
 
 @router.post("/export", summary="Tải Excel kết quả sizing")
@@ -373,13 +363,13 @@ def sizing_export(payload: SizingPayload, user: User = Depends(get_current_user)
     """Dashboard-style workbook (see excel_sizing.py): Dashboard with KPI tiles and native charts,
     then detail sheets as formatted Excel tables."""
     from .. import excel_sizing
+    from ..report_sizing_full import build_doc
 
     result = _build(payload)
-    logo = _override_logo(payload.logoDataUrl) or data_access.logo_data_url(db)
-    meta = {"customerName": payload.customerName, "preparedOrg": payload.preparedOrg, "preparedBy": payload.preparedBy,
-            "documentCode": payload.documentCode, "logoDataUrl": logo}
+    meta = {"customerName": payload.customerName, "preparedOrg": payload.preparedOrg, "preparedBy": payload.preparedBy}
     vms = [v.model_dump() for v in payload.vms]
     wb = excel_sizing.build_workbook(result, vms, meta)
     params = result["params"]
     base = "ICO_Sizing" + (("_" + _ascii_slug(params.get("environment"), fallback="")) if (params.get("environment") or "").strip() else "")
-    return _xlsx_response(wb, base)
+    doc = build_doc("", document_code=payload.documentCode, version=payload.version)
+    return _xlsx_response(wb, base, {**doc, "logo": _override_logo(payload.logoDataUrl) or doc["logo"]})

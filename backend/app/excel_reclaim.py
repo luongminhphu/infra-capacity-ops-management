@@ -3,6 +3,7 @@ from typing import Any, Dict, List
 
 from openpyxl import Workbook
 
+from .documents.service import frame
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
 from .shared.text import vn_num
 from .showback.calc import system_label
@@ -47,4 +48,4 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
                   r["status"], r["saving"], r["savingUnsure"], r["sizeGb"], r["doneBy"], r["evidence"], (r["effect"] or {}).get("text")]
                  for r in c["items"]])
     _widths(ws3, {"A": 22, "B": 34, "C": 16, "D": 12, "E": 30, "F": 13, "G": 13, "H": 13, "I": 18, "J": 18, "K": 10, "L": 22, "M": 60, "N": 70})
-    return to_bytes(wb)
+    return to_bytes(wb, frame("reclaim"))

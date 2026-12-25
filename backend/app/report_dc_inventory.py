@@ -6,7 +6,7 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from .dc_assets import row_name
-from .pdf_kit import COLORS, base_css, esc, frame, html_to_pdf_bytes, now_str, vn
+from .pdf_kit import COLORS, base_css, esc, html_to_pdf_bytes, now_str, vn
 from .racks.text import u_text
 
 TITLE = "Biên bản kiểm kê tài sản Data Center"
@@ -93,7 +93,7 @@ def _blank(label: str, n: int) -> str:
     return f"{esc(label)}: {'.' * n}"
 
 
-def render_html(d: Dict[str, Any], logo: Optional[str], lines: int = 2) -> str:
+def render_html(d: Dict[str, Any], doc: Dict[str, Any], lines: int = 2) -> str:
     checks = "<br>".join(f'<span class="bx"></span>{r}' for r in RESULTS)
     tail = f'<td class="ck">{checks}</td><td></td></tr>'
     body = []
@@ -103,9 +103,8 @@ def render_html(d: Dict[str, Any], logo: Optional[str], lines: int = 2) -> str:
                  for x in xs]
     counts = " &nbsp; ".join(_blank(r, 12) for r in (*RESULTS, "Ngoài sổ"))
     sig = "".join(f'<td><b>{p}</b><br><i>Ký, ghi rõ họ tên</i><div class="nm">{_blank("Họ tên", 44)}<br>Ngày: ........ / ........ / ............</div></td>' for p in PARTIES)
-    img = f'<img class="cover-logo" src="{esc(logo)}" alt="Logo"/>' if logo else ""
+    img = f'<img class="cover-logo" src="{esc(doc["logo"])}" alt="Logo"/>' if doc["logo"] else ""
     meta = lambda k, v, n=60: f"{k}: <b>{esc(v)}</b>" if v else _blank(k, n)  # noqa: E731
-    doc = frame("dc-inventory")
     return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('', now_str(), doc)}{_css()}</style></head><body>
 <table class="form-hd"><tr><td style="width:22%">{img}</td><td><h1>{TITLE}</h1><div class="sub">{meta("Kỳ kiểm kê", d["period"])}</div></td>
 <td style="width:22%" class="code">{"<br>".join(meta(k, v, 26) for k, v in marks(doc))}</td></tr></table>
@@ -128,13 +127,14 @@ def _measure(pdf: bytes) -> Tuple[int, float]:
         return len(doc.pages), (foot - max(o["bottom"] for kind in ("chars", "rects", "lines", "curves") for o in getattr(page, kind) if o["bottom"] <= foot + 1)) / 72 * 25.4
 
 
-def build_pdf(d: Dict[str, Any], logo: Optional[str]) -> bytes:
-    """The signature block never breaks, so it may leave the page before it short: that room becomes ruled lines under "Kết luận"
+def build_pdf(d: Dict[str, Any], doc: Dict[str, Any]) -> bytes:
+    """`doc` = documents.service.frame("dc-inventory").
+    The signature block never breaks, so it may leave the page before it short: that room becomes ruled lines under "Kết luận"
     (never blank asset rows, which could be filled in after signing)."""
-    pdf = html_to_pdf_bytes(render_html(d, logo))
+    pdf = html_to_pdf_bytes(render_html(d, doc))
     pages, gap = _measure(pdf)
     more = int(gap // LINE_MM)
     if more <= 2:
         return pdf
-    filled = html_to_pdf_bytes(render_html(d, logo, 2 + more))
+    filled = html_to_pdf_bytes(render_html(d, doc, 2 + more))
     return filled if _measure(filled)[0] == pages else pdf        # the room came from a tall asset row: lines at the end only push the signatures away

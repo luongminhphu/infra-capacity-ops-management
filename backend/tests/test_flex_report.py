@@ -1,4 +1,5 @@
 """N0b-2b: Flex Appliance PDF / Excel (report_flex.py, excel_flex.py) — same numbers as flex.service.report."""
+import datetime as dt
 import io
 
 import pdfplumber
@@ -71,5 +72,5 @@ def test_analysis_section(db):
     assert "Tăng" in html
     wb = load_workbook(io.BytesIO(excel_flex.build_xlsx(d)))
     row = [r for r in wb["Phân tích"].iter_rows(values_only=True) if r[0] == d["sources"][0]["name"]][0]
-    assert row[1] == "n<1>" and row[4] == 12 and row[9] == "Trạng thái hiện tại, không chắc lúc lỗi" and row[10] == "2026-12-10"
+    assert row[1] == "n<1>" and row[4] == 12 and row[9] == "Trạng thái hiện tại, không chắc lúc lỗi" and row[10] == dt.datetime(2026, 12, 10)
     assert [r for r in wb["Đề xuất"].iter_rows(values_only=True) if r[0] == d["sources"][0]["name"]][0][2]

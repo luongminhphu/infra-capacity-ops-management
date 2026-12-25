@@ -5,13 +5,13 @@ Numbers come from spend.report.build_budget_report, like the web dashboard and t
 User-entered text is written as text, never as a formula (cells starting with = + - @).
 """
 import datetime as dt
-import io
 from typing import Any, Dict, List
 
 from openpyxl import Workbook
 
 from .shared.levels import LEVEL_TEXT
-from .excel_style import MONEY, _print_setup, _section, _sheet_title, _table, _tile, _widths, _write_rows, no_formulas
+from .documents.service import frame
+from .excel_style import MONEY, _print_setup, _section, _sheet_title, _table, _tile, _widths, _write_rows, no_formulas, to_bytes
 from .timeutil import VN_TZ
 
 PCT = '0.0"%"'
@@ -125,6 +125,4 @@ def build_budget_xlsx(r: Dict[str, Any], scope_label: str) -> bytes:
 
     for sheet in wb.worksheets:
         no_formulas(sheet)
-    buf = io.BytesIO()
-    wb.save(buf)
-    return buf.getvalue()
+    return to_bytes(wb, frame("budget"))

@@ -3,6 +3,7 @@ from typing import Any, Dict
 
 from openpyxl import Workbook
 
+from .documents.service import frame
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
 from .report_prechange import VM_HEAD, level_text, notes, target_text, vm_rows, window_text
 
@@ -31,4 +32,4 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     _write_rows(wr, r, ["Owner", "Email", "Cc", "Hệ thống", "Số VM"],
                 [[o["name"], o["email"], ", ".join(o["cc"]), ", ".join(s["code"] for s in o["systems"]), len(o["vms"])] for o in d["recipients"]])
     _widths(wr, {"A": 28, "B": 34, "C": 40, "D": 24, "E": 8})
-    return to_bytes(wb)
+    return to_bytes(wb, frame("prechange"))

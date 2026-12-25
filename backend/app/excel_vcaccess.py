@@ -3,6 +3,7 @@ from typing import Any, Dict, List
 
 from openpyxl import Workbook
 
+from .documents.service import frame
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
 from .shared.levels import LEVEL_TEXT
 from .timeutil import parse_iso_to_vn_str
@@ -44,4 +45,4 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     sm = d["summary"]
     _write_rows(wn, r, ["Mục", "Nội dung"], [*[[k["label"], sm[k["key"]]] for k in d["kpi"]], ["Giới hạn", d["note"]], *[["Giả định", a] for a in ASSUMPTIONS]])
     _widths(wn, {"A": 30, "B": 110})
-    return to_bytes(wb)
+    return to_bytes(wb, frame("vcaccess"))

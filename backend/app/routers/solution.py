@@ -84,7 +84,7 @@ def _slug(q: VendorQuote) -> str:
 @router.get("/quotes/{qid}/export.xlsx", summary="Tải Excel BOM của báo giá hãng")
 def export_xlsx(qid: int, db: Session = Depends(get_db), user: User = Depends(require_spend("viewer"))):
     q = _get(db, qid)
-    content = excel_bom.build_bom_xlsx(service.excel_input(service.out(db, q), user.username))
+    content = excel_bom.build_bom_xlsx(service.excel_input(service.out(db, q), user.username), "vendor-quote")
     return attachment(content, f"bao-gia-hang-{_slug(q)}-{stamp()}.xlsx")
 
 

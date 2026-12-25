@@ -5,6 +5,7 @@ from typing import Any, Dict
 from openpyxl import Workbook
 from openpyxl.utils import get_column_letter
 
+from .documents.service import frame
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
 
 MARK = {"yes": "✓", "no": "✗", "na": "—", "unknown": "?"}
@@ -45,4 +46,4 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     _write_rows(wu, r, ["Mã đối soát", "SN", "Model", "Tên", "Nguồn", "Gợi ý"],
                 [[u["code"], u["serial"], u["model"], u["name"], u["refType"], u["hint"]] for u in d["unregistered"]])
     _widths(wu, {"A": 14, "B": 20, "C": 22, "D": 28, "E": 20, "F": 34})
-    return to_bytes(wb)
+    return to_bytes(wb, frame(None))

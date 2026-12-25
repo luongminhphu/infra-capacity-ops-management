@@ -16,6 +16,7 @@ from test_dc_catalog import _add
 from test_racks_api import clean  # noqa: F401,F811  (fixture)
 from test_spend_opex import admin, app_  # noqa: F401,F811  (fixtures)
 
+FRAME = {"numbered": True, "code": "ITD-BM-TS-01", "version": "0.1", "classification": "HẠN CHẾ", "logo": None}
 URL = "/api/assets/dc/inventory-form."
 
 
@@ -55,7 +56,7 @@ def test_component_keeps_its_line_and_the_parents_place():
 
 @pytest.mark.parametrize("n", (1, 6, 9, 13, 17, 33, 60))
 def test_pdf_pages_are_full_and_the_signatures_stay_whole(n):
-    pdf = form.build_pdf(_build([_item(i, siteCode="DC" if i % 3 else "DR", uStart=i % 40 + 1) for i in range(1, n + 1)]), None)
+    pdf = form.build_pdf(_build([_item(i, siteCode="DC" if i % 3 else "DR", uStart=i % 40 + 1) for i in range(1, n + 1)]), FRAME)
     with pdfplumber.open(io.BytesIO(pdf)) as doc:
         pages = [p.extract_text() for p in doc.pages]
         assert doc.pages[0].width > doc.pages[0].height
@@ -72,15 +73,15 @@ def test_tall_rows_do_not_push_the_signatures_to_a_page_of_their_own():
     tall = {"rackId": None, "siteFrom": "device", "location": "Kho thiết bị dự phòng tầng hầm B2 cạnh phòng điện, kệ số 4 ngăn dưới cùng bên trái " * 2, "model": "PowerEdge R760xs " * 4}
     items = [_item(i, uStart=i, model="PowerEdge R760") for i in range(1, 19)] + [_item(i, **tall) for i in range(19, 22)]
     d = _build(items)
-    with pdfplumber.open(io.BytesIO(form.build_pdf(d, None))) as doc, pdfplumber.open(io.BytesIO(form.html_to_pdf_bytes(form.render_html(d, None)))) as plain:
+    with pdfplumber.open(io.BytesIO(form.build_pdf(d, FRAME))) as doc, pdfplumber.open(io.BytesIO(form.html_to_pdf_bytes(form.render_html(d, FRAME)))) as plain:
         assert len(doc.pages) == len(plain.pages) and all(p in doc.pages[-1].extract_text() for p in form.PARTIES)
 
 
 def test_html_is_escaped_and_blank_fields_are_dotted():
-    html = form.render_html(_build([_item(1, deviceId="<img src=x>")], filters="<b>x", by="<i>A"), None)
+    html = form.render_html(_build([_item(1, deviceId="<img src=x>")], filters="<b>x", by="<i>A"), FRAME)
     assert "<img" not in html and "&lt;img src=x&gt;" in html and "<b>x" not in html and "<i>A" not in html
     assert "Kỳ kiểm kê: ...." in html and "Ngày kiểm kê: ...." in html and "Số biên bản: ...." in html and "Mã biểu mẫu: <b>ITD-BM-TS-01</b>" in html
-    assert 'src="data:image/png;base64,AA=="' in form.render_html(_build([_item(1)], date=dt.date(2026, 12, 31)), "data:image/png;base64,AA==")
+    assert 'src="data:image/png;base64,AA=="' in form.render_html(_build([_item(1)], date=dt.date(2026, 12, 31)), {**FRAME, "logo": "data:image/png;base64,AA=="})
 
 
 @pytest.fixture

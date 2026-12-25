@@ -3,6 +3,7 @@ from typing import Any, Dict
 
 from openpyxl import Workbook
 
+from .documents.service import frame
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
 from .itsm.fulfil import POINT_NAMES
 from .report_provision import diffs
@@ -23,4 +24,4 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
                 [[x["reqId"], ln["lineNo"], ln["vmName"], ln["requestedIp"], ln["ip"], ln["statusLabel"], diffs(ln), ln["basis"],
                   *[(ln["points"] or {}).get(k, {}).get("state") for k in POINT_NAMES]] for x in d["requests"] for ln in x["lines"]])
     _widths(wl, {"A": 12, "B": 6, "C": 30, "D": 18, "E": 18, "F": 16, "G": 50, "H": 10})
-    return to_bytes(wb)
+    return to_bytes(wb, frame("provision"))

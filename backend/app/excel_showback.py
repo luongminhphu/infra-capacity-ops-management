@@ -3,6 +3,7 @@ from typing import Any, Dict
 
 from openpyxl import Workbook
 
+from .documents.service import frame
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
 from .showback.calc import NO_PRICE, PARTS, missing_note
 
@@ -50,4 +51,4 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     rows += [["Disk (GB)", names.get(t, t) if t else "mặc định", NO_PRICE if "disk" in miss else a] for t, a in sorted(pr["disk_gb"].items())]
     _write_rows(wp, r, ["Hạng mục", "Tầng", "Đơn giá (đ)"], rows, {3: MONEY})
     _widths(wp, {"A": 26, "B": 24, "C": 16})
-    return to_bytes(wb)
+    return to_bytes(wb, frame("showback"))

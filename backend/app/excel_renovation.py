@@ -7,7 +7,6 @@ Per workstream (I IT FACILITY, II IT NETWORK, III VIDEO CONFERENCE):
 A missing history value is left empty and the KPI says "không có số liệu" (never 0).
 Second sheet: KPI history; third: alerts. Text cells are never formulas."""
 import datetime as dt
-import io
 from typing import Any, Dict, List, Optional
 
 from openpyxl import Workbook
@@ -15,6 +14,7 @@ from openpyxl.styles import Alignment, Font
 from openpyxl.utils import get_column_letter
 
 from .excel_quotes import BOX, HEAD_FILL, _head
+from .documents.service import frame
 from .excel_style import MONEY, NAVY, _fill, _font, _print_setup, _sheet_title, _widths, _write_rows, iso_date as _date, to_bytes, text_cell
 from .spend import renovation as rv
 from .timeutil import VN_TZ
@@ -69,7 +69,7 @@ def _build_it_xlsx(d: Dict[str, Any]) -> bytes:
     _write_rows(cmp_, s, ["Chỉ số", "Đơn giá dự án này", "Trung vị dự án khác", "Chênh lệch %", "Số dự án"],
                 [[x["name"], x["unit"], x["median"], x["deviationPct"], len(x["peers"])] for x in c["metrics"]], {2: MONEY, 3: MONEY})
     _progress_sheets(wb, d)
-    return to_bytes(wb)
+    return to_bytes(wb, frame("project"))
 
 
 def build_xlsx(d: Dict[str, Any]) -> bytes:
@@ -221,9 +221,7 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     if r == s:
         text_cell(a, r, 2, "Không có chênh lệch vượt ngưỡng.")
     _progress_sheets(wb, d)
-    buf = io.BytesIO()
-    wb.save(buf)
-    return buf.getvalue()
+    return to_bytes(wb, frame("project"))
 
 
 def _proj_head(w: str, p: Dict[str, Any]) -> str:
@@ -266,4 +264,4 @@ def build_portfolio_xlsx(rows: List[Dict[str, Any]], cut: bool = False) -> bytes
         ws.cell(row=last + 1, column=1, value="Đã cắt ở 500 dự án")
     ws.freeze_panes = ws.cell(row=r + 1, column=3)
     _print_setup(ws)
-    return to_bytes(wb)
+    return to_bytes(wb, frame("projects"))

@@ -3,6 +3,7 @@ from typing import Any, Dict
 
 from openpyxl import Workbook
 
+from .documents.service import frame
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
 from .report_backup_diagnose import CONF_LABEL
 from .shared.levels import LEVEL_TEXT
@@ -55,4 +56,4 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     _sheet(wb, "Đề xuất", "Việc nên làm theo luật, kèm bằng chứng", ["Nguồn", "Node", "Mức", "Việc", "Hành động", "Lý do"],
            [[s["name"], n["node"], _L(r["level"]), r["title"], r["action"], r["why"]] for s in ss if s.get("analysis") for n in s["analysis"]["nodes"] for r in n["recommendations"]],
            {"A": 24, "B": 18, "C": 14, "D": 36, "E": 60, "F": 60}, wrap=(4, 5))
-    return to_bytes(wb)
+    return to_bytes(wb, frame("flex"))

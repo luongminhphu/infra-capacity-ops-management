@@ -4,6 +4,7 @@ from typing import Any, Dict
 
 from openpyxl import Workbook
 
+from .documents.service import frame
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
 from .ransomware.service import COMPONENTS, KPI, NO_SCORE, coverage_text, failing, group_score
 from .shared.levels import LEVEL_TEXT
@@ -39,4 +40,4 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     sm = d["summary"]
     _write_rows(wn, r, ["Mục", "Nội dung"], [*[[label, sm[k]] for k, label in KPI], *[["Ghi chú", n] for n in d["notes"]]])
     _widths(wn, {"A": 24, "B": 110})
-    return to_bytes(wb)
+    return to_bytes(wb, frame("ransomware"))

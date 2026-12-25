@@ -4,6 +4,7 @@ from typing import Any, Dict
 from openpyxl import Workbook
 
 from .excel_reclaim import held_sheet
+from .documents.service import frame
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
 from .shared.levels import LEVEL_TEXT
 from .shared.text import vn_num
@@ -25,4 +26,4 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     _write_rows(ws2, r, ["VM", "IP", "vCenter", "Hệ thống", "Đã đổi", "Ngày", "Trước / sau"],
                 [[x["name"], x["ip"], x["vcenterKey"], x["system"], x["evidence"], parse_iso_to_vn_str(x["doneAt"], "%d/%m/%Y"), x["effect"]["text"]] for x in d["cuts"]])
     _widths(ws2, {"A": 30, "B": 16, "C": 12, "D": 30, "E": 36, "F": 13, "G": 80})
-    return to_bytes(wb)
+    return to_bytes(wb, frame("vm-plan"))

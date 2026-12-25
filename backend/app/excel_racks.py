@@ -5,6 +5,7 @@ from typing import Any, Dict
 from openpyxl import Workbook
 from openpyxl.utils import get_column_letter
 
+from .documents.service import frame
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
 from .racks.text import (FACE_TEXT, NOT_IN_SITE, POWER_STATUS_TEXT, SITE_NOTE, area_summary, btu_text, date_text, feed_text, feeds_text, floor_cell_text,
                          floor_grids, held_rows, hold_u_text, kind_text, kg_text, miss_text, redundancy_text, site_text)
@@ -63,4 +64,4 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
                   h["powerW"], h["weightKg"], h["project"], h["holder"], date_text(h["until"]), "Còn hạn" if h["active"] else "Hết hạn",
                   "Có" if h["overlapsDevice"] else "Không"] for r, h in held_rows(d)])
     _widths(wr, {"A": 18, "B": 12, "C": 9, "D": 13, "E": 8, "F": 28, "G": 18, "H": 12, "I": 10, "J": 14})
-    return to_bytes(wb)
+    return to_bytes(wb, frame("racks"))

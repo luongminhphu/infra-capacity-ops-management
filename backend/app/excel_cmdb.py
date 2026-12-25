@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session, aliased
 
 from .cmdb.models import CI_TYPES, Ci, CiKey, CiLink
 from .cmdb.query import hidden_types
+from .documents.service import frame
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
 from .models import User
 from .timeutil import to_vn_str
@@ -99,4 +100,4 @@ def build_xlsx(db: Session, user: User, type_: Optional[str] = None, status: str
                        "Thấy lần cuối"], link_rows)
     _widths(w, {"A": 16, "B": 32, "C": 14, "D": 16, "E": 32, "F": 18, "G": 12, "H": 12, "I": 16})
     w.freeze_panes = w.cell(row=r + 1, column=1)
-    return to_bytes(wb)
+    return to_bytes(wb, frame("ci"))

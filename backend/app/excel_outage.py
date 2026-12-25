@@ -3,6 +3,7 @@ from typing import Any, Dict
 
 from openpyxl import Workbook
 
+from .documents.service import frame
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
 from .report_outage import STATE_TEXT, kpi_rows, note_lines, param_rows, scope_line
 from .shared.levels import LEVEL_TEXT
@@ -44,4 +45,4 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
                 [[kind, v["vm"], v["ip"], v["vcenterKey"], v["system"]] for kind, key in (("VM tắt, đĩa trên datastore hỏng", "dataOnly"), ("VM bật, chưa rõ datastore", "unknownDatastore"))
                  for v in d[key]])
     _widths(wo, {"A": 32, "B": 32, "C": 15, "D": 12, "E": 30})
-    return to_bytes(wb)
+    return to_bytes(wb, frame("outage"))

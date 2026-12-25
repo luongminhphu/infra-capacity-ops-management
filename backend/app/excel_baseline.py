@@ -3,6 +3,7 @@ from typing import Any, Dict
 
 from openpyxl import Workbook
 
+from .documents.service import frame
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes, xl_text
 from .shared.levels import LEVEL_TEXT
 
@@ -30,4 +31,4 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     r = _sheet_title(we, "Lệch đã chấp nhận (ngoại lệ còn hạn)", "", len(head) + 2)
     _write_rows(we, r, head + ["Lý do", "Đến ngày"], [row(f) + [f["exception"]["reason"], f["exception"]["until"]] for f in d["excepted"]])
     _widths(we, {"A": 11, "B": 14, "C": 34, "D": 9, "E": 34, "F": 15, "G": 22, "H": 12, "I": 40, "J": 40, "K": 12})
-    return to_bytes(wb)
+    return to_bytes(wb, frame("baseline"))

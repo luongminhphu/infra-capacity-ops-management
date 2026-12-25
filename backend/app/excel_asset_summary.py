@@ -3,6 +3,7 @@ from typing import Any, Dict
 
 from openpyxl import Workbook
 
+from .documents.service import frame
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
 from .licensing.os_classify import CATEGORY_LABEL
 from .licensing.summary import undeclared
@@ -60,4 +61,4 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     _write_rows(w6, r6, ["Sản phẩm", "Số máy"], [["Máy có dữ liệu phần mềm", sw["reported"]], ["Endpoint Windows hoạt động", sw["windowsEndpoints"]]]
                 + [[p, n] for p, n in sw["products"].items()])
     _widths(w6, {"A": 32, "B": 12})
-    return to_bytes(wb)
+    return to_bytes(wb, frame("asset-summary"))

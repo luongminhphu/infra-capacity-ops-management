@@ -93,6 +93,7 @@ def _generate(out):
     from app.lifecycle import tls
     from app.main import app
     from test_bom import dell_configurator
+    from test_spend_quotes import _quote_file
 
     import datetime as _dt
     # the demo sync writes its incidents / changes "now": report the current Vietnam month (a fixed month went empty on 1 Dec)
@@ -121,6 +122,7 @@ def _generate(out):
             "quote": c.post("/api/solution/quotes", files={"file": ("Dell R770.xlsx", dell_configurator())}).json().get("id"),
             "case": c.post("/api/solution/cases", json={"name": "Core Banking 2027", "customer": "Khách A"}).json().get("id"),
             "plan": c.post("/api/spend/plans", json={"fiscalYear": datetime.date.today().year + 1}).json().get("id"),
+            "rfq": c.post("/api/spend/quotes", json={"title": "Mua máy chủ", "workstream": "network", "estimateAmount": 900_000_000}).json().get("code"),
             "rollout": c.post("/api/rollout", json={"title": "Vá ESXi và firmware", "scope": "both", "params": {
                 "startDate": datetime.date.today().isoformat(), "weekdays": [5, 6], "startTime": "22:00", "endTime": "04:00",
                 "minutesPerHost": 90, "maxPerNight": 4, "pilot": True}}).json().get("id"),
@@ -135,9 +137,20 @@ def _generate(out):
                     "outage-pdf": [("", {"t": targets})], "prechange-pdf": [("", {"t": host_t})], "dc-inventory-pdf": [("", {"ids": [x["id"] for x in c.get("/api/assets/dc").json()["items"]]})], "monthly-pdf": [("", {"month": month})], "incidents-pdf": [("", {"month": month})],
                     "review-pdf": [("", {})], "evidence-pdf": [("", {"period": "2026"})],
                     "sizing-pdf": [("full", {**sz, "detail": "full"}), ("brief", {**sz, "detail": "brief"})]}
+        for vendor in ("Alpha", "Beta"):
+            c.post(f"/api/spend/quotes/{rec['rfq']}/quotations", data={"vendorName": vendor}, files={"file": ("bao-gia.xlsx", _quote_file())})
+        boms = c.post("/api/bom/parse", files={"file": ("bom.xlsx", dell_configurator())}).json()["configs"]
+        for e in exports.EXPORTS:                                  # an Excel takes the parameters of its PDF
+            if e["format"] == "xlsx" and e["id"][:-4] + "pdf" in variants:
+                variants[e["id"]] = variants[e["id"][:-4] + "pdf"][:1]
+        variants.update({"budget-xlsx": [("", {})], "bom-xlsx": [("", {"project": {"name": "Dự án A"}, "configs": boms})],
+                         "dc-list-xlsx": variants["dc-inventory-pdf"],
+                         "inventory-xlsx": [("", {"sheets": [{"name": "A", "columns": [{"key": "a", "label": "A"}], "rows": [{"a": 1}]}]})]})
         os.makedirs(f"{out}/pdf", exist_ok=True)
-        for e in (x for x in exports.EXPORTS if x["format"] == "pdf" and x["id"] != "dc-aged-pdf"):
-            path = e["path"].replace("{code}", str(rec["renovation"]))
+        os.makedirs(f"{out}/xlsx", exist_ok=True)
+        for e in (x for x in exports.EXPORTS if x["format"] in ("pdf", "xlsx") and not x["id"].startswith("dc-aged-")):
+            fmt = e["format"]
+            path = e["path"].replace("{code}", str(rec["rfq" if "/quotes/" in e["path"] else "renovation"]))
             if "{id}" in path:
                 path = path.replace("{id}", str(rec["review" if "/reviews/" in path else "quote" if "/quotes/" in path else "plan" if "/plans/" in path
                                                     else "rollout" if "/rollout/" in path else "case"]))
@@ -145,8 +158,8 @@ def _generate(out):
                 name = e["id"] + (f"-{variant}" if variant else "")
                 try:
                     r = c.post(path, json=p) if e["method"] == "POST" else c.get(path, params=p)
-                    assert r.status_code == 200 and r.content.startswith(b"%PDF"), f"{r.status_code} {r.text[:150]}"
-                    open(f"{out}/pdf/{name}.pdf", "wb").write(r.content)
+                    assert r.status_code == 200 and r.content.startswith({"pdf": b"%PDF", "xlsx": b"PK"}[fmt]), f"{r.status_code} {r.text[:150]}"
+                    open(f"{out}/{fmt}/{name}.{fmt}", "wb").write(r.content)
                 except Exception as ex:  # noqa: BLE001
                     errors[name] = repr(ex)[:300]
         # last, so it adds systems / batches to the demo data only after every other report was measured on the original data
@@ -171,6 +184,7 @@ def _generate(out):
             r = c.get("/api/assets/dc/aged-report.pdf")
             assert r.status_code == 200 and r.content.startswith(b"%PDF"), f"{r.status_code} {r.text[:150]}"
             open(f"{out}/pdf/dc-aged-pdf.pdf", "wb").write(r.content)
+            open(f"{out}/xlsx/dc-aged-xlsx.xlsx", "wb").write(c.get("/api/assets/dc/aged-report.xlsx").content)
         except Exception as ex:  # noqa: BLE001
             errors["dc-aged-pdf"] = repr(ex)[:300]
     json.dump(errors, open(f"{out}/errors.json", "w"), ensure_ascii=False)
@@ -187,9 +201,9 @@ def pdfs(tmp_path_factory):
     return out
 
 
-def _export_ids():
+def _export_ids(fmt="pdf"):
     from app import exports
-    return [e["id"] for e in exports.EXPORTS if e["format"] == "pdf"]
+    return [e["id"] for e in exports.EXPORTS if e["format"] == fmt]
 
 
 @pytest.mark.parametrize("export_id", _export_ids() if __name__ != "__main__" else [])
@@ -206,6 +220,30 @@ def test_every_pdf_page_is_full(pdfs, export_id):
     if export_id in PENDING:
         pytest.xfail(f"pending: {short}") if short else pytest.fail(f"{export_id} is full now: remove it from PENDING")
     assert not short, short
+
+
+
+@pytest.mark.parametrize("export_id", [] if __name__ == "__main__" else _export_ids("xlsx"))
+def test_every_excel_has_the_common_frame(pdfs, export_id):
+    from openpyxl import load_workbook
+    from app import exports
+    from app.documents import registry
+    names = [f for f in os.listdir(f"{pdfs}/xlsx") if f[:-5] == export_id or f.startswith(export_id + "-")]
+    assert names, f"{export_id} was not rendered: {json.load(open(f'{pdfs}/errors.json')).get(export_id)}"
+    doc = next(e["doc"] for e in exports.EXPORTS if e["id"] == export_id)
+    for name in names:
+        wb = load_workbook(f"{pdfs}/xlsx/{name}")
+        assert wb.properties.creator == "ICO"
+        for ws in wb.worksheets:
+            where = (export_id, ws.title)
+            assert str(ws.page_setup.paperSize) == "9", where
+            assert ws.oddFooter.center.text in {f"&B{x}" for x in registry.CLASSIFICATIONS.values()}, where
+            assert ws.oddFooter.right.text == "Trang &P / &N" and ws.oddFooter.left.text, where
+        if doc:
+            code = registry.DEFAULTS[doc].code
+            text = " ".join(str(c.value) for row in wb.worksheets[0].iter_rows(max_row=8) for c in row if c.value)
+            assert all(code in ws.oddFooter.left.text for ws in wb.worksheets) or export_id == "dc-inventory-xlsx", export_id
+            assert code in text or export_id == "renovation-xlsx", export_id           # the FAD form has no title rows: code in the footer only
 
 
 if __name__ == "__main__":

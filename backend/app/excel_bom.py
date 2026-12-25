@@ -10,7 +10,6 @@ to the BOM sheet, plus the split by cost class (phần cứng, license, hỗ tr�
 Sheet "Dữ liệu gốc": the lines as read with their cost class, for traceability.
 All text from the vendor file / user is written as text (never a formula)."""
 import datetime as dt
-import io
 from typing import Any, Dict, List, Optional
 
 from openpyxl import Workbook
@@ -18,7 +17,8 @@ from openpyxl.styles import Alignment, Border, Side
 from openpyxl.utils import get_column_letter
 
 from .bom import CATEGORIES, CATEGORY_LABELS, COST_CLASS_LABELS, COST_CLASSES
-from .excel_style import BLUE, FAINT, INK, LINE, MUTED, NAVY, SURFACE, _fill, _font, _print_setup, _section, _sheet_title, text_cell
+from .documents.service import frame
+from .excel_style import BLUE, FAINT, INK, LINE, MUTED, NAVY, SURFACE, SURFACE2, _fill, _font, _print_setup, _section, _sheet_title, text_cell, to_bytes
 from .timeutil import VN_TZ
 from .shared.text import vn_g
 
@@ -79,13 +79,12 @@ def _total_row(ws, row: int, label: str, value: Any, ncol: int, tcol: int, money
     ws.row_dimensions[row].height = 20
 
 
-def _footer(ws, left: str) -> None:
-    ws.oddFooter.left.text = left.replace("&", "&&")[:80]
-    ws.oddFooter.left.size = ws.oddFooter.right.size = 8
-    ws.oddFooter.right.text = "Trang &P / &N"
+def build_bom_xlsx(data: Dict[str, Any], report_key: Optional[str] = None) -> bytes:
+    """`report_key` = the controlled document it belongs to (documents/registry.py), None = a data file."""
+    return to_bytes(bom_workbook(data), frame(report_key))
 
 
-def build_bom_xlsx(data: Dict[str, Any]) -> bytes:
+def bom_workbook(data: Dict[str, Any]) -> Workbook:
     """data = {project: {name, customer, preparedBy, note, currency, vatPct, hideEmpty},
                quote: optional {vendor, distributor, quoteNo, quoteDate, validUntil, terms}, configs: [...]}"""
     p = data.get("project") or {}
@@ -114,7 +113,7 @@ def build_bom_xlsx(data: Dict[str, Any]) -> bytes:
     title = "BẢNG KÊ THIẾT BỊ (BILL OF MATERIALS)" + (f" — {name}" if name else "")
     today = f"{dt.datetime.now(VN_TZ):%d/%m/%Y}"
     sub = f"Ngày lập {today} · Tiền tệ {currency}" + (" · Giá chưa gồm VAT" if not vat else "")
-    row = _sheet_title(ws, title, sub, ncol) - 1
+    row = _sheet_title(ws, title, sub, ncol)
     for i, (_, _, w) in enumerate(cols, 1):
         ws.column_dimensions[get_column_letter(i)].width = w
     row = _info_block(ws, row, [("Khách hàng", p.get("customer")), ("Người lập", p.get("preparedBy")), ("Hãng", q.get("vendor")),
@@ -127,7 +126,7 @@ def build_bom_xlsx(data: Dict[str, Any]) -> bytes:
         ws.row_dimensions[row].height = max(18, 14 * (1 + len(note) // 150))
         row += 2
     for i, (_, h, _) in enumerate(cols, 1):
-        text_cell(ws, row, i, h, font=_font(10, True, WHITE), fill=_fill(NAVY), border=BOX,
+        text_cell(ws, row, i, h, font=_font(10, True, INK), fill=_fill(SURFACE2), border=BOX,
            alignment=Alignment(horizontal="center", vertical="center", wrap_text=True))
     ws.row_dimensions[row].height = 30
     ws.freeze_panes = ws.cell(row=row + 1, column=1)
@@ -234,7 +233,6 @@ def build_bom_xlsx(data: Dict[str, Any]) -> bytes:
         _total_row(ws, row + 1, "TỔNG CỘNG (gồm VAT)", f"={T}{grand}+{T}{row}", ncol, tcol, money, NAVY, WHITE, 11)
         row += 2
     _print_setup(ws, landscape=commercial)
-    _footer(ws, title)
     ws.sheet_view.zoomScale = 100
 
     # ------------------------------------------------ Tổng hợp: one column grid for the three tables
@@ -245,7 +243,7 @@ def build_bom_xlsx(data: Dict[str, Any]) -> bytes:
 
     def head(r: int, labels: List[str]) -> int:
         for i, h in enumerate(labels, 1):
-            text_cell(s, r, i, h, font=_font(10, True, WHITE), fill=_fill(NAVY), border=BOX,
+            text_cell(s, r, i, h, font=_font(10, True, INK), fill=_fill(SURFACE2), border=BOX,
                alignment=Alignment(horizontal="center", vertical="center", wrap_text=True))
         s.row_dimensions[r].height = 22
         return r + 1
@@ -308,14 +306,13 @@ def build_bom_xlsx(data: Dict[str, Any]) -> bytes:
         s.row_dimensions[r].height = max(16, 13 * max(1 + len(brief) // 90, 1 + len(ttl) // 50))
         r += 1
     _print_setup(s, landscape=True)
-    _footer(s, title)
 
     # ------------------------------------------------ Dữ liệu gốc
     g = wb.create_sheet("Dữ liệu gốc")
     heads = ["Đầu mục", "Cấu hình", "P/N", "Mô tả", "ĐVT", "SL", "Đơn giá", "Thành tiền", "Loại chi phí", "Số tháng", "Thành tiền cả cấu hình"]
     for i, (h, w) in enumerate(zip(heads, [22, 30, 18, 70, 8, 8, 14, 16, 22, 10, 18]), 1):
         g.column_dimensions[get_column_letter(i)].width = w
-        text_cell(g, 1, i, h, font=_font(10, True, WHITE), fill=_fill(NAVY), alignment=Alignment(vertical="center", wrap_text=True))
+        text_cell(g, 1, i, h, font=_font(10, True, INK), fill=_fill(SURFACE2), alignment=Alignment(vertical="center", wrap_text=True))
     for rr, vals in enumerate(raw_rows, 2):
         for i, v in enumerate(vals, 1):
             c = text_cell(g, rr, i, v, font=_font(9))
@@ -323,9 +320,7 @@ def build_bom_xlsx(data: Dict[str, Any]) -> bytes:
                 c.number_format = money
     g.freeze_panes = "A2"
     g.auto_filter.ref = f"A1:K{max(1, len(raw_rows) + 1)}"
-    buf = io.BytesIO()
-    wb.save(buf)
-    return buf.getvalue()
+    return wb
 
 
 def _raw_rows(configs: List[Dict[str, Any]]) -> List[list]:

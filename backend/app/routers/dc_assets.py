@@ -39,7 +39,6 @@ from sqlalchemy.orm import Session
 
 from .. import dc_assets, dc_lookup, dc_profile, dc_suggest, dcim_linkage, inbox, undo
 from ..access import can, require_operate
-from ..data_access import logo_data_url
 from ..config import get_settings
 from ..database import get_db
 from ..documents.service import frame
@@ -419,14 +418,14 @@ def list_xlsx(request: Request, data: Dict[str, Any] = Body(...), user: User = D
     if not d["items"]:
         raise HTTPException(404, "Các thiết bị này không còn trong sổ, tải lại trang.")
     d.update(filters=str(data.get("filters") or "").strip()[:500], by=user.display_name or user.username)
-    out = workers.run(build_xlsx, d)
+    out = workers.run(build_xlsx, d, frame(None))
     _audit(request, db, user, "dc_assets.list.download", {"rows": len(d["items"]), "vendor": d["opexDetail"], "filters": d["filters"]})
     db.commit()
     return attachment(out, f"ICO_Danh_sach_thiet_bi_{stamp()}.xlsx")
 
 
 def _inventory_form(request: Request, db: Session, user: User, data: Dict[str, Any], fmt: str, make):
-    """`make(form, logo)` -> the file."""
+    """`make(form, frame)` -> the file."""
     from ..report_dc_inventory import build
     try:
         ids = set(dc_assets.bulk_ids(data.get("ids"), MAX_LIST_ROWS))
@@ -442,7 +441,7 @@ def _inventory_form(request: Request, db: Session, user: User, data: Dict[str, A
     d = build(reg, ids, text("filters", 500), text("period", 120), date, user.display_name or user.username)
     if not d["rows"]:
         raise HTTPException(400, "Không có thiết bị đang dùng nào để kiểm kê.")
-    out = make(d, logo_data_url(db))
+    out = make(d, frame("dc-inventory"))
     _audit(request, db, user, "dc_assets.inventory_form.download", {"rows": d["rows"], "qty": d["qty"], "format": fmt, "filters": d["filters"]})
     db.commit()
     return attachment(out, f"Bien_ban_kiem_ke_DC_{stamp()}.{fmt}")
@@ -458,7 +457,7 @@ def inventory_form_pdf(request: Request, data: Dict[str, Any] = Body(...), user:
 @router.post("/inventory-form.xlsx", summary="Tải Excel biên bản kiểm kê tài sản Data Center")
 def inventory_form_xlsx(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from ..excel_dc_inventory import build_xlsx
-    return _inventory_form(request, db, user, data, "xlsx", lambda d, logo: workers.run(build_xlsx, d, logo, frame("dc-inventory")))
+    return _inventory_form(request, db, user, data, "xlsx", lambda d, doc: workers.run(build_xlsx, d, doc))
 
 
 @router.get("/warranty-check", summary="Đối chiếu bảo hành Dell (OME) với Opex")

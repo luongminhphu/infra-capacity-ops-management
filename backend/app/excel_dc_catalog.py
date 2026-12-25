@@ -10,6 +10,7 @@ from openpyxl.styles import Alignment, Border, Side
 from openpyxl.utils import get_column_letter as col
 
 from .dc_assets import COVER_TEXT, age_text
+from .documents.service import frame
 from .excel_style import (CRIT, HAIR, INK, LINE, MUTED, NAVY, OK, SERIES, SURFACE, SURFACE2, WARN, _fill, _font, _grid,
                           _print_setup, _section, _sheet_title, _tile, _widths, _write_rows, ext_cell, iso_date as _d, to_bytes, xl_text)
 from .pdf_kit import vn
@@ -169,4 +170,4 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     _devices(wb.create_sheet("Danh mục thiết bị"), d)
     _racks(wb.create_sheet("Tủ rack"), d)
     _elevations(wb.create_sheet("Mặt tủ"), d["racks"])
-    return to_bytes(wb)
+    return to_bytes(wb, frame("dc-catalog"))

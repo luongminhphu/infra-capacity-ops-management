@@ -153,11 +153,10 @@ def _legend(ws, d: Dict[str, Any]) -> None:
     _print_setup(ws)
 
 
-def build_xlsx(d: Dict[str, Any]) -> bytes:
+def build_xlsx(d: Dict[str, Any], doc: Dict[str, Any]) -> bytes:
+    """`doc` = documents.service.frame(None), read by the caller: this runs in a worker process."""
     wb = Workbook()
     _overview(wb.active, d, [x for x in d["items"] if not x["removed"] and not x["component"]])
     _devices(wb.create_sheet("Danh sách thiết bị"), d)
     _legend(wb.create_sheet("Giải thích"), d)
-    for ws in wb:
-        ws.oddFooter.left.text, ws.oddFooter.right.text = "ICO · &A", "Trang &P / &N"
-    return to_bytes(wb)
+    return to_bytes(wb, doc)

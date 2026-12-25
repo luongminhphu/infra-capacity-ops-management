@@ -6,7 +6,6 @@ POST /api/spend/import/commit?kind=…&skipErrors=…     — kiểm tra lại r
 GET  /api/spend/import/batches · POST /undo {batch}   — hoàn tác lần nhập Opex / Capex của chính mình trong 24 giờ
 Quyền: Biên tập (Opex / Capex); Duyệt cho kind=contract (có thể ghi đợt đã trả). File .xlsx tối đa 10 MB, 2000 dòng."""
 import datetime as dt
-import io
 
 from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
@@ -97,7 +96,8 @@ async def undo(request: Request, batch: str = Body(..., embed=True, pattern="^[0
 def template(kind: str = KIND, user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
     from openpyxl import Workbook
     from openpyxl.worksheet.datavalidation import DataValidation
-    from ..excel_style import _section, _sheet_title, _widths, _write_rows
+    from ..excel_style import _section, _sheet_title, _widths, _write_rows, to_bytes
+    from ..documents.service import frame
 
     cats = [c.name for c in db.query(SpendCategory).filter(SpendCategory.active.is_(True)).order_by(SpendCategory.sort_order)]
     ccs = [c.code for c in db.query(SpendCostCenter).filter(SpendCostCenter.active.is_(True)).order_by(SpendCostCenter.code)]
@@ -197,7 +197,5 @@ def template(kind: str = KIND, user: User = Depends(require_spend("editor")), db
     row = _section(g, 4, "Quy tắc", 1)
     for i, n in enumerate(notes):
         g.cell(row=row + i, column=1, value=f"• {n}")
-    buf = io.BytesIO()
-    wb.save(buf)
-    return Response(content=buf.getvalue(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    return Response(content=to_bytes(wb, frame(None)), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": f'attachment; filename="mau-nhap-{kind}.xlsx"', "Cache-Control": "no-store"})
