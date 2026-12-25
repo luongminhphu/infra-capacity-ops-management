@@ -82,6 +82,34 @@ def test_excel_round_trip_then_edit_add_and_refuse(db):  # noqa: F811
     assert db.query(IsoDocument).filter_by(code="VD-01").one().version == "2.2"            # all or nothing
 
 
+def test_import_twice_wrong_id_and_emptied_cells(db):  # noqa: F811
+    _add(db)
+    wb = load_workbook(io.BytesIO(D.build_xlsx(D.rows(db, TODAY))))
+    ws = wb.active
+    top = next(r[0].row for r in ws.iter_rows() if any(c.value == "Tên tài liệu" for c in r))
+    col = {c.value: c.column for c in ws[top]}
+    assert ws.cell(top + 1, col["Phiên bản"]).number_format == ws.column_dimensions["E"].number_format == "@"
+    for k, v in (("Tên tài liệu", "Biên bản mới"), ("Loại", "BM")):
+        ws.cell(top + 2, col[k]).value = v
+    ws.cell(top + 1, col["Trạng thái"]).value = ws.cell(top + 1, col["Phiên bản"]).value = None
+
+    def book():
+        buf = io.BytesIO()
+        wb.save(buf)
+        return buf.getvalue()
+    for new in (1, 0):                                       # a typed line has no ID and no code: the second import finds it by title
+        done = D.commit(db, book(), "u", TODAY)
+        db.commit()
+        assert (len(done["create"]), done["update"]) == (new, [])
+    assert {(r.title, r.status, r.version) for r in db.query(IsoDocument)} == {("Quy trình sao lưu", "active", "2.1"), ("Biên bản mới", "draft", "0.1")}
+    ws.cell(top + 1, col["Mã"]).value, ws.cell(top + 1, col["Tên tài liệu"]).value = "XX-1", "Tài liệu của nơi khác"
+    assert "ID ở cột ẩn" in D.plan(db, book(), TODAY)[0]["errors"][0]["message"]
+    for n in range(D.MAX_ROWS):
+        ws.cell(top + 3 + n, col["Tên tài liệu"]).value = f"T{n}"
+    with pytest.raises(ValueError, match="1000 dòng"):
+        D.plan(db, book(), TODAY)
+
+
 def test_two_documents_may_swap_codes_in_one_file(db):  # noqa: F811
     a, b = _add(db, code="VD-01", title="Một"), _add(db, code="VD-02", title="Hai")
     rows = [{**r, "code": {"VD-01": "VD-02", "VD-02": "VD-01"}[r["code"]]} for r in D.rows(db, TODAY)]

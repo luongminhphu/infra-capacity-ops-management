@@ -39,8 +39,8 @@ function isoDocRender(mount) {
   const rows = hit.filter(ISO_DOC_VIEWS[isoDoc.view][1]);
   const row = (x) => `<tr><td><b class="mono">${esc(x.code || 'Chưa có mã')}</b></td>
     <td data-label="Tài liệu"><span>${isoOriginal(x, x.title) || esc(x.title)}<span class="muted-sub">${esc(x.kindLabel)}${x.link ? '' : ' · chưa có link bản gốc'}</span></span></td>
-    <td data-label="Phiên bản">${esc(x.version)}</td><td data-label="Phụ trách">${esc(x.owner || '—')}</td><td data-label="Ngày duyệt">${x.approvedOn ? uiDate(x.approvedOn) : 'Chưa duyệt'}</td>
-    <td data-label="Rà soát lại"><span>${x.reviewOn ? uiDate(x.reviewOn) : '—'} ${isoDue(x.daysLeft)}</span></td><td data-label="Biện pháp"><span>${isoControlLinks(x.controls) || '—'}</span></td>
+    <td data-label="Phiên bản"><span>${esc(x.version)}<span class="muted-sub">${x.approvedOn ? `duyệt ${uiDate(x.approvedOn)}` : 'chưa duyệt'}</span></span></td><td data-label="Phụ trách">${esc(x.owner || '—')}</td>
+    <td data-label="Rà soát lại"><span>${[x.reviewOn ? uiDate(x.reviewOn) : '—', isoDue(x.daysLeft)].filter(Boolean).join('<br>')}</span></td><td data-label="Biện pháp"><span>${isoControlLinks(x.controls) || '—'}</span></td>
     <td data-label="Trạng thái">${uiTag(x.statusLabel)}</td>${edit ? `<td class="stack-actions"><button class="btn btn-secondary btn-sm" type="button" data-iso-doc="${x.id}" aria-label="${esc(`Sửa ${x.code || x.title}`)}">Sửa</button></td>` : ''}</tr>`;
   const views = uiViews('data-iso-doc-view', isoDoc.view, Object.entries(ISO_DOC_VIEWS).map(([k, [l, test]]) => [k, `${l} ${uiNumber(hit.filter(test).length)}`]), 'Tài liệu');
   const actions = `${edit ? '<button class="btn btn-primary btn-sm" type="button" data-iso-doc="new"><i data-lucide="plus"></i>Thêm tài liệu</button><button class="btn btn-secondary btn-sm" type="button" data-iso-doc-import><i data-lucide="upload"></i>Nhập từ Excel</button>' : ''}
@@ -49,7 +49,7 @@ function isoDocRender(mount) {
   mount.innerHTML = uiListPage({ verdict: isoDocVerdict(d), title: 'Danh mục tài liệu', sub: 'Bản gốc nằm trên SharePoint. ICO giữ mã, phiên bản, người duyệt, ngày rà soát lại và link.', actions,
     bar: uiListBar({ qAttr: 'id="isoDocQ" data-iso-doc-q', q: isoDoc.q, placeholder: 'Mã, tên, người, biện pháp',
       extra: `${uiSelectField('isoDocKind', 'Loại', uiOption('', 'Mọi loại', isoDoc.kind) + Object.entries(d.kinds).map(([k, l]) => uiOption(k, l, isoDoc.kind)).join(''))}${views}` }),
-    split: rows.length ? `<div class="table-scroll" role="region" tabindex="0" aria-label="Danh mục tài liệu"><table class="data-table table-stack"><thead><tr><th>Mã</th><th>Tài liệu</th><th>Phiên bản</th><th>Phụ trách</th><th>Ngày duyệt</th><th>Rà soát lại</th><th>Biện pháp</th><th>Trạng thái</th>${edit ? '<th><span class="sr-only">Thao tác</span></th>' : ''}</tr></thead>
+    split: rows.length ? `<div class="table-scroll" role="region" tabindex="0" aria-label="Danh mục tài liệu"><table class="data-table table-stack"><thead><tr><th>Mã</th><th>Tài liệu</th><th>Phiên bản</th><th>Phụ trách</th><th>Rà soát lại</th><th>Biện pháp</th><th>Trạng thái</th>${edit ? '<th><span class="sr-only">Thao tác</span></th>' : ''}</tr></thead>
       <tbody>${rows.map(row).join('')}</tbody></table></div>` : d.documents.length ? uiNoMatch(d.documents.length, 'data-iso-doc-clear', 'tài liệu') : uiEmpty('Chưa có tài liệu nào.') })
     + `<section class="panel"><details class="ui-fold"><summary>Mẫu báo cáo do ICO sinh (${uiNumber(d.reports.length)})</summary><div class="ui-fold-body"><p class="panel-sub">Mã, phiên bản và mức phân loại của các mẫu này do admin sửa ở Cài đặt → Thương hiệu.</p>
       <div class="table-scroll"><table class="data-table table-stack"><thead><tr><th>Mã</th><th>Mẫu báo cáo</th><th>Phiên bản</th></tr></thead><tbody>${reports}</tbody></table></div></div></details></section>`;

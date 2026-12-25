@@ -23,6 +23,9 @@ async function renderIsoView() {
   isoState.link = '';
 }
 
+/* Overview and controls share the pack's figures; the other tabs load their own (iso_manage.js). */
+const isoReads = () => isoState.sub === 'overview' || isoState.sub === 'controls';
+
 async function isoLoad(mount, deep) {
   const period = isoState.period;
   if (!isoState.data || isoState.data.period !== period) mount.innerHTML = uiLoading();
@@ -30,8 +33,8 @@ async function isoLoad(mount, deep) {
     const [d, docs] = await Promise.all([api.evidence.overview({ query: { period } }), uiCan('iso') ? api.iso.listDocuments().catch(() => null) : null]);
     if (period !== isoState.period) return;      // another period was picked while this one was loading
     Object.assign(isoState, { data: d, docs: docs && docs.documents });
-    isoRender(mount, deep);
-  } catch (err) { if (period === isoState.period) mount.innerHTML = uiError(err.message); }
+    if (isoReads()) isoRender(mount, deep);
+  } catch (err) { if (period === isoState.period && isoReads()) mount.innerHTML = uiError(err.message); }
 }
 
 function isoRender(mount, deep) {

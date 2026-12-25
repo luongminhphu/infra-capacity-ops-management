@@ -29,7 +29,7 @@ class Taken(ValueError):
 
 
 def text(v: Any, label: str, size: int) -> Optional[str]:
-    s = " ".join(str(v).split()) if v is not None else ""
+    s = " ".join(re.sub(r"[\x00-\x1f\x7f]", " ", str(v)).split()) if v is not None else ""
     if len(s) > size:
         raise ValueError(f"{label} tối đa {size} ký tự.")
     return s or None
@@ -183,35 +183,49 @@ def build_xlsx(docs: List[Dict[str, Any]]) -> bytes:
     row = _sheet_title(ws, "Danh mục tài liệu", "Sửa trên file này rồi nhập lại vào ICO. Dòng không có trong file thì giữ nguyên.", len(HEAD))
     show = {"kind": lambda d: d["kindLabel"], "status": lambda d: d["statusLabel"], "controls": lambda d: "; ".join(d["controls"])}
     _write_rows(ws, row, list(HEAD.values()), [[show[f](d) if f in show else d[f] for f in HEAD] for d in docs], {1: "0"})
+    for col in "BE":                                        # typed "2.0" stays "2.0", in new lines too
+        ws.column_dimensions[col].number_format = "@"
+        for r in range(row + 1, row + 1 + len(docs)):
+            ws[f"{col}{r}"].number_format = "@"
     _widths(ws, dict(zip("ABCDEFGHIJKL", (6, 18, 44, 20, 11, 22, 22, 13, 13, 16, 28, 60))))
     ws.column_dimensions["A"].hidden = True
     return to_bytes(wb, frame(None))
 
 
 def plan(db: Session, data: bytes, today: dt.date) -> Tuple[Dict[str, Any], List[Tuple[Optional[IsoDocument], Dict[str, Any]]]]:
-    """(preview, [(row or None, values)]) of a workbook: matched by the hidden ID, then by code; nothing is deleted."""
+    """(preview, [(row or None, values)]) of a workbook: matched by the hidden ID, then by code, then by title among documents
+    without a code (a line typed by hand has no ID, so the same file can be imported twice); nothing is deleted."""
     from ..shared.xlsx_io import XlsxError, read_rows
     names = {norm_text(t): f for f, t in HEAD.items()}
-    for _sheet, lines in read_rows(data, max_sheets=5, max_rows=MAX_ROWS + 20, max_cols=30):
+    for _sheet, lines in read_rows(data, max_sheets=5, max_rows=MAX_ROWS + 21, max_cols=30):
         at = next((i for i, r in enumerate(lines[:20]) if norm_text(HEAD["title"]) in [norm_text(str(c or "")) for c in r]), None)
         if at is not None:
             break
     else:
         raise XlsxError("Không thấy cột “Tên tài liệu”. Hãy dùng file xuất từ trang này làm mẫu.")
+    if len(lines) - at - 1 > MAX_ROWS:
+        raise XlsxError(f"File có hơn {MAX_ROWS} dòng tài liệu. Hãy tách thành nhiều file.")
     cols = {names[norm_text(str(c or ""))]: i for i, c in enumerate(lines[at]) if norm_text(str(c or "")) in names}
     have = db.query(IsoDocument).all()
     by_id, by_code = {r.id: r for r in have}, {r.code: r for r in have if r.code}
+    by_title = {(norm_text(r.title), r.kind): r for r in have if not r.code}
     taken, writes, seen = _report_codes(db), [], set()
     out: Dict[str, Any] = {"create": [], "update": [], "same": 0, "errors": []}
     for n, line in enumerate(lines[at + 1:], at + 2):
         got = {f: line[i] if i < len(line) else None for f, i in cols.items()}
         if not any(v not in (None, "") for f, v in got.items() if f != "id"):
             continue
-        row = by_id.get(got.get("id")) or by_code.get(str(got.get("code") or "").strip().upper())
+        row = by_id.get(got.get("id"))
         try:
-            if row:                                          # a column missing from the file keeps its value
+            if row and (got.get("code") or "") != (row.code or "") and norm_text(str(got.get("title") or "")) != norm_text(row.title):
+                raise ValueError(f"ID ở cột ẩn thuộc tài liệu khác (“{row.title}”). Hãy xuất lại file từ ICO này rồi sửa.")
+            if row is None:
+                row = by_code.get(str(got.get("code") or "").strip().upper())
+            if row is None and got.get("title"):
+                row = by_title.get((norm_text(" ".join(str(got["title"]).split())), _pick(got.get("kind"), KINDS, "Loại")))
+            if row:                                          # a column missing from the file keeps its value, so does an emptied status or version
                 old = _out(row, today)
-                got = {**{f: old[f] for f in _COLS}, **got}
+                got = {**{f: old[f] for f in _COLS}, **{f: v for f, v in got.items() if f not in ("status", "version") or v not in (None, "")}}
             vals = clean(got, today)
             if row and row.id in seen:
                 raise ValueError("Tài liệu này đã có ở một dòng phía trên.")

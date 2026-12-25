@@ -16,3 +16,7 @@
 - F4–F8 [Minor]: Accepted; riêng khoá cache toàn cục giữ nguyên (overview 0,4 giây trên demo), lỗi cache 60 giây.
 - Q1: chưa đo trên DB thật. Q2: D11 chỉ áp cho file MỚI; `A.8.6` (đơn giá host) và `A.5.18` (email owner) là báo cáo sẵn có, vai Kiểm toán đã đọc được ở nhóm `demand` / `owners`.
 - A1 (thiết bị xoá khỏi sổ không qua thanh lý) và A2 (nguồn đã gỡ khỏi cấu hình): chấp nhận, ghi ở HISTORY mục Mở.
+
+## Gate 2 ISO-2 (26/12/2026), PASS WITH CONCERNS, sửa hết
+- C-20 [Major] Nhập lại cùng file nhân đôi dòng mới chưa có mã: Accepted, ghép thêm theo tên + loại trong các tài liệu chưa có mã.
+- C-21 [Minor ×6] ID ẩn của môi trường khác, ô Trạng thái / Phiên bản bị xoá, `2.0` thành `2`, quá 1.000 dòng bị cắt im lặng, Tổng quan vẽ đè khi đổi tab nhanh, ký tự điều khiển: Accepted, đã sửa.
