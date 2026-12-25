@@ -412,6 +412,7 @@
     'alarms': _apiFn('GET', '/infra/alarms', [], 'infra.alarms'),
     'datastores': _apiFn('GET', '/infra/datastores', [], 'infra.datastores'),
     'datastoreHistory': _apiFn('GET', '/infra/datastores/{vcenter_key}/{ds_key}/history', ['vcenter_key', 'ds_key'], 'infra.datastoreHistory'),
+    'guestDisks': _apiFn('GET', '/infra/guest-disks', [], 'infra.guestDisks'),
     'health': _apiFn('GET', '/infra/health', [], 'infra.health'),
     'infraReportPdf': _apiFn('GET', '/infra/report.pdf', [], 'infra.infraReportPdf'),
     'infraReportXlsx': _apiFn('GET', '/infra/report.xlsx', [], 'infra.infraReportXlsx'),

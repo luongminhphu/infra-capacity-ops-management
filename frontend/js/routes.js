@@ -38,6 +38,8 @@ const PAGES = [
       desc: 'Mảng Pure FlashArray / NetApp ONTAP: dung lượng, hiệu năng, linh kiện, alert; volume ↔ datastore ↔ VM.', scope: [] },
     { id: 'infra-health', view: 'infra', sub: 'hosts', icon: 'heart-pulse', label: 'Cảm biến host', title: 'Sức khoẻ hạ tầng — cảm biến host',
       desc: 'Cảm biến phần cứng host (nguồn, quạt, nhiệt độ, bộ nhớ) và trạng thái kết nối.', scope: ['vcenter'] },
+    { id: 'infra-guest', view: 'infra', sub: 'guest', icon: 'hard-drive', label: 'Ổ đĩa trong HĐH', title: 'Sức khoẻ hạ tầng — ổ đĩa trong HĐH',
+      desc: 'Phân vùng bên trong hệ điều hành của VM sắp đầy, theo số đo Zabbix.', scope: ['vcenter', 'owner'] },
     { id: 'infra-config', view: 'configaudit', icon: 'list-checks', label: 'Lệch cấu hình', title: 'Bảo mật & tuân thủ — lệch cấu hình',
       desc: 'Baseline ESXi / cluster / VM: SSH, ESXi Shell, lockdown, NTP, syslog, HA / DRS, build trong cluster, VMware Tools, phiên bản phần cứng VM, ISO gắn.', scope: [] },
     { id: 'bk-dr', feature: 'backup', view: 'dr', icon: 'life-buoy', label: 'Khôi phục & DR', title: 'Backup — khôi phục & DR',
@@ -228,7 +230,7 @@ const MENU = [
       ['dashboard', '', 'Tổng quan'], ['compliance', 'compliance', 'Phát hiện'], ['history', 'trends', 'Xu hướng & biến động'], ['cap-contention', 'contention', 'Hiệu suất VM']] },
     { key: 'health', label: 'Sức khoẻ hạ tầng', icon: 'activity', tabs: [
       ['infra-ds', '', 'Datastore'], ['infra-snap', 'snapshots', 'Snapshot VM'], ['infra-alarm', 'alarms', 'Alarm vCenter'], ['infra-storage', 'storage', 'Mảng lưu trữ'],
-      ['infra-health', 'hosts', 'Cảm biến host']] },
+      ['infra-health', 'hosts', 'Cảm biến host'], ['infra-guest', 'guest-disks', 'Ổ đĩa trong HĐH']] },
     { key: 'backup', label: 'Backup', icon: 'database-backup', tabs: [
       ['bk-overview', '', 'Tổng quan'], ['bk-clients', 'clients', 'Client & RPO'], ['bk-jobs', 'jobs', 'Job backup'], ['bk-diagnose', 'diagnose', 'Chẩn đoán lỗi'], ['bk-schedule', 'schedule', 'Tuân thủ lịch'],
       ['bk-coverage', 'coverage', 'Độ phủ VM']] },

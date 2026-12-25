@@ -64,7 +64,7 @@ function homeCause(i) {
 }
 const homeGroupKey = (i) => { const c = homeState.view === 'done' || homeState.q ? '' : homeCause(i); return c ? `${i.level}|${i.source}|${c}` : ''; };
 const homeSearchText = (i) => [i.title, i.detail, i.sourceLabel, ...(i.facts || []).map(f => f.value), ...(i.events || []).flatMap(e => [e.title, e.ip, e.entity && e.entity.name])].filter(Boolean).join(' ');
-const HOME_SOURCE_PAGE = { capacity: 'dashboard', backup: 'bk-overview', license: 'lic-assess', spend: 'spend-overview', guestdisk: 'infra-ds' };
+const HOME_SOURCE_PAGE = { capacity: 'dashboard', backup: 'bk-overview', license: 'lic-assess', spend: 'spend-overview', guestdisk: 'infra-guest' };
 const AG_KIND = { opex: 'Opex hết hạn', payment: 'Đợt thanh toán', license: 'License hết hạn', quote: 'Báo giá hết hiệu lực', drill: 'Diễn tập khôi phục', credential: 'Key nguồn hết hạn', milestone: 'Mốc dự án' };
 
 /* Link to a page, keeping a ?query (e.g. code=OPX-…) that the page reads from the hash. */

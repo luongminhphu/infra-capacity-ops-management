@@ -2860,6 +2860,17 @@ details.itsm-more>summary{display:flex;flex-wrap:wrap;align-items:center;gap:var
 /* /UI12-P1 */
 
 /* UI12-P2 */
+:is(#viewCompliance,#contentionMount,#techHistoryMount) .verdict-inbox{margin:0;}
+:is(#viewCompliance,#contentionMount,#techHistoryMount) .verdict-inbox .btn{white-space:normal;height:auto;text-align:left;}
+.cap-work{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-3);margin:var(--space-3) 0;}
+#viewContention .cp-split .hm-detail{max-height:none;}      /* the trend chart is the evidence: never cut by the pane */
+#viewHistory .table-scroll .data-table{width:100%;}
+#infraMount .infra-array .infra-reasons{margin:0 0 var(--space-2);font-weight:var(--fw-semibold);}
+@media (max-width:639px){
+  #infraMount .hm-row .hm-m{grid-column:2 / -1;}
+  #infraMount .verdict-aside{gap:var(--space-1);}
+  #infraMount .verdict-inbox{margin:0;}
+}
 /* /UI12-P2 */
 
 /* UI12-P3 */
