@@ -327,7 +327,7 @@ def test_worst_event_on_the_target_gets_its_own_line_without_changing_the_verdic
     ha = {"source": "vcenter", "level": "crit", "title": "HA: host lỗi: esx02", "ciId": 1}
     others = [{"source": "alarm", "level": "warn", "title": "Alarm CPU", "ciId": 1}, {"source": "vcenter", "level": "crit", "title": "VM mất kết nối", "ciId": 2}]
     got = calc.event_reasons([*others, ha], {1}, target_cis={1})
-    assert got[0] == {"level": "bad", "kind": "target", "text": "Đang mở trên chính mục tiêu, mức VƯỢT NGƯỠNG: HA: host lỗi: esx02."}
+    assert got[0] == {"level": "bad", "kind": "target", "text": "Đang mở trên chính mục tiêu, mức VƯỢT NGƯỠNG (không chặn thay đổi): HA: host lỗi: esx02."}
     assert [r["text"][:2] for r in got[1:]] == ["1 ", "1 "]          # one bad / crit left, one warn
     assert calc.verdict(got)["code"] == calc.verdict(calc.event_reasons([*others, ha], {1}))["code"] == "review"
     # a blocking crit keeps its own crit line, not a second one

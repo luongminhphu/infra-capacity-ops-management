@@ -255,8 +255,8 @@ def analyze_rack(rack: Dict[str, Any], devices: List[Dict[str, Any]], now: dt.da
             gap.append(f"{missing} thiết bị chưa rõ công suất")
         if max_kg and missing_kg:
             gap.append(f"thiếu kg của {missing_kg} thiết bị")
-    why = rack_why(errors, [(n, p) for n, one, p in (("U", u_level, pct_u), ("công suất", p_level, pct_p), ("tải trọng", kg_level, pct_kg))
-                            if one == lv != "ok"]) or ", ".join(gap)
+    why = [rack_why(errors, [(n, p) for n, one, p in (("U", u_level, pct_u), ("công suất", p_level, pct_p), ("tải trọng", kg_level, pct_kg))
+                            if one == lv != "ok"]), ", ".join(gap)]
     return {**rack, "hw": hw_summary(out_devices), "powerKw": kw, "usedU": used, "usedUFront": front, "usedURear": rear, "pctU": round(pct_u, 1), "uLevel": u_level,
             "freeBlocks": free, "largestFree": max((b["size"] for b in free), default=0), "errors": errors, "needsSplit": needs_split,
             "devices": out_devices, "totalW": total_w, "missingPower": missing, "powerStatus": status,
@@ -270,7 +270,7 @@ def analyze_rack(rack: Dict[str, Any], devices: List[Dict[str, Any]], now: dt.da
             "reservations": res["list"], "reservedU": len(res["held"]), "reservedW": res["w"], "reservedKg": res["kg"],
             "freeBlocksAfter": free_after, "largestFreeAfter": largest_after,
             "freeW": free_w, "strandedW": stranded_w, "strandedU": stranded_u,
-            "level": lv, "gap": ", ".join(gap), "why": why,
+            "level": lv, "gap": ", ".join(gap), "why": "; ".join(filter(None, why)),
             "levelText": NO_DATA_TEXT if gap else LEVEL_TEXT[lv], "levelTone": "na" if gap else lv}
 
 

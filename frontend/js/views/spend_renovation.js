@@ -222,7 +222,7 @@ function rnHead(d, ed, title, sub, xlsxLabel) {
     back: '<button class="btn btn-ghost btn-sm" type="button" data-rn-act="back"><i data-lucide="arrow-left"></i>Danh sách dự án</button>',
     title, sub, primary: `<button class="btn btn-primary btn-sm" type="button" data-rn-act="${next[0]}">${next[1]}</button>`,
     more: [item('xlsx', xlsxLabel), next[0] !== 'pdf' && item('pdf', 'Xuất PDF'),
-      spCan('editor') && (d.capex ? item('proposal', 'Soạn tờ trình') : { attr: 'disabled', label: 'Soạn tờ trình', title: 'Gắn Capex để soạn tờ trình' }),
+      spCan('editor') && (d.capex ? item('proposal', 'Soạn tờ trình') : { attr: 'aria-disabled="true"', label: 'Soạn tờ trình', title: 'Gắn Capex để soạn tờ trình' }),
       ed && item('edit', 'Sửa'), canClose && next[0] !== 'close' && item('close', 'Chốt thực chi'),
       spCan('approver') && d.status === 'closed' && !d.isHistorical && item('reopen', 'Mở lại'),
       spCan('admin') && item('delete', 'Xoá dự án', { danger: true })] });
@@ -350,7 +350,7 @@ function rnDocsBlock(d) {
   const filter = docs.length > RN_DOC_FILTER_MIN
     ? `<label class="field rn-doc-q"><span>Lọc theo serial hoặc tên</span><input type="search" id="rnDocQ" maxlength="80" autocomplete="off"></label>` : '';
   return spFold('Tài liệu', docs.length, `${filter}<div id="rnDocList">${rnDocTable(d, docs)}</div>
-    ${d.canEditDocs && docs.length ? '<button class="btn btn-ghost btn-sm" type="button" data-rn-act="doc-add"><i data-lucide="plus"></i>Thêm tài liệu</button>' : ''}`);
+    ${d.canEditDocs ? '<button class="btn btn-ghost btn-sm" type="button" data-rn-act="doc-add"><i data-lucide="plus"></i>Thêm tài liệu</button>' : ''}`);
 }
 
 function rnDocFilter(input) {
@@ -423,7 +423,7 @@ function rnProgressBlock(d) {
   return `<div class="sp-h">Tiến độ</div>
     <ol class="rn-phases" aria-label="Giai đoạn dự án">${strip}</ol>
     ${spFold('Mốc tiến độ', d.milestones.length, `${spTableOrEmpty('<tr><th>Mốc</th><th>Giai đoạn</th><th>Hạn</th><th>Trạng thái</th><th></th></tr>', rows, 'Chưa có mốc nào.')}
-      ${ed && d.milestones.length ? '<button class="btn btn-ghost btn-sm" type="button" data-rn-act="ms-add"><i data-lucide="plus"></i>Thêm mốc</button>' : ''}`)}
+      ${ed ? '<button class="btn btn-ghost btn-sm" type="button" data-rn-act="ms-add"><i data-lucide="plus"></i>Thêm mốc</button>' : ''}`)}
     ${checks ? spFold('Tài liệu theo giai đoạn', d.checklist.length, `<ul class="sp-cc">${checks}</ul><p class="muted-sub">“Có” = có trong tài liệu dự án, hồ sơ chứng từ, báo giá hoặc hợp đồng liên kết.</p>`, false) : ''}`;
 }
 

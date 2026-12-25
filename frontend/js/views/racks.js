@@ -731,7 +731,7 @@ async function rkPlaceForm(dev, rackId, prefill = {}) {
       saved = body.rackId == null ? `Đã bỏ ${name} khỏi tủ rack.` : `Đã lưu vị trí ${name}.`;
     }).then(() => {
       if (!saved || $('#spDialog').open) return;
-      const undo = back.rackId == null || (back.uStart != null && back.uHeight != null)
+      const undo = back.rackId === null || (back.rackId && back.uStart != null && back.uHeight != null)      // undefined = opened by the rack check, which does not know the old place
         ? async () => { await api.racks.place(id, { body: back }); rkState.warn = []; await rkReload(); } : undefined;
       uiToast(saved, { undo });
       saved = '';
@@ -1033,7 +1033,7 @@ function rkBind(mount) {
     if ((b = t('[data-rk-lot]'))) {
       const model = b.dataset.rkLot, list = rkState.data.omeMissing.filter(m => m.model === model && !m.removedAssetId && m.serviceTag);
       await uiRequire('dcassets');
-      await dcReceive(null, () => reload(), { category: 'server', brand: 'Dell', model, rows: list.map(m => `${m.serviceTag}; ${m.name || ''}`).join('\n') });
+      await dcReceive(null, () => reload(), { category: 'server', brand: 'Dell', model, rows: list.map(m => `${m.serviceTag}; ${(m.name || '').replace(/[;\t\r\n]+/g, ' ')}`).join('\n') });
       return;
     }
     if ((b = t('[data-rk-create]'))) {

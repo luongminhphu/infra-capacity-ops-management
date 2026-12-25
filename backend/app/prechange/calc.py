@@ -153,7 +153,7 @@ def event_reasons(items: List[Dict[str, Any]], blocking_cis: Set[int], rest_name
     top = min(own, key=lambda it: LEVEL_RANK[it["level"]], default=None)
     if top:
         out.append(reason("bad" if top["level"] == "crit" else top["level"],
-                          f"Đang mở trên chính mục tiêu, mức {LEVEL_TEXT[top['level']]}: {top['title']}.", "target"))
+                          f"Đang mở trên chính mục tiêu, mức {LEVEL_TEXT[top['level']]}{' (không chặn thay đổi)' if top['level'] == 'crit' else ''}: {top['title']}.", "target"))
     for it in items:
         if it is top:
             continue

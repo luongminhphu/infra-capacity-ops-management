@@ -196,6 +196,14 @@ def test_report_counts_demo_alerts_without_limit(db):
     assert rows["e2"]["level"] != "crit" and "reason" not in rows["e2"]                  # blocked: history, not a level
 
 
+def test_threat_reason_names_what_sophos_filed():
+    a = lambda cat, t: NS(category=cat, type=t)  # noqa: E731
+    live, done = "Event::Endpoint::Threat::Detected", "Event::Endpoint::Threat::CleanedUp"
+    assert service.threat_reason([a("malware", live), a("malware", done)], 1) == "mã độc chưa xử lý"
+    assert service.threat_reason([a("policy", live)], 0) == "cảnh báo mức cao chưa xử lý"
+    assert service.threat_reason([a("malware", done)] * 2, 2) == "2 cảnh báo mức cao đã chặn trong 7 ngày"
+
+
 def test_build_prepares_the_vm_list_once(db, monkeypatch):
     from app.endpoint import match as ep_match
     calls = []

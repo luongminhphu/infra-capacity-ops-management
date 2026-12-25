@@ -204,10 +204,10 @@ function execHeadline(items, lv, cap, decisions, lost) {
   return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
 }
 
-function execOverList(items, lv) {
+function execOverList(items, head) {
   if (!items.length) return '';
   const rows = (list) => `<ul class="exec-over">${list.map(i => `<li><span>${i.link} <span class="muted-sub sr-inline">${esc(i.kind)}</span></span><span class="exec-over-why">${esc(i.reason)}</span></li>`).join('')}</ul>`;
-  return `<h3 class="exec-over-h">Đang ${uiLevelWord(lv)}</h3>${rows(items.slice(0, 3))}${items.length > 3
+  return `<h3 class="exec-over-h">${esc(head)}</h3>${rows(items.slice(0, 3))}${items.length > 3
     ? `<details class="verdict-more"><summary>Xem thêm ${uiNumber(items.length - 3)} mục</summary>${rows(items.slice(3))}</details>` : ''}`;
 }
 
@@ -260,7 +260,7 @@ function renderExecutiveBriefCard(brief) {
   card.innerHTML = `<div class="verdict-main"><div class="verdict-meta">${uiPill(cls, word)}<span>${label} · ${esc(brief.scope || '')}</span>${storageNote}</div>
     <h2>${headHtml}</h2>
     ${decision ? `<p class="verdict-decision">${esc(decision)}</p>` : ''}
-    ${items.length ? execOverList(items, lvShown) : ''}
+    ${items.length ? execOverList(items, first.length ? 'Cần xử lý' : `Đang ${uiLevelWord(lvShown)}`) : ''}
     ${capDetail(`${bad ? 'Báo cáo PDF Điều hành chỉ xét capacity. ' : ''}${items.length ? '<button class="link-btn" type="button" data-scroll-to="execScoreMount">Xem bảng Điểm sức khoẻ</button>. ' : ''}`, lost)}</div>`;
 }
 

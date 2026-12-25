@@ -581,7 +581,8 @@ function uiPanelMark(panel) {
 /* An edit made by a click (a row added or removed) raises no input event; it cannot be taken back box by box, so "Bỏ thay đổi" goes. */
 function uiPanelTouched(el) { const panel = el.closest('[data-guard]'); uiPanelEdits.add(el); uiPanelMark(panel); panel.querySelector('[data-ui-revert]')?.remove(); }
 function uiBoxRevert(/** @type {any} */ el) {
-  if (el.matches('[type="checkbox"], [type="radio"]')) el.checked = el.defaultChecked;
+  if (el.matches('[type="radio"]')) (el.form || document).querySelectorAll(`[type="radio"][name="${CSS.escape(el.name)}"]`).forEach(r => { r.checked = r.defaultChecked; });
+  else if (el.matches('[type="checkbox"]')) el.checked = el.defaultChecked;
   else if (el.matches('select')) el.selectedIndex = Math.max(0, [...el.options].findIndex(o => o.defaultSelected));
   else el.value = el.defaultValue;
 }
@@ -812,9 +813,10 @@ function uiSetStatus(target, msg, kind, opts = {}) {
    It lives in <body>: close a modal dialog before calling, the backdrop covers it and makes the button inert.
    `undo` must throw when it did not undo. "Đã hoàn tác" (`undone`, '' = the button is not an undo) is shown unless `undo` said something itself. */
 let uiToastTimer = null, uiToastCount = 0, uiToastAt = 0;
-window.addEventListener('ico:navigated', () => {      // an old page's message does not follow to the next one (a message raised with the move stays)
+window.addEventListener('ico:navigated', (/** @type {any} */ e) => {      // an old page's message does not follow to the next one (a message raised with the move stays)
   const t = document.getElementById('uiToast');
-  if (t && Date.now() - uiToastAt > 1000) t.hidden = true;
+  const page = (h) => h.split('?')[0];      // closing a phone sheet (Back) stays on the page: its "Hoàn tác" stays too
+  if (t && Date.now() - uiToastAt > 1000 && page(e.detail.from || '') !== page(location.hash)) t.hidden = true;
 });
 function uiToast(text, { undo, undoLabel = 'Hoàn tác', undone = 'Đã hoàn tác.' } = {}) {
   uiToastCount++; uiToastAt = Date.now();

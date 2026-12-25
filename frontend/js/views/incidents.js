@@ -479,16 +479,16 @@ async function incBulkClose(btn) {
 
 /* Give the ticked incidents to one person, one request each; the failed ones stay ticked. "Hoàn tác" gives each back to who had it. */
 async function incBulkGive(btn) {
-  const ids = [...incState.picked].slice(0, INC_BULK_MAX), n = fmtInt(ids.length);
+  const all = [...incState.picked], ids = all.slice(0, INC_BULK_MAX), rest = all.slice(INC_BULK_MAX), n = fmtInt(ids.length);
   const who = await incPickAssignee(Number(ids[0]), '', '', { title: `Giao ${n} sự cố`, ok: `Giao ${n} sự cố` });
   if (who === null) return;
   btn.disabled = true;
   const was = new Map(ids.map(id => [id, incState.rows.get(id)?.assignee || '']));
   const give = (id, assignee) => api.incidents.incidentAction(Number(id), 'assign', { body: { assignee } });
   const r = await uiRunMany(ids, (id) => give(id, who), { verb: who ? 'Đã giao' : 'Đã bỏ giao', noun: 'sự cố', name: (id) => `#${id}` });
-  incState.picked = new Set(r.failed);
+  incState.picked = new Set([...r.failed, ...rest]);
   await incChanged();
-  uiToast(r.text, r.done.length ? { undo: async () => {
+  uiToast(`${r.text}${rest.length ? ` Còn ${fmtInt(rest.length)} sự cố đã chọn, chưa giao (mỗi lần tối đa ${fmtInt(INC_BULK_MAX)}).` : ''}`, r.done.length ? { undo: async () => {
     const back = await uiRunMany(r.done, (id) => give(id, was.get(id)), { verb: 'Đã hoàn tác', noun: 'sự cố', name: (id) => `#${id}` });
     await incChanged();
     if (back.failed.length) throw new Error(back.text);
