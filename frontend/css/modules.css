@@ -3099,3 +3099,13 @@ i.dp-after{width:14px;height:14px;background:var(--chart-s1);box-shadow:0 0 0 2p
 @media (min-width:768px){.dp-hosts .hu-list li{grid-template-columns:18rem minmax(0,1fr) auto;}.dp-hosts .hu-name{grid-column:auto;}}
 /* Lịch hạn: the longest "Loại mốc" option is not cut at 390 px; the second filter wraps under it when short of room. */
 @media (max-width:639px){#agendaMount .panel-toolbar .field:has(#agKind){flex-basis:12rem;}}
+/* BD-2: disk pool meters (backup.js) */
+.bk-meters{list-style:none;margin:var(--space-3) 0;padding:0;display:grid;gap:var(--space-4);}
+.bk-meter-head{display:flex;justify-content:space-between;gap:var(--space-3);overflow-wrap:anywhere;}
+.bk-meter-head>span{color:var(--text-secondary);white-space:nowrap;}
+.bk-meter-head .num{color:var(--text-primary);}
+.bar.bk-meter{height:10px;margin:var(--space-1) 0 var(--space-2);overflow:visible;}
+.bk-meter>span{background:var(--chart-s1);}
+.bk-meter>i{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--text-primary);box-shadow:0 0 0 1px var(--bg-surface);}
+.bk-meter-note{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1) var(--space-2);}
+@media (forced-colors:active){.bk-meter{border:1px solid;}.bk-meter>*{forced-color-adjust:none;}}

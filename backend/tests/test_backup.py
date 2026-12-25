@@ -90,6 +90,7 @@ def test_analysis_rates_rpo_and_coverage():
     assert cov["total"] == 3 and cov["protected"] == 2 and cov["unprotected"] == 1  # db01 matched via guest hostname
     assert cov["excluded"] == 1 and cov["poweredOff"] == 1
     assert r["readiness"] == "crit" and r["failureGroups"][0]["group"] == "client"
+    assert sum(d["byGroup"].get("client", 0) for d in r["daily"]) == 2 and all(sum(d["byGroup"].values()) == d["failed"] for d in r["daily"])
 
 
 def test_storage_forecast_and_thresholds():

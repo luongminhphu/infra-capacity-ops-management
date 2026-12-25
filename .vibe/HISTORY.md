@@ -5,6 +5,11 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
+## BD-2 — Biểu đồ Backup và Ngân sách (đợt 2 / 3, 25/12/2026)
+**M** Backup → Tổng quan: đêm nào lỗi bất thường, do nguyên nhân nào, disk pool nào sắp dừng ghi. Ngân sách → Tổng quan: đã trả, còn lịch, chưa có lịch so với ngân sách.
+**QĐ** backend chỉ thêm `daily[].byGroup` (tổng = `failed`) và `cashflow.current` (kỳ chứa hôm nay); chart backup theo ĐÊM backup, 3 nguyên nhân nhiều nhất + Khác, hai nguyên nhân bằng nhau thì tiêu đề không nêu tên; pool chưa có số đo không tính là an toàn và luôn hiện; thác nước và luỹ kế cùng số: nét liền dừng ở Đã trả (gồm khoản trả sau kỳ, không ngày), nét đứt = Đã trả + còn lịch; không gọi phần chưa có lịch là "dư"; chỉ vẽ khi lịch phủ ≥ 20 %; `uiBarLabels` + `dataset.tableData` trong `ui.js` dùng chung; chart trong khối gập vẽ khi mở.
+**Mở** (1) `mark_paid` còn nhận ngày trả tương lai: khi sửa luồng thanh toán; (2) dải nền *Dòng tiền theo tháng* vẫn tự tính tháng hiện tại, bỏ qua kỳ quý: khi muốn đánh dấu quý quá hạn; (3) `uiChart` chưa tự dọn chart đã rời trang như `uiEChart`, ba kiểu thanh có vạch ngưỡng (`.bk-meter`, `.ai-bar`, `.bka-bar`) chưa gộp: khi có đợt dọn CSS / ui.js.
+
 ## BD-1 — Biểu đồ Điều hành và Capacity (#439, đợt 1 / 3, 25/12/2026)
 **M** Thẻ 25/12 19:09 "Toàn app, làm 3 đợt": thấy ngay cluster yếu vì mảng nào, cluster nào không chịu được mất 1 host, khi nào hết công suất. Chỉ frontend, không đổi công thức / ngưỡng / API, không thêm thư viện.
 **QĐ** ma trận điểm sức khoẻ (`hsMatrix`) là `<table>` thật, đậm nhạt theo điểm trừ / trọng số, chữ lấy `--chart-seq-ink-N`; `hsLeadIssue` là chỗ duy nhất chọn sự kiện dẫn đầu (một snapshot cũ không dẫn đầu); khối mất 1 host (`capStrip`) vẽ chỉ số xấu hơn của từng cluster, pill = `capLevel` chung với bảng, thay cột N+1 và biểu đồ 10 host; "không chịu được mất 1 host" = `capIsLost`; `execProjection` là nguồn duy nhất cho tiêu đề và nét đứt, chỉ dự phóng RAM (CPU được cấp vượt core vật lý), CPU > 150 % ghi chữ thay vì vẽ; đang lọc thì tiêu đề nói "Toàn bộ vCenter".

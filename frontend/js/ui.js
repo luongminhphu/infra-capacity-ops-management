@@ -2423,7 +2423,7 @@ const uiChartTablePlugin = {
       const th = document.createElement('th'); th.scope = 'row';
       th.textContent = Array.isArray(labels[i]) ? labels[i].join(' ') : (labels[i] ?? String(i + 1));
       tr.appendChild(th);
-      for (const d of sets) { const td = document.createElement('td'); td.className = 'num'; td.textContent = uiChartTableFormat(d.data[i]); tr.appendChild(td); }
+      for (const d of sets) { const td = document.createElement('td'); td.className = 'num'; td.textContent = uiChartTableFormat((d.tableData || d.data)[i]); tr.appendChild(td); }
       tbody.appendChild(tr);
     }
   },
@@ -2433,6 +2433,22 @@ const uiChartTablePlugin = {
     if (box && box.classList.contains('chart-table') && 'icoAuto' in box.dataset) box.remove();
   },
 };
+/* Per-chart plugin: texts[i] above the highest bar of column i (stack total, waterfall step). */
+const uiBarLabels = (texts, color) => ({
+  id: 'icoBarLabels',
+  afterDatasetsDraw(chart) {
+    const { ctx } = chart, metas = chart.getSortedVisibleDatasetMetas();
+    if (metas.length < chart.data.datasets.length) return;      // a series switched off in the legend: the totals no longer fit
+    ctx.save();
+    ctx.font = `600 12px ${Chart.defaults.font.family}`; ctx.fillStyle = color; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+    texts.forEach((t, i) => {
+      const bars = metas.map(m => m.data[i]).filter(Boolean);
+      if (t && bars.length) ctx.fillText(t, bars[0].x, Math.min(...bars.flatMap(b => [b.y, b.base])) - 4);
+    });
+    ctx.restore();
+  },
+});
+
 /* Line series told apart by line style and point shape too, not hue alone (validation 16/11, ui-ux-pro-max
    chart rule "distinct colors + distinct line styles"). Only for charts with >= 2 line series; a dataset
    that sets its own borderDash (threshold / total lines) keeps it, and then the others vary by point shape. */

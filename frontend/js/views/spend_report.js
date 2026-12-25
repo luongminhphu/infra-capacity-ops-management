@@ -293,6 +293,85 @@ function srCashHtml(cf, noContract) {
     <div class="sr-cash"><canvas id="srCash" role="img" aria-label="Dòng tiền theo tháng: đã trả, còn lịch của hợp đồng đã ký và chưa ký"></canvas></div>`);
 }
 
+/* Budget against what was paid and what is still scheduled, from the instalments of the cash flow (whole items, every year of the
+   filter). Pure; null = nothing trustworthy to draw (older pod, or a schedule covering too little). `points` = running total per
+   column: `paid` up to the column of today, where it is everything paid (also what has no date or a date typed ahead); then `plan` adds
+   the unpaid instalments (overdue ones land right after today, those past the axis or without a date at the end). So the two lines
+   end at "Đã trả" and at paid + everything scheduled, the steps of the waterfall. */
+function srPlanView(ex) {
+  const cf = ex && ex.cashflow, budget = ex ? ex.totals.budget : 0;
+  if (!cf || !cf.current || !budget || !((cf.coverage || {}).pct >= SR_CASH_MIN_PCT)) return null;
+  const sum = (k) => cf.columns.reduce((n, c) => n + c[k], 0);
+  const paid = sum('paid'), signed = sum('dueSigned'), unsigned = sum('dueUnsigned'), used = paid + signed + unsigned, rest = budget - used;
+  const col = (k) => cf.columns.find(c => c.key === k), axis = cf.columns.filter(c => !['before', 'after', 'none'].includes(c.key)), before = col('before');
+  if (cf.current === 'before' || before.paid || before.dueSigned || before.dueUnsigned) axis.unshift(before);
+  if (cf.current === 'after') axis.push(col('after'));      // years gone by: the solid line runs on to today
+  const cur = axis.findIndex(c => c.key === cf.current);
+  let acc = 0, due = 0, late = 0;      // late = unpaid instalments due before the column of today
+  const points = axis.map((c, i) => {
+    acc += c.paid; due += c.dueSigned + c.dueUnsigned;
+    if (i < cur) late += c.dueSigned + c.dueUnsigned;
+    return { label: c.label, paid: i < cur ? acc : i === cur ? paid : null, plan: i < cur ? null : i === cur ? paid : paid + due };
+  });
+  if (points[points.length - 1].plan !== used) points.push({ label: 'Hết lịch', paid: null, plan: used });
+  const over = ex.scheduleOverLines || [];
+  if (used === paid) points.forEach(p => { p.plan = null; });      // nothing left to pay
+  const pct = (v) => uiNumber(v * 100 / budget, 0);
+  return { budget, used, points, late,
+    // the filter's years hold only a part of a multi-year item; one line over its budget is hidden by the headroom of the others
+    wider: (ex.byYear || []).reduce((n, y) => n + y.budget, 0) !== budget,
+    netted: rest >= 0 && over.length ? `${uiNumber(over.length)} khoản có lịch vượt ngân sách ${srShort(over.reduce((n, l) => n + l.over, 0))} đã bù trừ ở đây.` : '',
+    title: rest < 0 ? `Đã trả và còn lịch ${srShort(used)}, vượt ngân sách ${srShort(-rest)}` : `Đã trả và còn lịch ${srShort(used)} trên ngân sách ${srShort(budget)}`,
+    split: rest < 0 ? `Đã trả ${pct(paid)} % ngân sách, lịch còn lại vượt ${srShort(-rest)}` : `Đã trả ${pct(paid)} % ngân sách, ${pct(rest)} % chưa có lịch`,
+    steps: [['Ngân sách', 0, budget], ['Đã trả', budget - paid, budget], ['Còn lịch, đã ký', budget - paid - signed, budget - paid],
+      ['Còn lịch, chưa ký', rest, rest + unsigned], [rest < 0 ? 'Vượt ngân sách' : 'Chưa có lịch', Math.min(0, rest), Math.max(0, rest)]]
+      .map(([label, lo, hi]) => ({ label, lo, hi, value: hi - lo })) };
+}
+
+function srPlanHtml(r) {
+  const v = srPlanView(r.execution);
+  if (!v) return '';
+  const cov = r.execution.cashflow.coverage;
+  const scope = r.execution.itemScope === false ? ' Đang lọc theo loại / NCC / số tiền: tiền ở đây vẫn tính theo cả khoản.' : v.wider ? ' Tính cả khoản nên gồm phần ngoài năm đã lọc.' : '';
+  return `<section class="chart-grid exec-chart-grid">
+    <article class="card chart-card"><div class="panel-title" role="heading" aria-level="2">${esc(v.title)}</div>
+      <p class="panel-sub">Luỹ kế sau VAT của ${uiNumber(cov.items)} khoản / dự án thuộc ${esc(r.scopeLabel)}. Nét liền: đã trả; nét đứt: cộng các đợt còn lịch${v.late ? `, gồm ${esc(srShort(v.late))} quá hạn từ kỳ trước` : ''}. Đợt đã trả tính theo số trả thực.${scope}</p>
+      <div class="chart-wrap"><canvas id="srPlanLine" role="img" aria-label="Luỹ kế đã trả và còn lịch so với ngân sách (đồng)"></canvas></div></article>
+    <article class="card chart-card"><div class="panel-title" role="heading" aria-level="2">${esc(v.split)}</div>
+      <p class="panel-sub">Trừ dần từ ngân sách của các khoản này; đã ký / chưa ký là của hợp đồng. "Chưa có lịch" chưa phải tiền dư: ${uiNumber(cov.items - cov.itemsWithSchedule)} khoản chưa khai đợt thanh toán. ${esc(v.netted)}</p>
+      <div class="chart-wrap"><canvas id="srPlanFall" role="img" aria-label="Ngân sách chia theo đã trả, còn lịch và chưa có lịch (đồng)"></canvas></div></article>
+  </section>`;
+}
+
+function srDrawPlan() {
+  const line = $('#srPlanLine'), fall = $('#srPlanFall');
+  if (!line) return;
+  const v = srPlanView(srState.report.execution);
+  const axes = (c, max) => ({ x: { ticks: { color: c.axis, maxRotation: 0, autoSkipPadding: 12 }, grid: { display: false } },
+    y: { beginAtZero: true, suggestedMax: max, ticks: { color: c.axis, maxTicksLimit: 6, callback: (n) => srShort(n) }, grid: { color: c.grid } } });
+  const base = { responsive: true, maintainAspectRatio: false, animation: false };
+  const now = v.points.reduce((k, p, i) => (p.paid === null ? k : i), 0);
+  const set = (label, data, color, extra) => ({ label, data: v.points.map(data), borderColor: color, backgroundColor: color, borderWidth: 2, borderDash: [], pointHitRadius: 8,
+    pointRadius: (t) => (t.dataIndex === now ? 4 : 0), ...extra });
+  srState.plan = [uiChart(line, () => { const c = chartPalette(); return {
+    type: 'line',
+    data: { labels: v.points.map(p => p.label), datasets: [
+      set('Đã trả', p => p.paid, c.series[0], { fill: true, backgroundColor: chartAlpha(c.series[0], .12), pointBackgroundColor: c.series[0] }),
+      ...(v.points.some(p => p.plan !== null) ? [set('Đã trả + còn lịch', p => p.plan, c.series[0], { borderDash: [6, 4], pointRadius: (t) => (t.dataIndex === v.points.length - 1 ? 4 : 0) })] : []),
+      set('Ngân sách', () => v.budget, c.text, { pointRadius: 0, borderWidth: 1.5 })] },
+    options: { ...base, interaction: { mode: 'index', intersect: false }, scales: axes(c, v.budget * 1.1),
+      plugins: { legend: { position: 'bottom', labels: { color: c.text, usePointStyle: false, boxWidth: 28, boxHeight: 0 } }, tooltip: { callbacks: { label: (t) => `${t.dataset.label}: ${spMoney(t.parsed.y)}` } } } },
+  }; }),
+  uiChart(fall, () => { const c = chartPalette(); return {
+    type: 'bar', plugins: [uiBarLabels(v.steps.map(x => srShort(x.value).replace(/\sđ$/, '')), c.text)],
+    data: { labels: v.steps.map(x => x.label.split(/, | (?=lịch$|ngân sách$)/)), datasets: [{ label: 'Số tiền (đồng)', data: v.steps.map(x => [x.lo, x.hi]), tableData: v.steps.map(x => x.value),
+      backgroundColor: [c.other, c.seq[3], c.seq[2], c.seq[1], c.deep], maxBarThickness: 56 }] },
+    options: { ...base, layout: { padding: { top: 18 } },      // every step carries its value: no y scale to read
+      scales: { x: { ticks: { color: c.axis, autoSkip: false, maxRotation: 0, font: { size: 11 } }, grid: { display: false } }, y: { display: false } },
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: (t) => spMoney(v.steps[t.dataIndex].value) } } } },
+  }; })];
+}
+
 function srDrawCash() {
   const el = $('#srCash'), cf = srState.report && srState.report.execution && srState.report.execution.cashflow;
   if (!el || !cf) return;
@@ -367,6 +446,7 @@ function srBodyHtml() {
       ] : []),
     ])}
     ${srOverHtml(overLines)}
+    ${srPlanHtml(r)}
     ${srStepsHtml()}
     ${spFold('Theo năm tài chính và nhà cung cấp', r.topVendors.length, `<div class="sr-two">
       <section class="panel"><div class="panel-title" role="heading" aria-level="2">Theo năm tài chính</div>
@@ -383,6 +463,7 @@ function srBodyHtml() {
 }
 
 function srRender() {
+  (srState.plan || []).forEach(h => h.destroy()); srState.plan = null;
   if (srState.cash) { srState.cash.destroy(); srState.cash = null; }
   if (srIsFirstTime()) {
     $('#spendMount').innerHTML = `<section class="panel">${uiEmpty('Chưa có Opex / Capex nào để tổng hợp. Nhập từ file Excel đang quản lý hoặc thêm từng khoản.',
@@ -391,6 +472,7 @@ function srRender() {
     const open = $$('#srBody details[data-fold][open]').map(d => d.dataset.fold);      // a filter change keeps the blocks in use open
     $('#spendMount').innerHTML = `${srVerdictHtml()}${uiPhoneFold(srFiltersHtml(), { active: srFilterLabels(srState.filters).length })}<div id="srBody">${srBodyHtml()}</div>`;
     open.forEach(k => { const d = $(`#srBody details[data-fold="${k}"]`); if (d) d.open = true; });
+    srDrawPlan();
     srDrawCash();
   }
   refreshIcons();

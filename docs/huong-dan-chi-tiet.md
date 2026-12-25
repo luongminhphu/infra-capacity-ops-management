@@ -1326,7 +1326,7 @@ lưu lịch sử vào cùng database và làm báo cáo thống kê theo cùng c
 
 | Trang | Nội dung |
 |---|---|
-| **Tổng quan backup** | Kết luận (Đạt / Cần theo dõi / Cần xử lý), 5 KPI, biểu đồ job theo ngày (thành công / một phần / lỗi + TB), nguyên nhân lỗi, client cần xử lý, phát hiện & khuyến nghị.; khối **Dung lượng backup theo máy chủ**: top 5 dung lượng lớn nhất và top 5 backup nhiều nhất, nút “Xem đủ top 50” sang trang Dung lượng. |
+| **Tổng quan backup** | Kết luận (Đạt / Cần theo dõi / Cần xử lý), *Job lỗi mỗi đêm backup* tách theo nguyên nhân (3 nhóm nhiều nhất + Khác, số trên cột là tổng lỗi; đêm = 12:00 đến trước 12:00 hôm sau), *Disk pool* (tối đa 4, xấu nhất trước, vạch đứng = ngưỡng dừng ghi), client cần xử lý, 5 KPI, nguyên nhân lỗi, khối gập *Mọi job và dung lượng theo đêm*, phát hiện & khuyến nghị; khối **Dung lượng backup theo máy chủ**: top 5 dung lượng lớn nhất và top 5 backup nhiều nhất, nút “Xem đủ top 50” sang trang Dung lượng. |
 | **Client & RPO** | Mỗi client: job gần nhất, lần thành công gần nhất, số giờ đã qua, số lần lỗi liên tiếp, đánh giá RPO. |
 | **Job backup** | Activity monitor đã lưu: lọc theo kết quả, loại job (backup / nhân bản DR / restore), client, policy, mã lỗi. |
 | **Độ phủ VM** | **Phạm vi cần backup** (chọn nhiều vCenter / cluster / host, ví dụ chỉ production) và đối chiếu VM đang chạy trong phạm vi với client NetBackup (tên VM, hostname guest, IP): VM chưa có backup / có job nhưng lỗi, lọc theo vCenter / cluster. |
@@ -3334,6 +3334,10 @@ chính duy nhất **Bước tiếp: …** dẫn thẳng tới việc cần làm 
 - **Danh sách**: mỗi hàng ghi “Bước n/N · tên bước”. Tổng quan ngân sách có khối **Theo bước**: số dòng đang dừng ở mỗi
   bước; bấm vào để mở danh sách đã lọc theo bước đó.
 - **Biểu đồ của Tổng quan ngân sách** (số lấy từ cùng báo cáo với PDF / Excel):
+  - *Luỹ kế đã trả và còn lịch*: nét liền = tiền đã trả cộng dồn; nét đứt = cộng thêm đợt chưa trả theo hạn (đợt quá hạn dồn vào kỳ kế
+    tiếp); đường ngang = ngân sách của các khoản đang lọc. Chỉ vẽ khi lịch phủ từ 20 % ngân sách.
+  - *Trừ dần từ ngân sách*: đã trả, còn lịch của hợp đồng đã ký, còn lịch của hợp đồng chưa ký, phần *Chưa có lịch* (hoặc *Vượt ngân sách*).
+    *Chưa có lịch* không phải tiền dư: khoản chưa khai đợt thanh toán vẫn nằm ở đây.
   - *Theo năm tài chính*: thanh nền = ngân sách (Opex + Capex), vạch dọc = lịch thanh toán, phần tô đậm = đã trả. Đã trả / lịch tính
     theo năm của khoản, không theo ngày trả.
   - *Dòng tiền theo tháng*: cột chồng đã trả · còn lịch của hợp đồng đã ký · còn lịch của hợp đồng chưa ký, theo ngày trả / ngày hạn của

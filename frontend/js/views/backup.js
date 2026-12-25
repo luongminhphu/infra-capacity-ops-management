@@ -354,6 +354,55 @@ const bkCauseTitle = (g) => `${g.title}${bkNum(g.items.length)} client, ${g.caus
 const bkServerParam = () => { const s = bkState().server; return s && s !== 'all' ? { server: s } : {}; };
 const bkClientLink = (n) => n ? `<a class="entity-link" href="${esc(`#/backup/clients?${new URLSearchParams({ client: n, ...bkServerParam() })}`)}" title="Mở client trong Client &amp; RPO">${esc(n)}</a>` : '—';
 
+/* Failed jobs per backup night by cause: the three biggest causes of the period in a fixed order (a cause keeps its colour when the
+   period changes little), the rest = "Khác". Pure; {title, series: [{label, data}], totals}. No byGroup (older pod): one "Lỗi" series. */
+const bkNightJobs = (d) => d.success + d.partial + d.failed;      // finished jobs; 0 = still running or no data
+const BK_GROUP_ORDER = ['client', 'storage', 'snapshot', 'data', 'window', 'config'];
+function bkFailView(daily, groups, night) {
+  const totals = daily.map(d => d.failed), max = Math.max(0, ...totals), seen = daily.filter(bkNightJobs).length;
+  // a night without any job is not a clean night
+  if (!max) return { title: seen ? `Không có job lỗi trong ${uiNumber(seen)} đêm có dữ liệu` : 'Chưa có dữ liệu job trong kỳ này', series: [], totals };
+  if (daily.some(d => !d.byGroup)) return { title: `Đêm ${night(daily[totals.lastIndexOf(max)].date)} lỗi nhiều nhất: ${uiNumber(max)} job`, series: [{ label: 'Lỗi', data: totals, other: true }], totals };
+  const sum = (g) => daily.reduce((n, d) => n + (d.byGroup[g] || 0), 0);
+  const label = (g) => (groups.find(x => x.group === g) || {}).short || 'Khác';
+  const top = BK_GROUP_ORDER.filter(sum).sort((a, b) => sum(b) - sum(a)).slice(0, 3).sort((a, b) => BK_GROUP_ORDER.indexOf(a) - BK_GROUP_ORDER.indexOf(b));
+  const series = top.map(g => ({ label: label(g), data: daily.map(d => d.byGroup[g] || 0) }));
+  const rest = daily.map((d, i) => totals[i] - top.reduce((n, g) => n + (d.byGroup[g] || 0), 0));
+  if (rest.some(Boolean)) series.push({ label: 'Khác', data: rest, other: true });
+  const worst = daily[totals.lastIndexOf(max)], [lead, next] = Object.keys(worst.byGroup).sort((a, b) => worst.byGroup[b] - worst.byGroup[a]);
+  const cause = worst.byGroup[lead] === worst.byGroup[next] ? '' : `, ${uiNumber(worst.byGroup[lead])} ${lead === 'other' ? 'chưa rõ nguyên nhân' : `do ${label(lead)}`}`;      // a tie names no cause
+  return { title: `Đêm ${night(worst.date)} lỗi nhiều nhất: ${uiNumber(max)} job${cause}`, series, totals };
+}
+
+/* Pools closest to trouble first (level, then days to the stop-writing mark); level and reason are the backend's. Every pool that
+   needs a look or was not measured is listed, healthy ones only up to `max`. */
+const bkPoolBlind = (p) => p.status === 'ok' && p.usedPct == null;      // the backend rates a pool without figures "ok"
+function bkPoolRows(pools, max = 4) {
+  const days = (p) => bkPoolValue(p, 'hwm'), blind = bkPoolBlind;
+  const text = (p) => (blind(p) ? 'chưa có số đo' : (p.status !== 'ok' && p.levelReason)
+    || (days(p) > 0 && days(p) < Infinity ? `còn ${uiNumber(days(p))} ngày tới ngưỡng dừng ghi` : (p.fill && p.fill.note) || ''));
+  const rows = pools.slice().sort((a, b) => uiLevelCmp(a.status, b.status) || blind(b) - blind(a) || (days(a) === days(b) ? (b.usedPct || 0) - (a.usedPct || 0) : days(a) - days(b)));
+  return rows.slice(0, Math.max(max, pools.filter(p => p.status !== 'ok' || blind(p)).length)).map(p => ({ ...p, text: text(p) }));
+}
+function bkPoolTitle(all, top) {
+  if (!top) return 'Disk pool';
+  const look = all.filter(p => p.status !== 'ok').length, blind = all.filter(bkPoolBlind).length;
+  if (look) return `${look > 1 ? `${fmtInt(look)} / ${fmtInt(all.length)} disk pool cần xem, gấp nhất ` : ''}${[top.name, top.text].filter(Boolean).join(': ')}`;
+  return [all.length > blind && `${fmtInt(all.length - blind)} disk pool an toàn`, blind && `${fmtInt(blind)} disk pool chưa có số đo`].filter(Boolean).join(', ');
+}
+function bkPoolCard(s) {
+  const all = s.storage || [], rows = bkPoolRows(all), top = rows[0], at = (v) => Math.max(0, Math.min(100, Number(v) || 0));
+  const bar = (p) => `<li><div class="bk-meter-head"><b>${esc(p.name)}</b><span><b class="num">${bkPct(p.usedPct, 0)}</b>${bkHwmPct(p) && ` / ngưỡng${bkHwmPct(p)}`}</span></div>
+      <div class="bar bk-meter" aria-hidden="true"><span style="width:${at(p.usedPct)}%"></span>${p.highWaterPct == null ? '' : `<i style="left:${at(p.highWaterPct)}%"></i>`}</div>
+      <div class="bk-meter-note">${bkPoolBlind(p) ? '' : uiLevelPill(p.status)}<span class="muted-sub">${esc(p.text)}</span></div></li>`;
+  return `<article class="card chart-card">
+        <div class="panel-head panel-head-tight"><div><div class="panel-title" role="heading" aria-level="2">${esc(bkPoolTitle(all, top))}</div>
+          <p class="panel-sub">% đã dùng của disk pool. Vạch đứng: ngưỡng dừng ghi.</p></div></div>
+        ${top ? `<ul class="bk-meters">${rows.map(bar).join('')}</ul>` : uiEmpty('Chưa có dữ liệu disk pool (cần quyền xem Storage).')}
+        ${top ? `<a class="inline-link" href="#/backup/storage" data-nav-link="bk-storage">${all.length > rows.length ? `Xem cả ${fmtInt(all.length)} disk pool` : 'Xem lưu trữ backup'}</a>` : ''}
+      </article>`;
+}
+
 function bkOverview(s) {
   const r = BK_READY[s.readiness];
   const needing = (s.clients || []).filter(c => c.status !== 'ok'), causes = bkCauses(needing);
@@ -388,9 +437,19 @@ function bkOverview(s) {
       <div class="table-scroll table-scroll-flat"><table class="data-table table-stack table-stack-inline" data-fold="3"><thead><tr><th>Client</th><th>IP</th><th>Thành công gần nhất</th><th>Kết quả lần cuối</th><th>Đánh giá</th></tr></thead>
       <tbody>${bkCells(crit, ['', 'IP', 'Thành công gần nhất', 'Kết quả lần cuối', 'Đánh giá']) || uiEmptyRow(5, 'Mọi client đều đạt.')}</tbody></table></div>
     </section>`;
-  // the list to act on comes before the numbers; phones: the nightly charts wait behind one row
-  const nightly = uiPhone() ? `<details class="panel bk-chart-fold"><summary>Kết quả job backup theo đêm (${fmtInt((s.daily || []).length)} đêm)</summary>${chart}</details>` : chart;
-  return `${bkVerdict(s, r)}${clientBox}${bkKpis(s)}${causeBox}${nightly}${typeof bkSizeOverview === 'function' ? bkSizeOverview(s) : ''}`;
+  const fail = bkFailView(s.daily || [], s.failureGroups || [], bkNightSpan);
+  const lead = `
+    <section class="chart-grid exec-chart-grid">
+      <article class="card chart-card">
+        <div class="panel-head panel-head-tight"><div><div class="panel-title" role="heading" aria-level="2">${esc(fail.title)}${bkOrgTag()}</div>
+          <p class="panel-sub">Số job lỗi mỗi đêm backup (${bkCutoff()}:00 đến trước ${bkCutoff()}:00 hôm sau), tách theo nguyên nhân. Trang <a href="#/backup/diagnose" data-nav-link="bk-diagnose">Chẩn đoán lỗi</a> tính theo ngày lịch nên số có thể khác.</p></div></div>
+        ${fail.series.length ? '<div class="chart-wrap"><canvas id="bkChartFail" role="img" aria-label="Số job lỗi mỗi đêm theo nguyên nhân"></canvas></div>' : ''}
+      </article>
+      ${bkPoolCard(s)}
+    </section>`;
+  // every job and the volume per night stay one click away: next to ~190 good jobs a night the failures cannot be read
+  const nightly = `<details class="panel bk-chart-fold"><summary>Mọi job và dung lượng theo đêm (${fmtInt((s.daily || []).length)} đêm)</summary>${chart}</details>`;
+  return `${bkVerdict(s, r)}${lead}${clientBox}${bkKpis(s)}${causeBox}${nightly}${typeof bkSizeOverview === 'function' ? bkSizeOverview(s) : ''}`;
 }
 
 /* Client & RPO as list → detail (pages/danh-sach.md): grouped by assessment, worst first; the detail pane
@@ -1129,7 +1188,7 @@ function renderBackupBody() {
   bkSyncUrl(st);
   body.querySelectorAll('input[data-tri="some"]').forEach(i => { i.indeterminate = true; });
   refreshIcons();
-  if (st.sub === 'overview') { bkChartDaily(s); if (typeof aiGate === 'function') aiGate(body); if (typeof homeVerdictInbox === 'function') homeVerdictInbox(body); }
+  if (st.sub === 'overview') { bkChartFail(s); bkChartDaily(s); if (typeof aiGate === 'function') aiGate(body); if (typeof homeVerdictInbox === 'function') homeVerdictInbox(body); }
   if (st.sub === 'clients') uiPhoneRows($('#bkClientList'));
   body.querySelectorAll('table.table-stack-inline[data-ph]').forEach(t => uiPhoneRows(t, Number(t.dataset.ph)));
   if (st.sub === 'coverage') { bindSortableHeaders('bkCovTable', 'bkCov', renderBackupBody); highlightSortHeaders('bkCovTable', 'bkCov'); }
@@ -1141,12 +1200,34 @@ function renderBackupBody() {
   if (st.sub === 'storage') bkBindStorageSort();
 }
 
+/* A night with no finished job says so under its date: still running (the last one) or no data. */
+const bkNightLabels = (daily) => daily.map((d, i) => (bkNightJobs(d) ? bkNightSpan(d.date) : [bkNightSpan(d.date), i === daily.length - 1 ? 'đang chạy' : 'không có job']));
+function bkChartFail(s) {
+  const el = $('#bkChartFail'); if (!el) return;
+  const v = bkFailView(s.daily, s.failureGroups || [], bkNightSpan), dense = s.daily.length > 14, max = Math.max(...v.totals);
+  bkState().charts.fail = uiChart(el, () => {
+    const c = chartPalette();
+    return {
+      type: 'bar', plugins: [uiBarLabels(v.totals.map(n => (n && (!dense || n === max) ? uiNumber(n) : '')), c.text)],
+      data: { labels: bkNightLabels(s.daily), datasets: v.series.map((x, i) => { const color = x.other ? c.other : c.series[i];
+        return { label: x.label, data: x.data, backgroundColor: color, borderColor: c.bg, borderWidth: { top: 1 }, maxBarThickness: 48, stack: 'f' }; }) },
+      options: { responsive: true, maintainAspectRatio: false, animation: false, layout: { padding: { top: 18 } }, interaction: { mode: 'index', intersect: false },
+        plugins: { legend: { position: 'bottom', labels: { color: c.text, boxWidth: 10 } },
+          tooltip: { callbacks: { footer: (t) => { const d = s.daily[t[0].dataIndex]; return `${uiNumber(d.failed)} lỗi / ${uiNumber(bkNightJobs(d))} job · ${uiNumber(d.partial)} thành công một phần`; } } } },
+        scales: { x: { stacked: true, ticks: { color: c.axis }, grid: { display: false } },
+          y: { stacked: true, beginAtZero: true, ticks: { color: c.axis, precision: 0, maxTicksLimit: 6 }, grid: { color: c.grid } } } },
+    };
+  });
+}
+
 function bkChartDaily(s) {
   const el = $('#bkChartDaily'); if (!el) return;
+  const fold = el.closest('details');
+  if (fold && !fold.open) { fold.addEventListener('toggle', () => bkChartDaily(s), { once: true }); return; }
   const c = chartPalette();
   // the last night is still running when nothing finished in it yet: say so instead of an empty column
-  const idle = (d, i) => i === s.daily.length - 1 && !(d.success || d.partial || d.failed);
-  const labels = s.daily.map((d, i) => idle(d, i) ? [bkNightSpan(d.date), 'đang chạy'] : bkNightSpan(d.date));
+  const idle = (d, i) => i === s.daily.length - 1 && !bkNightJobs(d);
+  const labels = bkNightLabels(s.daily);
   // Outcomes ARE statuses, so status colors are right here; TB moves to its own chart below the same x axis
   // (MASTER.md §8: one y axis per chart — the old version had job count and TB on two axes).
   bkState().charts.daily = uiChart(el, {
