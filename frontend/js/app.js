@@ -211,6 +211,7 @@ function renderPageTabs(route) {
   bar.classList.toggle('page-tabs-many', tabs.length > 2);
   bar.innerHTML = (tabs.length > 2 ? `<label class="page-tabs-pick"><span>Mục</span><select data-page-pick>${
     tabs.map(([id, , t]) => `<option value="${esc(id)}"${id === activeNavId ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>` : '') + tabs.map(tab).join('');
+  if (typeof homeApplyBadges === 'function') homeApplyBadges();
 }
 document.addEventListener('change', (e) => { if (e.target.matches('[data-page-pick]')) goPage(e.target.value); });
 /* G then a letter opens a page (within 1.5 s). Only pages the user can see are listed and answer. */

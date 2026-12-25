@@ -482,7 +482,7 @@ function homeCounts(items) {
     const p = per[entry] || (per[entry] = { n: 0, c: 0, b: 0 });
     p.n += 1; if (lvl === 'crit') p.c += 1; if (lvl === 'bad') p.b += 1;
   };
-  open.forEach(i => { const e = homeEntryOf(i); if (e) { bump(e, i.level); const by = per[e].by || (per[e].by = {}); by[i.sourceLabel] = (by[i.sourceLabel] || 0) + 1; } bump('home', i.level); });
+  open.forEach(i => { const e = homeEntryOf(i); if (i.page) bump(`tab:${i.page}`, i.level); if (e) { bump(e, i.level); const by = per[e].by || (per[e].by = {}); by[i.sourceLabel] = (by[i.sourceLabel] || 0) + 1; } bump('home', i.level); });
   return per;
 }
 
@@ -543,6 +543,14 @@ function homeApplyBadges() {
     const p = per[b.dataset.entry];
     // "Capacity 5" next to an all-safe Capacity page: the tooltip names what the 5 are (e.g. Nghẽn tài nguyên 5)
     put(b, 'nav-count', p, p && (p.tip ? `${phrase(p)}: ${p.tip}` : [phrase(p), ...Object.entries(p.by || {}).map(([s, n]) => `${s}: ${n} việc`)].join(' · ')));
+  });
+  $$('#pageTabs [data-nav-link]').forEach(b => {      // the tabs share out their entry's count
+    const p = per[`tab:${b.dataset.navLink}`];
+    put(b, 'nav-count', p, p && `${phrase(p)} đang mở trong Inbox`);
+  });
+  $$('#pageTabs [data-page-pick] option').forEach(o => {
+    const p = per[`tab:${o.value}`], t = o.dataset.label || (o.dataset.label = o.textContent);
+    o.textContent = p ? `${t} (${p.c ? `${fmtInt(p.c)} vượt ngưỡng / ` : ''}${fmtInt(p.n)})` : t;
   });
   $$('#rail .rail-item[data-group]').forEach(b => {
     const p = sum(MENU[+b.dataset.group].entries);

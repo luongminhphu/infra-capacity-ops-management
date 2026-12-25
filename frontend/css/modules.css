@@ -2533,3 +2533,39 @@ details.lic-editor[open] > summary{margin-bottom:var(--space-3);}
 /* "Chọn nhiều" stays where it was pressed when its companions appear. */
 .rpt-batch{margin-left:auto;justify-content:flex-end;}
 .rpt-batch>[data-rpt-batch="toggle"]{order:1;}
+
+/* UI10-0: shared pieces */
+.sim-tab .nav-count{margin-left:var(--space-2);}
+.ui-dirty .btn{margin-left:var(--space-2);}
+.ui-fold{flex:1 1 100%;}
+.ui-fold>summary{display:flex;align-items:center;gap:var(--space-2);min-height:44px;cursor:pointer;font-weight:var(--fw-semibold);}
+.ui-fold-n{font-size:var(--fs-caption);font-weight:var(--fw-medium);color:var(--text-secondary);}
+.ui-fold-body{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--space-2) var(--space-4);padding-bottom:var(--space-3);}
+[data-guard] input,[data-guard] select{scroll-margin-block:calc(96px + var(--tabbar-total, 0px));}
+
+/* UI10-1 */
+/* end UI10-1 */
+
+/* UI10-2 */
+/* end UI10-2 */
+
+/* UI10-3 */
+/* end UI10-3 */
+
+/* UI10-4 */
+/* end UI10-4 */
+
+/* UI10-5 */
+/* end UI10-5 */
+
+/* UI10-6 */
+/* end UI10-6 */
+
+/* UI10-7 */
+/* end UI10-7 */
+
+/* UI10-8 */
+/* end UI10-8 */
+
+/* UI10-9 */
+/* end UI10-9 */
