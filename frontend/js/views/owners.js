@@ -976,7 +976,8 @@ async function orBulk(kind) {
     : `Bỏ qua ${fmtInt(list.length)} đề xuất (${names})? Không khôi phục được.`, { okLabel: kind === 'accept' ? 'Tạo hệ thống' : 'Bỏ qua đề xuất' })) return;
   if (!await uiMayLeave()) return;
   const r = await uiRunMany(list, (p) => (kind === 'accept' ? api.owners.acceptProposal(p.id, { body: {} }) : api.owners.dismissProposal(p.id)),
-    { verb: kind === 'accept' ? 'Đã tạo' : 'Đã bỏ qua', noun: kind === 'accept' ? 'hệ thống' : 'đề xuất', name });
+    { verb: kind === 'accept' ? 'Đã tạo' : 'Đã bỏ qua', noun: kind === 'accept' ? 'hệ thống' : 'đề xuất', name,
+      progress: (n, all) => { const m = $('#orBulkMsg'); if (m) m.textContent = `Đang xử lý ${fmtInt(n)}/${fmtInt(all)}…`; } });
   orState.pick = new Set([...r.failed, ...picked.filter(p => !list.includes(p))].map(p => p.id));
   osState.list = null; osState.facets = null;
   await renderOwnerSettings();

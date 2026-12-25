@@ -40,11 +40,11 @@ const HOME_NEXT = {
   xcheck: 'Mở Đối soát dữ liệu, sửa nguồn sai hoặc bỏ qua có lý do.', asset: 'Đưa vào Kế hoạch năm sau hoặc gia hạn bảo hành.', system: 'Xem mức dùng và điều chỉnh hạn mức.',
   review: 'Quyết định thay owner hoặc nhắc trước khi kỳ đóng.', spend: 'Mở hồ sơ, hoàn tất việc trước hạn.', storage_blob: 'Khôi phục file từ bản sao lưu kho.', database: 'Kiểm tra cơ sở dữ liệu theo nội dung cảnh báo.',
 };
+const HOME_DATA_RISK = { backup: 'Nguy cơ mất dữ liệu', dr: 'Chưa chắc khôi phục được', storage: 'Lưu trữ có vấn đề', datastore: 'Lưu trữ có vấn đề', flex: 'Appliance backup có lỗi', hardware: 'Phần cứng lỗi' };
 /* Consequence order: malware, data loss, "cannot lose a host", faults, the rest. {n: rank, why: word shown on "Làm trước"}. */
 function homeRank(i) {
-  const text = `${i.title} ${i.detail}`;
-  if (i.source === 'endpoint' && /mã độc/i.test(text)) return /chưa xử lý/.test(text) ? { n: 0, why: 'Mã độc chưa xử lý' } : { n: 1, why: 'Có mã độc' };
-  if (['backup', 'dr', 'storage', 'datastore', 'flex', 'hardware'].includes(i.source)) return { n: 2, why: 'Nguy cơ mất dữ liệu' };
+  if (i.threat) return { n: 0, why: i.threat === 'malware' ? 'Mã độc chưa xử lý' : 'Cảnh báo bảo mật chưa xử lý' };
+  if (HOME_DATA_RISK[i.source]) return { n: 2, why: HOME_DATA_RISK[i.source] };
   if (i.source === 'headroom') return { n: 3, why: /mất 1 host/.test(i.title) ? 'Không chịu được mất 1 host' : 'Host vượt ngưỡng' };
   if (['capacity', 'runway'].includes(i.source)) return { n: 3, why: 'Thiếu tài nguyên' };
   if (['alarm', 'health', 'contention', 'guestdisk', 'endpoint', 'anomaly'].includes(i.source)) return { n: 4, why: 'Đang lỗi' };
@@ -375,7 +375,7 @@ ${picked.length ? `<span role="status">Đang chọn <b>${esc(fmtInt(picked.lengt
       </div>
       <div class="hm-detail" id="homeDetail" aria-live="polite"></div>
     </section>`;
-  if (typing) { $('#homeMount [data-home-q]').replaceWith(typing); if (hadFocus) typing.focus(); typing.value = homeState.q; }      // same node: typing (and its IME) goes on
+  if (typing) { $('#homeMount [data-home-q]').replaceWith(typing); if (hadFocus) typing.focus(); else typing.value = homeState.q; }      // same node: typing (and its IME) goes on
   homeRenderDetail();
   keep();
   if (deep && uiSheetMode()) homeOpenDetail(true);

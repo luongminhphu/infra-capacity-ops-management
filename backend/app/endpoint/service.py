@@ -68,6 +68,18 @@ def high_repeats(alerts, now: dt.datetime) -> Dict[str, int]:
     return out
 
 
+def threat_reason(alerts, repeats: int) -> str:
+    """Why these crit alerts of one endpoint need a person: "mã độc" only when Sophos files it as malware."""
+    live = [a for a in alerts if not is_blocked(a)]
+    if not live:
+        return f"{repeats} cảnh báo mức cao đã chặn trong {REPEAT_DAYS} ngày"
+    return "mã độc chưa xử lý" if any(is_malware(a) for a in live) else "cảnh báo mức cao chưa xử lý"
+
+
+def is_malware(a) -> bool:
+    return "malware" in (a.category or "").lower()
+
+
 PENDING = {"state": "pending", "reason": "Chờ lần dựng sổ CI kế tiếp", "matchedBy": [], "confidence": None, "candidates": [],
            "pinnedBy": None, "vm": None}
 MATCH_STATES = ("matched", "pinned", "ambiguous", "none", "workstation", "pending")
@@ -198,7 +210,7 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str
     since = now - dt.timedelta(days=30)
     ep_alerts = db.query(EpAlert).filter(EpAlert.source_key.in_(keys), EpAlert.raised_at >= since).all()      # no limit: the KPIs count all
     repeats = high_repeats(ep_alerts, now)
-    alerts, hot = [], set()                                                   # hot = endpoints with an unhandled threat
+    alerts, hot = [], {}                                                      # hot = endpoint → its crit alerts
     for a in ep_alerts:
         vm = matches.get((a.source_key, a.endpoint_id or ""), PENDING)["vm"]
         if not shown(vm):
@@ -207,10 +219,10 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str
                        "level": alert_level(a, repeats.get(a.endpoint_id or a.hostname or a.alert_id, 0)), "blocked": is_blocked(a),
                        "category": a.category, "type": a.type, "description": a.description, "hostname": a.hostname, "vm": vm})
         if alerts[-1]["level"] == "crit":
-            hot.add((a.source_key, a.endpoint_id))
+            hot.setdefault((a.source_key, a.endpoint_id), []).append(a)
     for r in rows:                                  # one severity per agent: an unhandled threat outranks its health
-        if (r["sourceKey"], r["endpointId"]) in hot:
-            r["level"], r["reason"] = "crit", "mã độc chưa xử lý"
+        if al := hot.get((r["sourceKey"], r["endpointId"])):
+            r["level"], r["reason"] = "crit", threat_reason(al, repeats.get(r["endpointId"], 0))
     alerts.sort(key=lambda a: a["at"] or "", reverse=True)
     alerts.sort(key=lambda a: LEVEL_RANK[a["level"]])                       # worst first, newest first inside a level
     # D14: the Sophos column of the compliance matrix is the one definition of "VM without Sophos"
@@ -288,8 +300,10 @@ def inbox_items(db: Session, now: Optional[dt.datetime] = None) -> List[Dict[str
                 logger.info("endpoint alert downgraded: id=%s, type=%s", a.alert_id, a.type)
         vm = matches_.get((al[0].source_key, al[0].endpoint_id or ""), PENDING)["vm"]
         host = al[0].hostname or ep
-        out.append(item("endpoint", worst, _key("ep", ep, worst, len(al)), f"{host}: {len(al)} cảnh báo Sophos trong 7 ngày",
+        live = [a for a, l in zip(al, lv) if l == "crit" and not is_blocked(a)]
+        # threat: how the home page ranks it (display only, not part of any key)
+        out.append({"threat": "malware" if any(is_malware(a) for a in live) else "open" if live else None, **item("endpoint", worst, _key("ep", ep, worst, len(al)), f"{host}: {len(al)} cảnh báo Sophos trong 7 ngày",
                         al[0].description or "", page="infra-endpoint", query=f"q={host}", alert_key=_key("ep", ep),
                         ci={"type": "vm", "key": vm["key"]} if vm else None,
-                        events=[_event(l, a.description or a.type or "", at=to_iso_utc(a.raised_at)) for a, l in zip(al, lv)]))
+                        events=[_event(l, a.description or a.type or "", at=to_iso_utc(a.raised_at)) for a, l in zip(al, lv)])})
     return out
