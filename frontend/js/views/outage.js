@@ -35,7 +35,7 @@ async function renderOutageView() {
   const mount = $('#outageMount');
   if (!mount) return;
   // back from another page through the menu (an address without targets): the last run of this visit, not an empty page
-  if (outState.last && !outParams().targets.length) history.replaceState(null, '', outState.last);
+  if (outState.last && !outParams().targets.length) uiReplaceHash(outState.last);
   const seq = ++outState.seq;
   const p = outParams();
   outState.targets = p.targets;
