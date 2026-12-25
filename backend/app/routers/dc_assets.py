@@ -424,7 +424,8 @@ def list_xlsx(request: Request, data: Dict[str, Any] = Body(...), user: User = D
     return attachment(out, f"ICO_Danh_sach_thiet_bi_{stamp()}.xlsx")
 
 
-def _inventory_form(request: Request, db: Session, user: User, data: Dict[str, Any], fmt: str) -> Dict[str, Any]:
+def _inventory_form(request: Request, db: Session, user: User, data: Dict[str, Any], fmt: str, make):
+    """`make(form, logo)` -> the file."""
     from ..report_dc_inventory import build
     try:
         ids = set(dc_assets.bulk_ids(data.get("ids"), MAX_LIST_ROWS))
@@ -440,24 +441,23 @@ def _inventory_form(request: Request, db: Session, user: User, data: Dict[str, A
     d = build(reg, ids, text("filters", 500), text("period", 120), date, user.display_name or user.username)
     if not d["rows"]:
         raise HTTPException(400, "Không có thiết bị đang dùng nào để kiểm kê.")
+    out = make(d, logo_data_url(db))
     _audit(request, db, user, "dc_assets.inventory_form.download", {"rows": d["rows"], "qty": d["qty"], "format": fmt, "filters": d["filters"]})
     db.commit()
-    return d
+    return attachment(out, f"Bien_ban_kiem_ke_DC_{stamp()}.{fmt}")
 
 
 @router.post("/inventory-form.pdf", summary="Tải PDF biên bản kiểm kê tài sản Data Center")
 def inventory_form_pdf(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """`ids` = the devices shown on the page, `filters` = its filter in words, `period` / `date` = the inventory round. Lines are read again here."""
     from ..report_dc_inventory import build_pdf
-    d = _inventory_form(request, db, user, data, "pdf")
-    return attachment(build_pdf(d, logo_data_url(db)), f"Bien_ban_kiem_ke_DC_{stamp()}.pdf")
+    return _inventory_form(request, db, user, data, "pdf", build_pdf)
 
 
 @router.post("/inventory-form.xlsx", summary="Tải Excel biên bản kiểm kê tài sản Data Center")
 def inventory_form_xlsx(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from ..excel_dc_inventory import build_xlsx
-    d = _inventory_form(request, db, user, data, "xlsx")
-    return attachment(workers.run(build_xlsx, d, logo_data_url(db)), f"Bien_ban_kiem_ke_DC_{stamp()}.xlsx")
+    return _inventory_form(request, db, user, data, "xlsx", lambda d, logo: workers.run(build_xlsx, d, logo))
 
 
 @router.get("/warranty-check", summary="Đối chiếu bảo hành Dell (OME) với Opex")

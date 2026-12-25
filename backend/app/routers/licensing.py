@@ -521,9 +521,8 @@ def report_pdf(vcenter: Optional[str] = Query(default="all"), cluster: Optional[
         snap_meta = _snap_meta(s)
     else:
         result, _ = _run_assess(db, vcenter, cluster, clusters, _sees_prices(user))
-    logo_data_url = data_access.logo_data_url(db)
     try:
-        pdf_bytes = report_license.build_license_pdf(result, logo_data_url=logo_data_url, prepared_by=preparedBy or user.username,
+        pdf_bytes = report_license.build_license_pdf(result, logo_data_url=data_access.logo_data_url(db), prepared_by=preparedBy or user.username,
                                                      snapshot=snap_meta)
     except Exception as exc:  # noqa: BLE001 — details go to the log, not to the client
         logger.exception("License PDF render failed")

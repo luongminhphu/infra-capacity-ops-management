@@ -9,11 +9,11 @@ from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.worksheet.pagebreak import Break
 
 from .excel_style import FAINT, MUTED, NAVY, SURFACE2, _fill, _fit_heights, _font, _print_setup, _widths, ext_cell, logo_image, to_bytes
-from .report_dc_inventory import (BLANKS, COLS, EXTRA_COLS, EXTRA_ROWS, EXTRA_TITLE, ISO_NOTE, OWNER, OWNER_NOTE, PARTIES, RESULTS, TITLE)
+from .report_dc_inventory import (BLANKS, COLS, EXTRA_COLS, EXTRA_ROWS, EXTRA_TITLE, ISO_NOTE, OWNER, OWNER_NOTE, PARTIES, QTY_AT, RESULT_AT, RESULTS, TITLE)
 
 N = len(COLS)
 WIDTHS = (6, 18, 20, 22, 19, 10, 20, 6, 13, 42)      # 176 characters: A4 landscape at SCALE %
-SCALE = 78
+SCALE = 75
 BOX = Border(*(Side(style="thin", color=FAINT),) * 4)
 EXTRA_AT = ((1, 2), (3, 3), (4, 5), (6, 6), (7, 8), (9, 10))      # columns of the sheet each EXTRA_COLS title covers
 SIGN_AT = ((1, 3), (4, 7), (8, 10))
@@ -79,13 +79,13 @@ def build_xlsx(d: Dict[str, Any], logo: Optional[str]) -> bytes:
                 c.font, c.border, c.alignment = font, BOX, CENTER if key in ("no", "site", "qty", None) and i < N else LEFT
         _fit_heights(ws, r - len(xs) + 1, r, {i: w - 3 for i, w in enumerate(WIDTHS, 1)})
         r += 1
-    last = r - 1
+    cells = f"{col(RESULT_AT)}{first}:{col(RESULT_AT)}{r - 1}"
     pick = DataValidation(type="list", formula1=f'"{",".join(RESULTS)}"', allow_blank=True, showErrorMessage=True, errorTitle="Kết quả", error=f"Chọn {', '.join(RESULTS)}.")
     ws.add_data_validation(pick)
-    pick.add(f"I{first}:I{last}")
-    _span(ws, r, 1, 7, "Tổng cộng", bold, Alignment(horizontal="right", vertical="center", indent=1), True)
-    for c in range(8, N + 1):
-        _span(ws, r, c, c, d["qty"] if c == 8 else None, bold, CENTER, True)
+    pick.add(cells)
+    _span(ws, r, 1, QTY_AT - 1, "Tổng cộng", bold, Alignment(horizontal="right", vertical="center", indent=1), True)
+    for c in range(QTY_AT, N + 1):
+        _span(ws, r, c, c, d["qty"] if c == QTY_AT else None, bold, CENTER, True)
     ws.row_dimensions[r].height = 20
 
     ws.row_breaks.append(Break(id=r))                 # what follows prints on one page of its own: the signatures are never cut
@@ -101,7 +101,6 @@ def build_xlsx(d: Dict[str, Any], logo: Optional[str]) -> bytes:
     _span(ws, r + 1, 1, N, box=True, align=Alignment(vertical="top", wrap_text=True, indent=1), last=r + 3)
     r += 5
     _span(ws, r, 1, N, d["confirm"])
-    cells = f"I{first}:I{last}"
     counts = [*((x, f'COUNTIF({cells},"{x}")') for x in RESULTS), ("Chưa kiểm", f"{d['rows']}-COUNTA({cells})")]
     _span(ws, r + 1, 1, N, None, bold)
     ws.cell(r + 1, 1, "=" + '&"      "&'.join(f'"{label}: "&({f})' for label, f in counts))

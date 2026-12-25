@@ -7,7 +7,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border
 from openpyxl.utils import get_column_letter as col
 
-from .dc_assets import COVER_TEXT, EXIT_DONE, HW_STATE_TEXT, KEEP_DECISIONS, age_text, cover_of
+from .dc_assets import COVER_TEXT, EXIT_DONE, HW_STATE_TEXT, KEEP_DECISIONS, age_text, cover_of, row_name
 from .excel_style import (CRIT, MUTED, NAVY, OK, SURFACE2, WARN, _fill, _fit_heights, _font, _grid, _print_setup, _section, _sheet_title, _tile,
                           _widths, _write_rows, ext_cell, iso_date as _d, thin, to_bytes)
 from .pdf_kit import vn
@@ -90,7 +90,7 @@ def _overview(ws, d: Dict[str, Any], live: List[Dict[str, Any]]) -> None:
 
 def _devices(ws, d: Dict[str, Any]) -> None:
     # (title, width, value, number format)
-    cols = [("STT", 6, None, None), ("Mã tài sản", 18, "assetTag", None), ("Thiết bị", 24, lambda x: x["deviceId"] or x["assetTag"] or x["serial"] or f"#{x['id']}", None), ("Nhóm", 14, "categoryLabel", None),
+    cols = [("STT", 6, None, None), ("Mã tài sản", 18, "assetTag", None), ("Thiết bị", 24, row_name, None), ("Nhóm", 14, "categoryLabel", None),
             ("Loại thiết bị", 17, "kindName", None), ("Hãng", 15, "brand", None), ("Model", 24, "model", None), ("Serial", 19, "serial", None), ("Số lượng", 10, lambda x: x["qty"] or 1, None),
             ("Chức năng", 24, "business", None), ("Môi trường", 11, "env", None), ("Site", 8, "siteCode", None), ("Vị trí", 18, "location", None), ("Tủ rack", 20, "rackText", None),
             ("Đưa vào dùng", 12, lambda x: _d(x["acquiredOn"]), "dd/mm/yyyy"), ("Tuổi (năm)", 9, lambda x: None if x["ageMonths"] is None or x["removed"] or x["component"] else x["ageMonths"] / 12, "0.0"),

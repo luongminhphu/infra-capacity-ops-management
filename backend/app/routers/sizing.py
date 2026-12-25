@@ -211,9 +211,7 @@ def sizing_pdf(payload: SizingPayload, user: User = Depends(get_current_user), d
     vms, params, profiles = _inputs(payload)
     if not vms or not any(v.qty > 0 for v in vms):
         raise HTTPException(status_code=422, detail="Danh sách VM trống — không có gì để lập đề xuất.")
-    logo_data_url = _override_logo(payload.logoDataUrl)
-    if logo_data_url is None:
-        logo_data_url = data_access.logo_data_url(db)
+    logo_data_url = _override_logo(payload.logoDataUrl) or data_access.logo_data_url(db)
     existing = [e.model_dump() for e in (payload.existing or [])][:20]
     try:
         pdf_bytes = report_sizing.build_sizing_pdf(vms, params, profiles, existing=existing, policy_txt=payload.policyText,
@@ -377,9 +375,7 @@ def sizing_export(payload: SizingPayload, user: User = Depends(get_current_user)
     from .. import excel_sizing
 
     result = _build(payload)
-    logo = _override_logo(payload.logoDataUrl)
-    if logo is None:
-        logo = data_access.logo_data_url(db)
+    logo = _override_logo(payload.logoDataUrl) or data_access.logo_data_url(db)
     meta = {"customerName": payload.customerName, "preparedOrg": payload.preparedOrg, "preparedBy": payload.preparedBy,
             "documentCode": payload.documentCode, "logoDataUrl": logo}
     vms = [v.model_dump() for v in payload.vms]

@@ -14,7 +14,7 @@ from app.models import AuditLog, DcAsset
 from pdf_fill import page_fill
 from test_dc_catalog import _add
 from test_racks_api import clean  # noqa: F401,F811  (fixture)
-from test_spend_opex import _login, admin, app_  # noqa: F401,F811  (fixtures)
+from test_spend_opex import admin, app_  # noqa: F401,F811  (fixtures)
 
 URL = "/api/assets/dc/inventory-form."
 
@@ -61,11 +61,19 @@ def test_pdf_pages_are_full_and_the_signatures_stay_whole(n):
         assert doc.pages[0].width > doc.pages[0].height
     fill = page_fill(pdf, form.TOP_MM, form.BOTTOM_MM)
     assert min(fill[:-1] or fill) >= 0.85, fill
-    assert all(p in pages[-1] for p in (*form.PARTIES, "Họ tên:", "Ba bên xác nhận")) and not any("Ba bên" in p for p in pages[:-1])
+    assert all(p in pages[-1] for p in (*form.PARTIES, "Họ tên:", "Ba bên xác nhận", "tính đến 26/12/2026")) and not any("Ba bên" in p for p in pages[:-1])
     for text in pages:
         if "DC-ROW" in text or "dev-" in text:
             assert "STT" in text and "Ghi chú" in text                                       # the header row is on every page of the list
         assert not text.strip().splitlines()[-2].startswith("Địa điểm")                      # a site heading never ends a page
+
+
+def test_tall_rows_do_not_push_the_signatures_to_a_page_of_their_own():
+    tall = {"rackId": None, "siteFrom": "device", "location": "Kho thiết bị dự phòng tầng hầm B2 cạnh phòng điện, kệ số 4 ngăn dưới cùng bên trái " * 2, "model": "PowerEdge R760xs " * 4}
+    items = [_item(i, uStart=i, model="PowerEdge R760") for i in range(1, 19)] + [_item(i, **tall) for i in range(19, 22)]
+    d = _build(items)
+    with pdfplumber.open(io.BytesIO(form.build_pdf(d, None))) as doc, pdfplumber.open(io.BytesIO(form.html_to_pdf_bytes(form.render_html(d, None)))) as plain:
+        assert len(doc.pages) == len(plain.pages) and all(p in doc.pages[-1].extract_text() for p in form.PARTIES)
 
 
 def test_html_is_escaped_and_blank_fields_are_dotted():

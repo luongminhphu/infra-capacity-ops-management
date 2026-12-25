@@ -1,13 +1,3 @@
-# Challenges: KK
-Gate 1 (fable-critic, 26/12): PASS WITH CONCERNS, không Blocker.
-- F1 [Major] lấp trang bằng bảng "ngoài sổ" có vùng chết → Accepted: chỉ khung ký không ngắt, lấp bằng dòng kẻ ở Kết luận.
-- F2 [Major] biên bản không nói phạm vi thật → Accepted: N trên T, *Kiểm kê một phần*, nhắc ở khung ký, 409 khi id mất.
-- F3 [Major] con thiếu cha, nhóm bị cắt → Accepted: khoá nhóm / địa điểm của con theo cha lấy từ sổ đầy đủ; test tập dòng = ids trừ thanh lý.
-- F4 [Major] test_pdf_fill → Accepted: thêm variant + lề, chạy test slow trước khi merge.
-- F5 [Minor] COUNTIF 0 khi chưa điền → Accepted: ô Chưa kiểm. F6 [Minor] tủ xếp theo số tự nhiên, commit logo riêng → Accepted; tổng SL gồm cả thành phần, ghi "trong đó N thành phần".
-- Q1 biên bản một trang → lấp bằng dòng kẻ Kết luận. Q2 archive → False.
-
----
 # Challenges — LK-1
 Gate 1 (fable-critic, 25/12): PASS WITH CONCERNS.
 - C-01 [Blocker] `locate` so hai số khác nghĩa / khác cửa sổ → Accepted: D6 viết lại, đọc thêm `san_` / `queue_` / `qos_`; đã đối chiếu SDK, đúng như phản biện.

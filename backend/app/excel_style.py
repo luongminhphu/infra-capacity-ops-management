@@ -9,7 +9,9 @@ text that starts with + - @ (or a tab / CR) when it is re-parsed. Text from vCen
 goes through `guard_formula` / `ext_cell` (or `_write_rows`, which uses it) and stays plain text.
 Formulas the code builds itself (SUM, IFERROR…) are either written directly with ws.cell, or wrapped
 in `Formula(...)` when they pass through `_write_rows`."""
+import base64
 import datetime as _dt
+import io
 from copy import copy
 from typing import Any, Dict, List, Optional
 
@@ -321,8 +323,6 @@ def logo_image(data_url: Optional[str], max_h: int = 46):
     if "svg" in mime:
         return None  # Excel/openpyxl cannot embed SVG
     try:
-        import base64
-        import io
         from openpyxl.drawing.image import Image as XLImage
         from PIL import Image as PILImage
         raw = base64.b64decode(data_url.split(",", 1)[1])
