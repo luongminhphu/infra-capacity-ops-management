@@ -973,7 +973,7 @@ def css_text(text: str) -> str:
     """User text inside a CSS string (@page header): quotes / backslash, and `<` `>` + newlines as CSS hex escapes so `</style>` in a
     customer name cannot leave the <style> element (SEC2-07)."""
     out = str(text or "").replace("\\", "\\\\").replace('"', '\\"')
-    for ch, rep_ in (("<", "\\3C "), (">", "\\3E "), ("\n", " "), ("\r", " ")):
+    for ch, rep_ in (("<", "\\3C "), (">", "\\3E "), ("\n", " "), ("\r", " "), ("\f", " ")):
         out = out.replace(ch, rep_)
     return out
 
