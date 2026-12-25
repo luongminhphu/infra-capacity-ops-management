@@ -196,6 +196,10 @@ def test_email_partial_delivery_is_not_repeated(monkeypatch):
         notify.send_email(NS(), ch, [line("a@corp.example"), line("b@corp.example")])
     assert got == ["it@corp.example", "a@corp.example", "b@corp.example"]
     got.clear()
+    ls = [line("a@corp.example"), line("b@corp.example")]
+    with pytest.raises(notify.PartialDelivery) as e:         # owners only: b@ got nothing, so only that line is retried
+        notify.send_email(NS(), NS(recipients="", include_owner=True), ls)
+    assert e.value.unreached == ls[1:]
     with pytest.raises(NotifyError) as e:                    # nothing went out → a plain failure, retried
         notify.send_email(NS(), NS(recipients="b@corp.example", include_owner=False), [line("o")])
     assert not isinstance(e.value, notify.PartialDelivery)

@@ -1,21 +1,25 @@
 # Mục tiêu
-PQ: admin gán vai trò cho từng tài khoản và chỉnh ma trận vai trò × nhóm tính năng trên giao diện. Người dùng chỉ thấy mục giao diện thuộc quyền của mình; máy chủ từ chối phần còn lại, kể cả đường vòng (Inbox, tìm kiếm, thẻ, báo cáo, Kho báo cáo, Hỏi ICO). Chủ sản phẩm chốt 25/12/2026 19:00 (ma trận) và 19:16 (chỉ xem mục được phân quyền). Merge CHỜ DUYỆT RIÊNG.
+NH: mọi ngày hết hạn ICO đã lưu (Opex, quyền sử dụng license, bảo hành Dell từ OME, key vSphere) được nhắc qua kênh Discord / Teams / email sẵn có, một tin gộp mỗi kênh; khoản không cần gia hạn thì bỏ qua nhắc vĩnh viễn. Chủ sản phẩm yêu cầu 25/12/2026 19:07 và 19:11. Merge CHỜ DUYỆT.
 # Ngoài phạm vi
-Cách đăng nhập; tự tạo vai trò; quyền theo vCenter / cluster; 4 mức Chi phí, cờ `owner_admin`, phạm vi cổng Owner; MCP (vẫn chỉ admin).
+Nơi nhập mới; API mới tới hãng (Pure1, WatchGuard Cloud, Microsoft Graph); mốc nhắc riêng từng khoản / từng loại; đổi giao diện trang Điều hành, Capacity (PR #439).
 # Ràng buộc & quyết định
-- D1 `users.app_role` (additive, NOT NULL DEFAULT 'engineer', CHECK) + `app_role_source`; `is_admin` luôn thắng. Bảng `role_permission` chỉ giữ ô khác mặc định; mặc định ở `access/__init__.py`.
-- D2 Một chỗ quyết: `access.level(user, area)` → none / view / edit; vai / nhóm / mức lạ = từ chối. Ma trận đọc một lần mỗi phiên DB, đổi là có hiệu lực ở request kế tiếp trên mọi pod.
-- D3 Route → nhóm qua tag, ngoại lệ theo đường dẫn (`access/routes.py`): một nhóm, tuple (một trong), frozenset (tất cả), ALWAYS, hoặc "settings". Không khai = đóng, có test.
-- D4 `get_current_user` kiểm Xem; `require_operate` kiểm Thao tác ở route ghi nghiệp vụ. Việc chạm hệ thống thật (đồng bộ, dò NetBackup, quét datastore) và cấu hình giữ `require_admin`.
-- D5 `owner_admin` = Thao tác ở Hệ thống & Owner + cửa sổ bảo trì (`require_windows`), như trước.
-- D6 Dữ liệu gộp nhiều nhóm: khối bị chặn trả `None`; tên + IP của VM là định danh, hiện ở mọi nơi. Trang ghép có chủ ý (điểm sức khoẻ, ransomware, kiểm tra trước thay đổi, báo cáo tháng, sự cố, liên thông) tính theo nhóm của chính trang.
-- D7 `/api/auth/me` trả `role`, `areas`; `PAGES[].area` quyết định menu / tab; `uiCan` / `uiCanEdit` cho khối và nút.
-- D8 `GET` / `PUT /api/admin/roles` (`expect` → 409 khi người khác vừa sửa), `PUT /api/admin/users/{id}/app-role`; có audit. Entra: `ENTRA_<VAI>_ROLES`; thu role → `finance`.
-- D9 Tiền: tổng Opex / Capex (`basis`) cần Chi phí ≥ Xem; đơn giá license cần thêm hoặc Thao tác ở License.
-- Uỷ quyền: 25/12/2026 20:00 chủ sản phẩm duyệt tự merge PR của PQ vào main sau khi kiểm chứng xong.
+- D1 Dùng lại vòng `reminders.run`, mốc / giờ / kênh sẵn có; module Chi phí tắt thì không nhắc.
+- D2 `spend/renewals.py::due` là nơi đọc duy nhất cho nhắc hạn và Lịch hạn; chỉ đọc DB, chỉ nguồn còn cấu hình, key vSphere đang dùng, entitlement `owned`.
+- D3 Máy Dell có Opex bảo hành (chưa ngừng) kết thúc cùng ngày hoặc sau thì không nhắc theo Dell.
+- D4 `renewal_reminder_log` (UNIQUE nguồn + ref + ngày hết hạn + mốc + kênh) cho ba nguồn mới và tin quá hạn; mốc Opex giữ ở `spend_reminder_log`.
+- D5 Quá hạn: một tin, mốc 0, chỉ khi quá ≤ 30 ngày; không áp dụng cho Dell (ca WCRT ở nguồn `asset` đã báo).
+- D6 Bảo hành Dell cùng ngày gộp một dòng khi gửi; log theo từng service tag.
+- D7 Không gửi key vSphere, chỉ 5 ký tự cuối.
+- D8 Kênh email chỉ gửi người phụ trách mà dòng không có email phụ trách: báo lỗi, không ghi đã gửi. Teams / Slack / Telegram chia tin dài như Discord.
+- D9 Bỏ qua nhắc: bảng `renewal_mute` (nguồn + ref, không theo ngày), quyền Opex = Biên tập Chi phí, license / vSphere = Thao tác License, Dell = Thao tác Data Center; thiết bị *Không mua bảo hành* hoặc đã rời DC tự im; Opex bảo hành chỉ im khi mọi thiết bị đều vậy. Tắt tin gửi kênh + mục Inbox hết hạn; ca đối soát bảo hành và ngày trên trang chi tiết giữ nguyên.
 # Tiêu chí hoàn thành (kiểm chứng được)
-- [x] `tests/test_access.py`: mặc định, mọi route đã khai, kỹ thuật = quyền cũ, từ chối thật theo vai, khối bị chặn = None, tiền, Kho báo cáo, sửa ma trận, Entra
-- [x] Dùng thử 5 vai trò trên trình duyệt ở 1440 + 390 px: không 403 / 500 / lỗi JS ở trang được phép
-- [x] pytest toàn bộ, pyflakes, node --check, ui_audit, Gate 2, /simplify, /security-review
+- [x] Test: mốc 90 / 60 / 30, chạy lại không gửi thêm, quá hạn một tin, kênh lỗi không chặn kênh khác, D3, D9 và quyền; không có lời gọi mạng
+- [x] pytest toàn bộ, pyflakes, node --check, ui_audit 1440 + 390, Gate 2, /simplify, /security-review
+# Task
+| ID | Mô tả | Rủi ro | Trạng thái |
+|---|---|---|---|
+| T-00 | Bảng + `renewals.py` | Cao | done |
+| T-01 | Gửi: `reminders.py`, `notify.py`, nhật ký ở Cài đặt, test | Cao | done |
+| T-02 | Lịch hạn, bỏ qua nhắc (API, Inbox, giao diện), sao lưu cấu hình, tài liệu, test | Cao | done |
 # Hoãn
-- Tự tạo vai trò, quyền theo vCenter / cluster: khi có nhu cầu thật.
+Xem mục NH trong HISTORY.md.

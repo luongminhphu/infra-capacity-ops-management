@@ -5,6 +5,11 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
+## NH — Nhắc gia hạn mọi nguồn + Bỏ qua nhắc (#440, 25/12/2026)
+**M** Nhắc trước hạn cho Opex, license đã khai, key vSphere, bảo hành Dell qua Discord / Teams / Slack / Telegram / email; khoản không gia hạn thì *Bỏ qua nhắc* vĩnh viễn (chủ sản phẩm 25/12 19:07 và 19:11).
+**QĐ** `spend/renewals.py::due` là nơi đọc hạn cho tin nhắc và Lịch hạn; nguồn mới + tin quá hạn ghi ở `renewal_reminder_log`, mốc Opex giữ ở `spend_reminder_log`; quá hạn một tin khi ≤ 30 ngày (trừ Dell); máy Dell có Opex phủ thì nhắc theo Opex; `renewal_mute` theo nguồn + ref, không theo ngày; thiết bị *Không mua bảo hành* / đã rời DC tự im; không tắt ca đối soát bảo hành; tin nhiều phần: chỉ dòng chưa ai nhận được gửi lại; xoá đối tượng thì gọi `renewals.forget`.
+**Mở** (1) bỏ qua hàng loạt nhiều máy một lần: khi chủ sản phẩm thấy bấm từng máy quá lâu; (2) Opex bảo hành tự im vẫn *Đang hiệu lực* và có thể vào Kế hoạch năm sau: cần chủ sản phẩm chọn; (3) `ops_alerts.TEAMS_LIMIT` 12.000 ký tự có thể vượt 28 KB của Teams, gộp bộ chia tin về `shared/webhook.py`; (4) hoàn tác nhập Excel chỉ xét `spend_reminder_log`; (5) chưa thử với webhook, vCenter, OME thật.
+
 ## PQ — Ma trận phân quyền vai trò × nhóm tính năng (25/12/2026)
 **M** Mỗi tài khoản có một vai trò (Vận hành, Kỹ thuật, Kiểm toán, Tài chính), admin chỉnh ma trận trên giao diện; không có quyền thì không thấy mục đó trên trang và máy chủ từ chối (chủ sản phẩm chốt 25/12 19:00 và 19:16).
 **QĐ** một chỗ quyết `access.level`; route → nhóm theo tag / đường dẫn ở `access/routes.py`, không khai thì đóng; `get_current_user` kiểm Xem, `require_operate` kiểm Thao tác; khối của nhóm bị chặn trả `None` (không trả danh sách rỗng); bảng chỉ lưu ô khác mặc định; tài khoản cũ = `engineer` = quyền cũ, trừ tổng Opex / Capex và đơn giá license cần vai Chi phí; thu app role Entra thì về `finance`; việc chạm hệ thống thật và cấu hình vẫn chỉ admin; bản tin email / kênh cảnh báo do admin chọn người nhận, ngoài ma trận.

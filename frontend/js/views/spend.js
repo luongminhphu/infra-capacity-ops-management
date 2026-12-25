@@ -992,8 +992,10 @@ async function spOpenDetail(code, focus) {
   // planned: confirming is the step (the approver's primary); the wizard step it hides stays reachable below
   const cmd = it.status === 'planned' ? { label: 'Xác nhận', role: 'approver' } : null;
   const nx = spNext(it.workflow), headNx = cmd ? null : nx, head = spWfHead(it.workflow, cmd);
+  const canMute = spCan('editor') && it.status === 'active' && (!it.muted || it.muted.by);
   const body = `
     ${spFlowHtml(it.workflow)}
+    ${it.muted ? uiNote(agMutedText(it.muted, it.endDate)) : ''}
     ${it.status === 'active' && !it.notStarted ? `<div class="sp-detail-head">${spPill(it.tone, `${it.displayLabel} · ${it.daysLeft < 0 ? `quá ${-it.daysLeft} ngày` : it.daysLeft === 0 ? 'hôm nay' : `còn ${it.daysLeft} ngày`}`)}</div>`
       : !it.notStarted && (head.done || it.workflow && it.workflow.terminal) ? '' : `<div class="sp-detail-head">${spStatus(it.notStarted && it.tone === 'ok' ? 'na' : it.tone, it.displayLabel)}</div>`}
     <dl class="sp-dl">
@@ -1037,6 +1039,7 @@ async function spOpenDetail(code, focus) {
     ],
     more: [
       spCan('editor') && ['planned', 'active'].includes(it.status) && { attr: 'id="spStop"', label: 'Ngừng' },
+      canMute && { attr: 'id="spMute"', label: it.muted ? 'Nhắc lại' : 'Bỏ qua nhắc' },
       spCan('editor') && { attr: 'id="spClone"', label: 'Nhân bản' },
       spCan('admin') && { attr: 'id="spDelete"', label: 'Xoá', danger: true },
     ] });
@@ -1089,6 +1092,13 @@ async function spOpenDetail(code, focus) {
   spOnce('#spReactivate', command(api.spend.reactivateOpex, 'Đã kích hoạt lại'));
   spOnce('#spStop', async () => spOpenStop(it));
   spOnce('#spEdit', async () => spOpenForm(it));
+  spOnce('#spMute', async () => {
+    const on = !it.muted;
+    const reason = on ? await agAskReason(it.code) : '';
+    if (reason === null) return;
+    try { await api.home.muteRenewal({ body: { source: 'opex', ref: String(it.id), muted: on, reason: reason || undefined } }); await spOpenDetail(it.code); spMsg(`${on ? 'Đã bỏ qua nhắc' : 'Đã bật nhắc lại'} ${it.code}`, true); }
+    catch (err) { spMsg(err.message); }
+  });
   spOnce('#spClone', async () => spOpenForm(null, spCloneOf(it, spState.meta), it));
   spOnce('#spRenew', async () => spOpenRenew(it));
   spOnce('#spWorkspace', async () => spOpenWorkspace('opex', it.code));
