@@ -34,6 +34,7 @@ hợp đồng), cùng nhóm **Hệ thống** (báo cáo, cài đặt). Tính nă
 | Tài sản & Tuân thủ | **Trung tâm dữ liệu** (DX-1) | Tổng quan · Sơ đồ & tủ · Thiết bị · Máy chủ · Giữ chỗ |
 | | **Hệ thống & Owner** | Hệ thống · VM chưa có owner · Chi phí theo hệ thống (showback) · Dọn rác hệ thống |
 | | **Bảo mật & tuân thủ** | Lệch cấu hình (baseline) · Vòng đời & bản vá (EoGS, VMSA, chứng chỉ TLS) · Quyền quản trị vCenter · Agent tiêu chuẩn (ma trận VM × agent, miễn trừ, agent không khớp VM) · Bảo vệ endpoint (Sophos) · Sẵn sàng ransomware |
+| | **ISO 27001** | Tổng quan · Biện pháp (bằng chứng theo kỳ, chỗ còn thiếu, xuất gói) |
 | Tài chính | **Ngân sách** | Tổng quan ngân sách · Opex · Capex · Ngân sách năm sau |
 | | **Mua sắm** | Nhà cung cấp · So sánh báo giá · Mẫu báo giá đã học · Tờ trình · Quản lý dự án (dự án IT + cải tạo văn phòng) |
 | | **Giải pháp & báo giá** | Chuẩn hoá BOM · Báo giá hãng · Phương án giải pháp (pre-sale: quote của hãng ở dạng chuẩn, phương án A / B / C kiểm đủ / thiếu host) |
@@ -436,7 +437,7 @@ Mọi file xuất của app ở một chỗ, chia theo nhóm. Ngoài các báo c
 | Quy hoạch | Dự phóng tăng trưởng (PDF), Tổng kết năm & nhu cầu năm sau (PDF, Excel), **Đối soát VM cấp mới** (PDF, Excel; chọn tháng đóng phiếu), Sizing (PDF đầy đủ / bản đề xuất 2–4 trang, Excel, mẫu nhập) |
 | License & kiểm kê | Tổng quan license (PDF), đánh giá license, cấu hình host, HĐH guest (Excel); **Tổng hợp tài sản & license** (PDF + Excel, mới), **Danh sách thiết bị Data Center** đang lọc (Excel, lối tắt *Mở trang*), **Biên bản kiểm kê tài sản Data Center** (PDF + Excel, lối tắt *Mở trang*), **Thiết bị Data Center dùng từ 5 năm** (PDF + Excel), **Liên thông dữ liệu thiết bị DC** (Excel), **Rack & điện: U trống, công suất** (PDF + Excel), **Bản vẽ mặt tủ: mỗi tủ một trang** (PDF), **Danh mục thiết bị: tuổi, bảo hành** (PDF + Excel) |
 | Backup & DR | Báo cáo Backup Điều hành + Kỹ thuật (PDF), thống kê backup (Excel) — thẻ Kỹ thuật có tuỳ chọn *Policy giả định chuyển ra NAS* (tên policy, cách nhau dấu phẩy) áp cho cả ba file Backup, Chẩn đoán lỗi backup (PDF + Excel, ngày hôm nay; nút *Mở trang*), Flex Appliance (PDF + Excel; nút *Mở trang*), Khôi phục & DR (PDF + Excel), **Mô phỏng sự cố** (PDF + Excel; nút *Mở trang* tới Quy hoạch → Mô phỏng sự cố) |
-| **Bằng chứng ISO 27001** (chỉ admin) | **Gói bằng chứng ISO 27001** theo kỳ (.zip) và **PDF tổng hợp** của gói |
+| **Bằng chứng ISO 27001** (quyền Kiểm toán; nút *Mở trang* tới ISO 27001) | **Gói bằng chứng ISO 27001** theo kỳ (.zip) và **PDF tổng hợp** của gói |
 | Tài chính | Tổng quan ngân sách (PDF + Excel); **Danh mục dự án** (Excel, lọc loại / trạng thái); **Báo cáo theo hồ sơ**: lối tắt tới Ngân sách năm sau (Excel kế hoạch, **Tờ trình mua sắm PDF** — bìa, dự toán theo hạng mục, lý do bằng số, gợi ý giá + nguồn, phụ lục BOM host và danh sách thiết bị — và **Excel hồ sơ**: BOM × số host, Dự toán, Thiết bị; `GET /api/spend/plans/{id}/dossier.pdf`, `/dossier-bom.xlsx`, quyền xem Ngân sách), Hồ sơ dự án, Báo giá, BOM, Báo giá hãng, Phương án & TCO — mỗi hồ sơ xuất từ trang của nó |
 
 - **Quy tắc:** tính năng nào có báo cáo (PDF / Excel / CSV) thì báo cáo đó cũng có ở đây. Báo cáo của một hồ sơ (kế hoạch, cải tạo,
@@ -2751,27 +2752,43 @@ Chỉ đọc dữ liệu đã đồng bộ (vCenter, backup, showback), không t
 - **Giới hạn:** VM chỉ tính theo datastore chính; máy chủ NetBackup, VCSA và hạ tầng ngoài mục tiêu coi là không bị tắt; không mô phỏng DRS / affinity;
   chi phí là showback, không phải thiệt hại kinh doanh. Bộ lọc Owner trên thanh trên thu hẹp kết quả về VM trong phạm vi; cổng Owner không dùng trang này.
 
-### Gói bằng chứng ISO 27001 (Báo cáo → Trung tâm báo cáo → Bằng chứng ISO 27001, admin)
+### ISO 27001 và gói bằng chứng (Tài sản & Tuân thủ → ISO 27001, `#/iso`; nhóm quyền *Kiểm toán*)
 
-- Chọn **kỳ** `YYYY-Qn` (quý) hoặc `YYYY` (năm); để trống = quý trước. `GET /api/evidence/iso27001.zip?period=` (chỉ admin) trả
-  một file .zip mở được trên máy không có ICO:
-  - `00_Tong_hop.pdf`: mục lục, từng control với chỉ số chính và danh sách file kèm SHA-256;
-  - mỗi control một thư mục, file lấy từ báo cáo sẵn có (không tính lại):
-    - **A.5.24 – A.5.27**: Sự cố hạ tầng mở trong kỳ + thay đổi vCenter (Excel; MTTA / MTTR theo tháng, không có SLA); trạng thái sự cố lúc xuất;
-    - **A.5.30**: Khôi phục & DR (PDF + Excel);
-    - **A.8.2**: Quyền quản trị vCenter (PDF + Excel; trạng thái lúc xuất, số lượt xác nhận trong kỳ);
-    - **A.8.6**: Capacity Vận hành (PDF), Nghẽn tài nguyên, Nhu cầu năm & kế hoạch năm sau (Excel);
-    - **A.8.7**: Bảo vệ endpoint Sophos (PDF + Excel; trạng thái lúc xuất);
-    - **A.8.8**: Vòng đời & bản vá;
-    - **A.8.9**: Baseline cấu hình (lệch + ngoại lệ đã duyệt);
-    - **A.8.13**: Backup 30 ngày (PDF), bản khôi phục được / immutable (Excel);
-    - **A.8.32**: nhật ký thay đổi vCenter + yêu cầu ServiceDesk ghép VM trong kỳ;
-    - **A.5.9 / A.5.18**: kết quả các kỳ rà soát owner mở trong kỳ;
-  - control không có dữ liệu vẫn có thư mục với `KHONG_CO_DU_LIEU.txt`; phần lỗi ghi “Không lập được phần này”;
-  - `manifest.json` (kỳ, người lập, chỉ số, SHA-256 + dung lượng mọi file) và `SHA256SUMS.txt` — kiểm bằng
-    `sha256sum -c SHA256SUMS.txt`.
-- Diễn tập, thay đổi, yêu cầu ServiceDesk, rà soát owner lọc theo kỳ; capacity, lỗ hổng, cấu hình, độ phủ backup là trạng thái
-  lúc lập gói — nên xuất ngay sau cuối kỳ.
+ICO cho thấy bằng chứng và chỗ còn thiếu, **không kết luận “đạt chuẩn”**. Tên biện pháp được diễn đạt lại; cần đối chiếu với bản tiêu chuẩn có bản quyền của công ty.
+
+- **Tổng quan**: chọn kỳ (quý hoặc năm), số biện pháp đã có bằng chứng / còn thiếu / làm ngoài ICO, các chỗ thiếu, vòng quản lý.
+- **Biện pháp** (`#/iso/controls`): 28 dòng của Phụ lục A liên quan tới hạ tầng. Mỗi dòng có số liệu đưa vào gói, còn thiếu gì, giới hạn, phần phải làm ngoài ICO và nút mở
+  trang liên quan. Số liệu lấy từ cùng hàm với gói bằng chứng; ICO giữ kết quả tối đa 5 phút (giờ tính hiện ở đầu trang), còn gói luôn tính mới.
+- **Trạng thái**: *Có bằng chứng* · *Còn thiếu* (kèm câu nói thiếu gì) · *Không đọc được* (lỗi, xem log máy chủ) · *Làm ngoài ICO*. *Còn thiếu* gồm cả khi có dữ liệu nhưng chưa đủ,
+  ví dụ còn quyền vCenter chưa xác nhận, cluster không chịu được mất một host, nguồn ngừng đồng bộ, hoặc kỳ cũ hơn thời hạn lưu.
+- **Gói bằng chứng**: nút *Xuất báo cáo*, hoặc Báo cáo → Trung tâm báo cáo (để trống kỳ = quý trước). `GET /api/evidence/iso27001.zip?period=` nhận `YYYY-Qn` hoặc `YYYY`, trả một file
+  .zip mở được trên máy không có ICO:
+  - `00_Tong_hop.pdf`: từng biện pháp với tình trạng, chỉ số chính và danh sách file kèm SHA-256;
+  - mỗi biện pháp một thư mục, file lấy từ báo cáo sẵn có (không tính lại):
+
+  | Biện pháp | Nội dung |
+  |---|---|
+  | A.5.9 | Tổng hợp tài sản |
+  | A.5.15 | Ma trận quyền và tài khoản ICO (không email) |
+  | A.5.18 | Các kỳ rà soát owner diễn ra trong kỳ |
+  | A.5.22 | Nhà cung cấp: số mục dịch vụ còn hiệu lực, hạn gần nhất (không tiền, không mã hợp đồng) |
+  | A.5.24 – A.5.27 | Sự cố hạ tầng mở trong kỳ, MTTA / MTTR, thay đổi vCenter |
+  | A.5.30 | Khôi phục & DR |
+  | A.5.33 | Thời hạn lưu từng loại dữ liệu |
+  | A.5.36 | Tuân thủ agent tiêu chuẩn |
+  | A.7.8, A.7.11 | Danh mục thiết bị và tủ; công suất, nhánh điện |
+  | A.7.13, A.7.14 | Bảo hành và firmware máy Dell; thiết bị rời Data Center trong kỳ |
+  | A.8.2 | Quyền quản trị vCenter, số lượt xác nhận trong kỳ |
+  | A.8.6, A.8.14 | Capacity, nghẽn tài nguyên, nhu cầu năm; cluster có chịu được mất một host |
+  | A.8.7, A.8.8, A.8.9 | Endpoint và ransomware; vòng đời, bản vá, chứng chỉ; lệch cấu hình |
+  | A.8.13 | Backup 30 ngày, bản khôi phục được, bản immutable |
+  | A.8.15, A.8.16, A.8.17 | Syslog trên ESXi; ngưỡng và kênh cảnh báo (không địa chỉ); NTP trên ESXi |
+  | A.8.32 | Thay đổi vCenter và yêu cầu ServiceDesk trong kỳ |
+
+  - biện pháp không có dữ liệu vẫn có thư mục với `KHONG_CO_DU_LIEU.txt`; phần lỗi ghi “Không lập được phần này”;
+  - `manifest.json` (kỳ, người lập, chỉ số, SHA-256 + dung lượng mọi file) và `SHA256SUMS.txt`, kiểm bằng `sha256sum -c SHA256SUMS.txt`.
+- **Ai xem được**: người có quyền *Kiểm toán* thấy đủ mọi biện pháp của gói, kể cả phần lấy từ Cài đặt; tiền, mã hợp đồng, email và bí mật đã bỏ khỏi các file mới.
+- Phần ghi “lúc xuất” là hiện trạng tại thời điểm lập gói, không dựng lại quá khứ, nên xuất ngay sau cuối kỳ.
 - Mỗi lần xuất ghi nhật ký (`evidence.iso27001`); PDF tổng hợp vào **Kho báo cáo** (chỉ admin đọc được bản lưu, kho giữ SHA-256
   của chính PDF).
 

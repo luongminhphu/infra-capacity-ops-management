@@ -183,6 +183,7 @@
       <section id="viewConfigAudit" class="view-section hidden"><div id="configMount"></div></section>
       <section id="viewConform" class="view-section hidden"><div id="conformMount"></div></section>
       <section id="viewVcaccess" class="view-section hidden"><div id="vcaccessMount"></div></section>
+      <section id="viewIso" class="view-section hidden"><div id="isoMount"></div></section>
       <section id="viewRansomware" class="view-section hidden"><div id="ransomwareMount"></div></section>
       <section id="viewLifecycle" class="view-section hidden"><div id="lifecycleMount"></div></section>
       <section id="viewStoragePath" class="view-section hidden"><div id="storagePathMount"></div></section>
@@ -1249,13 +1250,14 @@
               <div class="report-grid">
                 <article class="report-card">
                   <div class="report-card-body"><div class="report-card-title">Gói bằng chứng ISO 27001</div>
-                    <p class="report-card-desc">Một file .zip cho một kỳ: PDF tổng hợp, PDF / Excel theo control A.5.30, A.8.2, A.8.6, A.8.8, A.8.9, A.8.13, A.8.32 (+ rà soát owner A.5.9 / A.5.18) và manifest SHA-256.</p>
+                    <p class="report-card-desc">Một file .zip cho một kỳ: PDF tổng hợp, PDF / Excel của từng biện pháp Phụ lục A mà ICO có dữ liệu, và mã SHA-256 của mọi file.</p>
                     <details class="rpt-opts" open><summary><i data-lucide="sliders-horizontal"></i>Tuỳ chọn</summary>
                       <label class="field"><span>Kỳ</span><select data-opt="iso.period"><option value="">Quý trước</option></select></label>
                     </details></div>
                   <div class="report-card-actions">
                     <button class="btn btn-secondary btn-sm" type="button" data-report="iso-zip"><i data-lucide="file-archive"></i>Gói .zip</button>
                     <button class="btn btn-secondary btn-sm" type="button" data-report="iso-pdf"><i data-lucide="file-text"></i>PDF tổng hợp</button>
+                    <button class="btn btn-ghost btn-sm" type="button" data-nav-link="iso-overview">Mở trang</button>
                   </div>
                 </article>
               </div>
