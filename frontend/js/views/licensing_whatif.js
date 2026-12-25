@@ -37,11 +37,18 @@ function renderLicWhatif() {
   ${w.result ? renderLicWhatifResult(w.result) : ''}`;
 }
 
+/* A shortfall row of a product with nothing declared (D6). */
+const licWhatifUndeclared = (r, key) => {
+  const side = { vmwareShortfall: (x) => x.vmware, wsStandardShortfall: (x) => x.windowsServer.standard, wsDatacenterShortfall: (x) => x.windowsServer.datacenter }[key];
+  return !!side && (licNoEnt(side(r.before)) || licNoEnt(side(r.after)));
+};
+
 function renderLicWhatifResult(r) {
   const verdict = { ok: ['ok', 'AN TOÀN', 'Đạt capacity/HA'], warn: ['warn', 'THEO DÕI', 'Capacity từ 80 % ngưỡng'], violation: ['crit', 'VƯỢT NGƯỠNG', 'Không đề xuất — vi phạm capacity/HA'] }[r.capacityVerdict] || ['na', r.capacityVerdict];
   const d = r.delta;
-  const dRow = (label, x, unit = 'core', money = false) => {
+  const dRow = (label, x, unit = 'core', money = false, key = '') => {
     if (!x || x.before === null || x.before === undefined) return '';
+    if (licWhatifUndeclared(r, key)) return `<tr><td>${label}</td><td class="num" colspan="3">${LIC_NOT_DECLARED}</td></tr>`;
     const fmt = money ? (v) => licMoney(v) : (v) => szNum(v);
     const dl = x.delta;
     const cls = dl > 0 ? 'lic-bad' : dl < 0 ? 'lic-good' : '';
@@ -60,9 +67,9 @@ function renderLicWhatifResult(r) {
     <div class="lic-2col lic-wi-stack">
       <div><h3 class="lic-h4">License trước → sau</h3><div class="table-scroll" role="region" tabindex="0" aria-label="License trước và sau"><table class="data-table lic-table"><thead><tr><th>Chỉ số</th><th class="num">Trước</th><th class="num">Sau</th><th class="num">Δ</th></tr></thead><tbody>
         ${dRow('Host', d.hosts, 'host')}${dRow('Core vật lý', d.physicalCores)}${dRow('VM Windows Server', d.windowsServerVms, 'VM')}
-        ${dRow('VMware core nhu cầu', d.vmwareCores)}${dRow('VMware core thiếu', d.vmwareShortfall)}
-        ${dRow('Core Windows Standard', d.wsStandardCores)}${dRow('Core Windows Standard (tối đa)', d.wsStandardCoresMax)}${dRow('Windows Standard thiếu', d.wsStandardShortfall)}
-        ${dRow('Core Windows Datacenter', d.wsDatacenterCores)}${dRow('Windows Datacenter thiếu', d.wsDatacenterShortfall)}
+        ${dRow('VMware core nhu cầu', d.vmwareCores)}${dRow('VMware core thiếu', d.vmwareShortfall, 'core', false, 'vmwareShortfall')}
+        ${dRow('Core Windows Standard', d.wsStandardCores)}${dRow('Core Windows Standard (tối đa)', d.wsStandardCoresMax)}${dRow('Windows Standard thiếu', d.wsStandardShortfall, 'core', false, 'wsStandardShortfall')}
+        ${dRow('Core Windows Datacenter', d.wsDatacenterCores)}${dRow('Windows Datacenter thiếu', d.wsDatacenterShortfall, 'core', false, 'wsDatacenterShortfall')}
         ${dRow('Chi phí VMware (toàn bộ nhu cầu)', d.vmwareCost, '', true)}${dRow('Chi phí Windows Standard', d.wsStandardCost, '', true)}${dRow('Chi phí Windows Datacenter', d.wsDatacenterCost, '', true)}
       </tbody></table></div></div>
       <div><h3 class="lic-h4">Capacity cluster bị ảnh hưởng</h3><div class="table-scroll"><table class="data-table lic-table"><thead><tr><th>Cluster</th><th class="num">Host</th><th class="num">VM</th><th class="num">CPU % ngưỡng</th><th class="num">RAM % ngưỡng</th><th>HA N+1</th></tr></thead><tbody>${capRows}</tbody></table></div>
@@ -85,9 +92,9 @@ function renderLicSnapshots() {
       <td><b>${esc(s.title || '')}</b>${s.note ? `<div class="muted-sub">${esc(s.note)}</div>` : ''}<div class="muted-sub">Mã kiểm tra <code class="lic-hash" data-tip="${esc(s.resultHash || '')}" data-tip-label="Mã kiểm tra">${esc(String(s.resultHash || '').slice(0, 10))}</code><span id="licRecomp${s.id}"></span></div></td>
       <td>${esc((sc.vcenterKeys || ['Tất cả vCenter']).join(', '))}${sc.partial ? ` ${uiTag('một phần', `Chưa tính: ${(sc.excludedClusterKeys || []).map(licKeyLabel).join(', ')}`)}` : ''}<div class="muted-sub lic-scope-cell">${sc.clusters ? esc(sc.clusters.join(', ')) : 'tất cả cluster'}</div></td>
       <td>${licPill(sm.overallStatus)}</td>
-      <td class="num">${sm.vmware ? `${szNum(sm.vmware.demandCores)} / thiếu ${szNum(sm.vmware.shortfallCores)}` : '—'}</td>
+      <td class="num">${sm.vmware ? `${szNum(sm.vmware.demandCores)} / ${licNoEnt(sm.vmware) ? LIC_NOT_DECLARED.toLowerCase() : `thiếu ${szNum(sm.vmware.shortfallCores)}`}` : '—'}</td>
       <td class="num">${sm.windowsServer ? `Std ${licRange(sm.windowsServer.standard.demandCores, sm.windowsServer.standard.demandCoresMax)} · DC ${szNum(sm.windowsServer.datacenter.demandCores)}` : '—'}</td>
-      <td class="lic-actions"><div class="lic-btns"><button class="btn btn-secondary btn-sm" data-lic-action="snap-view" data-id="${s.id}" type="button">Xem</button>${uiMoreMenu([
+      <td class="lic-actions"><div class="lic-btns"><a class="btn btn-secondary btn-sm" href="#/license/snapshots?id=${Number(s.id)}">Xem</a>${uiMoreMenu([
         uiIsAdmin() && { attr: `data-lic-action="snap-recompute" data-id="${s.id}"`, label: 'Tái lập' },
         { attr: `data-lic-action="snap-pdf" data-id="${s.id}"`, label: 'Xuất PDF' },
         uiIsAdmin() && { attr: `data-lic-action="snap-delete" data-id="${s.id}"`, label: 'Xoá', danger: true },

@@ -5,8 +5,9 @@ from openpyxl import Workbook
 
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
 from .licensing.os_classify import CATEGORY_LABEL
+from .licensing.summary import undeclared
 from .report_asset_summary import CONF
-from .report_license import STATUS_TXT
+from .report_license import NOT_DECLARED, STATUS_TXT
 from .timeutil import parse_iso_to_vn_str
 
 
@@ -19,7 +20,7 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     head = ["Sản phẩm", "Đơn vị", "Nhu cầu"] + (["Đang có", "Thiếu", "Trạng thái"] if on else []) + ["Độ tin cậy", "Cách tính", "Ghi chú"]
     row = _sheet_title(ws, "Nhu cầu license", f"Tạo lúc {parse_iso_to_vn_str(d['generatedAt'])}", len(head))
     _write_rows(ws, row, head, [[r["label"], r["unit"], r["demand"]]
-                                + ([r["entitled"], r["shortfall"], STATUS_TXT.get(r["status"], (r["status"],))[0]] if on else [])
+                                + ([NOT_DECLARED if undeclared(r) else r["entitled"], r["shortfall"], STATUS_TXT.get(r["status"], (r["status"],))[0]] if on else [])
                                 + [CONF.get(r["confidence"], r["confidence"]), r["basis"], "; ".join(r["gaps"])] for r in d["licenses"]],
                 wrap_cols=(len(head) - 2, len(head) - 1))
     _widths(ws, {"A": 34, "B": 8, "C": 12, "D": 12, "E": 12, "F": 16, "G": 14, "H": 50, "I": 60})
