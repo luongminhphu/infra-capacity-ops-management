@@ -2090,6 +2090,7 @@ document.addEventListener('paste', (e) => {
 });
 /* Typed by hand: "1.200.000" is written by habit, so a dot or comma is dropped and the line below shows the grouped amount. What follows the last one
    must be three digits, else it was a decimal part ("1.200.000,00") that would now be read as 100 times the amount. */
+const UI_MONEY_DIGITS = 'Chỉ nhập chữ số, vd 100000000 cho 100 triệu đồng.';
 const UI_MONEY_WHOLE = 'Nhập số tiền nguyên, không có phần thập phân.';
 const uiIsMoney = (/** @type {any} */ t) => !!t.matches && t.matches('input[data-money]');
 const uiMoneyTail = (/** @type {HTMLInputElement} */ t) => !t.value || !t.dataset.sepAt || t.value.length - Number(t.dataset.sepAt) === 3;
@@ -2097,9 +2098,11 @@ document.addEventListener('beforeinput', (e) => {
   const t = /** @type {HTMLInputElement} */ (e.target);
   if (!uiIsMoney(t)) return;
   if (!e.data || e.inputType !== 'insertText') { delete t.dataset.sepAt; return; }
-  if (!/^[.,\se+]$/i.test(e.data)) return;
+  const letter = /^\p{L}$/u.test(e.data);      // "100tr", "2 tỷ": the letters would vanish and leave 100 đ
+  if (!letter && !/^[.,\s+]$/.test(e.data)) return;
   e.preventDefault();
-  if (/[.,]/.test(e.data) && t.value) { t.dataset.sepAt = String(t.value.length); t.setCustomValidity(UI_MONEY_WHOLE); }
+  if ((letter || /[.,]/.test(e.data)) && t.value) { t.dataset.sepAt = String(t.value.length); t.setCustomValidity(letter ? UI_MONEY_DIGITS : UI_MONEY_WHOLE); }
+  if (letter) { const h = uiMoneyHintOf(t); if (h) { h.hidden = false; h.classList.add('is-bad'); h.textContent = UI_MONEY_DIGITS; } }
 });
 document.addEventListener('input', (e) => {
   const t = /** @type {HTMLInputElement} */ (e.target);
