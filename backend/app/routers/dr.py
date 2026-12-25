@@ -5,6 +5,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from .. import inbox
+from ..access import require_operate
 from ..database import get_db
 from ..downloads import attachment
 from ..dr import service
@@ -12,7 +13,7 @@ from ..dr.models import RestoreDrill
 from ..features import require_feature
 from ..models import User
 from ..scope import OwnerScope, owner_scope_query
-from ..security import get_current_user, require_admin
+from ..security import get_current_user
 from ..shared.fastjson import FastJSON
 from ..timeutil import iso_tree
 
@@ -44,7 +45,7 @@ def simulate_policies(data: Dict[str, Any] = Body(...), user: User = Depends(get
 
 
 @router.post("/drills", summary="Ghi một lần diễn tập khôi phục")
-def add_drill(data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def add_drill(data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db)):
     from ..spend.fiscal import today_vn
     try:
         d = service.add_drill(db, data, user.username, today_vn())
@@ -55,7 +56,7 @@ def add_drill(data: Dict[str, Any] = Body(...), user: User = Depends(require_adm
 
 
 @router.put("/drills/{did}", summary="Sửa một lần diễn tập khôi phục")
-def edit_drill(did: int, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def edit_drill(did: int, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db)):
     from ..spend.fiscal import today_vn
     old = db.get(RestoreDrill, did)
     if old is None:
@@ -69,7 +70,7 @@ def edit_drill(did: int, data: Dict[str, Any] = Body(...), user: User = Depends(
 
 
 @router.delete("/drills/{did}", summary="Xoá một lần diễn tập khôi phục")
-def delete_drill(did: int, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def delete_drill(did: int, user: User = Depends(require_operate), db: Session = Depends(get_db)):
     d = db.get(RestoreDrill, did)
     if d is None:
         raise HTTPException(404, "Không có lần diễn tập này.")

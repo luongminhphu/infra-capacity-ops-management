@@ -61,6 +61,10 @@ data:
   ENTRA_SPEND_VIEWER_ROLES: "ICO.Spend.Viewer"
   ENTRA_SPEND_EDITOR_ROLES: "ICO.Spend.Editor"
   ENTRA_SPEND_APPROVER_ROLES: "ICO.Spend.Approver"
+  ENTRA_OPERATOR_ROLES: "ICO.Operator"
+  ENTRA_ENGINEER_ROLES: "ICO.Engineer"
+  ENTRA_AUDITOR_ROLES: "ICO.Auditor"
+  ENTRA_FINANCE_ROLES: "ICO.Finance"
   SPEND_FILES_DIR: "/data/files"      # PVC ico-files-rwx (05-files-pvc.yaml)
   SPEND_MAX_UPLOAD_MB: "20"
   MAX_REQUEST_MB: "32"            # body tối đa của mọi request; > SPEND_MAX_UPLOAD_MB

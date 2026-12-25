@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Path, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from ..access import require_operate
 from ..correlation import service
 from ..database import get_db
 from ..downloads import attachment
@@ -43,12 +44,12 @@ def aliases(user: User = Depends(get_current_user), db: Session = Depends(get_db
 
 
 @router.post("/aliases", summary="Thêm bí danh serial")
-def add_alias(body: AliasIn, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def add_alias(body: AliasIn, user: User = Depends(require_operate), db: Session = Depends(get_db)):
     return service.add_alias(db, user, body.alias, body.canonical, body.reason)
 
 
 @router.delete("/aliases/{alias}", summary="Xoá bí danh serial")
-def remove_alias(alias: str = Path(min_length=1, max_length=128), user: User = Depends(require_admin),
+def remove_alias(alias: str = Path(min_length=1, max_length=128), user: User = Depends(require_operate),
                  db: Session = Depends(get_db)):
     service.remove_alias(db, user, alias)
     return {"ok": True}

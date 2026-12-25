@@ -35,7 +35,7 @@ function szSavedRemember(r) {
   szSavedInfo();
 }
 
-const szCanWrite = () => !!szSaved && (szSaved.mine || uiIsAdmin());
+const szCanWrite = () => !!szSaved && uiCanEdit('simulate') && (szSaved.mine || uiIsAdmin());
 
 async function szSavedWrite(mode, name, shared, status) {
   const data = sizingDraftData();
@@ -124,7 +124,7 @@ async function szOpenDialog() {
         <td>${esc(uiDateTime(r.updatedAt))}</td><td>${r.shared ? uiTag('Chia sẻ') : ''}</td>
         <td class="sz-open-actions"><button class="btn btn-secondary btn-sm" type="button" data-sz-open="${Number(r.id)}">Mở</button>
           <button class="btn btn-ghost btn-sm" type="button" data-sz-dup="${Number(r.id)}">Nhân bản</button>
-          ${r.mine || uiIsAdmin() ? `<button class="btn btn-ghost btn-sm btn-danger" type="button" data-sz-del="${Number(r.id)}" data-name="${esc(r.name)}">Xoá</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
+          ${uiCanEdit('simulate') && (r.mine || uiIsAdmin()) ? `<button class="btn btn-ghost btn-sm btn-danger" type="button" data-sz-del="${Number(r.id)}" data-name="${esc(r.name)}">Xoá</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
       <p class="src-result" id="szOpenMsg" role="status"></p>`
       : '<div class="empty-note">Chưa có kịch bản nào được lưu hoặc chia sẻ.</div><p class="src-result" id="szOpenMsg" role="status"></p>';
   };

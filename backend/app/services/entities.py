@@ -19,6 +19,8 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from .. import capacity, data_access
+from ..access import can, can_open, prune
+from ..access.routes import CARD_AREA, HIT_AREA
 from ..config import get_settings
 from ..features import get_features, is_on
 from ..baseline import service as baseline
@@ -101,6 +103,7 @@ def search(db: Session, user: User, q: str, full: str = "") -> Dict[str, Any]:
     if len(t) < 2:
         raise HTTPException(400, "Nhập ít nhất 2 ký tự.")
     features = get_features(db)
+    show_os = is_on(features, "license") and can_open(user, CARD_AREA["os"])
     out: List[Dict[str, Any]] = []
     hosts, vms = _latest(db)
     cap = lambda typ: FULL_HITS if full == typ else PER_TYPE
@@ -128,7 +131,7 @@ def search(db: Session, user: User, q: str, full: str = "") -> Dict[str, Any]:
                     "vm": {"ips": ips[:4], "ipMore": max(0, len(ips) - 4), "guestHostname": v.get("guestHostname"),
                            "isPoweredOn": bool(v.get("isPoweredOn")), "cluster": v.get("cluster"), "host": v.get("host"),
                            "vcpu": v.get("vcpu"), "ramGB": v.get("ramGB"), "diskProvGB": v.get("diskProvGB"),
-                           "os": (v.get("guestFullName") or v.get("toolsGuestFullName")) if is_on(features, "license") else None}})
+                           "os": (v.get("guestFullName") or v.get("toolsGuestFullName")) if show_os else None}})
     if is_on(features, "backup"):
         known_vms = {(v.get("vm") or "").lower() for v in vms}
         n = 0
@@ -145,6 +148,8 @@ def search(db: Session, user: User, q: str, full: str = "") -> Dict[str, Any]:
     names = {n for _, v, _ in ranked[:cap("vm")] for n in ((v.get("vm") or "").lower(), (short_name(v.get("guestHostname") or "") or "").lower()) if n}
     out.extend(x for x in _like_hits(db, user, t)
                if x["type"] != "endpoint" or not {x["label"].lower(), (short_name(x["label"]) or "").lower()} & names)
+    out = [x for x in out if can_open(user, HIT_AREA.get(x["type"], "settings"))]
+    more = {typ: n for typ, n in more.items() if can_open(user, HIT_AREA[typ])}
     # Ctrl + K is global: the Owner filter (OwnerScope) is deliberately not applied (decision D-Đ2a).
     spend = _spend_hits(db, t) if _spend_ok(user, features) else []
     # the exact name first, then "starts with" (stable: the order by type holds inside a rank); a VM keeps its own rank (IP, hostname)
@@ -456,7 +461,7 @@ def host_card(db: Session, user: User, name: str, vcenter: str = "") -> Dict[str
         "cfgFindings": baseline.for_entity(db, "host", h["host"], h.get("vcenterKey") or ""),
         "contention": contention.for_entity(db, "host", h["host"], h.get("vcenterKey") or ""),
     }
-    return out
+    return prune(user, out)
 
 
 def _ome_block(db: Session, serial: Optional[str], user: User, features: Dict[str, bool], brief: bool = False) -> Optional[Dict[str, Any]]:
@@ -531,7 +536,9 @@ def vm_card(db: Session, user: User, name: str, vcenter: str = "") -> Dict[str, 
         out["itsm"] = vm_requests(db, ci.id, out["config"])
         from ..itsm import fulfil
         out["provision"] = fulfil.for_vm(db, ci.id)
-    return out
+    if out["infra"]["server"] and not can(user, "dcim"):
+        out["infra"]["server"]["level"] = None
+    return prune(user, out)
 
 
 def _vm_infra(db: Session, user: User, features: Dict[str, bool], host: Optional[Dict[str, Any]], ci,
@@ -629,12 +636,12 @@ def server_card(db: Session, user: User, serial: str) -> Dict[str, Any]:
     from ..correlation import service as xc
     features = get_features(db)
     spend = _spend_ok(user, features)
-    return {"type": "server", "name": c.name, "serial": c.source_key, "status": c.status, "vendor": a.get("vendor"), "model": a.get("model"),
+    return prune(user, {"type": "server", "name": c.name, "serial": c.source_key, "status": c.status, "vendor": a.get("vendor"), "model": a.get("model"),
             "origins": a.get("origins") or [], "hosts": sorted(hosts, key=lambda h: (h["vcenterKey"], h["name"])), "dcAssets": assets,
             "opex": _opex_for_server(db, c) if spend else None,
             "ome": _ome_block(db, c.source_key, user, features),
             "xcheck": xc.device(db, c.id, c.source_key, [p.id for p, rel in peers if rel == "runs_on"], spend),
-            "ci": cq.card_extras(db, user, c)}
+            "ci": cq.card_extras(db, user, c)})
 
 
 def _ds_vms(db: Session, vms) -> List[Dict[str, Any]]:
@@ -689,10 +696,10 @@ def datastore_card(db: Session, user: User, ci_id: int) -> Dict[str, Any]:
         from .. import infra
         _u, pct, _o, _f, _d, level, reasons = infra.datastore_assess_one(db, st)
         used_pct = round(pct, 1) if pct is not None else None
-    return {"type": "datastore", "id": c.id, "name": c.name, "vcenterKey": vc, "status": c.status, "dsType": a.get("dsType"),
+    return prune(user, {"type": "datastore", "id": c.id, "name": c.name, "vcenterKey": vc, "status": c.status, "dsType": a.get("dsType"),
             "capacity": {"capacityGB": cap, "freeGB": st.free_gb if st else None, "usedPct": used_pct,
                          "accessible": st.accessible if st else None, "clusters": json.loads(st.clusters or "[]") if st else []},
             "level": level, "levelReasons": reasons, "storageConfigured": bool(get_settings().storages()),
             "storage": _ds_storage(db, c),
             "vms": _ds_vms(db, vms),
-            "ci": cq.card_extras(db, user, c)}
+            "ci": cq.card_extras(db, user, c)})

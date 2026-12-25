@@ -9,6 +9,7 @@ from fastapi import Depends
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
+from ..access import can
 from ..database import get_db
 from ..models import User
 from ..security import get_session_user
@@ -39,7 +40,7 @@ def owned_system_ids(db: Session, user: User) -> Set[int]:
 
 
 def get_owner_user(user: User = Depends(get_session_user), db: Session = Depends(get_db)) -> OwnerPrincipal:
-    if (user.access_scope or "full") == "full":
+    if can(user, "owners"):           # full-app account whose role sees Hệ thống & Owner; any other only its own systems
         return OwnerPrincipal(user, None)
     return OwnerPrincipal(user, owned_system_ids(db, user))
 

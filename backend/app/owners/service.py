@@ -37,10 +37,9 @@ class Invalid(ValueError):
 
 # ---------------------------------------------------------------- permissions / audit
 def can_manage(user: User) -> bool:
-    from ..security import is_admin
-    if (getattr(user, "access_scope", None) or "full") != "full":      # an owner-portal user never manages systems
-        return False
-    return is_admin(user) or bool(getattr(user, "owner_admin", False))
+    """Admins, the owner-admin flag, or a role with "Thao tác" on Hệ thống & Owner; never an owner-portal user."""
+    from ..access import can
+    return can(user, "owners", "edit")
 
 
 def audit(db: Session, user: User, action: str, client_ip: Optional[str] = None, **detail) -> None:

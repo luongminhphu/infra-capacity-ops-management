@@ -209,6 +209,54 @@ function usersRoleCell(u, roles) {
   return `<select class="select-sm" data-commit data-au-role="${esc(u.id)}" ${locked ? 'disabled' : ''} aria-label="Vai trò Chi phí của ${esc(u.username)}">${opts}</select>${locked ? '<span class="muted-sub">Từ app role Entra</span>' : ''}`;
 }
 
+/* Role in the matrix: chosen here, except an administrator (every right) and a role that comes from an Entra app role. */
+function usersAppRoleCell(u, roles) {
+  if (u.isAdmin) return uiTag('Quản trị');
+  const locked = u.roleSource === 'entra';
+  return `<select class="select-sm" data-commit data-au-approle="${esc(u.id)}" data-was="${esc(u.role)}"${locked ? ' disabled' : ''} aria-label="Vai trò của ${esc(u.username)}">${roles.map(r => uiOption(r.value, r.label, u.role)).join('')}</select>${locked ? '<span class="muted-sub">Từ app role Entra</span>' : ''}`;
+}
+
+/* Role × area matrix: one select per cell, saved together. `cells` as read is sent back as `expect`, so two administrators
+   never overwrite each other silently (409). */
+async function renderRoleMatrix() {
+  const mount = $('#roleMatrixMount');
+  if (!mount) return;
+  let d;
+  try { d = await api.adminUsers.roleMatrix(); }
+  catch (err) { mount.innerHTML = uiError(err.message, 'data-rm-retry'); mount.querySelector('[data-rm-retry]')?.addEventListener('click', renderRoleMatrix); return; }
+  const label = Object.fromEntries(d.levels.map(l => [l.value, l.label]));
+  const cell = (r, a) => `<td data-label="${esc(r.label)}"><select class="select-sm" data-rm="${esc(r.value)}|${esc(a.value)}" aria-label="${esc(`${a.label}: ${r.label}`)}">${
+    a.allowed.map(l => uiOption(l, label[l], d.cells[r.value][a.value])).join('')}</select></td>`;
+  mount.innerHTML = `<div class="table-scroll"><table class="data-table table-stack rm-table"><thead><tr><th>Nhóm tính năng</th>${d.roles.map(r => `<th>${esc(r.label)}</th>`).join('')}</tr></thead>
+      <tbody>${d.areas.map(a => `<tr><th scope="row">${esc(a.label)}</th>${d.roles.map(r => cell(r, a)).join('')}</tr>`).join('')}</tbody></table></div>
+    <p class="muted-sub"><b>Không</b>: mục đó ẩn khỏi menu và máy chủ từ chối. <b>Xem</b>: chỉ đọc và xuất báo cáo. <b>Thao tác</b>: thêm, sửa, xoá dữ liệu của mục. Quản trị viên luôn có mọi quyền; phần Cài đặt và Đồng bộ ngay chỉ dành cho quản trị viên.</p>
+    <div class="sp-inline set-save"><span class="src-spacer"></span><span class="src-result" id="rmMsg" role="status"></span>
+      <button class="btn btn-ghost btn-sm" type="button" id="rmReset">Về mặc định</button>
+      <button class="btn btn-primary btn-sm" type="button" id="rmSave" disabled>Lưu ma trận</button></div>`;
+  const sels = [...mount.querySelectorAll('[data-rm]')], at = (s) => s.dataset.rm.split('|');
+  setIdleSave($('#rmSave'));
+  $('#rmReset').onclick = () => sels.forEach(s => {      // on screen only, until "Lưu ma trận"
+    const [r, a] = at(s);
+    s.value = d.defaults[r][a];
+    uiPanelEdits[uiBoxChanged(s) ? 'add' : 'delete'](s);
+    uiPanelMark(s.closest('[data-guard]'));
+  });
+  $('#rmSave').onclick = async (e) => {
+    const cells = {};
+    sels.forEach(s => { const [r, a] = at(s); (cells[r] = cells[r] || {})[a] = s.value; });
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    try {
+      const saved = await api.adminUsers.saveRoleMatrix({ body: { cells, expect: d.cells } });
+      await renderRoleMatrix();
+      uiToast('Đã lưu ma trận. Có hiệu lực từ lần bấm kế tiếp của mỗi người.', { undo: async () => {
+        await api.adminUsers.saveRoleMatrix({ body: { cells: d.cells, expect: saved.cells } });
+        await renderRoleMatrix();
+      } });
+    } catch (err) { btn.disabled = false; uiSetStatus('#rmMsg', err.message, 'error'); }
+  };
+}
+
 /* Cài đặt → Người dùng & quyền (admin): every account, how it signs in, its passkeys and module roles. */
 async function renderUsersSettings(force) {
   const mount = $('#usersSettingsMount'), panel = $('#usersPanel');
@@ -217,6 +265,7 @@ async function renderUsersSettings(force) {
   panel.classList.remove('hidden');
   if (!force && Date.now() - usersSettingsAt < 15000 && mount.childElementCount) return;
   usersSettingsAt = Date.now();
+  if (!$('#roleMatrixMount [data-rm]')) renderRoleMatrix();      // kept while cells are being edited
   if (!mount.childElementCount) mount.innerHTML = uiLoading();
   let users;
   try { users = await api.adminUsers.listUsers(); }
@@ -237,11 +286,10 @@ async function renderUsersSettings(force) {
     <div class="au-find"><label class="field set-find"><span class="sr-only">Tìm tài khoản</span><input type="search" id="auFind" placeholder="Tìm tài khoản (tên, họ tên, nguồn)" autocomplete="off" value="${esc($('#auFind')?.value || '')}"></label>
     <p class="muted-sub" data-set-none hidden>Không có tài khoản khớp.</p>
     <label class="infra-check"><input type="checkbox" id="auLocked"${lockedOnly ? ' checked' : ''}> Chỉ tài khoản đang khoá (${uiNumber(nLocked)})</label></div>
-    <div class="table-scroll"><table class="data-table table-stack" id="auTable" data-ui-sort><thead><tr><th>Tài khoản</th><th>Nguồn</th><th>Mật khẩu</th><th class="num">Passkey</th>${spendCol ? '<th data-nosort>Chi phí &amp; HĐ</th>' : ''}<th data-nosort>Hệ thống &amp; Owner${uiInfo('Quản trị Hệ thống & Owner: tạo / sửa hệ thống, gán VM, nhập Excel.' + (spendCol ? ' Chi phí: Xem = đọc dữ liệu, Biên tập = tạo / sửa / gia hạn, Duyệt = xác nhận khoản dự kiến. Tài khoản Entra lấy vai trò từ app role ICO.Spend.*.' : ''), 'Vai trò')}</th><th>Đăng nhập gần nhất</th><th data-nosort><span class="sr-only">Thao tác</span></th></tr></thead><tbody>
+    <div class="table-scroll"><table class="data-table table-stack" id="auTable" data-ui-sort><thead><tr><th>Tài khoản</th><th>Đăng nhập bằng</th><th data-nosort>Vai trò</th>${spendCol ? '<th data-nosort>Chi phí &amp; HĐ</th>' : ''}<th data-nosort>Hệ thống &amp; Owner${uiInfo('Quản trị Hệ thống & Owner: tạo / sửa hệ thống, gán VM, nhập Excel.' + (spendCol ? ' Chi phí: Xem = đọc dữ liệu, Biên tập = tạo / sửa / gia hạn, Duyệt = xác nhận khoản dự kiến. Tài khoản Entra lấy vai trò từ app role ICO.Spend.*.' : ''), 'Vai trò')}</th><th>Đăng nhập gần nhất</th><th data-nosort><span class="sr-only">Thao tác</span></th></tr></thead><tbody>
       ${users.items.map(u => `<tr data-au-row data-locked="${u.disabledAt ? '1' : ''}"${lockedOnly && !u.disabledAt ? ' class="hidden"' : ''}><td><b>${esc(u.username)}</b>${u.isAdmin ? ' <span class="badge-admin">Admin</span>' : ''}${u.displayName ? `<span class="muted-sub">${esc(u.displayName)}</span>` : ''}${u.disabledAt ? `<span class="muted-sub">${uiTag('Đang khoá')} từ ${esc(spTimeSafe(u.disabledAt))}</span>` : ''}${u.inviteExpiresAt ? `<span class="muted-sub">Link mời hạn ${esc(spTimeSafe(u.inviteExpiresAt))}</span>` : ''}</td>
-        <td data-label="Nguồn">${esc(src[u.source] || u.source)}</td><td data-label="Mật khẩu">${u.source === 'local' ? (u.hasPassword ? 'Có' : 'Không') : '—'}</td>
-        <td class="num" data-label="Passkey" data-v="${u.source === 'local' ? Number(u.passkeys) || 0 : -1}">${u.source === 'local' ? esc(u.passkeys) : '—'}</td>
-        ${spendCol ? `<td data-label="Chi phí &amp; HĐ">${usersRoleCell(u, users.spend.roles)}</td>` : ''}<td data-label="Hệ thống &amp; Owner">${ownerCell(u)}</td>
+        <td data-label="Đăng nhập bằng">${esc(src[u.source] || u.source)}${u.source === 'local' ? `<span class="muted-sub">${esc([u.hasPassword && 'mật khẩu', u.passkeys && `${uiNumber(u.passkeys)} passkey`].filter(Boolean).join(', ') || 'chưa có cách đăng nhập')}</span>` : ''}</td>
+        <td data-label="Vai trò">${usersAppRoleCell(u, users.roles)}</td>${spendCol ? `<td data-label="Chi phí &amp; HĐ">${usersRoleCell(u, users.spend.roles)}</td>` : ''}<td data-label="Hệ thống &amp; Owner">${ownerCell(u)}</td>
         <td data-label="Đăng nhập gần nhất" data-v="${esc(u.lastLoginAt || '')}">${esc(u.lastLoginAt ? spTimeSafe(u.lastLoginAt) : '—')}</td>
         <td class="stack-actions au-actions">${u.source === 'local' ? `${u.disabledAt ? '' : `<button class="btn btn-ghost btn-sm" type="button" data-au-invite="${esc(u.id)}">Link mời passkey</button>`}
           ${u.inviteExpiresAt ? `<button class="btn btn-ghost btn-sm" type="button" data-au-cancel="${esc(u.id)}">Huỷ link mời</button>` : ''}
@@ -333,6 +381,17 @@ async function renderUsersSettings(force) {
         await save(on);
         msg(on ? 'Đã cấp quyền quản trị Hệ thống & Owner.' : 'Đã bỏ quyền quản trị Hệ thống & Owner.');
         uiToast(on ? 'Đã cấp quyền quản trị Hệ thống & Owner' : 'Đã bỏ quyền quản trị Hệ thống & Owner', { undo: async () => { await save(!on); await renderUsersSettings(true); } });
+      } catch (err) { msg(err.message, 'error'); renderUsersSettings(true); }
+      return;
+    }
+    const app = e.target.closest('[data-au-approle]');
+    if (app) {
+      const name = app.closest('tr').querySelector('b').textContent, save = (role) => api.adminUsers.setAppRole(app.dataset.auApprole, { body: { role } });
+      try {
+        await save(app.value);
+        const was = app.dataset.was;
+        app.dataset.was = app.value;
+        uiToast(`Đã đổi vai trò của ${name} thành ${app.selectedOptions[0].textContent}`, { undo: async () => { await save(was); await renderUsersSettings(true); } });
       } catch (err) { msg(err.message, 'error'); renderUsersSettings(true); }
       return;
     }

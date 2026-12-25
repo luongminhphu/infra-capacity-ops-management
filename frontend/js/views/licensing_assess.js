@@ -16,7 +16,7 @@ function licVerdictText(a, ov) {
 function licVerdictAction(a, st) {
   if (st.viewingSnapshot) return '';
   const need = ['no_entitlement', 'insufficient_data'].includes(a.overallStatus);
-  return uiIsAdmin() ? `<button class="btn btn-${need ? 'primary' : 'secondary'} btn-sm" type="button" data-lic-action="ent-open">Khai quyền sử dụng</button>`
+  return uiCanEdit('license') ? `<button class="btn btn-${need ? 'primary' : 'secondary'} btn-sm" type="button" data-lic-action="ent-open">Khai quyền sử dụng</button>`
     : need ? `<p class="muted-sub">Cần quản trị viên nhập quyền sử dụng. ${ADMIN_ONLY_NOTE}</p>` : '';
 }
 
@@ -41,7 +41,7 @@ function licProductTable(a, st) {
     ...(vm.legacy ? [['VMware per-CPU (perpetual)', 'License CPU cũ, chưa quy đổi sang core.', `${szNum(vm.legacy.demandCpuLicenses)} CPU`,
       have(vm.legacy, vm.legacy.entitled), licGapHtml(vm.legacy, vm.legacy.demandCpuLicenses, vm.legacy.shortfall, vm.legacy.shortfall, vm.legacy.entitled)]] : []),
   ];
-  const snap = st.viewingSnapshot || !uiIsAdmin() ? '' : '<button class="btn btn-secondary btn-sm" data-lic-action="snap-save" type="button">Lưu ảnh chụp</button>';
+  const snap = st.viewingSnapshot || !uiCanEdit('license') ? '' : '<button class="btn btn-secondary btn-sm" data-lic-action="snap-save" type="button">Lưu ảnh chụp</button>';
   return `<section class="table-card lic-products">
     <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Thiếu / dư theo sản phẩm</div></div>
       <div class="panel-toolbar">${snap}${uiMoreMenu([
@@ -233,7 +233,7 @@ function renderLicEntitlements() {
   const st = licState();
   const items = st.ents || [];
   const metrics = st.entMeta?.metrics || {};
-  const admin = uiIsAdmin();
+  const admin = uiCanEdit('license');
   const rows = items.map(x => `<tr>
     <td><b>${esc(x.label)}</b>${x.kind === 'none' ? ' ' + uiPill('crit', 'VƯỢT NGƯỠNG', 'Chưa có') : ''}${x.hasSa && x.kind !== 'none' ? ' <span class="tag">SA</span>' : ''}</td><td>${esc(metrics[x.metric] || x.metric)}</td><td class="num">${x.kind === 'none' ? '0' : szNum(x.quantity)}</td>
     <td class="num">${x.unitPrice != null ? licMoney(x.unitPrice, x.currency) : '—'}</td>
@@ -243,6 +243,7 @@ function renderLicEntitlements() {
   return licFold('ents', `Quyền sử dụng đã khai (${szNum(items.length)})`, `
     <p class="panel-sub">Nhập license đang sở hữu, hoặc chọn tình trạng <b>Chưa có</b> để xác nhận chưa mua license sản phẩm đó (toàn bộ nhu cầu được tính là thiếu; có thể kèm báo giá để ước chi phí). Số lượng pack được quy đổi sang core; đơn giá là giá mỗi đơn vị đã chọn. Không có giá mặc định: thiếu giá thì không hiện chi phí.</p>
     ${admin ? '<p><button class="btn btn-secondary btn-sm" data-lic-action="ent-open" type="button">Thêm quyền sử dụng</button></p>' : `<p class="muted-sub">${ADMIN_ONLY_NOTE}</p>`}
+    ${items.some(x => x.priceHidden) ? '<p class="muted-sub">Đơn giá chỉ hiện cho người có quyền xem Chi phí.</p>' : ''}
     <div class="table-scroll"><table class="data-table lic-table"><thead><tr><th>Sản phẩm</th><th>Đơn vị</th><th class="num">Số lượng</th><th class="num">Đơn giá</th><th>Phạm vi</th><th>Hết hạn</th><th>Ghi chú</th><th></th></tr></thead>
     <tbody>${rows || uiEmptyRow(8, 'Chưa có quyền sử dụng nào.')}</tbody></table></div>`);
 }

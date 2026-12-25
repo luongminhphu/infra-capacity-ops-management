@@ -50,7 +50,14 @@ def related_cis(db: Session, system_ids: Optional[List[int]] = None) -> Dict[int
     return out
 
 
-def build(db: Session, system_id: int, spend_ok: bool) -> Dict[str, Any]:
+def _sees(user):
+    """Area filter of a full-app reader. None = the owner of these systems (cổng Owner): every module of their own systems."""
+    from ..access import can_open
+    return (lambda area: True) if user is None else (lambda area: can_open(user, area))
+
+
+def build(db: Session, system_id: int, spend_ok: bool, user=None) -> Dict[str, Any]:
+    from ..access.routes import SOURCE_AREA
     from ..cmdb.models import Ci, CiLink
     from ..correlation.models import IpBinding, XcheckFinding
     from ..correlation.service import visible
@@ -75,15 +82,16 @@ def build(db: Session, system_id: int, spend_ok: bool) -> Dict[str, Any]:
     for cid, ip in (db.query(IpBinding.ci_id, IpBinding.ip).filter(IpBinding.ci_id.in_(vm_ids), IpBinding.ended_at.is_(None),
                                                                   IpBinding.role == "guest").order_by(IpBinding.ip)):
         ips.setdefault(cid, ip)
-    events = db.query(OpsEventOpen.source, OpsEventOpen.ci_id, OpsEventOpen.level, OpsEventOpen.title).filter(
-        OpsEventOpen.ci_id.in_(related)).all()
+    sees = _sees(user)
+    events = [e for e in db.query(OpsEventOpen.source, OpsEventOpen.ci_id, OpsEventOpen.level, OpsEventOpen.title).filter(
+        OpsEventOpen.ci_id.in_(related)) if sees(SOURCE_AREA.get(e[0], "settings"))]
     incidents = (db.query(OpsIncident).filter(OpsIncident.status != "resolved",
                                               OpsIncident.ci_id.in_(related))
-                 .order_by(OpsIncident.opened_at.desc()).limit(50).all())
+                 .order_by(OpsIncident.opened_at.desc()).limit(50).all()) if sees("incidents") else []
     findings = (visible(db.query(XcheckFinding.code, XcheckFinding.rule, XcheckFinding.level, XcheckFinding.title, XcheckFinding.ci_id),
                         spend_ok)                           # Opex findings only for users who may see Chi phí
                 .filter(XcheckFinding.state == "open", XcheckFinding.ci_id.in_(related), XcheckFinding.level != "info")
-                .order_by(XcheckFinding.level, XcheckFinding.code).limit(100).all())
+                .order_by(XcheckFinding.level, XcheckFinding.code).limit(100).all()) if sees("inventory") else []
 
     from ..endpoint.service import protected_vm_ids
     protected = protected_vm_ids(db)
@@ -94,7 +102,8 @@ def build(db: Session, system_id: int, spend_ok: bool) -> Dict[str, Any]:
         vms.append({"ciId": v, "name": name, "ip": ips.get(v), "vcenterKey": a.get("vcenterKey"), "cluster": a.get("cluster"),
                     "powerOn": bool(a.get("powerOn")), "vcpu": a.get("vcpu"), "ramGB": a.get("ramGB"),
                     "host": cis[h][1] if h in cis else a.get("host"), "server": cis[server_of[h]][1] if server_of.get(h) in cis else None,
-                    "backup": v in backed, "sophos": (a.get("sophos") or {}).get("health") if v in protected else None})
+                    "backup": v in backed if sees("backup") else None,
+                    "sophos": (a.get("sophos") or {}).get("health") if v in protected and sees("security") else None})
     vms.sort(key=lambda x: (not x["powerOn"], x["name"] or ""))
     on = [v for v in vms if v["powerOn"]]
 
@@ -104,7 +113,7 @@ def build(db: Session, system_id: int, spend_ok: bool) -> Dict[str, Any]:
     facets = [{"key": src, "label": FACETS.get(src, src), "level": worst(*(lv for _c, lv, _t in rows)), "count": len(rows),
                "objects": len({c for c, _l, _t in rows}), "top": [t for _c, _l, t in sorted(rows, key=lambda r: LEVEL_RANK.get(r[1], 9))[:3]]}
               for src, rows in by_source.items()]
-    no_backup = [v for v in on if not v["backup"]]
+    no_backup = [v for v in on if v["backup"] is False]
     if no_backup:
         facets.append({"key": "coverage-backup", "label": "VM chưa có backup", "level": "bad", "count": len(no_backup),
                        "objects": len(no_backup), "top": [f"{v['name']} ({v['ip'] or 'không có IP'})" for v in no_backup[:3]]})
@@ -116,21 +125,24 @@ def build(db: Session, system_id: int, spend_ok: bool) -> Dict[str, Any]:
                               if d in cis]
     level = worst(*(f["level"] for f in facets), *(i.peak_level for i in incidents)) if facets or incidents else "ok"
     from ..events import sla
-    slarow = (sla.report(db, None, [system_id], related={system_id: related})["items"] or [None])[0]
+    slarow = (sla.report(db, None, [system_id], related={system_id: related})["items"] or [None])[0] if sees("change") else None
     return {"vms": vms, "facets": facets, "level": level, "placement": placement, "sla": slarow,
-            "counts": {"vms": len(vms), "on": len(on), "noBackup": len(no_backup),
-                       "sophos": sum(1 for v in on if v["sophos"]), "incidents": len(incidents), "findings": len(findings)},
+            "counts": {"vms": len(vms), "on": len(on), "noBackup": len(no_backup) if sees("backup") else None,
+                       "sophos": sum(1 for v in on if v["sophos"]) if sees("security") else None,
+                       "incidents": len(incidents) if sees("incidents") else None, "findings": len(findings) if sees("inventory") else None},
             "incidents": [{"id": i.id, "title": i.title, "level": i.peak_level, "status": i.status,
                            "openedAt": to_iso_utc(i.opened_at)} for i in incidents],
             "findings": [{"code": c, "rule": r, "level": lv, "title": t, "ciId": ci} for c, r, lv, t, ci in findings]}
 
 
-def overview(db: Session, system_ids: List[int]) -> Dict[str, Any]:
+def overview(db: Session, system_ids: List[int], user=None) -> Dict[str, Any]:
     """The owner portal's "Mọi hệ thống" verdict: the numbers of `build` summed over all the owner's systems, in a fixed number
     of queries (never `build` per system)."""
+    from ..access.routes import SOURCE_AREA
     from ..cmdb.models import Ci, CiLink
     from ..correlation.models import IpBinding
     from ..events.models import OpsEventOpen, OpsIncident
+    sees = _sees(user)
     rel = related_cis(db, system_ids)
     from .models import SystemMember
     vm_ids = {c for (c,) in db.query(SystemMember.ci_id).filter(SystemMember.system_id.in_(system_ids or [-1]))}
@@ -138,14 +150,15 @@ def overview(db: Session, system_ids: List[int]) -> Dict[str, Any]:
     on = {cid: name for cid, name, a in db.query(Ci.id, Ci.name, Ci.attrs).filter(Ci.id.in_(vm_ids or {-1}))
           if parse_attrs(a).get("powerOn")}
     backed = {f for (f,) in db.query(CiLink.from_ci).filter(CiLink.relation == "protected_by", CiLink.from_ci.in_(on or {-1}))}
-    missing = sorted((n, c) for c, n in on.items() if c not in backed)
+    missing = sorted((n, c) for c, n in on.items() if c not in backed) if sees("backup") else []
     ips = {}
     for cid, ip in db.query(IpBinding.ci_id, IpBinding.ip).filter(IpBinding.ci_id.in_([c for _n, c in missing[:3]] or [-1]),
                                                                  IpBinding.ended_at.is_(None), IpBinding.role == "guest").order_by(IpBinding.ip):
         ips.setdefault(cid, ip)
-    levels = [lv for (lv,) in db.query(OpsEventOpen.level).filter(OpsEventOpen.ci_id.in_(related or {-1}))]
+    levels = [lv for lv, src in db.query(OpsEventOpen.level, OpsEventOpen.source).filter(OpsEventOpen.ci_id.in_(related or {-1}))
+              if sees(SOURCE_AREA.get(src, "settings"))]
     inc_rows = db.query(OpsIncident.peak_level, OpsIncident.ci_id).filter(
-        OpsIncident.status != "resolved", OpsIncident.ci_id.in_(related or {-1})).all()
+        OpsIncident.status != "resolved", OpsIncident.ci_id.in_(related or {-1})).all() if sees("incidents") else []
     inc = [lv for lv, _c in inc_rows]
     sys_of: Dict[int, List[int]] = {}
     for sid in system_ids:
@@ -157,7 +170,7 @@ def overview(db: Session, system_ids: List[int]) -> Dict[str, Any]:
             n_inc[sid] = n_inc.get(sid, 0) + 1
     per_system = [(sid, n_inc[sid]) for sid in system_ids if n_inc.get(sid)]
     level = worst(*levels, *inc, *(["bad"] if missing else [])) if levels or inc or missing else "ok"
-    return {"systems": len(system_ids), "vms": len(vm_ids), "on": len(on), "noBackup": len(missing), "incidents": len(inc),
+    return {"systems": len(system_ids), "vms": len(vm_ids), "on": len(on), "noBackup": len(missing) if sees("backup") else None, "incidents": len(inc) if sees("incidents") else None,
             "openEvents": len(levels), "level": level,
             "incidentSystems": [{"id": sid, "incidents": n} for sid, n in per_system],
             "noBackupSample": [{"name": n, "ip": ips.get(c)} for n, c in missing[:3]]}

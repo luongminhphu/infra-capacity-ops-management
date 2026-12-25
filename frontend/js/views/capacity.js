@@ -92,7 +92,7 @@ function capWork(box, find) {
     if (!i) { slot.remove(); return; }
     const who = i.assignee, mine = who && currentUser && who.username === currentUser.username, many = i.objects > 1;
     slot.innerHTML = `<span>${many ? `Việc chung ${fmtInt(i.objects)} đối tượng trong Inbox` : 'Việc trong Inbox'}: <b>${who ? `${esc(mine ? 'bạn' : who.displayName)} đang xử lý` : 'chưa ai nhận'}</b></span>
-      ${who ? '' : `<button class="btn btn-primary btn-sm" type="button" data-cap-take="${esc(i.key)}" title="Phím N">${many ? 'Nhận cả nhóm' : 'Nhận việc'}</button>`}
+      ${who || !uiCanEdit('home') ? '' : `<button class="btn btn-primary btn-sm" type="button" data-cap-take="${esc(i.key)}" title="Phím N">${many ? 'Nhận cả nhóm' : 'Nhận việc'}</button>`}
       <a class="link-btn" href="#/home?item=${esc(encodeURIComponent(i.key))}">Mở trong Inbox</a>`;
   }).catch(() => slot.remove());
   slot.draw();

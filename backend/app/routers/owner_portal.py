@@ -17,11 +17,16 @@ from ..cmdb.models import Ci
 from ..database import get_db
 from .. import vm_ip
 from ..owners import service
-from ..owners.access import OwnerPrincipal, get_owner_user, get_reviewer
+from ..owners.access import OwnerPrincipal, get_owner_user, get_reviewer, owned_system_ids
 from ..owners.models import System, SystemMember
 
 router = APIRouter(prefix="/api/owner", tags=["owner-portal"])
 MAX_VMS = 5000
+
+
+def _reader(p: OwnerPrincipal):
+    """The user when they read systems that are not their own (the role matrix then filters the profile), else None."""
+    return p.user if p.system_ids is None else None
 
 
 def _scope(db: Session, p: OwnerPrincipal):
@@ -60,14 +65,14 @@ def my_system_profile(system_id: int, p: OwnerPrincipal = Depends(get_owner_user
     s = db.get(System, system_id)
     if s is None or s.status != "active" or not p.allows(s.id):
         raise HTTPException(404, "Không có hệ thống này.")
-    return profile.build(db, s.id, False)                  # owner scope never sees Opex
+    return profile.build(db, s.id, False, None if s.id in owned_system_ids(db, p.user) else _reader(p))      # owner scope never sees Opex
 
 
 @router.get("/overview", summary="Tình trạng tổng hợp mọi hệ thống của owner")
 def my_overview(p: OwnerPrincipal = Depends(get_owner_user), db: Session = Depends(get_db)):
     """Status of all the systems the caller owns / deputises in one block (verdict of the portal's "Mọi hệ thống" view)."""
     from ..owners import profile
-    return profile.overview(db, [s.id for s in _scope(db, p)])
+    return profile.overview(db, [s.id for s in _scope(db, p)], _reader(p))
 
 
 @router.get("/vms", summary="Danh sách VM của owner kèm IP")

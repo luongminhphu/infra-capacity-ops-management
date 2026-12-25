@@ -60,7 +60,7 @@ TABLES: Dict[str, Entry] = {
     "maint_window": Entry("classify", "relink", ci_col="scope_id", note="scope_id là id CI chỉ khi scope = 'ci'"),
     "dc_asset_kind": Entry("spend", "upsert", ("code",), note="danh mục Loại thiết bị; bảng trống = mặc định trong dc_assets"),
     "users": Entry("users", "upsert", ("username",), note="không xoá, không đụng người đang thao tác (BF1)"),
-    **_g("users", "user_prefs spend_saved_filters"),
+    **_g("users", "user_prefs spend_saved_filters role_permission"),
     **_g("spend", "budget_plans budget_plan_lines capex_projects capex_items capex_asset contracts contract_payments "
                   "contract_versions doc_bundles doc_items doc_links evaluation_criteria evaluation_scores "
                   "opex_items opex_assets opex_periods spend_vat_rates opex_attachments payment_documents project_milestones proposal_contracts "

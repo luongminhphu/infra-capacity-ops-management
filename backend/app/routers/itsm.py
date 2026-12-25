@@ -14,6 +14,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from ..access import require_operate
 from ..database import get_db
 from ..downloads import attachment
 from ..features import require_feature
@@ -135,7 +136,7 @@ def _fields(kind: str) -> List[str]:
 
 
 @router.post("/requests/{rid}/review", summary="Duyệt hoặc bỏ qua yêu cầu ServiceDesk")
-def review(rid: int, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def review(rid: int, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db)):
     """{action: approve | skip, lines?: [...], kind?} — approve saves the (edited) lines. A later call replaces the decision (the
     body is never re-parsed over a person's decision). Approval needs the values of its kind (process.check_lines)."""
     action = data.get("action")
@@ -179,7 +180,7 @@ def projects(user: User = Depends(get_current_user), db: Session = Depends(get_d
 
 
 @router.post("/projects", summary="Xác nhận hoặc gỡ ánh xạ dự án với hệ thống")
-def map_project(data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def map_project(data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db)):
     """{project, systemId} confirms project → system for every request naming it; systemId null removes the mapping."""
     from ..owners.models import System
     project = str(data.get("project") or "").strip()[:255]
@@ -364,7 +365,7 @@ def annual_view(year: Optional[int] = Query(default=None), user: User = Depends(
 
 
 @router.put("/annual/{plan_year}/inputs", summary="Lưu dự án và tham số của kế hoạch năm sau")
-def annual_inputs(plan_year: int, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def annual_inputs(plan_year: int, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db)):
     """Projects typed for next year + parameters (factor on / off, standard host, unit price, target %)."""
     from ..itsm import annual
     year = _year(plan_year - 1)
@@ -378,9 +379,15 @@ def annual_inputs(plan_year: int, data: Dict[str, Any] = Body(...), user: User =
     return jsonable_encoder(annual.build(db, year))
 
 
+def _need_quotes(user: User) -> None:
+    if not has_role(user, "viewer"):
+        raise HTTPException(403, "Cần quyền xem Chi phí để lấy cấu hình và giá từ báo giá.")
+
+
 @router.get("/annual/{plan_year}/standard-config/options", summary="Cấu hình máy chủ chuẩn lấy từ báo giá đã kiểm")
-def annual_standard_options(plan_year: int, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def annual_standard_options(plan_year: int, user: User = Depends(require_operate), db: Session = Depends(get_db)):
     """Server configurations of checked vendor quotes that can be the standard host."""
+    _need_quotes(user)
     from ..itsm import standard_config
     return {"items": standard_config.options(db)}
 
@@ -397,8 +404,9 @@ def annual_standard_status(plan_year: int, user: User = Depends(get_current_user
 
 
 @router.post("/annual/{plan_year}/standard-config", summary="Sao chép cấu hình máy chủ từ báo giá vào tham số năm")
-def annual_standard_config(plan_year: int, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def annual_standard_config(plan_year: int, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db)):
     """Copy a quote's server configuration (sockets / cores / RAM / price of ONE host × rate) into the parameters of the year."""
+    _need_quotes(user)
     from ..itsm import annual, standard_config
     year = _year(plan_year - 1)
     try:

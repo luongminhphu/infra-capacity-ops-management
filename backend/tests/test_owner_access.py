@@ -23,6 +23,7 @@ def _s(**kw):
     base.update(kw)
     s = NS(**base)
     s.entra_owner_role_list = lambda: [r for r in s.entra_owner_role.split(",") if r]
+    s.entra_app_role_lists = lambda: {}
     s.entra_admin_role_list = lambda: [r for r in s.entra_admin_roles.split(",") if r]
     return s
 

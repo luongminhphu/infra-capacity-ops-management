@@ -11,6 +11,8 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from . import ai_platform
+from .access import can_open
+from .access.routes import ALWAYS
 from .features import is_on
 from .inbox import SOURCE_LABELS
 from .models import User
@@ -75,6 +77,9 @@ TOOLS += [
      "input_schema": {"type": "object", "properties": {"ip": {"type": "string"}}, "required": ["ip"]}},
 ]
 TOOL_NAMES = {t["name"] for t in TOOLS}
+TOOL_AREA = {"tim_kiem": ALWAYS, "trang_thai_nguon": ALWAYS, "thong_tin_host": ("inventory", "capacity"), "thong_tin_vm": ("inventory", "capacity"),
+             "capacity_cluster": "capacity", "backup_client": "backup", "vm_chua_backup": "backup", "viec_can_lam": "home", "ci_lookup": "inventory",
+             "ci_impact": "inventory", "phan_cung": "dcim", "he_thong": "owners", "tra_ip": "inventory"}
 
 
 def _str(v: Any, n: int = 120) -> str:
@@ -97,6 +102,8 @@ class Toolbox:
     def run(self, name: str, args: Dict[str, Any]) -> Any:
         if name not in TOOL_NAMES:
             raise ValueError("công cụ không tồn tại")
+        if not can_open(self.user, TOOL_AREA.get(name, "settings")):
+            return {"loi": "Vai trò của người hỏi không có quyền xem phần này."}
         try:
             return getattr(self, name)(args)
         except HTTPException as exc:                      # 404 / 400 of the page code → message for the model
@@ -267,14 +274,14 @@ class Toolbox:
             from .services.entities import _spend_ok
             spend_ok = _spend_ok(self.user, get_features(self.db))
             for o, s in zip(out, rows):
-                p = profile.build(self.db, s.id, spend_ok)
+                p = profile.build(self.db, s.id, spend_ok, self.user)
                 o["tinh_trang"] = {"muc": p["level"], "dem": p["counts"],
                                    "theo_mang": [{"mang": f["label"], "muc": f["level"], "so_muc": f["count"]} for f in p["facets"]]}
         return {"tong": len(rows[:MAX_LIST]), "rut_gon": len(rows) > MAX_LIST, "he_thong": out}
 
     def trang_thai_nguon(self, a):
         from . import source_status
-        items = source_status.status_all(self.db)
+        items = source_status.visible(source_status.status_all(self.db), self.user)
         return {"tong_quat": source_status.summary(items),
                 "nguon": [{"nhom": i["familyLabel"], "loai": i["kindLabel"], "ten": i["name"], "trang_thai": i["stateText"],
                            "lan_thanh_cong_cuoi": i["lastOkAt"], "loi": (i["error"] or "")[:200] or None} for i in items]}

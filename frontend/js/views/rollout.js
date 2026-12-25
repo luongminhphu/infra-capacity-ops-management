@@ -141,11 +141,11 @@ function roRender(how, keep = uiSheetKeep($('#rolloutMount') || document)) {
       <span class="hm-m">${esc(`${RO_SCOPES[p.scope] || p.scope} · ${roProgress(p)} host xong${roLate(p)}`)}${p.firstAt ? `<span class="muted-sub">${roSpan(p.firstAt, p.lastAt)}</span>` : ''}</span></li>`).join('');
   card.innerHTML = `
     ${uiListPage({ title: `Kế hoạch nâng cấp theo đợt ${uiInfo('Xếp host cần vá ESXi hoặc nâng firmware thành các đợt theo cluster và báo đợt nào không đủ sức chứa. ICO không thực thi nâng cấp — chỉ lập lịch và theo dõi. Tiến độ tự cập nhật theo lần đồng bộ; số liệu không áp bộ lọc owner.', 'Kế hoạch nâng cấp')}`,
-      actions: `${search ? '' : uiXlsxButton('data-ro-xlsx', list.length)}${uiIsAdmin() ? '<button class="btn btn-primary btn-sm" type="button" data-ro-new><i data-lucide="plus"></i>Lập kế hoạch</button>' : ''}`,
+      actions: `${search ? '' : uiXlsxButton('data-ro-xlsx', list.length)}${uiCanEdit('change') ? '<button class="btn btn-primary btn-sm" type="button" data-ro-new><i data-lucide="plus"></i>Lập kế hoạch</button>' : ''}`,
       bar: search ? uiPhoneFold(uiListBar({ qAttr: 'id="roQ"', q: roState.q, placeholder: 'Tiêu đề kế hoạch…', extra: uiXlsxButton('data-ro-xlsx', list.length) }), { active: roState.q.trim() ? 1 : 0 }) : '',
       split: `<section class="hm-split hm-sheet cp-split" data-sel-param="id" aria-label="Kế hoạch nâng cấp"><div class="hm-list">
         ${rows ? `<ul class="hm-rows" id="roList" role="listbox" tabindex="0" aria-label="Kế hoạch nâng cấp">${rows}</ul>`
-          : uiEmpty(roState.items.length ? 'Không có kế hoạch khớp bộ lọc.' : uiIsAdmin() ? 'Chưa có kế hoạch. Bấm “Lập kế hoạch” để xem trước các đợt.' : 'Chưa có kế hoạch nào.')}
+          : uiEmpty(roState.items.length ? 'Không có kế hoạch khớp bộ lọc.' : uiCanEdit('change') ? 'Chưa có kế hoạch. Bấm “Lập kế hoạch” để xem trước các đợt.' : 'Chưa có kế hoạch nào.')}
         <p class="hm-hint"><span>${fmtInt(list.length)} / ${fmtInt(roState.items.length)} kế hoạch</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>
         <div class="hm-detail" id="roDetail" aria-live="polite">${uiEmpty('Chọn một kế hoạch ở danh sách bên trái.')}</div></section>` })}`;
   refreshIcons();
@@ -385,7 +385,7 @@ function roWaveHtml({ w, g: its, from, to }, canAct, open, tag) {
 }
 
 function roDetailHtml(d) {
-  const p = d.plan, pr = d.progress, closed = p.status === 'closed', admin = uiIsAdmin(), canAct = admin && !closed;
+  const p = d.plan, pr = d.progress, closed = p.status === 'closed', admin = uiCanEdit('change'), canAct = admin && !closed;
   const byWave = roWaves(d.items), opened = roState.openWaves[p.id] || (roState.openWaves[p.id] = new Set());
   const next = byWave.find(x => x.w === roNextWave(byWave)), now = new Date().toISOString();
   const tag = next && (next.from <= now && now <= next.to ? 'Đêm nay' : next.from > now ? 'Đợt kế' : 'Đang chờ');

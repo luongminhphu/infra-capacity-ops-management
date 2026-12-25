@@ -17,6 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import data_access, report_license
+from ..access import can, require_operate
 from ..config import get_settings
 from ..database import get_db
 from ..shared.money import to_minor
@@ -26,10 +27,11 @@ from ..models import LicenseAssessment, LicenseEntitlement, LicenseRuleSet, Repo
 from ..features import require_feature
 from ..security import get_current_user, require_admin
 from ..shared.fastjson import FastJSON
+from ..spend.roles import has_role
 from ..timeutil import now_vn_str, to_iso_utc, to_vn_str
 
 from ..scope import scope_keys as _scope_keys
-from ..licensing.inventory import _ent_dict, _entitlements, _load_inventory, _override_dict, _parse_clusters, _rules  # noqa: E402
+from ..licensing.inventory import _ent_dict, _entitlements, _load_inventory, _override_dict, _parse_clusters, _rules, without_prices  # noqa: E402
 
 logger = logging.getLogger("vco.routers.licensing")
 router = APIRouter(prefix="/api/licensing", tags=["licensing"])
@@ -138,7 +140,7 @@ def list_overrides(db: Session = Depends(get_db), user: User = Depends(get_curre
 
 
 @router.put("/overrides", summary="Thêm hoặc sửa phân loại HĐH của VM")
-def upsert_override(payload: OverrideIn, db: Session = Depends(get_db), user: User = Depends(require_admin)):
+def upsert_override(payload: OverrideIn, db: Session = Depends(get_db), user: User = Depends(require_operate)):
     if payload.category not in os_classify.CATEGORIES:
         raise HTTPException(400, f"category phải thuộc {os_classify.CATEGORIES}")
     # Select-then-insert can race (double click, two users); the partial unique indexes created in
@@ -177,7 +179,7 @@ def _same_override(db: Session, vcenter_key: Optional[str], instance_uuid: Optio
 
 
 @router.delete("/overrides/{override_id}", summary="Xoá một phân loại HĐH đã chỉnh tay")
-def delete_override(override_id: int, db: Session = Depends(get_db), user: User = Depends(require_admin)):
+def delete_override(override_id: int, db: Session = Depends(get_db), user: User = Depends(require_operate)):
     row = db.query(VmOsOverride).filter(VmOsOverride.id == override_id).first()
     if not row:
         raise HTTPException(404, "Không tìm thấy override")
@@ -281,7 +283,7 @@ class EntitlementIn(BaseModel):
 
 @license_router.get("/entitlements", summary="Danh sách quyền sử dụng license")
 def list_entitlements(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    return {"items": _entitlements(db), "products": assess_mod.PRODUCT_LABEL, "orgWide": sorted(assess_mod.EXTRA_PRODUCTS),
+    return {"items": _entitlements(db, _sees_prices(user)), "products": assess_mod.PRODUCT_LABEL, "orgWide": sorted(assess_mod.EXTRA_PRODUCTS),
             "metrics": {"core": "core", "pack2": "pack 2 core", "pack16": "pack 16 core", "cpu": "CPU (legacy)", "device": "thiết bị"},
             "allowedMetrics": {p: list(m) for p, m in assess_mod.ALLOWED_METRICS.items()},
             "kinds": {"owned": "Đang sở hữu", "none": "Chưa có (chưa mua)"}}
@@ -310,7 +312,7 @@ def _apply_ent(row: LicenseEntitlement, p: EntitlementIn, user: User):
 
 
 @license_router.post("/entitlements", summary="Thêm quyền sử dụng license")
-def create_entitlement(payload: EntitlementIn, db: Session = Depends(get_db), user: User = Depends(require_admin)):
+def create_entitlement(payload: EntitlementIn, db: Session = Depends(get_db), user: User = Depends(require_operate)):
     row = LicenseEntitlement()
     _apply_ent(row, payload, user)
     db.add(row)
@@ -320,7 +322,7 @@ def create_entitlement(payload: EntitlementIn, db: Session = Depends(get_db), us
 
 
 @license_router.put("/entitlements/{ent_id}", summary="Cập nhật quyền sử dụng license")
-def update_entitlement(ent_id: int, payload: EntitlementIn, db: Session = Depends(get_db), user: User = Depends(require_admin)):
+def update_entitlement(ent_id: int, payload: EntitlementIn, db: Session = Depends(get_db), user: User = Depends(require_operate)):
     row = db.query(LicenseEntitlement).filter(LicenseEntitlement.id == ent_id).first()
     if not row:
         raise HTTPException(404, "Không tìm thấy entitlement")
@@ -331,7 +333,7 @@ def update_entitlement(ent_id: int, payload: EntitlementIn, db: Session = Depend
 
 
 @license_router.delete("/entitlements/{ent_id}", summary="Xoá quyền sử dụng license")
-def delete_entitlement(ent_id: int, db: Session = Depends(get_db), user: User = Depends(require_admin)):
+def delete_entitlement(ent_id: int, db: Session = Depends(get_db), user: User = Depends(require_operate)):
     row = db.query(LicenseEntitlement).filter(LicenseEntitlement.id == ent_id).first()
     if not row:
         raise HTTPException(404, "Không tìm thấy entitlement")
@@ -344,10 +346,25 @@ def delete_entitlement(ent_id: int, db: Session = Depends(get_db), user: User = 
 # Assessment (live + snapshots)
 # ---------------------------------------------------------------------------
 
-def _run_assess(db: Session, vcenter: Optional[str], cluster: Optional[str], clusters: Optional[Any] = None):
+def _sees_prices(user: User) -> bool:
+    """Unit prices are Chi phí data; whoever keeps the entitlements types them in."""
+    return has_role(user, "viewer") or can(user, "license", "edit")
+
+
+def _stored_result(s: LicenseAssessment, user: User) -> Dict[str, Any]:
+    """The saved result; without the prices it is computed again from the saved inputs."""
+    result = json.loads(s.result_json)
+    if _sees_prices(user):
+        return result
+    i = json.loads(s.inputs_json)
+    return {**assess_mod.assess(i["hosts"], i["vms"], i["rules"], without_prices(i["entitlements"]), i["scope"]),
+            "generatedAt": result.get("generatedAt"), "resultHash": result.get("resultHash")}
+
+
+def _run_assess(db: Session, vcenter: Optional[str], cluster: Optional[str], clusters: Optional[Any] = None, prices: bool = True):
     hosts, classified, run_meta = _load_inventory(db, vcenter, cluster, clusters)
     rules = _rules(db)
-    ents = _entitlements(db)
+    ents = _entitlements(db, prices)
     scope = _scope(vcenter, cluster, run_meta, clusters)
     result = assess_mod.assess(hosts, classified, rules, ents, scope)
     result["generatedAt"] = datetime.utcnow().isoformat() + "Z"
@@ -360,7 +377,7 @@ def _run_assess(db: Session, vcenter: Optional[str], cluster: Optional[str], clu
 def assess_live(vcenter: Optional[str] = Query(default="all"), cluster: Optional[str] = Query(default=None),
                 clusters: Optional[str] = Query(default=None),
                 db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    result, _ = _run_assess(db, vcenter, cluster, clusters)
+    result, _ = _run_assess(db, vcenter, cluster, clusters, _sees_prices(user))
     return result
 
 
@@ -390,7 +407,7 @@ def _same_scope(a: Dict[str, Any], b: Dict[str, Any]) -> bool:
 
 
 @license_router.post("/assessments", summary="Lưu bản chụp đánh giá license")
-def create_snapshot(payload: SnapshotIn, db: Session = Depends(get_db), user: User = Depends(require_admin)):
+def create_snapshot(payload: SnapshotIn, db: Session = Depends(get_db), user: User = Depends(require_operate)):
     result, inputs = _run_assess(db, payload.vcenter, payload.cluster, payload.clusters)
     scope_json = json.dumps(result["scope"], ensure_ascii=False, default=str)
     if not payload.title and not payload.note:      # the newest snapshot already says this: point at it instead of a copy
@@ -421,12 +438,12 @@ def get_snapshot(snap_id: int, db: Session = Depends(get_db), user: User = Depen
     if not s:
         raise HTTPException(404, "Không tìm thấy snapshot")
     meta = _snap_meta(s)
-    meta["result"] = json.loads(s.result_json)
+    meta["result"] = _stored_result(s, user)
     return meta
 
 
 @license_router.post("/assessments/{snap_id}/recompute", summary="Tính lại một bản chụp đánh giá license")
-def recompute_snapshot(snap_id: int, db: Session = Depends(get_db), user: User = Depends(require_admin)):
+def recompute_snapshot(snap_id: int, db: Session = Depends(get_db), user: User = Depends(require_operate)):
     """Re-run the engine on the stored inputs and compare hashes — proves the
     snapshot is reproducible independent of the current inventory."""
     s = db.query(LicenseAssessment).filter(LicenseAssessment.id == snap_id).first()
@@ -439,7 +456,7 @@ def recompute_snapshot(snap_id: int, db: Session = Depends(get_db), user: User =
 
 
 @license_router.delete("/assessments/{snap_id}", summary="Xoá một bản chụp đánh giá license")
-def delete_snapshot(snap_id: int, db: Session = Depends(get_db), user: User = Depends(require_admin)):
+def delete_snapshot(snap_id: int, db: Session = Depends(get_db), user: User = Depends(require_operate)):
     s = db.query(LicenseAssessment).filter(LicenseAssessment.id == snap_id).first()
     if not s:
         raise HTTPException(404, "Không tìm thấy snapshot")
@@ -465,7 +482,7 @@ def whatif(payload: WhatifIn, db: Session = Depends(get_db), user: User = Depend
         raise HTTPException(400, f"scenario.type phải thuộc {whatif_mod.SCENARIO_TYPES}")
     hosts, classified, run_meta = _load_inventory(db, payload.vcenter, None)   # capacity needs every cluster
     rules = _rules(db)
-    ents = _entitlements(db)
+    ents = _entitlements(db, _sees_prices(user))
     scope = _scope(payload.vcenter, payload.cluster, run_meta, payload.clusters)   # license totals follow purchase scope
     policy = data_access.get_effective_policy(db, get_settings())
     try:
@@ -497,10 +514,10 @@ def report_pdf(vcenter: Optional[str] = Query(default="all"), cluster: Optional[
         s = db.query(LicenseAssessment).filter(LicenseAssessment.id == snapshot).first()
         if not s:
             raise HTTPException(404, "Không tìm thấy snapshot")
-        result = json.loads(s.result_json)
+        result = _stored_result(s, user)
         snap_meta = _snap_meta(s)
     else:
-        result, _ = _run_assess(db, vcenter, cluster, clusters)
+        result, _ = _run_assess(db, vcenter, cluster, clusters, _sees_prices(user))
     logo_row = db.query(ReportLogo).filter(ReportLogo.id == 1).first()
     logo_data_url = f"data:{logo_row.mime_type};base64,{logo_row.data_base64}" if logo_row else None
     try:

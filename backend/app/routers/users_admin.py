@@ -11,7 +11,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from .. import passkeys
+from .. import access, passkeys
 from ..config import get_settings
 from ..database import get_db
 from ..models import ApiToken, AuditLog, PasskeyInvite, User, UserPasskey
@@ -39,7 +39,7 @@ def _user_out(u: User, n_keys: int, invite) -> Dict[str, Any]:
             "inviteExpiresAt": to_iso_utc(invite.expires_at) if invite else None,
             # Module roles on the same page (changed through /api/spend/admin/users/{id}/role, audited there).
             "spendRole": u.spend_role or "none", "spendRoleSource": u.spend_role_source,
-            "ownerAdmin": bool(u.owner_admin), "disabledAt": to_iso_utc(u.disabled_at) if u.disabled_at else None}
+            "ownerAdmin": bool(u.owner_admin), "role": access.role_of(u), "roleSource": u.app_role_source, "disabledAt": to_iso_utc(u.disabled_at) if u.disabled_at else None}
 
 
 @router.get("/users", summary="Danh sách tài khoản kèm số passkey")
@@ -49,7 +49,8 @@ def list_users(user: User = Depends(require_admin), db: Session = Depends(get_db
     invites = {i.user_id: i for i in db.query(PasskeyInvite).filter(PasskeyInvite.used_at.is_(None), PasskeyInvite.expires_at > now)}
     rows = db.query(User).order_by(User.auth_source, User.username).limit(2000).all()
     return {"items": [_user_out(u, counts.get(u.id, 0), invites.get(u.id)) for u in rows],
-            "spend": {"on": is_on(get_features(db), "spend"), "roles": [{"value": r, "label": SPEND_ROLE_LABELS[r]} for r in SPEND_ROLES]}}
+            "spend": {"on": is_on(get_features(db), "spend"), "roles": [{"value": r, "label": SPEND_ROLE_LABELS[r]} for r in SPEND_ROLES]},
+            "roles": [{"value": r, "label": lbl} for r, lbl in access.ROLES.items()]}
 
 
 @router.post("/users", summary="Tạo tài khoản cục bộ đăng nhập bằng passkey")
@@ -196,3 +197,49 @@ def set_owner_admin(user_id: int, request: Request, data: Dict[str, Any] = Body(
                     detail=json.dumps({"target": target.username, "ownerAdmin": [before, on]})))
     db.commit()
     return {"ok": True, "ownerAdmin": on}
+
+
+def _matrix_out(db: Session) -> Dict[str, Any]:
+    return {"roles": [{"value": r, "label": lbl} for r, lbl in access.ROLES.items()],
+            "levels": [{"value": x, "label": access.LEVEL_LABELS[x]} for x in access.LEVELS],
+            "areas": [{"value": a, "label": lbl, "allowed": list(access.allowed_levels(a))} for a, (lbl, _) in access.AREAS.items()],
+            "cells": access.matrix(db), "defaults": access.DEFAULTS}
+
+
+@router.get("/roles", summary="Ma trận vai trò × nhóm tính năng")
+def role_matrix(admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    return _matrix_out(db)
+
+
+@router.put("/roles", summary="Lưu ma trận vai trò × nhóm tính năng")
+def save_role_matrix(request: Request, data: Dict[str, Any] = Body(...), admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """`cells` = {role: {area: level}}; a cell left out goes back to its default ({} = restore every default).
+    `expect` = the cells the page was showing: 409 when someone changed the matrix meanwhile."""
+    if data.get("expect") is not None and data["expect"] != access.matrix(db):
+        raise HTTPException(409, "Ma trận vừa được người khác sửa. Tải lại trang rồi chỉnh tiếp.")
+    try:
+        changed = access.save_matrix(db, data.get("cells"), admin.username)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if changed:
+        service.audit(db, admin, request, "auth.roles.matrix", changed=changed)
+    service.commit_or_409(db, "Ma trận vừa được người khác sửa. Tải lại trang rồi chỉnh tiếp.")
+    return _matrix_out(db)
+
+
+@router.put("/users/{user_id}/app-role", summary="Đặt vai trò của tài khoản")
+def set_app_role(user_id: int, request: Request, data: Dict[str, Any] = Body(...), admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    target = db.get(User, user_id)
+    if not target:
+        raise HTTPException(404, "Không tìm thấy người dùng.")
+    role = data.get("role")
+    if role not in access.ROLES:
+        raise HTTPException(422, "Vai trò không hợp lệ.")
+    if is_admin(target):
+        raise HTTPException(409, "Quản trị viên luôn có toàn quyền, không gán vai trò khác.")
+    if target.app_role_source == "entra":
+        raise HTTPException(409, "Vai trò của tài khoản này lấy từ app role Entra ID. Đổi trong Entra.")
+    before, target.app_role, target.app_role_source = target.app_role, role, "ui"
+    service.audit(db, admin, request, "auth.user.role", target=target.username, role=[before, role])
+    db.commit()
+    return {"ok": True, "role": role}

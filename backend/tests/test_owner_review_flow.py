@@ -296,4 +296,4 @@ def test_full_user_who_is_not_owner_admin_cannot_decide_others_items(app_, porta
 def test_review_pdf_is_not_archived():
     """Its archive copy would be readable by every user (archive scope 'general'); the live PDF needs owner admin."""
     from app import report_archive
-    assert not any(rx.match("/api/reviews/3/report.pdf") for rx, _, _ in report_archive._KIND_RX)
+    assert not any(rx.match("/api/reviews/3/report.pdf") for rx, *_ in report_archive._KIND_RX)

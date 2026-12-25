@@ -119,7 +119,7 @@ function cmpRows() {
 }
 
 function cmpTable(rows) {
-  const admin = uiIsAdmin(), on = cmpAgents(), shown = rows.slice(0, cmpState.limit);
+  const admin = uiCanEdit('security'), on = cmpAgents(), shown = rows.slice(0, cmpState.limit);
   const sortTh = (key, label, cls = '', extra = '') => `<th class="${cls}" data-key="${key}">${esc(label)}${extra}</th>`;
   const head = `<tr>${admin ? `<th class="ag-pick"><input type="checkbox" data-cmp-all aria-label="Chọn mọi VM đang hiện"${shown.length && shown.every(r => cmpState.sel.has(r.ciId)) ? ' checked' : ''}></th>` : ''}
     ${sortTh('name', 'VM · IP', 'ag-vm')}${sortTh('system', 'Hệ thống · owner')}
@@ -189,7 +189,7 @@ function cmpFilters(d) {
 
 /* ---------- Exemptions tab ---------- */
 function cmpExemptTab() {
-  const admin = uiIsAdmin(), ex = cmpState.ex.items, rules = cmpState.rules, draft = cmpState.rulesDraft;
+  const admin = uiCanEdit('security'), ex = cmpState.ex.items, rules = cmpState.rules, draft = cmpState.rulesDraft;
   const agentName = (c) => (c === 'all' ? 'Tất cả (appliance)' : (cmpState.data.agents.find(a => a.code === c) || {}).label || c);
   const rows = ex.map(e => `<tr><td data-label="VM"><a class="entity-link" href="${esc(uiEntityHref('ci', e.vm, '', e.ciId))}"><strong>${esc(e.vm)}</strong></a>${uiVmIp(e.ip)}</td>
     <td data-label="Agent">${esc(agentName(e.agent))}</td><td class="ag-wrap" data-label="Lý do">${esc(e.reason)}</td><td data-label="Người đặt">${esc(e.createdBy || '—')}</td>
@@ -260,7 +260,7 @@ function cmpRender(mount) {
     <section class="panel">
       <div class="sim-tabbar" role="tablist" aria-label="Tuân thủ agent">${tabs.map(([k, t]) => `<button class="sim-tab${k === s.tab ? ' active' : ''}" type="button" role="tab" aria-selected="${k === s.tab}" data-cmp-tab="${k}">${esc(t)}</button>`).join('')}</div>
       <div id="cmpNote">${s.note ? uiNote(s.note) : ''}</div>
-      ${s.tab === 'matrix' ? `${cmpFilters(d)}${uiIsAdmin() ? cmpPickBar() : ''}<div id="cmpTable"></div>`
+      ${s.tab === 'matrix' ? `${cmpFilters(d)}${uiCanEdit('security') ? cmpPickBar() : ''}<div id="cmpTable"></div>`
         : s.tab === 'exempt' ? (s.err ? uiError(s.err) : cmpExemptTab()) : cmpUnmatchedTab(d)}
     </section>
     <details class="panel ag-more"${s.cardsOpen ? ' open' : ''}><summary class="panel-title">Số theo từng agent (${uiNumber(d.stats.length)})</summary>${cmpCards(d)}</details>`;

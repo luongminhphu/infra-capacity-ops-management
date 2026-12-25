@@ -441,7 +441,7 @@ function cpxAssetsHtml(p) {
       <td data-label="Vị trí">${a.rackText ? `<a class="inline-link" href="${uiRackHref(a.rackId)}">${esc(a.rackText)}</a>` : '—'}</td>
       <td data-label="Tuổi">${esc(a.ageText || '—')}${a.removed ? '<span class="muted-sub">Đã thanh lý</span>' : ''}</td>
       <td class="stack-actions">${edit ? `<button class="btn btn-ghost btn-sm" type="button" data-cpx-asset-rm="${esc(String(a.id))}" data-role="${role}" aria-label="Gỡ ${esc(a.deviceId || '')}">Gỡ</button>` : ''}</td></tr>`).join('');
-    return `<h3 class="sp-h">${title} (${fmtInt(rows.length)})${edit ? ` <button class="btn btn-ghost btn-sm" type="button" data-cpx-asset-add="${role}"><i data-lucide="plus"></i>Thêm</button>${role === 'new' && uiIsAdmin() ? '<button class="btn btn-ghost btn-sm" type="button" id="cpxReceive"><i data-lucide="package-plus"></i>Nhận theo lô</button>' : ''}` : ''}</h3>
+    return `<h3 class="sp-h">${title} (${fmtInt(rows.length)})${edit ? ` <button class="btn btn-ghost btn-sm" type="button" data-cpx-asset-add="${role}"><i data-lucide="plus"></i>Thêm</button>${role === 'new' && uiCanEdit('dcim') ? '<button class="btn btn-ghost btn-sm" type="button" id="cpxReceive"><i data-lucide="package-plus"></i>Nhận theo lô</button>' : ''}` : ''}</h3>
       ${rows.length ? `<div class="table-scroll table-scroll-flat"><table class="data-table table-stack"><caption class="sr-only">${title}</caption>
         <thead><tr><th>Thiết bị</th><th>Vị trí</th><th>Tuổi</th><th></th></tr></thead><tbody>${body}</tbody></table></div>` : `<p class="panel-sub">${empty}</p>`}`;
   };

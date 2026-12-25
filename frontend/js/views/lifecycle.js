@@ -117,7 +117,7 @@ function lcTimeline(f) {
 }
 
 function lcRender(mount) {
-  const d = lcState.data, s = d.summary, admin = uiIsAdmin(), f = { life: d.lifecycle.filter(lcMatch), vmsa: d.vmsa.filter(lcMatch), certs: d.certs.filter(lcMatch) }, tl = lcTimeline(f);
+  const d = lcState.data, s = d.summary, admin = uiCanEdit('security'), f = { life: d.lifecycle.filter(lcMatch), vmsa: d.vmsa.filter(lcMatch), certs: d.certs.filter(lcMatch) }, tl = lcTimeline(f);
   const bad = (k) => s[k].crit + s[k].bad;
   const sorted = (rows, table, value) => applySort(rows, table, (g, k) => value(g[0], k, g));
   const lifeGroups = sorted(lcGroup(lcState.ok || lcState.q ? f.life : f.life.filter(r => r.level !== 'ok'), r =>[r.level, r.productLabel, r.version, r.build, r.eogs, r.daysLeft].join('|')), 'lcLife',
@@ -154,7 +154,7 @@ function lcRender(mount) {
     <section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Vòng đời ESXi / vCenter</div>${okBtn(f.life, 'phiên bản')}</div>
       ${lcTable(['Mức|level', 'Đối tượng|object', 'Phiên bản|version', 'Hết hỗ trợ (EoGS)|eogs', '#Còn (ngày)|days'], life, 'Không có host / vCenter khớp.', 'lcLifeTable', d.lifecycle.length)}</section>
     <section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Chứng chỉ TLS</div><div class="panel-toolbar">${okBtn(f.certs, 'chứng chỉ')}
-        ${admin ? '<button class="btn btn-ghost btn-sm" type="button" data-lc-scan><i data-lucide="refresh-cw"></i>Đọc lại chứng chỉ</button>' : ''}</div></div>
+        ${uiIsAdmin() ? '<button class="btn btn-ghost btn-sm" type="button" data-lc-scan><i data-lucide="refresh-cw"></i>Đọc lại chứng chỉ</button>' : ''}</div></div>
       ${lcTable(['Mức|level', 'Nguồn|name', 'Máy chủ|host', 'Hết hạn|days', 'Bên cấp|issuer'], certs, 'Chưa có chứng chỉ nào được đọc.', 'lcCertTable', d.certs.length)}</section>
     <details class="panel"><summary class="panel-title">Số liệu tổng hợp</summary><p class="muted-sub">${esc('Phiên bản ESXi / vCenter so với bảng hết hỗ trợ (EoGS), bản tin VMSA chưa vá theo build, chứng chỉ TLS (đọc bằng TLS handshake, mỗi ngày một lần). Hai bảng EoGS / VMSA do admin nhập, ICO không tải gì từ Internet.')}</p>
       ${uiKpiStrip([{ label: 'Hết / sắp hết hỗ trợ', tip: 'ESXi / vCenter có ngày hết hỗ trợ chung (EoGS) trong 180 ngày tới hoặc đã qua; trong 1 năm là THEO DÕI. Ngày EoGS lấy từ bảng admin nhập theo dòng phiên bản.', value: uiNumber(bad('lifecycle')), sub: `${uiNumber(s.lifecycle.warn)} hết trong 1 năm · ${uiNumber(s.noLine)} chưa có trong bảng`, status: uiLevelStatus(s.lifecycle) },

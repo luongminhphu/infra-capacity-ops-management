@@ -1,6 +1,6 @@
 /* =========================================================
    Sức khoẻ hạ tầng → Cấu hình (ICO v2 G9a): baseline ESXi / cluster / VM. Data: baseline (baseline/service.report —
-   the same numbers as the Excel / PDF and Inbox). Rules and exceptions: admin (server-checked).
+   the same numbers as the Excel / PDF and Inbox). Rules: admin; exceptions: "Thao tác" on security (server-checked).
    ========================================================= */
 const cfgState = { rule: '', lv: '', q: '', data: null, sel: new Set(), rulesOpen: false };
 const CFG_SCOPE = { host: 'Host', cluster: 'Cluster', vm: 'VM' };
@@ -73,7 +73,7 @@ function cfgVerdict(d) {
 }
 
 function cfgRender(mount) {
-  const d = cfgState.data, s = d.summary, admin = uiIsAdmin();
+  const d = cfgState.data, s = d.summary, admin = uiCanEdit('security');
   const rows = d.findings.filter(cfgMatch);
   const exc = d.excepted.filter(cfgMatch);
   const findRows = applySort(rows, 'cfg', (f, k) => ({ level: -(UI_LEVEL_RANK[f.level] ?? 9), rule: f.label, object: String(f.entity).toLowerCase() })[k]).slice(0, 500).map(f => `<tr>${admin ? `<td class="cfg-pick"><input type="checkbox" data-cfg-sel="${esc(f.code)}"${cfgState.sel.has(f.code) ? ' checked' : ''} aria-label="Chọn ${esc(`${f.code} · ${f.entity}`)}"></td>` : ''}
@@ -84,9 +84,9 @@ function cfgRender(mount) {
       <td class="wrap" data-label="Lý do">${esc(f.exception.reason)}<span class="muted-sub">đến ${esc(f.exception.until.split('-').reverse().join('/'))}</span></td>
       <td class="stack-actions">${admin ? `<button class="btn btn-ghost btn-sm" type="button" data-cfg-unexc="${esc(f.exception.id)}">Bỏ ngoại lệ</button>` : ''}</td></tr>`).join('');
   const ruleRows = d.rules.map(r => `<tr><td class="wrap">${esc(r.label)}<span class="muted-sub">${esc(r.scopeLabel)}</span>${cfgFixHtml(r.rule)}</td>
-      <td data-label="Bật">${admin ? `<label class="finding-filter-item"><input type="checkbox" data-cfg-rule="${esc(r.rule)}" data-k="enabled"${r.enabled ? ' checked' : ''}><span>Bật</span></label>` : (r.enabled ? 'Bật' : 'Tắt')}</td>
-      <td data-label="Mức">${admin ? `<select data-commit data-cfg-rule="${esc(r.rule)}" data-k="level" aria-label="Mức của ${esc(r.label)}">${['warn', 'bad', 'crit'].map(l => `<option value="${l}"${l === r.level ? ' selected' : ''}>${esc(UI_LEVELS[l][1])}</option>`).join('')}</select>` : uiLevelPill(r.level)}</td>
-      <td data-label="Tham số">${r.paramLabel ? (admin ? `<input data-cfg-rule="${esc(r.rule)}" data-k="param" value="${esc(r.param ?? '')}" inputmode="numeric" aria-label="${esc(r.paramLabel)}">` : esc(r.param)) : '—'}</td>
+      <td data-label="Bật">${uiIsAdmin() ? `<label class="finding-filter-item"><input type="checkbox" data-cfg-rule="${esc(r.rule)}" data-k="enabled"${r.enabled ? ' checked' : ''}><span>Bật</span></label>` : (r.enabled ? 'Bật' : 'Tắt')}</td>
+      <td data-label="Mức">${uiIsAdmin() ? `<select data-commit data-cfg-rule="${esc(r.rule)}" data-k="level" aria-label="Mức của ${esc(r.label)}">${['warn', 'bad', 'crit'].map(l => `<option value="${l}"${l === r.level ? ' selected' : ''}>${esc(UI_LEVELS[l][1])}</option>`).join('')}</select>` : uiLevelPill(r.level)}</td>
+      <td data-label="Tham số">${r.paramLabel ? (uiIsAdmin() ? `<input data-cfg-rule="${esc(r.rule)}" data-k="param" value="${esc(r.param ?? '')}" inputmode="numeric" aria-label="${esc(r.paramLabel)}">` : esc(r.param)) : '—'}</td>
       <td class="num" data-label="Đã kiểm">${uiNumber(r.checked)}</td><td class="num" data-label="Lệch">${uiNumber(r.findings)}</td><td class="num" data-label="Ngoại lệ">${uiNumber(r.excepted)}</td></tr>`).join('');
   mount.innerHTML = `${cfgVerdict(d)}<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Lệch cấu hình${uiInfo('So cấu hình đọc từ vCenter (chỉ đọc) với baseline: SSH / ESXi Shell, lockdown, NTP, syslog, HA / DRS, build trong cluster, VMware Tools, phiên bản phần cứng VM, ISO đang gắn, storage policy. Mục không đọc được không tính là lệch. Đánh dấu nhiều dòng cùng một quy tắc để chấp nhận một lần.', 'Lệch cấu hình')}</div>
       </div></div>
@@ -106,7 +106,7 @@ function cfgRender(mount) {
         { label: 'Ngoại lệ còn hạn', value: uiNumber(s.excepted), tip: 'Lệch đã được admin chấp nhận có thời hạn: không tính vào số lệch và mức trạng thái cho tới khi ngoại lệ hết hạn.' }])}</section>
     ${excRows ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Lệch đã chấp nhận</div>
       <div class="table-scroll"><table class="data-table table-stack" data-ui-sort><thead><tr><th>Mã</th><th>Quy tắc</th><th>Đối tượng</th><th>Lý do</th><th data-nosort><span class="sr-only">Hành động</span></th></tr></thead><tbody>${excRows}</tbody></table></div></section>` : ''}
-    ${admin ? `<details class="panel"><summary class="panel-title">Quy tắc (quản trị)</summary>
+    ${uiIsAdmin() ? `<details class="panel"><summary class="panel-title">Quy tắc (quản trị)</summary>
       <p class="panel-sub">Đổi bật / tắt, mức hoặc tham số thì lưu ngay; Inbox cập nhật ở lần làm mới tiếp theo.</p>
       <div class="table-scroll"><table class="data-table table-stack"><thead><tr><th>Quy tắc</th><th>Bật</th><th>Mức</th><th>Tham số</th><th class="num">Đã kiểm</th><th class="num">Lệch</th><th class="num">Ngoại lệ</th></tr></thead>
         <tbody>${ruleRows}</tbody></table></div><p class="src-result" data-cfg-rulemsg role="status"></p></details>` : ''}`;

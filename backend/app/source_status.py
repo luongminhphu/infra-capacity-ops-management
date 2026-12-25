@@ -132,6 +132,13 @@ def status_all(db: Session, now: Optional[dt.datetime] = None, families: Optiona
     return out
 
 
+def visible(items: List[Dict[str, Any]], user) -> List[Dict[str, Any]]:
+    """The sources whose data the user's role can open."""
+    from .access import can_open
+    from .access.routes import FAMILY_AREA
+    return [i for i in items if can_open(user, FAMILY_AREA.get(i["family"], "settings"))]
+
+
 def summary(items: List[Dict[str, Any]]) -> Dict[str, Any]:
     """Per family: total, ok, worst state (error > stale > never > ok) — the top bar chips."""
     rank = {"error": 0, "stale": 1, "never": 2, "ok": 3}

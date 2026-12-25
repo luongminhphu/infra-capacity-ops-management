@@ -218,7 +218,7 @@ function pcRecipientsHtml(d) {
 /* The next step sits with the verdict: tell the owners, mute the alerts. */
 const pcIncLink = (id, title) => (id ? `<a class="inline-link" href="#/incidents?id=${encodeURIComponent(id)}">${esc(title)}</a>` : esc(title));
 function pcStepsHtml(d) {
-  const canWin = !d.ownWindow && uiCanManageOwners() && d.target.ciId && featureOn('sla'), stop = d.verdict.code === 'stop';
+  const canWin = !d.ownWindow && (uiCanEdit('change') || uiCanManageOwners()) && d.target.ciId && featureOn('sla'), stop = d.verdict.code === 'stop';
   // a blocked change leads to what the headline names; another blocking incident is a second button, opening a window goes into the menu
   const first = d.reasons.find(r => r.level !== 'ok' && r.level !== 'info'), inc = d.reasons.find(r => r.level === 'crit' && r.incidentId);
   const incBtn = (cls) => `<a class="btn ${cls} btn-sm" href="#/incidents?id=${encodeURIComponent(inc.incidentId)}">Xem sự cố chặn #${esc(inc.incidentId)}</a>`;

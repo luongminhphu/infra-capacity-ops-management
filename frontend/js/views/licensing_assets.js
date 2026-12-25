@@ -115,7 +115,7 @@ function renderLicOs() {
     split: `<div id="licAiOs" class="ai-out" aria-live="polite"></div>
       <div class="dc-bulk" id="licOsBulk" role="status"></div>
       <div class="table-scroll"><table class="data-table lic-table lic-os table-stack table-stack-inline" id="licOsTable">
-        <thead><tr><th data-key="vm">${uiIsAdmin() ? '<input type="checkbox" id="licOsAll" aria-label="Chọn mọi VM đang lọc"> ' : ''}VM · IP</th><th data-key="cluster">Cluster / Host</th><th>Bật / tắt</th><th class="num" data-key="vcpu">vCPU · RAM</th><th data-key="category">Phân loại</th><th data-key="os">Phiên bản HĐH</th><th data-key="source">Nguồn · độ tin cậy</th><th><span class="sr-only">Thao tác</span></th></tr></thead>
+        <thead><tr><th data-key="vm">${uiCanEdit(['inventory', 'license']) ? '<input type="checkbox" id="licOsAll" aria-label="Chọn mọi VM đang lọc"> ' : ''}VM · IP</th><th data-key="cluster">Cluster / Host</th><th>Bật / tắt</th><th class="num" data-key="vcpu">vCPU · RAM</th><th data-key="category">Phân loại</th><th data-key="os">Phiên bản HĐH</th><th data-key="source">Nguồn · độ tin cậy</th><th><span class="sr-only">Thao tác</span></th></tr></thead>
         <tbody></tbody></table></div>
       <div class="row-count" id="licOsFoot"></div>` })}${strip}`;
 }
@@ -151,7 +151,7 @@ function renderLicOsTable() {
     const title = `mã HĐH VMware: ${ev.guestId || '—'}\ncấu hình: ${ev.guestFullName || '—'}\nVMware Tools: ${ev.toolsGuestFullName || '—'} (${UI_TOOLS_LABEL[ev.toolsStatus] || ev.toolsStatus || '—'})\nhostname: ${ev.guestHostname || '—'}`;
     const idx = st_idx(v), ed = o.osEdition ? ` · ${o.osEdition}` : '';
     return `<tr>
-      <td>${uiIsAdmin() ? `<input type="checkbox" data-lic-pick="${idx}"${st.sel.has(licVmKey(v)) ? ' checked' : ''} aria-label="${esc(`Chọn ${v.vm}`)}"> ` : ''}${uiEntityLink('vm', v.vm, v.vcenterKey)}${o.overridden ? ' ' + uiTag('ghi đè') : ''}
+      <td>${uiCanEdit(['inventory', 'license']) ? `<input type="checkbox" data-lic-pick="${idx}"${st.sel.has(licVmKey(v)) ? ' checked' : ''} aria-label="${esc(`Chọn ${v.vm}`)}"> ` : ''}${uiEntityLink('vm', v.vm, v.vcenterKey)}${o.overridden ? ' ' + uiTag('ghi đè') : ''}
         <span class="muted-sub mono"${ev.guestHostname ? ` title="hostname: ${esc(ev.guestHostname)}"` : ''}>${esc(v.ipAddress || '—')}</span></td>
       <td data-label="Cluster / Host">${esc(v.cluster || '—')}<div class="muted-sub">${esc(v.host || '—')}</div></td>
       <td>${uiPower(v.isPoweredOn)}</td>
@@ -159,7 +159,7 @@ function renderLicOsTable() {
       <td>${uiTag(LIC_CATEGORY_LABEL[o.category] || o.categoryLabel)}</td>
       <td data-label="HĐH" title="${esc(title)}">${esc(o.osVersion || '—')}${esc(ed)}${o.note ? `<span class="muted-sub lic-note">${esc(o.note)}</span>` : ''}</td>
       <td data-label="Nguồn">${esc(LIC_SOURCE_LABEL[o.source] || o.source)}<span class="muted-sub">${esc(LIC_CONF_LABEL[o.confidence] || o.confidence)}</span></td>
-      <td class="stack-actions">${uiIsAdmin() ? `<button class="btn btn-secondary btn-sm" data-lic-action="override" data-idx="${idx}" type="button">Ghi đè</button>` : ''}</td>
+      <td class="stack-actions">${uiCanEdit(['inventory', 'license']) ? `<button class="btn btn-secondary btn-sm" data-lic-action="override" data-idx="${idx}" type="button">Ghi đè</button>` : ''}</td>
     </tr>`;
   }).join('') || uiEmptyRow(8, 'Không có VM khớp bộ lọc.');
   $('#licOsFoot').textContent = `${rows.length} / ${licState().inv.vms.length} VM${rows.length > 1500 ? ' (hiển thị 1500 dòng đầu — thu hẹp bộ lọc hoặc xuất Excel)' : ''}`;

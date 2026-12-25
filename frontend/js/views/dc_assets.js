@@ -26,7 +26,7 @@ const DC_AGE = { le3: '≤ 3 năm', '3to5': '3 – 5 năm', ge5: '≥ 5 năm', u
 const DC_REASONS = { budget: 'Vượt ngân sách', good: 'Thiết bị còn tốt', support: 'Hãng còn hỗ trợ', project: 'Chờ dự án / chuyển đổi khác', other: 'Lý do khác' };
 const DC_SPEND_RANK = { none: 0, viewer: 1, editor: 2, approver: 3, admin: 4 };
 /* Lifecycle decisions: admin or a spend editor (budget planners). */
-const dcCanDecide = () => uiIsAdmin() || (typeof currentUser !== 'undefined' && currentUser && (DC_SPEND_RANK[currentUser.spendRole] || 0) >= 2);
+const dcCanDecide = () => uiCanEdit('dcim') || (typeof currentUser !== 'undefined' && currentUser && (DC_SPEND_RANK[currentUser.spendRole] || 0) >= 2);
 const DC_COV = { active: ['ok', 'AN TOÀN', 'Còn hiệu lực'], planned: ['warn', 'THEO DÕI', 'Chưa bắt đầu'], expired: ['bad', 'CẢNH BÁO', 'Đã hết hạn'], none: ['', 'Chưa ghép', 'Chưa ghép'] };
 
 async function dcLoad() {
@@ -34,7 +34,7 @@ async function dcLoad() {
     [dcState.data, dcState.warranty, dcState.kinds] = await Promise.all([api.dcAssets.listAssets(), api.dcAssets.warrantyCheck().catch(() => null),
       api.dcAssets.listKinds().catch(() => null)]);
     // DX-9: supplier picker (form / bulk edit are admin-only); the list comes only with Chi phí access
-    dcState.vendors = uiIsAdmin() && dcState.data.vendors || null;
+    dcState.vendors = uiCanEdit('dcim') && dcState.data.vendors || null;
     dcState.error = null;
   } catch (err) { dcState.error = err.message; }
 }
@@ -83,7 +83,7 @@ function dcVerdict(s, d, w) {
   const need = war ? `${fmtInt(war.n)} máy chủ cần đối chiếu bảo hành Dell` : '';
   return uiVerdict(top, `${fmtInt(total)} thiết bị đang dùng`, [raised ? `${need} (mức ${uiLevelWord(war.worst)}).` : '', text, noDate].filter(Boolean).join(' '),
     war && !raised ? [`${need}.`] : [], 'Kết luận thiết bị Data Center',
-    `${unk && uiIsAdmin() ? `<button class="btn btn-primary btn-sm" type="button" data-dc-fill-date>Điền ngày cho ${fmtInt(unk)} thiết bị</button> ` : ''}${war ? '<button class="link-btn" type="button" data-scroll-to="dcWarranty">Xem đối chiếu bảo hành</button>' : ''}`);
+    `${unk && uiCanEdit('dcim') ? `<button class="btn btn-primary btn-sm" type="button" data-dc-fill-date>Điền ngày cho ${fmtInt(unk)} thiết bị</button> ` : ''}${war ? '<button class="link-btn" type="button" data-scroll-to="dcWarranty">Xem đối chiếu bảo hành</button>' : ''}`);
 }
 
 function dcCov(c, d) {
@@ -138,7 +138,7 @@ function dcRender(openSheet) {
   if (!mount) return;
   if (dcState.error) { mount.innerHTML = uiError(dcState.error); return; }
   const d = dcState.data;
-  const admin = uiIsAdmin();
+  const admin = uiCanEdit('dcim');
   const head = `<div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Thiết bị Data Center</div>
       <p class="panel-sub">Nhập từ Excel. Tuổi tính từ ngày đưa vào dùng; bảo hành ghép theo serial với Opex.</p></div>
       <div class="panel-toolbar infra-toolbar">${dcAddButtons(admin)}${uiMoreMenu([admin && { attr: 'data-dc-kinds', label: 'Loại & mã tài sản' }, { attr: 'data-dc-reload', label: 'Tải lại' }])}</div></div>`;
@@ -208,7 +208,7 @@ function dcBulkBar() {
   const n = dcState.sel.size;
   bar.innerHTML = n ? `<span><b>${fmtInt(n)}</b> thiết bị đã chọn</span>
       <button class="btn btn-primary btn-sm" type="button" data-dc-bulk>Cập nhật quyết định</button>
-      ${uiIsAdmin() ? '<button class="btn btn-secondary btn-sm" type="button" data-dc-edit>Sửa hàng loạt</button>' : ''}
+      ${uiCanEdit('dcim') ? '<button class="btn btn-secondary btn-sm" type="button" data-dc-edit>Sửa hàng loạt</button>' : ''}
       <button class="btn btn-ghost btn-sm" type="button" data-dc-clear>Bỏ chọn</button>`
     : '';
   bar.classList.toggle('active', n > 0);
@@ -368,7 +368,7 @@ function dcSelect(id, open, focus) {
     ${uiDetailHead(esc(a.deviceId || a.serial || 'Thiết bị'), esc([a.categoryLabel, [a.brand, a.model].filter(Boolean).join(' '), a.serial].filter(Boolean).join(' · ')),
       `${a.removed || a.component ? uiTag(a.levelText) : a.noData ? uiTag('Chưa đủ dữ liệu') : uiPill(a.level, a.levelText)}${a.reasons.length ? ` <span class="muted-sub">${esc(a.reasons.join(' · '))}</span>` : ''}`)}
     ${uiDetailActions(`${dcCanDecide() ? '<button class="btn btn-secondary btn-sm" type="button" id="dcDecide">Quyết định</button>' : ''}
-      ${uiIsAdmin() ? `<button class="btn btn-${d.summary.noData ? 'secondary' : 'primary'} btn-sm" type="button" id="dcEdit"><i data-lucide="pencil"></i>Sửa</button><button class="btn btn-secondary btn-sm" type="button" id="dcClone"><i data-lucide="copy"></i>Nhân bản</button>` + (a.assetTagPrev ? '<button class="btn btn-secondary btn-sm" type="button" id="dcClearPrev">Xoá mã cũ</button>' : '') + '<button class="btn btn-ghost btn-sm btn-danger" type="button" id="dcDel">Xoá thiết bị</button>' : ''}`)}
+      ${uiCanEdit('dcim') ? `<button class="btn btn-${d.summary.noData ? 'secondary' : 'primary'} btn-sm" type="button" id="dcEdit"><i data-lucide="pencil"></i>Sửa</button><button class="btn btn-secondary btn-sm" type="button" id="dcClone"><i data-lucide="copy"></i>Nhân bản</button>` + (a.assetTagPrev ? '<button class="btn btn-secondary btn-sm" type="button" id="dcClearPrev">Xoá mã cũ</button>' : '') + '<button class="btn btn-ghost btn-sm btn-danger" type="button" id="dcDel">Xoá thiết bị</button>' : ''}`)}
     ${uiDl([['Loại thiết bị', dcKindText(a)], ['Nhóm · chức năng', esc([a.categoryLabel, a.business, a.env, a.bizType].filter(Boolean).join(' · '))], ['Hãng · model', esc([a.brand, a.model].filter(Boolean).join(' '))],
       ['SN · asset tag', esc([a.serial, a.assetTag, a.assetTagPrev ? `mã cũ ${a.assetTagPrev}` : ''].filter(Boolean).join(' · '))], ['Ghi chú vị trí', esc(a.location)], ['Vị trí trong tủ', dcRackText(a)], ['Địa điểm (Site)', a.siteCode ? esc(a.siteCode + ({ rack: ' (theo tủ rack)', location: ' (theo vị trí)' }[a.siteFrom] || '')) : ''],
       ['Đưa vào dùng', esc([a.acquiredOn ? dcDate(a.acquiredOn) : '', a.ageText, a.limitDate ? `đủ ${Math.round(d.limitMonths / 12)} năm ${dcDate(a.limitDate)}` : ''].filter(Boolean).join(' · '))],
@@ -429,10 +429,10 @@ function dcProfileHtml(p) {
     ${uiKpiStrip([
       { label: 'Host', valueHtml: fmtInt(p.hosts.length), subHtml: p.hosts.some(x => x.weak) ? 'Có host ghép theo tên, chưa chắc chắn' : p.hosts.map(x => esc(x.name)).slice(0, 3).join(', ') || '—' },
       { label: 'VM đang bật', valueHtml: `${fmtInt(k.vmsOn)}<small>/ ${fmtInt(k.vms)}</small>`, subHtml: p.counts.datastore ? `${fmtInt(p.counts.datastore)} datastore` : 'VM chạy trên thiết bị' },
-      { label: 'Hệ thống', valueHtml: fmtInt(k.systems), subHtml: 'Theo VM đã gán hệ thống' },
-      { label: 'VM bật chưa có client backup', valueHtml: k.noBackupOn == null ? '—' : fmtInt(k.noBackupOn),
+      ...(k.systems == null ? [] : [{ label: 'Hệ thống', valueHtml: fmtInt(k.systems), subHtml: 'Theo VM đã gán hệ thống' }]),
+      ...(!uiCan('backup') ? [] : [{ label: 'VM bật chưa có client backup', valueHtml: k.noBackupOn == null ? '—' : fmtInt(k.noBackupOn),
         subHtml: p.backupTracked ? 'Theo client NetBackup trong policy' : 'Chưa có nguồn NetBackup',
-        status: k.noBackupOn ? { cls: 'bad', text: 'CẢNH BÁO' } : null },
+        status: k.noBackupOn ? { cls: 'bad', text: 'CẢNH BÁO' } : null }]),
     ])}
     ${p.truncated ? uiNote('Thiết bị gánh quá nhiều đối tượng: số dưới đây chỉ tính phần đã duyệt (tối đa 5.000).', 'warn') : ''}
     ${!p.hosts.length && !k.vms && !p.counts.datastore ? uiNote('Sổ CI chưa thấy host ảo hoá hay VM nào chạy trên thiết bị này (máy chạy trực tiếp HĐH hoặc chưa đồng bộ).') : ''}
@@ -440,17 +440,17 @@ function dcProfileHtml(p) {
       <thead><tr><th>Hệ thống</th><th>Mức quan trọng</th><th>Owner</th><th class="num">VM</th></tr></thead>
       <tbody>${p.systems.map(s => `<tr><td>${uiSystemLink(s.id, `${s.code} · ${s.name}`)}</td><td>${fmtInt(s.criticality)}</td><td class="wrap">${esc(s.ownerEmail || '—')}</td><td class="num">${fmtInt(s.vms)}</td></tr>`).join('')}</tbody></table></div>` : ''}
     ${p.vmRows.length ? `${h(`VM (${fmtInt(p.vmTotal)})`)}<div class="table-scroll"><table class="data-table"><caption class="sr-only">VM trên thiết bị</caption>
-      <thead><tr><th>VM</th><th>IP</th><th>Hệ thống</th><th>Client backup</th></tr></thead>
+      <thead><tr><th>VM</th><th>IP</th>${uiCan('owners') ? '<th>Hệ thống</th>' : ''}${uiCan('backup') ? '<th>Client backup</th>' : ''}</tr></thead>
       <tbody>${p.vmRows.map(v => `<tr><td>${uiEntityLink('vm', v.name, v.vcenterKey, false)}${v.powerOn ? '' : '<span class="muted-sub">Tắt</span>'}</td>
-        <td class="mono">${esc(v.ip || '—')}</td><td>${v.system ? uiSystemLink(v.system.id, v.system.code) : '—'}</td>
-        <td>${v.backup == null ? '—' : v.backup ? 'Có' : (v.powerOn ? `${uiLevelPill('bad')}<span class="muted-sub">Chưa có</span>` : 'Chưa có')}</td></tr>`).join('')}</tbody></table></div>
+        <td class="mono">${esc(v.ip || '—')}</td>${!uiCan('owners') ? '' : `<td>${v.system ? uiSystemLink(v.system.id, v.system.code) : '—'}</td>`}
+        ${!uiCan('backup') ? '' : `<td>${v.backup == null ? '—' : v.backup ? 'Có' : (v.powerOn ? `${uiLevelPill('bad')}<span class="muted-sub">Chưa có</span>` : 'Chưa có')}</td>`}</tr>`).join('')}</tbody></table></div>
       ${p.vmTotal > p.vmRows.length ? uiNote(`Hiện ${fmtInt(p.vmRows.length)} / ${fmtInt(p.vmTotal)} VM (VM bật trước).`) : ''}` : ''}`;
   const hw = p.hardware ? `${uiLevelPill(p.hardware.level)} <a href="${esc(uiHwHref(p.hardware))}">${esc(p.hardware.name || p.hardware.model || 'Máy chủ')}</a>
       ${p.hardware.reasons && p.hardware.reasons.length ? `<span class="muted-sub">${esc(p.hardware.reasons.join(' · '))}</span>` : ''}`
     : uiNote('Không có nguồn Dell OME khớp SN của thiết bị.');
   const ev = p.events;
   const evRow = (r, inc) => `<li>${uiLevelPill(r.level)} ${inc ? `<a href="#/incidents?id=${esc(String(r.id))}">Sự cố #${esc(String(r.id))}</a> · ` : ''}${esc(r.title)}<span class="muted-sub">${esc([r.sourceLabel, r.ciName].filter(Boolean).join(' · '))}</span></li>`;
-  const events = ev.incidentTotal + ev.eventTotal ? `<ul class="dc-prof-ev">${ev.incidents.map(r => evRow(r, true)).join('')}${ev.events.map(r => evRow(r, false)).join('')}</ul>
+  const events = !ev ? '' : ev.incidentTotal + ev.eventTotal ? `<ul class="dc-prof-ev">${ev.incidents.map(r => evRow(r, true)).join('')}${ev.events.map(r => evRow(r, false)).join('')}</ul>
       ${ev.incidentTotal > ev.incidents.length || ev.eventTotal > ev.events.length ? uiNote(`Còn ${fmtInt(ev.incidentTotal - ev.incidents.length)} sự cố và ${fmtInt(ev.eventTotal - ev.events.length)} sự kiện khác.`) : ''}`
     : uiNote('Không có sự kiện hay sự cố đang mở.');
   const m = p.money;
@@ -463,7 +463,7 @@ function dcProfileHtml(p) {
         <td class="wrap">${esc(o.title)}<span class="muted-sub">${esc([o.vendor, o.contractRef ? `HĐ ${o.contractRef}` : ''].filter(Boolean).join(' · '))}</span></td><td>${dcDate(o.start)} – ${dcDate(o.end)}${o.counted ? '' : `<span class="muted-sub">Không tính (${o.status === 'planned' ? 'dự kiến' : o.status === 'stopped' ? 'đã ngừng' : 'chưa / hết hiệu lực'})</span>`}</td>
         <td class="num">${uiMoney(o.perYear)}</td><td class="num">${uiMoney(o.share)}<span class="muted-sub">÷ ${fmtInt(o.devices)} thiết bị</span></td></tr>`).join('')}</tbody></table></div>
       ${uiNote('Ước tính: giá trị sau VAT quy về một năm (kỳ dưới một năm giữ nguyên), chia đều cho số SN trên khoản; theo SN của chính thiết bị (chưa gồm thành phần), chưa gồm giá mua (Capex).')}`;
-  return `${h('Hồ sơ 360° — đang gánh')}${carry}${h('Phần cứng')}<p>${hw}</p>${dcMeasuredHtml(p.measured, h)}${h('Sự kiện & sự cố đang mở')}${events}${h('Chi phí')}${money}${dcLifeHtml(p.lifecycle, h)}`;
+  return `${h('Hồ sơ 360° — đang gánh')}${carry}${h('Phần cứng')}<p>${hw}</p>${dcMeasuredHtml(p.measured, h)}${ev ? h('Sự kiện & sự cố đang mở') + events : ''}${h('Chi phí')}${money}${dcLifeHtml(p.lifecycle, h)}`;
 }
 
 /* ZX-3: switch / firewall numbers read by Zabbix, next to the ledger; admin may copy chosen fields into the ledger (preview first). */

@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from ..access import require_operate
 from ..cmdb.models import Ci
 from ..cmdb.query import parse_attrs
 from ..database import get_db
@@ -15,7 +16,7 @@ from ..endpoint import service
 from ..endpoint.models import EpEndpoint, EpVmPin
 from ..models import AuditLog, User
 from ..scope import OwnerScope, owner_scope_query
-from ..security import get_current_user, require_admin
+from ..security import get_current_user
 from ..shared.fastjson import FastJSON
 
 router = APIRouter(prefix="/api/endpoint", tags=["endpoint"])
@@ -61,7 +62,7 @@ def _pin_changed(db: Session, user: User, action: str, detail: dict) -> dict:
 
 
 @router.post("/pins", summary="Ghép tay endpoint với VM")
-def pin_add(body: PinBody, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def pin_add(body: PinBody, user: User = Depends(require_operate), db: Session = Depends(get_db)):
     """Ghép tay endpoint → VM (wins over the automatic match)."""
     if not db.query(EpEndpoint.id).filter_by(source_key=body.sourceKey, endpoint_id=body.endpointId).first():
         raise HTTPException(404, "Không tìm thấy endpoint này.")
@@ -76,7 +77,7 @@ def pin_add(body: PinBody, user: User = Depends(require_admin), db: Session = De
 
 
 @router.delete("/pins/{source_key}/{endpoint_id}", summary="Bỏ ghép tay endpoint với VM")
-def pin_remove(source_key: str, endpoint_id: str, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def pin_remove(source_key: str, endpoint_id: str, user: User = Depends(require_operate), db: Session = Depends(get_db)):
     n = db.query(EpVmPin).filter_by(source_key=source_key, endpoint_id=endpoint_id).delete()
     if not n:
         raise HTTPException(404, "Không có ghép tay cho endpoint này.")

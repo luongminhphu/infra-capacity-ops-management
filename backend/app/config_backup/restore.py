@@ -33,9 +33,9 @@ MAX_PART = 64 * 1024 * 1024
 MAX_RATIO = 100
 BAD_PASSPHRASE = "Mật khẩu file không đúng hoặc file đã bị sửa."
 # a restored account that already exists keeps its sessions / external id / password; only these are taken from the file
-_USER_UPDATE = ("is_admin", "spend_role", "spend_role_source", "owner_admin", "access_scope", "email", "auth_source")
+_USER_UPDATE = ("is_admin", "spend_role", "spend_role_source", "owner_admin", "access_scope", "app_role", "app_role_source", "email", "auth_source")
 _USER_NOT_INSERTED = ("id", "session_version")
-_USER_PERM = ("is_admin", "access_scope", "spend_role", "owner_admin", "auth_source", "email")   # a change here signs the account out
+_USER_PERM = ("is_admin", "access_scope", "spend_role", "owner_admin", "app_role", "auth_source", "email")   # a change here signs the account out
 # upsert tables: the only columns a row that already exists takes from the file
 _SYSTEM_LINKED = ("review_items", "owner_proposals")      # system_id is SET NULL when `systems` is replaced
 _UPDATE_COLS = {"users": _USER_UPDATE, "xcheck_finding": ("state", "ignored_by", "ignored_reason", "ignored_until")}

@@ -9,13 +9,14 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from ..access import require_operate
 from ..cmdb.models import Ci
 from ..cmdb.query import parse_attrs
 from ..database import get_db
 from ..downloads import attachment
 from ..models import AuditLog, User, utcnow
 from ..scope import OwnerScope, owner_scope_query
-from ..security import get_current_user, require_admin
+from ..security import get_current_user
 from ..shared.fastjson import FastJSON
 from ..shared.vm_scope import APPLIANCE_WORDS, DEFAULT_REASON
 from ..std_agents import compliance
@@ -84,7 +85,7 @@ def _audit(db: Session, user: User, action: str, detail: dict) -> None:
 
 
 @router.delete("/exemptions/{exemption_id}", summary="Bỏ miễn trừ agent")
-def exemption_delete(exemption_id: int, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def exemption_delete(exemption_id: int, user: User = Depends(require_operate), db: Session = Depends(get_db)):
     ex = db.get(StdAgentExemption, exemption_id)
     if not ex:
         raise HTTPException(404, "Không có miễn trừ này.")
@@ -121,7 +122,7 @@ def appliance_rules_get(user: User = Depends(get_current_user), db: Session = De
 
 
 @router.put("/appliance-rules", summary="Thay danh sách quy tắc loại trừ appliance")
-def appliance_rules_put(body: RulesBody, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def appliance_rules_put(body: RulesBody, user: User = Depends(require_operate), db: Session = Depends(get_db)):
     rules = [r.model_dump() for r in body.rules]
     if not all(compliance.check_rule(r) for r in rules):
         raise HTTPException(422, "Giá trị hoặc lý do của một quy tắc quá dài.")
@@ -171,14 +172,14 @@ def _upsert_exemptions(db: Session, user: User, ids: set, agents: List[str], rea
 
 
 @router.post("/exemptions/batch", summary="Miễn trừ nhiều agent cho nhiều VM một lần")
-def exemptions_batch(body: ExemptionBatchBody, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def exemptions_batch(body: ExemptionBatchBody, user: User = Depends(require_operate), db: Session = Depends(get_db)):
     ids, agents = set(body.ciIds), sorted(set(body.agents))
     _upsert_exemptions(db, user, ids, agents, body.reason, body.expiresOn, "agent.exemption.batch", {"agents": agents})
     return {"ok": True, "count": len(ids) * len(agents)}
 
 
 @router.post("/appliances", summary="Đánh dấu VM là appliance, không áp dụng agent")
-def appliances_set(body: AppliancesBody, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def appliances_set(body: AppliancesBody, user: User = Depends(require_operate), db: Session = Depends(get_db)):
     ids = set(body.ciIds)
     _upsert_exemptions(db, user, ids, ["all"], body.reason, body.expiresOn, "agent.appliance.set", {})
     return {"ok": True, "count": len(ids)}

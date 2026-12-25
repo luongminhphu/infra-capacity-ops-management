@@ -23,7 +23,7 @@ async function dcsLoad() {
 async function renderDcimSuggestView() {
   const mount = $('#dcimSuggestMount');
   if (!mount) return;
-  if (!uiIsAdmin()) {
+  if (!uiCanEdit('dcim')) {
     mount.innerHTML = uiError('Đề xuất điền dữ liệu chỉ dành cho quản trị viên ICO.', null, navLink('dc-assets', 'btn btn-secondary btn-sm', 'Mở Thiết bị'), 'Cần quyền quản trị');
     return;
   }

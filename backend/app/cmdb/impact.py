@@ -128,7 +128,7 @@ def reach_grouped(db: Session, roots: Dict[int, Set[Hashable]], depth: int = MAX
 
 
 def walk(db: Session, ci_id: int, direction: str = "down", depth: int = MAX_DEPTH,
-         hidden: Optional[Set[str]] = None) -> Dict[str, Any]:
+         hidden: Optional[Set[str]] = None, user=None) -> Dict[str, Any]:
     """{"direction", "depth", "total", "counts": {type: n}, "weak": n reached only through a weak link,
     "items": [{id, type, name, status, level, weak}] (first MAX_ITEMS by level), "truncated"}. Retired CIs and
     `hidden` types are left out of the result (they are still walked through: a hidden type is never a parent)."""
@@ -148,7 +148,7 @@ def walk(db: Session, ci_id: int, direction: str = "down", depth: int = MAX_DEPT
     for it in items:
         counts[it["type"]] = counts.get(it["type"], 0) + 1
     shown = items[:MAX_ITEMS]
-    _decorate(db, shown)
+    _decorate(db, user, shown)
     return {"direction": "down" if down else "up", "depth": depth, "total": len(items), "counts": counts,
             "weak": sum(1 for it in items if it["weak"]), "items": shown, "edges": _links(db, {ci_id} | {it["id"] for it in shown}),
             "truncated": truncated or len(items) > MAX_ITEMS}
@@ -161,8 +161,8 @@ def _links(db: Session, ids: Set[int]) -> List[Dict[str, Any]]:
     return [{"source": f, "target": t, "kind": rel, "weak": conf == "weak"} for f, t, rel, conf in q.order_by(CiLink.id)]
 
 
-def _decorate(db: Session, items: List[Dict[str, Any]]) -> None:
-    """VM ip (rule 9) and `state` = worst open event level of each CI (ok when none), both batched."""
+def _decorate(db: Session, user, items: List[Dict[str, Any]]) -> None:
+    """VM ip (rule 9) and `state` = worst open event level of each CI that `user` may see (ok when none), both batched."""
     from .. import vm_ip
     from ..events.models import OpsEventOpen
     from ..events.service import _hidden_sources
@@ -174,7 +174,7 @@ def _decorate(db: Session, items: List[Dict[str, Any]]) -> None:
         idx = vm_ip.index(db)
         for it in vms:
             it["ip"] = vm_ip.ip_of(idx, it["name"], it.pop("vcenterKey", None))
-    hidden = _hidden_sources(db)
+    hidden = _hidden_sources(db, user)
     lv: Dict[int, List[str]] = {}
     for cid, level, src in db.query(OpsEventOpen.ci_id, OpsEventOpen.level, OpsEventOpen.source).filter(
             OpsEventOpen.ci_id.in_([it["id"] for it in items])):

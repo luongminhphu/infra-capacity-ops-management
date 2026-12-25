@@ -116,7 +116,7 @@ function dlTable() {
 }
 
 function dlUnregistered(d) {
-  const admin = uiIsAdmin();
+  const admin = uiCanEdit('dcim');
   // the "Tạo thiết bị" button already says "add it to the register": keep only the other hints
   const tip = (u) => (admin && u.refType !== 'storage_controller' ? '' : u.hint);
   const tips = d.unregistered.some(tip);

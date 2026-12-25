@@ -230,7 +230,7 @@ def get_profile(system_id: int, user: User = Depends(get_current_user), db: Sess
     from ..owners import profile
     from ..services.entities import _spend_ok
     service.get(db, system_id)
-    return profile.build(db, system_id, _spend_ok(user, get_features(db)))
+    return profile.build(db, system_id, _spend_ok(user, get_features(db)), user)
 
 
 @router.get("/{system_id}/members", summary="Danh sách VM thuộc hệ thống")

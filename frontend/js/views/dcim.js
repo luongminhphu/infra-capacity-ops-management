@@ -21,7 +21,7 @@ async function dcimMount(sel, withAssets, render) {
     if (e.target.closest('[data-dcim-partner-add]')) { dcimAddPartner(); return; }
     if (e.target.closest('[data-dcim-hold-add]')) { dcimHoldForm(null); return; }
     const row = !e.target.closest('a') && e.target.closest('tr[data-partner],tr[data-hold]');
-    if (row && uiIsAdmin()) { row.dataset.partner ? dcimEditPartner(Number(row.dataset.partner)) : dcimHoldForm(Number(row.dataset.hold)); return; }
+    if (row && uiCanEdit('dcim')) { row.dataset.partner ? dcimEditPartner(Number(row.dataset.partner)) : dcimHoldForm(Number(row.dataset.hold)); return; }
     if (e.target.closest('[data-dcim-reload]')) { mount.innerHTML = uiLoading(); await dcimLoad(withAssets); render(mount); }
   };
   mount.innerHTML = uiLoading();
@@ -107,15 +107,15 @@ function dcimPartners(mount) {
       !k.partners ? 'Chưa có thiết bị đối tác nào trong tủ.' : over.length ? `${over[0].name} ${uiLevelWord(over[0].powerLevel)} về điện (${uiNumber(over[0].pctPower)} %)${over.length > 1 ? ` và ${fmtInt(over.length - 1)} tủ khác` : ''}.` : k.partnerNoPower ? `${fmtInt(k.partnerNoPower)} thiết bị chưa ghi công suất, đang tính 0 W.` : 'Mọi thiết bị đối tác đã ghi công suất.',
       k.partners ? [`Chiếm ${fmtInt(k.partnerU)} U, ${fmtInt(k.partnerW)} W trong tủ.`] : [], 'Kết luận thiết bị đối tác')}
     <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Thiết bị đối tác trên các tủ</div>
-      <p class="panel-sub">Máy của bên thứ ba, không tính vào danh mục tài sản của tổ chức.${uiIsAdmin() ? ' Bấm dòng để sửa hoặc xoá.' : ''}</p></div>
+      <p class="panel-sub">Máy của bên thứ ba, không tính vào danh mục tài sản của tổ chức.${uiCanEdit('dcim') ? ' Bấm dòng để sửa hoặc xoá.' : ''}</p></div>
       <div class="panel-toolbar"><button class="btn btn-ghost btn-sm" type="button" data-dcim-reload><i data-lucide="refresh-cw"></i>Tải lại</button>
-        ${uiIsAdmin() ? '<button class="btn btn-primary btn-sm" type="button" data-dcim-partner-add><i data-lucide="plus"></i>Thêm thiết bị đối tác</button>' : ''}</div></div>
+        ${uiCanEdit('dcim') ? '<button class="btn btn-primary btn-sm" type="button" data-dcim-partner-add><i data-lucide="plus"></i>Thêm thiết bị đối tác</button>' : ''}</div></div>
       ${rows ? `<div class="table-scroll"><table class="data-table table-stack dcim-cards" data-ui-sort><thead><tr><th>Đối tác</th><th>Thiết bị</th><th>Tủ</th><th>U</th><th class="num">Công suất (W)</th><th>Nhánh</th><th class="num">Khối lượng (kg)</th></tr></thead>
         <tbody>${rows}</tbody></table></div>` : uiEmpty('Chưa có thiết bị đối tác.')}</section>`;
   refreshIcons();
 }
 
-const dcimEditName = (text, label) => (uiIsAdmin() ? `<button class="link-btn" type="button" aria-label="${esc(label)}"><b>${esc(text)}</b></button>` : `<b>${esc(text)}</b>`);
+const dcimEditName = (text, label) => (uiCanEdit('dcim') ? `<button class="link-btn" type="button" aria-label="${esc(label)}"><b>${esc(text)}</b></button>` : `<b>${esc(text)}</b>`);
 
 /* The dialogs of Sơ đồ & tủ work on rkState: hand them the racks read here. */
 async function dcimUseRacks() {
@@ -172,10 +172,10 @@ function dcimHolds(mount) {
   mount.innerHTML = `${uiVerdict(clash ? 'bad' : late ? 'warn' : 'ok', `${fmtInt(k.reservations)} chỗ giữ còn hạn · mọi site`,
       clash ? `${fmtInt(clash)} chỗ giữ chồng lên U đang có thiết bị: đổi U hoặc xoá.` : late || 'Không có chỗ giữ quá hạn hoặc sắp hết hạn.', clash && late ? [late] : [], 'Kết luận giữ chỗ')}
     <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Chỗ giữ trên các tủ</div>
-      <p class="panel-sub">U / điện giữ cho dự án sắp lắp.${uiIsAdmin() ? ' Bấm dòng để sửa hoặc xoá.' : ''}</p></div>
+      <p class="panel-sub">U / điện giữ cho dự án sắp lắp.${uiCanEdit('dcim') ? ' Bấm dòng để sửa hoặc xoá.' : ''}</p></div>
       <div class="panel-toolbar"><button class="btn btn-ghost btn-sm" type="button" data-dcim-reload><i data-lucide="refresh-cw"></i>Tải lại</button>
-        ${uiIsAdmin() ? '<button class="btn btn-primary btn-sm" type="button" data-dcim-hold-add><i data-lucide="plus"></i>Giữ chỗ mới</button>' : ''}</div></div>
+        ${uiCanEdit('dcim') ? '<button class="btn btn-primary btn-sm" type="button" data-dcim-hold-add><i data-lucide="plus"></i>Giữ chỗ mới</button>' : ''}</div></div>
       ${rows ? `<div class="table-scroll"><table class="data-table table-stack dcim-cards" data-ui-sort><thead><tr><th>Tủ</th><th>Dự án</th><th>U · mặt</th><th class="num">Công suất (W)</th><th class="num">Khối lượng (kg)</th><th>Hạn giữ</th><th>Trạng thái</th></tr></thead>
-        <tbody>${rows}</tbody></table></div>` : uiEmpty(uiIsAdmin() ? 'Chưa có chỗ giữ. Bấm “Giữ chỗ mới”.' : 'Chưa có chỗ giữ.')}</section>`;
+        <tbody>${rows}</tbody></table></div>` : uiEmpty(uiCanEdit('dcim') ? 'Chưa có chỗ giữ. Bấm “Giữ chỗ mới”.' : 'Chưa có chỗ giữ.')}</section>`;
   refreshIcons();
 }

@@ -17,16 +17,21 @@ from ..scope import OwnerScope, owner_scope_query
 from ..security import get_current_user, require_admin, client_ip
 from ..shared.fastjson import FastJSON
 from ..showback import service
-from ..spend.roles import require_spend
+from ..spend.roles import has_role, require_spend
 
 router = APIRouter(prefix="/api/showback", tags=["showback"])
 YEAR = Query(default=None, ge=2000, le=2100)
 
 
+def _report(db: Session, year: Optional[int], osc: OwnerScope, user: User) -> Dict[str, Any]:
+    """The Opex / Capex totals behind the prices (`basis`) are Chi phí data."""
+    return service.report(db, year, osc=osc, with_basis=has_role(user, "viewer"))
+
+
 @router.get("", summary="Báo cáo chi phí showback theo hệ thống và phòng ban")
 def report(year: Optional[int] = YEAR, osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user),
            db: Session = Depends(get_db)):
-    return FastJSON(service.report(db, year, osc=osc))
+    return FastJSON(_report(db, year, osc, user))
 
 
 @router.put("/prices/{year}", dependencies=[Depends(require_feature("spend"))], summary="Lưu đơn giá showback của một năm tài chính")
@@ -45,7 +50,7 @@ def save_prices(year: int, data: Dict[str, Any] = Body(...), user: User = Depend
 def report_xlsx(year: Optional[int] = YEAR, osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user),
                 db: Session = Depends(get_db)):
     from ..excel_showback import build_xlsx
-    d = service.report(db, year, osc=osc)
+    d = _report(db, year, osc, user)
     return attachment(build_xlsx(d), f"ICO_Showback_{d['year']}.xlsx")
 
 
@@ -53,7 +58,7 @@ def report_xlsx(year: Optional[int] = YEAR, osc: OwnerScope = Depends(owner_scop
 def report_pdf(year: Optional[int] = YEAR, osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user),
                db: Session = Depends(get_db)):
     from ..report_showback import build_pdf
-    d = service.report(db, year, osc=osc)
+    d = _report(db, year, osc, user)
     return attachment(build_pdf(d, user.display_name or user.username), f"ICO_Showback_{d['year']}.pdf")
 
 

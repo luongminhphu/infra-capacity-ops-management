@@ -11,6 +11,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
+from ..access import can
 from ..cmdb import query as svc
 from ..database import get_db
 from ..models import User
@@ -64,12 +65,12 @@ def ci_timeline(ci_id: int, user: User = Depends(get_current_user), db: Session 
     from ..events.models import OpsEventOpen
     from ..shared.levels import worst
     svc.get_ci(db, user, ci_id)
-    hidden = events._hidden_sources(db)
+    hidden = events._hidden_sources(db, user)
     rows = [r for r in db.query(OpsEventOpen.level, OpsEventOpen.source, OpsEventOpen.title, OpsEventOpen.incident_id).filter(OpsEventOpen.ci_id == ci_id)
             .order_by(OpsEventOpen.opened_at.desc()) if r.source not in hidden]
     top = worst(*(r.level for r in rows)) if rows else None
     # openWorst / openTitle: the card's own status must not read AN TOÀN while one of its events is still open, and names the worst one
-    return {"items": events.ci_timeline(db, ci_id), "openWorst": top,
+    return {"items": events.ci_timeline(db, ci_id, user), "openWorst": top,
             "openTitle": next((r.title for r in rows if r.level == top), None), "openCount": len(rows),
             "open": [{"source": r.source, "level": r.level, "title": r.title, "incidentId": r.incident_id} for r in rows]}
 
@@ -79,4 +80,4 @@ def ci_changes(ci_id: int, user: User = Depends(get_current_user), db: Session =
     """Change log of this CI, newest first (G6); 404 like the card when the CI is hidden for the caller."""
     from ..events import changes
     svc.get_ci(db, user, ci_id)
-    return {"items": changes.for_ci(db, ci_id)}
+    return {"items": changes.for_ci(db, ci_id) if can(user, "change") else None}

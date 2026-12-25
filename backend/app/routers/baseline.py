@@ -5,6 +5,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from .. import inbox
+from ..access import require_operate
 from ..baseline import service
 from ..baseline.models import CfgException
 from ..database import get_db
@@ -34,7 +35,7 @@ def save_rule(rule: str, data: Dict[str, Any] = Body(...), user: User = Depends(
 
 
 @router.post("/exceptions", summary="Thêm ngoại lệ cho quy tắc baseline")
-def add_exception(data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def add_exception(data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db)):
     from ..spend.fiscal import today_vn
     try:
         e = service.add_exception(db, data, user.username, today_vn())
@@ -44,7 +45,7 @@ def add_exception(data: Dict[str, Any] = Body(...), user: User = Depends(require
 
 
 @router.delete("/exceptions/{eid}", summary="Xoá ngoại lệ của quy tắc baseline")
-def delete_exception(eid: int, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def delete_exception(eid: int, user: User = Depends(require_operate), db: Session = Depends(get_db)):
     e = db.get(CfgException, eid)
     if e is None:
         raise HTTPException(404, "Không có ngoại lệ này.")

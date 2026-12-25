@@ -100,8 +100,11 @@
 
   api.adminUsers = {
     'authStatus': _apiFn('GET', '/admin/auth-status', [], 'adminUsers.authStatus'),
+    'roleMatrix': _apiFn('GET', '/admin/roles', [], 'adminUsers.roleMatrix'),
+    'saveRoleMatrix': _apiFn('PUT', '/admin/roles', [], 'adminUsers.saveRoleMatrix'),
     'listUsers': _apiFn('GET', '/admin/users', [], 'adminUsers.listUsers'),
     'createLocalUser': _apiFn('POST', '/admin/users', [], 'adminUsers.createLocalUser'),
+    'setAppRole': _apiFn('PUT', '/admin/users/{user_id}/app-role', ['user_id'], 'adminUsers.setAppRole'),
     'setLock': _apiFn('PUT', '/admin/users/{user_id}/lock', ['user_id'], 'adminUsers.setLock'),
     'setOwnerAdmin': _apiFn('PUT', '/admin/users/{user_id}/owner-admin', ['user_id'], 'adminUsers.setOwnerAdmin'),
     'cancelInvite': _apiFn('DELETE', '/admin/users/{user_id}/passkey-invite', ['user_id'], 'adminUsers.cancelInvite'),
