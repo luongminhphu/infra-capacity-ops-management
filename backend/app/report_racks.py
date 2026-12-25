@@ -4,11 +4,10 @@ OME servers missing from the DC list. Numbers come from racks.service.report (sa
   Tổng kết → 1 Rack → 2 Thiết bị theo rack → 3 Lỗi vị trí → 4 Máy OME chưa có trong danh sách DC → 5 Sơ đồ mặt sàn → 6 Tổng hợp theo khu vực → 7 Chỗ giữ"""
 from typing import Any, Dict
 
-from .pdf_kit import (base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, level_pill as _pill, now_str,
-                      stat_tiles_html, vn as _vn)
+from .pdf_kit import (base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, now_str,
+                      stat_tiles_html, status_pill, vn as _vn)
 from .racks.text import (FACE_TEXT, NOT_IN_SITE, POWER_STATUS_TEXT, SITE_NOTE, area_summary, btu_text, feed_text, date_text, feeds_text, floor_grids, held_rows,
-                         hold_u_text, kg_text, kind_text, miss_text, redundancy_text, site_text)
-from .shared.levels import LEVEL_TEXT
+                         hold_u_text, kg_text, kind_text, level_mark, miss_text, overall, redundancy_text, site_text)
 
 
 def _power(r: Dict[str, Any]) -> str:
@@ -24,7 +23,7 @@ def _floor(d: Dict[str, Any]) -> str:
     for g in floor_grids(d):
         for i, st in enumerate(g["strips"]):
             head = ["Hàng"] + [f"Cột {c}" for c in st["cols"]]
-            rows = [[f"<b>{row}</b>"] + [f"<b>{esc(r['name'])}</b><br>{_pill(r['level'])}<br><span class='small-note'>U {_vn(r['pctU'], 0)} % · kW "
+            rows = [[f"<b>{row}</b>"] + [f"<b>{esc(r['name'])}</b><br>{level_mark(r)}<br><span class='small-note'>U {_vn(r['pctU'], 0)} % · kW "
                                          f"{_vn(r['pctPower'], 0) + ' %' if r['pctPower'] is not None else '—'}</span>" if r else "" for r in cells]
                     for row, cells in st["rows"]]
             out.append(f"<div class='section-sub'><b>{esc(g['title'])}</b>" + (f" — cột {st['cols'][0]}–{st['cols'][-1]}" if len(g["strips"]) > 1 else "") + "</div>"
@@ -41,9 +40,11 @@ def _areas(d: Dict[str, Any]) -> str:
 
 def render_html(d: Dict[str, Any], username: str) -> str:
     generated = now_str()
-    racks, k, worst = d["racks"], d["kpis"], d["worst"]
+    racks, k = d["racks"], d["kpis"]
+    worst, worst_text = overall(d)
     cut = d["site"] is not None                   # cut to one site: OME / unplaced numbers are organisation-wide
     headline = (f"{_vn(k['racks'])} rack, còn {_vn(k['freeU'])} U trống; {_vn(k['high'])} rack từ THEO DÕI trở lên; "
+                + (f"{_vn(n)} rack chưa đủ dữ liệu; " if (n := sum(bool(r["gap"]) for r in racks)) else "")
                 + (f"{SITE_NOTE}." if cut else f"{_vn(k['omeMissing'])} máy OME chưa có trong danh sách thiết bị DC."))
     tiles = stat_tiles_html([
         {"label": "Rack", "value": _vn(k["racks"]), "sub": f"{_vn(k['freeU'])} U trống", "cls": "na"},
@@ -56,7 +57,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
                   [[f"<b>{esc(r['name'])}</b>", esc(r['place']), f"{_vn(r['usedU'])} / {_vn(r['uCount'])}<br><span class='small-note'>{_vn(r['pctU'], 1)} %</span>",
                     f"{_vn(r['largestFree'])} U", _power(r),
                     f"{esc(feeds_text(r) or '—')}<br><span class='small-note'>{esc(redundancy_text(r))}</span>",
-                    f"{esc(btu_text(r))}<br><span class='small-note'>{esc(kg_text(r))} kg</span>", _pill(r["level"])] for r in racks], (2, 3)) \
+                    f"{esc(btu_text(r))}<br><span class='small-note'>{esc(kg_text(r))} kg</span>", level_mark(r) + (f"<br><span class='small-note'>{esc(r['why'])}</span>" if r["why"] else "")] for r in racks], (2, 3)) \
         if racks else '<div class="small-note">Chưa khai rack nào.</div>'
     sec2 = "".join(
         f"<div class='section-sub'><b>{esc(r['name'])}</b> — định mức PSU cộng lại {_vn(r['ratedSum'])} W (chỉ tham khảo, không dùng để chấm mức)"
@@ -90,7 +91,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     <div class="meta-row"><span>Rack: <b>{_vn(k['racks'])}</b></span><span>Lập bởi: <b>{esc(username)}</b></span>{f"<span><b>{esc(site_text(d))}</b></span>" if cut else ""}</div>
   </div></div>
   <div class="exec-brief {worst}">
-    <div class="exec-brief-head">{_pill(worst)}<span class="exec-brief-title">Tổng kết — {esc(LEVEL_TEXT[worst])}</span></div>
+    <div class="exec-brief-head">{status_pill({"text": worst_text, "cls": worst})}<span class="exec-brief-title">Tổng kết — {esc(worst_text)}</span></div>
     <div class="exec-brief-headline">{esc(headline)}</div>
     <div class="stat-row" style="margin-bottom:0;">{tiles}</div>
   </div>

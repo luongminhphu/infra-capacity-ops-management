@@ -8,7 +8,7 @@ from .dc_assets import COVER_TEXT, age_text
 from .pdf_kit import (COLORS, base_css, data_table, esc, exec_visual_css, html_to_pdf_bytes, level_pill, now_str, short_date, stat_tiles_html,
                       vn)
 from .racks import calc, draw
-from .racks.text import miss_text, site_text
+from .racks.text import level_mark, miss_text, site_text
 from .report_rack_elevation import rack_css, rack_page
 
 MAX_DRAWN = draw.MAX_DETAIL                             # one page per rack; above it the report points to "Bản vẽ mặt tủ"
@@ -50,7 +50,7 @@ def _mini(r: Dict[str, Any], u_mm: float, detail: bool) -> str:
     kw = f"<b>{vn(r['totalW'] / 1000, 2)}" + (f" / {vn(r['powerKw'], 1)}" if r["powerKw"] else "") + "</b>"
     miss = f" · thiếu số {vn(r['missingPower'])} máy" if r["missingPower"] else ""
     place = r["place"] if len(r["place"]) <= 34 else r["place"][:33] + "…"
-    return (f'<td><div class="nm"><b>{esc(name)}</b></div><div class="lv">{level_pill(r["level"])}</div>{svg}<div style="margin-top:1mm">'
+    return (f'<td><div class="nm"><b>{esc(name)}</b></div><div class="lv">{level_mark(r)}</div>{svg}<div style="margin-top:1mm">'
             f'U <b>{vn(r["usedU"])} / {vn(r["uCount"])}</b> · {vn(r["pctU"])} %<br>kW {kw}{miss}<br>{esc(place)}</div></td>')
 
 

@@ -67,25 +67,27 @@ function renderLicHardware() {
     return head + hostRows;
   }).join('');
 
+  const strip = `<div class="kpi-strip lic-kpi-6">${kpis.map(([l, v, s]) => `<div class="kpi-cell"><div class="kpi-l">${l}</div><div class="kpi-v">${v}</div><div class="kpi-s">${s}</div></div>`).join('')}</div>`;
+  const phone = matchMedia('(max-width: 639px)').matches;      // phones: the list right under the verdict, the totals after it
   return `${licHostVerdict(inv)}
-    <div class="kpi-strip lic-kpi-6">${kpis.map(([l, v, s]) => `<div class="kpi-cell"><div class="kpi-l">${l}</div><div class="kpi-v">${v}</div><div class="kpi-s">${s}</div></div>`).join('')}</div>
+    ${phone ? '' : strip}
     <section class="table-card">
       <div class="panel-head">
-        <div><div class="panel-title" role="heading" aria-level="2">Host theo nguồn / cluster</div><p class="panel-sub">Bấm vào dòng cluster để xem từng host. Core vật lý là số core vật lý của CPU; logical thread là số luồng khi bật Hyper-Threading; vCPU là tài nguyên ảo cấp cho VM — chỉ core vật lý được dùng để tính license.</p></div>
-        <div class="panel-toolbar">
+        <div><div class="panel-title" role="heading" aria-level="2">Host theo nguồn / cluster</div><p class="panel-sub">Bấm dòng cluster để xem từng host.${uiInfo(`Bấm vào dòng cluster để xem từng host. Core vật lý là số core vật lý của CPU; logical thread là số luồng khi bật Hyper-Threading; vCPU là tài nguyên ảo cấp cho VM — chỉ core vật lý được dùng để tính license.`, 'Cách đếm core và luồng')}</p></div>
+        ${uiPhoneFold(`<div class="panel-toolbar">
           <button class="btn btn-secondary btn-sm" data-lic-action="hw-expand" type="button">Mở tất cả</button>
           <button class="btn btn-secondary btn-sm" data-lic-action="hw-collapse" type="button">Thu gọn</button>
           <button class="btn btn-secondary btn-sm" data-lic-action="export-hw" type="button">Xuất Excel</button>
           <button class="btn btn-ghost btn-sm" data-lic-action="reload" type="button">Tải lại</button>
-        </div>
+        </div>`)}
       </div>
-      ${distChips(inv.distribution.model, 'Model')}${distChips(inv.distribution.esxiVersion, 'Hypervisor')}
+      ${uiPhoneFold(`${distChips(inv.distribution.model, 'Model')}${distChips(inv.distribution.esxiVersion, 'Hypervisor')}`, { label: 'Model và phiên bản' })}
       <div class="table-scroll"><table class="data-table lic-table table-stack table-stack-inline">
         <thead><tr><th>Cluster / Host</th><th>Model</th><th>Hypervisor</th><th class="num">Host</th><th class="num">Socket</th><th class="num">Core vật lý</th><th class="num">Luồng logic</th><th class="num">RAM GB</th><th class="num">VM</th><th>HA / DRS · license core</th></tr></thead>
         <tbody>${rows || uiEmptyRow(10, 'Không có host trong phạm vi.')}</tbody>
       </table></div>
       <div class="row-count">${inv.hosts.length} host · ${Object.keys(groups).length} cluster</div>
-    </section>`;
+    </section>${phone ? strip : ''}`;
 }
 
 /* =========================================================
@@ -106,13 +108,16 @@ function renderLicOs() {
     ? uiVerdict('warn', `${szNum(st.inv.vms.length)} VM`, `${one.vm}${one.ipAddress ? ` (${one.ipAddress})` : ''}${unknown.length > 1 ? ` và ${szNum(unknown.length - 1)} VM khác` : ''} chưa rõ hệ điều hành: cần ghi đè thủ công trước khi tính license.`, [], 'Kết luận HĐH guest',
       '<button class="link-btn" type="button" data-lic-cat="other_unknown">Lọc VM chưa rõ</button>')
     : uiVerdict('ok', `${szNum(st.inv.vms.length)} VM`, 'Mọi VM đã phân loại được hệ điều hành.', [], 'Kết luận HĐH guest');
+  const strip = `<div class="kpi-strip lic-kpi-5">${cats.map(([k, b]) => `<div class="kpi-cell lic-cat-card" role="button" tabindex="0" aria-pressed="${st.filters.category === k}" data-lic-cat="${k}" title="Lọc theo ${LIC_CATEGORY_LABEL[k]}"><div class="kpi-l">${LIC_CATEGORY_LABEL[k]}</div><div class="kpi-v">${b.count}</div><div class="kpi-s">${b.poweredOn} đang bật · ${szNum(b.vcpu)} vCPU · ${szNum(b.ramGB)} GB</div></div>`).join('')}</div>`;
+  const phone = matchMedia('(max-width: 639px)').matches;
+  const on = ['category', 'confidence', 'source'].filter(k => st.filters[k] !== 'all').length;
   return `${verdict}
-    <div class="kpi-strip lic-kpi-5">${cats.map(([k, b]) => `<div class="kpi-cell lic-cat-card" role="button" tabindex="0" aria-pressed="${st.filters.category === k}" data-lic-cat="${k}" title="Lọc theo ${LIC_CATEGORY_LABEL[k]}"><div class="kpi-l">${LIC_CATEGORY_LABEL[k]}</div><div class="kpi-v">${b.count}</div><div class="kpi-s">${b.poweredOn} đang bật · ${szNum(b.vcpu)} vCPU · ${szNum(b.ramGB)} GB</div></div>`).join('')}</div>
+    ${phone ? '' : strip}
     <section class="table-card">
       <div class="panel-head">
         <div><div class="panel-title" role="heading" aria-level="2">VM và phân loại hệ điều hành</div>
-          <p class="panel-sub">Nguồn bằng chứng theo thứ tự ưu tiên: Ghi đè thủ công → VMware Tools (OS thực tế guest báo về) → Cấu hình VM (guestId đặt lúc tạo, có thể lỗi thời) → Tên VM. Edition Windows Server không lấy được từ vCenter, chỉ có khi ghi đè thủ công. Độ tin cậy: ${Object.entries(s.byConfidence).map(([k, v]) => `${LIC_CONF_LABEL[k]} ${v}`).join(' · ')}.</p></div>
-        <div class="panel-toolbar">
+          <p class="panel-sub">Ghi đè khi HĐH đoán sai hoặc chưa rõ.${uiInfo(`Nguồn bằng chứng theo thứ tự ưu tiên: Ghi đè thủ công → VMware Tools (OS thực tế guest báo về) → Cấu hình VM (guestId đặt lúc tạo, có thể lỗi thời) → Tên VM. Edition Windows Server không lấy được từ vCenter, chỉ có khi ghi đè thủ công. Độ tin cậy: ${Object.entries(s.byConfidence).map(([k, v]) => `${LIC_CONF_LABEL[k]} ${v}`).join(' · ')}.`, 'Cách phân loại')}</p></div>
+        ${uiPhoneFold(`<div class="panel-toolbar">
           <select id="licOsCat" aria-label="Phân loại" data-lic-filter="category">${opt(LIC_CATEGORY_LABEL, st.filters.category, 'Tất cả phân loại')}</select>
           <select id="licOsConf" aria-label="Độ tin cậy" data-lic-filter="confidence">${opt(LIC_CONF_LABEL, st.filters.confidence, 'Mọi độ tin cậy')}</select>
           <select id="licOsSrc" aria-label="Nguồn bằng chứng" data-lic-filter="source">${opt(LIC_SOURCE_LABEL, st.filters.source, 'Mọi nguồn')}</select>
@@ -120,15 +125,16 @@ function renderLicOs() {
           <button class="btn btn-secondary btn-sm" data-lic-action="export-os" type="button">Xuất Excel</button>
           <button class="btn btn-ghost btn-sm" data-lic-action="reload" type="button">Tải lại</button>
           <button class="btn btn-secondary btn-sm hidden" data-ai-act="os" data-ai-gate="os_classify" type="button">AI gợi ý VM chưa rõ</button>
-        </div>
+        </div>`, { active: on })}
       </div>
       <div id="licAiOs" class="ai-out" aria-live="polite"></div>
       <div id="licOverrideEditor"></div>
-      <div class="table-scroll"><table class="data-table lic-table table-stack table-stack-inline" id="licOsTable">
-        <thead><tr><th>VM</th><th>IP</th><th>Cluster / Host</th><th>Bật / tắt</th><th class="num">vCPU</th><th class="num">RAM GB</th><th>Phân loại</th><th>Phiên bản HĐH</th><th>Ấn bản</th><th>Nguồn</th><th>Độ tin cậy</th><th>Ghi chú</th><th></th></tr></thead>
+      <div class="dc-bulk" id="licOsBulk" role="status"></div>
+      <div class="table-scroll"><table class="data-table lic-table lic-os table-stack table-stack-inline" id="licOsTable">
+        <thead><tr><th data-key="vm">${uiIsAdmin() ? '<input type="checkbox" id="licOsAll" aria-label="Chọn mọi VM đang lọc"> ' : ''}VM · IP</th><th data-key="cluster">Cluster / Host</th><th>Bật / tắt</th><th class="num" data-key="vcpu">vCPU · RAM</th><th data-key="category">Phân loại</th><th data-key="os">Phiên bản HĐH</th><th data-key="source">Nguồn · độ tin cậy</th><th><span class="sr-only">Thao tác</span></th></tr></thead>
         <tbody></tbody></table></div>
       <div class="row-count" id="licOsFoot"></div>
-    </section>`;
+    </section>${phone ? strip : ''}`;
 }
 
 function licFilteredVms() {
@@ -149,7 +155,10 @@ function licFilteredVms() {
 function renderLicOsTable() {
   const tb = $('#licOsTable tbody');
   if (!tb) return;
-  const rows = licFilteredVms(), st = licState();
+  const st = licState(), sort = { vm: v => v.vm, cluster: v => `${v.cluster || ''} ${v.host || ''}`, vcpu: v => v.vcpu || 0,
+    category: v => LIC_CATEGORY_LABEL[v.os.category] || '', os: v => v.os.osVersion || '', source: v => LIC_SOURCE_LABEL[v.os.source] || '' };
+  const rows = applySort(licFilteredVms(), 'licOs', (v, key) => sort[key](v));
+  st.sel = st.sel || new Set();
   if (!$('#licOsTable').closest('.view-section').classList.contains('hidden')) {
     uiSetHashParams(Object.fromEntries(LIC_URL.map(([p, k, none]) => [p, st.filters[k] === none ? '' : st.filters[k]])));
     st.urlSeen = location.hash;
@@ -158,23 +167,87 @@ function renderLicOsTable() {
     const o = v.os;
     const ev = o.evidence || {};
     const title = `guestId: ${ev.guestId || '—'}\nconfig: ${ev.guestFullName || '—'}\ntools: ${ev.toolsGuestFullName || '—'} (${UI_TOOLS_LABEL[ev.toolsStatus] || ev.toolsStatus || '—'})\nhostname: ${ev.guestHostname || '—'}`;
+    const idx = st_idx(v), ed = o.osEdition ? ` · ${o.osEdition}` : '';
     return `<tr>
-      <td>${uiEntityLink('vm', v.vm, v.vcenterKey)}${o.overridden ? ' ' + uiTag('ghi đè') : ''}</td>
-      <td class="mono" data-label="IP"${ev.guestHostname ? ` title="hostname: ${esc(ev.guestHostname)}"` : ''}>${esc(v.ipAddress || '—')}</td>
+      <td>${uiIsAdmin() ? `<input type="checkbox" data-lic-pick="${idx}"${st.sel.has(licVmKey(v)) ? ' checked' : ''} aria-label="${esc(`Chọn ${v.vm}`)}"> ` : ''}${uiEntityLink('vm', v.vm, v.vcenterKey)}${o.overridden ? ' ' + uiTag('ghi đè') : ''}
+        <span class="muted-sub mono"${ev.guestHostname ? ` title="hostname: ${esc(ev.guestHostname)}"` : ''}>${esc(v.ipAddress || '—')}</span></td>
       <td data-label="Cluster / Host">${esc(v.cluster || '—')}<div class="muted-sub">${esc(v.host || '—')}</div></td>
       <td>${uiPower(v.isPoweredOn)}</td>
-      <td class="num" data-label="vCPU">${szNum(v.vcpu)}</td><td class="num" data-label="RAM GB">${szNum(v.ramGB)}</td>
+      <td class="num" data-label="vCPU · RAM">${szNum(v.vcpu)} · ${szNum(v.ramGB)}\u00a0GB</td>
       <td>${uiTag(LIC_CATEGORY_LABEL[o.category] || o.categoryLabel)}</td>
-      <td data-label="HĐH" title="${esc(title)}">${esc(o.osVersion || '—')}</td>
-      <td data-label="Ấn bản">${esc(o.osEdition || '—')}</td>
-      <td data-label="Nguồn">${esc(LIC_SOURCE_LABEL[o.source] || o.source)}</td>
-      <td data-label="Tin cậy">${uiTag(LIC_CONF_LABEL[o.confidence] || o.confidence)}</td>
-      <td class="lic-note">${esc(o.note || '')}</td>
-      <td class="stack-actions">${uiIsAdmin() ? `<button class="btn btn-secondary btn-sm" data-lic-action="override" data-idx="${st_idx(v)}" type="button">Ghi đè</button>` : ''}</td>
+      <td data-label="HĐH" title="${esc(title)}">${esc(o.osVersion || '—')}${esc(ed)}${o.note ? `<span class="muted-sub lic-note">${esc(o.note)}</span>` : ''}</td>
+      <td data-label="Nguồn">${esc(LIC_SOURCE_LABEL[o.source] || o.source)}<span class="muted-sub">${esc(LIC_CONF_LABEL[o.confidence] || o.confidence)}</span></td>
+      <td class="stack-actions">${uiIsAdmin() ? `<button class="btn btn-secondary btn-sm" data-lic-action="override" data-idx="${idx}" type="button">Ghi đè</button>` : ''}</td>
     </tr>`;
-  }).join('') || uiEmptyRow(13, 'Không có VM khớp bộ lọc.');
+  }).join('') || uiEmptyRow(8, 'Không có VM khớp bộ lọc.');
   $('#licOsFoot').textContent = `${rows.length} / ${licState().inv.vms.length} VM${rows.length > 1500 ? ' (hiển thị 1500 dòng đầu — thu hẹp bộ lọc hoặc xuất Excel)' : ''}`;
   uiPhoneRows($('#licOsTable'), 10);
+  bindSortableHeaders('licOsTable', 'licOs', renderLicOsTable);
+  highlightSortHeaders('licOsTable', 'licOs');
+  const all = $('#licOsAll');
+  if (all) {
+    all.onclick = (e) => e.stopPropagation();      // the box sits in a sortable header
+    all.onchange = () => { st.sel = new Set(all.checked ? rows.slice(0, LIC_BULK_MAX).map(licVmKey) : []); renderLicOsTable(); };
+    tb.onchange = (e) => {
+      const i = e.target.dataset.licPick;
+      if (i === undefined) return;
+      if (e.target.checked && st.sel.size >= LIC_BULK_MAX) e.target.checked = false;
+      else st.sel[e.target.checked ? 'add' : 'delete'](licVmKey(st.inv.vms[Number(i)]));
+      licOsBulkBar();
+    };
+    licOsBulkBar();
+  }
+}
+
+/* ---------- bulk override: same evidence for several VMs, one request each, undo restores what each VM had ---------- */
+const LIC_BULK_MAX = 200;
+const licVmKey = (v) => `${v.vcenterKey || ''}|${v.instanceUuid || v.vm}`;
+const licPicked = () => { const st = licState(); return st.inv.vms.filter(v => st.sel.has(licVmKey(v))); };
+
+function licOsBulkBar() {
+  const n = licPicked().length, bar = $('#licOsBulk');
+  bar.innerHTML = n ? `<span><b>${szNum(n)}</b> VM đã chọn</span> <button class="btn btn-primary btn-sm" type="button" id="licOsBulkGo">Ghi đè ${szNum(n)} VM…</button>
+    <button class="btn btn-ghost btn-sm" type="button" id="licOsBulkNone">Bỏ chọn</button>` : '';
+  bar.classList.toggle('active', n > 0);
+  if (!n) return;
+  $('#licOsBulkGo').onclick = licOsBulkDialog;
+  $('#licOsBulkNone').onclick = () => { licState().sel = new Set(); $('#licOsAll').checked = false; renderLicOsTable(); };
+}
+
+function licOsBulkDialog() {
+  const vms = licPicked();
+  uiPanelDialog(`Ghi đè HĐH — ${szNum(vms.length)} VM`, `<form id="licBulkForm" novalidate><div class="form-grid-aligned">
+      <label class="field"><span>Phân loại</span><select id="licBkCat" required><option value="">Chọn</option>${Object.entries(LIC_CATEGORY_LABEL).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></label>
+      <label class="field"><span>Phiên bản HĐH</span><input id="licBkVer" maxlength="128" placeholder="VD: Windows Server 2019"></label>
+      <label class="field"><span>Ấn bản</span><input id="licBkEd" maxlength="64" placeholder="Standard / Datacenter"></label>
+      <label class="field"><span>Ghi chú / bằng chứng</span><input id="licBkNote" required maxlength="500"></label></div></form>
+    <p class="muted-sub">${esc(vms.slice(0, 8).map(v => `${v.vm}${v.ipAddress ? ` (${v.ipAddress})` : ''}`).join(', '))}${vms.length > 8 ? '…' : ''}</p>`,
+  `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
+   <button class="btn btn-primary btn-sm" type="submit" form="licBulkForm" id="licBkGo">Ghi đè ${szNum(vms.length)} VM</button>`);
+  $('#licBulkForm').onsubmit = async (e) => {
+    e.preventDefault();
+    if (!uiFormValid(e.target)) return;
+    $('#licBkGo').disabled = true;
+    const st = licState(), data = { category: $('#licBkCat').value, osVersion: $('#licBkVer').value.trim() || null, osEdition: $('#licBkEd').value.trim() || null, note: $('#licBkNote').value.trim() };
+    const id = (v) => ({ vcenterKey: v.vcenterKey || null, instanceUuid: v.instanceUuid || null, vm: v.vm });
+    let old;
+    try { old = await api.licensing.listOverrides(); } catch (err) { uiSetStatus($('#spDialogMsg'), err.message, 'error'); $('#licBkGo').disabled = false; return; }
+    const made = [];
+    const r = await uiRunMany(vms, async (v) => {
+      const was = old.find(x => x.vcenterKey === (v.vcenterKey || null) && ((v.instanceUuid && x.instanceUuid === v.instanceUuid) || (!x.instanceUuid && x.vm === v.vm)));
+      const row = await api.licensing.upsertOverride({ body: { ...id(v), ...data } });
+      made.push({ v, was, id: row.id });
+    }, { verb: 'Đã ghi đè', noun: 'VM', name: v => v.vm, progress: (done, total) => uiSetStatus($('#spDialogMsg'), `Đang ghi ${szNum(done)}/${szNum(total)}…`) });
+    uiMarkClean(); $('#spDialog').close();
+    st.sel = new Set(r.failed.map(licVmKey));
+    const redraw = async () => { await licLoad(true); renderLicBody(); };
+    await redraw();
+    ($('#licOsBulkGo') || $('#licOsAll'))?.focus();
+    uiToast(r.text, made.length ? { undo: async () => {
+      for (const m of made) await (m.was ? api.licensing.upsertOverride({ body: { ...id(m.v), category: m.was.category, osVersion: m.was.osVersion, osEdition: m.was.osEdition, note: m.was.note } }) : api.licensing.deleteOverride(m.id));
+      await redraw();
+    } } : {});
+  };
 }
 function st_idx(v) { return licState().inv.vms.indexOf(v); }
 

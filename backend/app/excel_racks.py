@@ -8,7 +8,6 @@ from openpyxl.utils import get_column_letter
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
 from .racks.text import (FACE_TEXT, NOT_IN_SITE, POWER_STATUS_TEXT, SITE_NOTE, area_summary, btu_text, date_text, feed_text, feeds_text, floor_cell_text,
                          floor_grids, held_rows, hold_u_text, kind_text, kg_text, miss_text, redundancy_text, site_text)
-from .shared.levels import LEVEL_TEXT
 
 
 def build_xlsx(d: Dict[str, Any]) -> bytes:
@@ -18,13 +17,13 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     ws.title = "Rack"
     cut = d["site"] is not None                   # cut to one site: OME numbers are organisation-wide
     sub = f"{k['racks']} rack · {k['freeU']} U trống · " + (f"{site_text(d)} · {SITE_NOTE}" if cut else f"{k['omeMissing']} máy OME chưa có trong danh sách DC")
-    row = _sheet_title(ws, "Rack & điện", sub, 15)
+    row = _sheet_title(ws, "Rack & điện", sub, 17)
     _write_rows(ws, row, ["Rack", "Vị trí", "Số U", "U dùng", "% U", "Khối trống lớn nhất (U)", "kW dùng được", "Tổng công suất (W)",
-                          "% công suất", "Công suất", "Định mức PSU (W, tham khảo)", "Mức", "Nhánh điện (% tải)", "Dự phòng A/B", "BTU/h", "kg"],
+                          "% công suất", "Công suất", "Định mức PSU (W, tham khảo)", "Mức", "Nhánh điện (% tải)", "Dự phòng A/B", "BTU/h", "kg", "Lý do"],
                 [[r["name"], r["place"], r["uCount"], r["usedU"], r["pctU"], r["largestFree"], r["powerKw"], r["totalW"], r["pctPower"],
                   POWER_STATUS_TEXT[r["powerStatus"]] + (f" (thiếu {r['missingPower']})" if r["powerStatus"] == "insufficient" else ""),
-                  r["ratedSum"], LEVEL_TEXT[r["level"]], feeds_text(r) or None, redundancy_text(r), btu_text(r), kg_text(r)] for r in racks])
-    _widths(ws, {"A": 18, "B": 22, "C": 8, "D": 8, "E": 8, "F": 14, "G": 12, "H": 14, "I": 11, "J": 26, "K": 16, "L": 14, "M": 24, "N": 22, "O": 10, "P": 10})
+                  r["ratedSum"], r["levelText"], feeds_text(r) or None, redundancy_text(r), btu_text(r), kg_text(r), r["why"] or None] for r in racks])
+    _widths(ws, {"A": 18, "B": 22, "C": 8, "D": 8, "E": 8, "F": 14, "G": 12, "H": 14, "I": 11, "J": 26, "K": 16, "L": 18, "M": 24, "N": 22, "O": 10, "P": 10, "Q": 32})
     wd = wb.create_sheet("Thiết bị")
     r2 = _sheet_title(wd, "Thiết bị theo rack", "Nguồn số: Khai tay > Đo qua OME (đỉnh nếu cửa sổ ≤ 35 ngày, ngoài ra trung bình) > Chưa có; thiết bị thụ động không khai công suất tính 0 W", 13)
     _write_rows(wd, r2, ["Rack", "Thiết bị", "Loại", "U", "Mặt", "Cao (U)", "Nhánh", "Công suất (W)", "Nguồn số", "Hiện tại (W)", "Trung bình (W)", "Đỉnh (W)", "Ghi chú"],
