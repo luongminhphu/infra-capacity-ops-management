@@ -4,6 +4,7 @@ import datetime as dt
 from app.backup import diagnose, service
 from app.database import SessionLocal, ensure_schema
 from app.models import BackupJob, BackupStorageSnapshot, BackupSyncRun, BackupTryLog
+from app.report_backup_diagnose import render_html
 from app.outage.models import OutageStorageUnit
 from app.timeutil import to_iso_utc, vn_to_utc
 
@@ -205,3 +206,11 @@ def test_confidence_only_counts_evidence_the_cause_uses():
     assert d["confidence"] == "code_only"
     d = run(jobs, [pool("dp-a", 97, vn(1, 5), hwm=None)])["diagnoses"][0]
     assert not any(e["kind"] == "pool" for e in d["evidence"]) and d["confidence"] == "code_only"     # 97% < 98%
+
+
+def test_a_day_without_jobs_is_not_reported_as_healthy():
+    assert run([])["headline"].startswith("Không có dữ liệu job trong ngày này")
+    page = {"day": DAY.isoformat(), **run([])}
+    page["history"] = page["history"] or []
+    assert "AN TOÀN" not in render_html(page, "t") and "AN TOÀN" in render_html({"day": DAY.isoformat(), **run([job(1, 0, vn(2))])}, "t")
+    assert run([job(1, 0, vn(2))])["headline"] == "Không có job lỗi trong ngày"

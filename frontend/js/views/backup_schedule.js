@@ -105,7 +105,7 @@ function bkNightDetail(r, c, cut) {
   const names = (label, list) => (list || []).length ? `<p><b>${label}:</b> ${list.map(bkClientLink).join(', ')}</p>` : '';
   return `<div class="bk-night-box" role="region" aria-label="${esc(`${r.system}, đêm ${uiDate(c.date)}`)}">
     <p><b>${esc(r.system)}</b> · đêm ${uiDate(c.date)} (từ ${cut}:00) · ${bkNightKind(c)} · ${uiPill(m.cls, m.label)}</p>
-    ${c.clients ? `<p>${esc(bkNightClients(c))} đạt trong đêm này.</p>` : ''}${c.detail ? `<p>${esc(c.detail)}</p>` : ''}${names('Client lỗi', c.failedClients)}${names('Client một phần', c.partialClients)}
+    ${c.clients ? `<p>${esc(bkNightClients(c))} đạt trong đêm này.</p>` : ''}${c.detail && !(c.failedClients || []).length ? `<p>${esc(c.detail)}</p>` : ''}${names('Client lỗi', c.failedClients)}${names('Client một phần', c.partialClients)}
     ${r.policies.length && c.jobs ? `<p><a href="${esc(bkJobsHref(r.policies, c.date))}">Xem job đêm này</a></p>` : ''}</div>`;
 }
 

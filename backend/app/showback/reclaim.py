@@ -229,6 +229,7 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None, mem: Option
     picked, ram_after = rightsizing(findings, raw, mem)
     every = vm_items(db, now, picked, ram_after, raw, cost, prices, mem)
     rows = [r for r in every if r["saving"] > 0 or not r["kind"].startswith("rightsize")]
+    unpriced = len(every) - len(rows)      # vCPU / RAM cuts left out of the list: their unit has no price
     helps(rows, raw, shortages(db))
     by_sys: Dict[Any, Dict[str, Any]] = {}
     for r in rows:
@@ -262,6 +263,6 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None, mem: Option
             g["sizeGb"] = sum(r["sizeGb"] for r in rows if r["kind"] == k)
     priced = any(float(prices.get(k) or 0) for k in ("vcpu", "ram_gb")) or float((prices.get("disk_gb") or {}).get("") or 0) > 0
     return {"year": sb["year"], "items": rows, "byKind": by_kind, "pricesMissing": not priced,
-            "unpricedCuts": len(every) - len(rows),      # vCPU / RAM cuts left out of the list: their unit has no price
+            "unpricedCuts": unpriced,
             "bySystem": sorted(by_sys.values(), key=lambda g: -g["saving"]), "scan": scan, "cpuHistory": cpu_history(vms, cost), "held": held(vms, cost, picked),
             "total": {"count": len(rows), "saving": sum(r["saving"] for r in rows)}}

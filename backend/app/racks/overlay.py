@@ -82,6 +82,9 @@ def _age_warranty(db: Session, devs: List[DcAsset], today: dt.date, limit: int, 
         w[state] += 1
         if state != "active":
             w["level"] = worst(w["level"], ev["level"])
+    for w in war.values():
+        if w["none"] and w["level"] == "ok":        # no contract matched is unknown, not covered
+            w["level"] = None
     return {"age": age, "warranty": war}
 
 

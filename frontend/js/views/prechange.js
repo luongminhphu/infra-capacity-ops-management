@@ -160,7 +160,7 @@ function pcRecipientsHtml(d) {
 /* The next step sits with the verdict: tell the owners, mute the alerts. */
 function pcStepsHtml(d) {
   const mail = uiCanManageOwners() && d.recipients.length ? '<button class="btn btn-secondary btn-sm" type="button" data-pc-eml=""><i data-lucide="mail"></i>Tải nháp email owner (.zip)</button>' : '';
-  const win = !d.ownWindow && uiCanManageOwners() && d.target.ciId && featureOn('sla') ? '<button class="btn btn-primary btn-sm" type="button" data-pc-window><i data-lucide="wrench"></i>Mở cửa sổ bảo trì</button>' : '';
+  const win = !d.ownWindow && uiCanManageOwners() && d.target.ciId && featureOn('sla') ? `<button class="btn btn-${d.verdict.code === 'stop' ? 'secondary' : 'primary'} btn-sm" type="button" data-pc-window><i data-lucide="wrench"></i>Mở cửa sổ bảo trì</button>` : '';
   return `${win}${mail}${uiMoreMenu([{ attr: 'data-pc-report="pdf"', label: 'PDF' }, { attr: 'data-pc-report="xlsx"', label: 'Excel' }], 'Xuất kết quả kiểm tra', { text: 'Xuất báo cáo', icon: 'file-text' })}`;
 }
 

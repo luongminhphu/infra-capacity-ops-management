@@ -400,7 +400,7 @@ function buildUpgradeExtra(cluster, hosts, upgradeHosts, addHosts) {
     <p class="panel-sub wi-note">${combinedLine}Nâng cấp <strong>${changed.length}/${hosts.length}</strong> host hiện hữu: <strong>${dCores >= 0 ? '+' : ''}${fmtInt(dCores)} cores</strong>, <strong>${dRam >= 0 ? '+' : ''}${fmtNum(dRam, 0)} GB RAM</strong>
       — tương đương ${fmtNum(eqCpu, 1)} host (CPU) / ${fmtNum(eqRam, 1)} host (RAM) so với host trung bình hiện có (${fmtInt(avgCores)} cores / ${fmtInt(avgRam)} GB).
       N+1 sau thay đổi (mất ${n1.host ? esc(n1.host) : 'host lớn nhất'}): ${uiN1Pill(n1)}
-      (CPU ${fmtPct(n1.cpuPct)} · RAM ${fmtPct(n1.ramPct)}). ${addHosts.length ? 'Host mới làm tăng số host nên cải thiện dự phòng N+1; phần nâng cấp tại chỗ chỉ tăng năng lực.' : 'Lưu ý: nâng cấp tại chỗ không tăng số host nên không cải thiện dự phòng N+1.'} Cần xác nhận slot DIMM / socket CPU còn trống và downtime bảo trì từng host.</p>`;
+      (CPU ${fmtPct(n1.cpuPct)} · RAM ${fmtPct(n1.ramPct)}). ${addHosts.length ? 'Host mới làm tăng số host nên cải thiện dự phòng N+1; phần nâng cấp tại chỗ chỉ tăng năng lực.' : 'Nâng cấp tại chỗ không thêm host: kết quả N+1 ở trên chỉ đổi nhờ mỗi host có thêm năng lực.'} Cần xác nhận slot DIMM / socket CPU còn trống và downtime bảo trì từng host.</p>`;
 }
 
 /* Limits of the "value" box of an upgrade rule: a target is positive; a step or % may also go down. */

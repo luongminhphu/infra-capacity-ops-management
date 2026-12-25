@@ -247,6 +247,13 @@ def test_maintenance_window_and_static_source(w):
     assert got == [("maint", "high", "Trong cửa sổ bảo trì “Vá ESXi”"), ("change", "medium", "Host vào bảo trì: tl-h")]
 
 
+def test_a_window_over_everything_is_a_weak_cause(w):
+    host = w.ci("hypervisor_host", "tl-h")
+    w.db.add(MaintWindow(title="Bảo trì đêm", scope="all", starts_at=T - H, ends_at=T + H))
+    _, got = _causes(w, w.inc(host, "health", "Host tl-h: phần cứng"))
+    assert ("maint", "low", "Trong cửa sổ bảo trì “Bảo trì đêm”") in got
+
+
 def test_nothing_found_says_what_is_missing(w):
     vm = w.ci("vm", "tl-app")
     w.db.query(ChangeCursor).update({"until": T - 30 * M})                 # read earlier in the same round: complete
@@ -294,7 +301,7 @@ def test_api_and_ai_off_by_default_without_notes_or_people(w, admin, monkeypatch
     w.db.add(MaintWindow(title="Gọi anh Nam", scope="all", starts_at=T - H, ends_at=T + H, note="mã tạm abc"))
     iid = w.inc(vm, title="Alarm CPU — tl-secret-vm")
     w.db.commit()
-    assert admin.get(f"/api/incidents/{iid}/assist").json()["causes"][1]["user"] == "LAB\\nguyen.van.an"
+    assert admin.get(f"/api/incidents/{iid}/assist").json()["causes"][0]["user"] == "LAB\\nguyen.van.an"
     assert admin.get("/api/incidents/99999999/assist").status_code == 404
     seen = []
 

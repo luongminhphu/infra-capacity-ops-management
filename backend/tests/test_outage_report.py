@@ -43,6 +43,16 @@ def test_downloads_match_the_page(world, admin):  # noqa: F811
     assert names == {v["vm"]: v["ip"] for v in page["vms"]}
 
 
+def test_headline_never_says_all_when_data_is_lost():
+    d = {"kpi": {"recoveryHours": 6.0, "lostVms": 2}, "systems": [],
+         "vms": [{"state": "restore", "downHours": 5.5}, {"state": "ha", "downHours": 0.1}, {"state": "lost", "downHours": 72.0}, {"state": "lost", "downHours": 72.0}]}
+    assert report_outage.headline(d) == "Sau 5,5 giờ chỉ chạy lại được 2 / 4 VM; 2 VM mất hẳn dữ liệu. 0 hệ thống vượt RTO."
+    d["vms"] = d["vms"][2:]
+    assert report_outage.headline(d).startswith("Không VM nào chạy lại được; 2 VM mất hẳn dữ liệu.")
+    d["kpi"]["lostVms"] = 0
+    assert report_outage.headline(d).startswith("Mất 6,0 giờ để chạy lại toàn bộ.")
+
+
 def test_bad_target(world, admin):  # noqa: F811
     for ext in ("pdf", "xlsx"):
         assert admin.get(f"/api/outage/report.{ext}", params={"t": "bogus:x"}).status_code == 422

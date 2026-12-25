@@ -84,6 +84,7 @@ def test_age_and_warranty_match_assets_page(db):  # noqa: F811
     r = overlay.build(db, TODAY, None, LIMIT, WARN)["racks"]
     assert r[ra.id]["age"] == {"level": "crit", "maxMonths": 72, "maxAgeText": "6 năm", "over": 1, "noDate": 0, "n": 3}
     assert r[ra.id]["warranty"] == {"level": "crit", "expired": 0, "none": 2, "planned": 0, "active": 0, "n": 2}     # SN-NEW kept without warranty: not counted
+    assert r[rb.id]["warranty"] == {"level": None, "expired": 0, "none": 1, "planned": 0, "active": 0, "n": 1}      # young array, no contract: unknown, not "ok"
     page = {i["deviceId"]: i["level"] for i in dc_assets.listing(db, TODAY, LIMIT, WARN, False)["items"]}
     assert page["sn-old"] == "crit" and page["sn-new"] == "ok"                                                       # same verdict as /api/assets/dc
     assert r[rb.id]["age"] == {"level": "ok", "maxMonths": 18, "maxAgeText": "1 năm 6 tháng", "over": 0, "noDate": 0, "n": 1}

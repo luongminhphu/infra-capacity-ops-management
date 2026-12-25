@@ -273,15 +273,15 @@ function incTimelinePanelHtml(d) {
   return { html, pts: [...incPts, ...counts] };
 }
 
-// Pick from the people who can use the app (name only), like the Inbox "Ai xử lý" select; '' = unassign.
-async function incPickAssignee(id, current, currentName, { title = 'Giao sự cố', ok = 'Giao việc' } = {}) {
+// Pick from the people who can use the app (name only), shared with the Inbox (load = its own list); '' = unassign. A dialog: arrow keys in a select must not commit.
+async function incPickAssignee(id, current, currentName, { title = 'Giao sự cố', ok = 'Giao việc', load = () => api.incidents.incidentAssignees(id), required = false } = {}) {
   let people;
-  try { people = await api.incidents.incidentAssignees(id); } catch (e) { uiAlert(e.message); return null; }
+  try { people = [...await load()]; } catch (e) { uiAlert(e.message); return null; }
   // the current assignee may have left the list (account disabled): keep it selectable so a submit does not clear it
   if (current && !people.some(p => p.username === current)) people.push({ username: current, displayName: `${currentName || current} (không còn trong danh sách)` });
   const dlg = uiDialog('incAssign', { title, narrow: true });
-  dlg.body.innerHTML = `<form method="dialog"><label class="field"><span>Người xử lý</span><select id="incAssignSel">
-      <option value="">— Chưa giao —</option>${people.map(p => `<option value="${esc(p.username)}"${p.username === current ? ' selected' : ''}>${esc(p.displayName)}</option>`).join('')}</select></label>
+  dlg.body.innerHTML = `<form method="dialog"><label class="field"><span>Người xử lý</span><select id="incAssignSel"${required ? ' required' : ''}>
+      <option value="">${required ? 'Chọn người' : '— Chưa giao —'}</option>${people.map(p => `<option value="${esc(p.username)}"${p.username === current ? ' selected' : ''}>${esc(p.displayName)}</option>`).join('')}</select></label>
     <div class="src-dialog-actions"><button class="btn btn-ghost btn-sm" value="no" type="button" data-prompt="no">Huỷ</button><span class="src-spacer"></span>
       <button class="btn btn-primary btn-sm" value="yes" type="submit">${esc(ok)}</button></div></form>`;
   dlg.body.querySelectorAll('[data-prompt]').forEach(b => { b.onclick = () => dlg.el.close('no'); });
@@ -592,15 +592,15 @@ function incBind(mount) {
       }
       let body = {};
       if (action === 'assign') {
-        const who = await (() => { const r = incState.rows.get(String(id)) || {}; return incPickAssignee(id, r.assignee, r.assigneeName); })();
-        if (who === null) return;
+        const r = incState.rows.get(String(id)) || {}, who = await incPickAssignee(id, r.assignee, r.assigneeName);
+        if (who === null || who === (r.assignee || '')) return;      // nothing changed: no write, no success message
         body = { assignee: who };
       } else if (action === 'ticket') {
         incTicketDialog(id, (incState.detail && String(incState.detail.id) === String(id) && incState.detail.ticketRef) || '');
         return;
       } else if (action === 'note') {
         const note = await uiPrompt('Nguyên nhân / cách xử lý', was, { title: `Ghi cách xử lý sự cố #${id}`, okLabel: 'Lưu', maxLength: 2000, multiline: true });
-        if (note === null) return;
+        if (note === null || note.trim() === was.trim()) return;
         body = { note };
       } else if (action === 'resolve') {
         const note = await uiPrompt('Nguyên nhân / cách xử lý', was, { title: `Đóng sự cố #${id}`, note: 'Sự cố đóng cho mọi người. Ghi chú này hiện lại ở Sự cố tương tự khi gặp lần sau.', okLabel: 'Đóng sự cố', maxLength: 2000, multiline: true });

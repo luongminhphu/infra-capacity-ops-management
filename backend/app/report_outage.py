@@ -56,8 +56,12 @@ def headline(d: Dict[str, Any]) -> str:
     k = d["kpi"]
     over = sum(bool(s.get("overRto")) and s.get("systemId") is not None for s in d["systems"])
     no_owner = "; nhóm VM chưa có owner vượt RTO" if any(s.get("overRto") and s.get("systemId") is None for s in d["systems"]) else ""
-    lost = f"; {_vn(k['lostVms'])} VM mất hẳn dữ liệu" if k["lostVms"] else ""
-    return f"Mất {_vn(k['recoveryHours'], 1)} giờ để chạy lại toàn bộ{lost}. {_vn(over)} hệ thống vượt RTO{no_owner}."
+    main = f"Mất {_vn(k['recoveryHours'], 1)} giờ để chạy lại toàn bộ"
+    if k["lostVms"]:                                            # lost VMs never come back: no "toàn bộ"
+        back = [v["downHours"] for v in d["vms"] if v["state"] != "lost"]
+        main = (f"Sau {_vn(max(back), 1)} giờ chỉ chạy lại được {_vn(len(back))} / {_vn(len(d['vms']))} VM" if back else "Không VM nào chạy lại được") \
+            + f"; {_vn(k['lostVms'])} VM mất hẳn dữ liệu"
+    return f"{main}. {_vn(over)} hệ thống vượt RTO{no_owner}."
 
 
 def kpi_rows(d: Dict[str, Any]) -> List[Tuple[str, str, str]]:

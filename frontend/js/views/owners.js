@@ -920,7 +920,7 @@ function orRender() {
       <label class="field"><span>Thuộc tính hệ thống</span><input id="orAttrSys" maxlength="64" value="${esc(orState.attrs.system || '')}" placeholder="System"></label>
       <label class="field"><span>Thuộc tính owner (email)</span><input id="orAttrOwner" maxlength="64" value="${esc(orState.attrs.owner || '')}" placeholder="Owner"></label>
     </div>
-    <p class="muted-sub">Custom attribute của VM: giá trị là mã (SYS-…) hoặc tên hệ thống; hoặc email owner của đúng một hệ thống. Giá trị chưa có trong ICO thành đề xuất bên dưới. Để trống để không dùng.</p>
+    <p class="muted-sub">Custom attribute của VM: giá trị là mã (SYS-…) hoặc tên hệ thống; hoặc email owner của đúng một hệ thống. Giá trị chưa có trong ICO thành đề xuất ở đầu trang này. Để trống để không dùng.</p>
     <div class="sp-h">Quy tắc (áp dụng từ trên xuống, quy tắc đầu tiên khớp thắng)</div>
     <div class="table-scroll" role="region" tabindex="0" aria-label="Quy tắc gán owner"><table class="data-table or-table table-stack">
       <thead><tr><th class="num">#</th><th>Loại</th><th>Giá trị so khớp</th><th>Hệ thống</th><th>Bật</th><th></th></tr></thead>

@@ -111,7 +111,10 @@ function outHeadline(d) {
   const k = d.kpi;
   const over = d.systems.filter(s => s.overRto && s.systemId != null).length;
   const noOwner = d.systems.some(s => s.overRto && s.systemId == null);
-  return `Mất ${uiNumber(k.recoveryHours, 1)} giờ để chạy lại toàn bộ${outBackup() && k.lostVms ? `; ${uiNumber(k.lostVms)} VM mất hẳn dữ liệu` : ''}. ${uiNumber(over)} hệ thống vượt RTO${noOwner ? '; nhóm VM chưa có owner vượt RTO' : ''}.`;
+  const back = d.vms.filter(v => v.state !== 'lost');      // lost VMs never come back: no "toàn bộ"
+  const main = !(outBackup() && k.lostVms) ? `Mất ${uiNumber(k.recoveryHours, 1)} giờ để chạy lại toàn bộ`
+    : `${back.length ? `Sau ${uiNumber(Math.max(...back.map(v => v.downHours)), 1)} giờ chỉ chạy lại được ${uiNumber(back.length)} / ${uiNumber(d.vms.length)} VM` : 'Không VM nào chạy lại được'}; ${uiNumber(k.lostVms)} VM mất hẳn dữ liệu`;
+  return `${main}. ${uiNumber(over)} hệ thống vượt RTO${noOwner ? '; nhóm VM chưa có owner vượt RTO' : ''}.`;
 }
 
 function outNotes(d) {

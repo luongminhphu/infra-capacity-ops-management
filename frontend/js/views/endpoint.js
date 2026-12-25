@@ -73,9 +73,10 @@ async function renderEndpointView() {
       <p class="home-item-detail">${esc(o.reason || '')}${o.createdBy ? ` · bởi ${esc(o.createdBy)}` : ''}</p></div></li>`).join('')}</ul></section>` : '';
   const notes = [d.note, ...epDiagnosticNotes(d)].filter(Boolean), noCover = k.coveragePct == null, noServers = !k.vmsServers;
   const act = k.alertsActive, sick = k.unhealthy + k.tamperOff;
+  const held = d.alerts.filter(a => a.level === 'crit' && a.blocked).length;
   const first = d.alerts[0], miss = d.missing[0];
   const on = (x) => (x ? `: ${x}` : '');      // the heaviest item only; the KPI strip carries the other counts
-  const parts = [[act, `${uiNumber(act)} cảnh báo Sophos chưa xử lý${on(first && (first.vm?.name || first.hostname))}`],
+  const parts = [[act, `${uiNumber(act)} cảnh báo Sophos vượt ngưỡng${held ? ` (${uiNumber(held)} đã chặn nhưng lặp lại)` : ''}${on(first && (first.vm?.name || first.hostname))}`],
     [sick, `${uiNumber(k.unhealthy)} agent không khoẻ, ${uiNumber(k.tamperOff)} tắt chống gỡ agent`],
     [k.vmsMissing, `${uiNumber(k.vmsMissing)} VM thiếu agent${on(miss && (miss.vm?.name || miss.title))}`], [unmatched, `${uiNumber(unmatched)} agent cần ghép tay`]].filter(p => p[0]);
   const level = act ? 'crit' : sick || k.vmsMissing ? 'bad' : unmatched || k.stale || noCover ? 'warn' : 'ok';

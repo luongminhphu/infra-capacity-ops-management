@@ -187,14 +187,15 @@ def clean_inputs(data: Dict[str, Any]) -> Tuple[Dict[str, Any], List[Dict[str, A
         name = str(r.get("name") or "").strip()[:255]
         sizes = {k: _num(r.get(k), 0, 10 ** 7, f"Dòng {i}: {label}") or 0.0
                  for k, label in (("vcpu", "vCPU"), ("ramGB", "RAM"), ("diskGB", "Disk"))}
-        if not name and not any(sizes.values()):
+        vms = int(_num(r.get("vms"), 0, 100000, f"Dòng {i}: số VM") or 0)
+        if not name and not vms and not any(sizes.values()):
             continue
         if not name:
             raise ValueError(f"Dòng {i}: thiếu tên dự án.")
         projects.append({"name": name, "department": str(r.get("department") or "").strip()[:255] or None,
                          "cluster": str(r.get("cluster") or "").strip()[:128] or None,
                          "vcenterKey": str(r.get("vcenterKey") or "").strip()[:128] if r.get("cluster") else "",
-                         "vms": int(_num(r.get("vms"), 0, 100000, f"Dòng {i}: số VM") or 0), **sizes})
+                         "vms": vms, **sizes})
     return params, projects
 
 

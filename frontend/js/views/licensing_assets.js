@@ -204,8 +204,9 @@ const licVmKey = (v) => `${v.vcenterKey || ''}|${v.instanceUuid || v.vm}`;
 const licPicked = () => { const st = licState(); return st.inv.vms.filter(v => st.sel.has(licVmKey(v))); };
 
 function licOsBulkBar() {
-  const n = licPicked().length, bar = $('#licOsBulk');
-  bar.innerHTML = n ? `<span><b>${szNum(n)}</b> VM đã chọn</span> <button class="btn btn-primary btn-sm" type="button" id="licOsBulkGo">Ghi đè ${szNum(n)} VM…</button>
+  const shown = new Set(licFilteredVms().map(licVmKey)), picked = licPicked(), n = picked.length, bar = $('#licOsBulk');
+  const off = picked.filter(v => !shown.has(licVmKey(v))).length;
+  bar.innerHTML = n ? `<span><b>${szNum(n)}</b> VM đã chọn${off ? `, ${szNum(off)} VM đang bị bộ lọc ẩn` : ''}</span> <button class="btn btn-primary btn-sm" type="button" id="licOsBulkGo">Ghi đè ${szNum(n)} VM…</button>
     <button class="btn btn-ghost btn-sm" type="button" id="licOsBulkNone">Bỏ chọn</button>` : '';
   bar.classList.toggle('active', n > 0);
   if (!n) return;
@@ -278,6 +279,10 @@ function renderLicOverrideEditor(vm) {
     </div>
   </div>`;
   uiTrackDirty(box.firstElementChild);
+  const cat = $('#licOvCat'), shown = cat.value, ver = $('#licOvVer'), edn = $('#licOvEd'), kept = [ver.value, edn.value];
+  cat.addEventListener('change', () => {      // version and edition belong to the class they were read for: "Linux / Windows Server 2022" must not be saved by accident
+    [ver, edn].forEach((el, i) => { if (cat.value === shown && !el.value) el.value = kept[i]; else if (cat.value !== shown && el.value === kept[i]) el.value = ''; });
+  });
   box.oninput = box.onchange = () => {      // any edit lifts the "nothing changed" message
     const n = $('#licOvNote');
     if (n.validity.customError) { n.setCustomValidity(''); n.dispatchEvent(new Event('input', { bubbles: true })); }

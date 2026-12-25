@@ -805,8 +805,8 @@ function bkOffForm(d) {
     ${num('bkOffGrowth', 'Tăng trưởng dữ liệu (%/năm)', o.growth, 'min="-50" max="200" placeholder="Theo xu hướng"', 'Để trống thì theo xu hướng của kho.')}
   </div>
   <div class="panel-toolbar"><button class="btn btn-primary btn-sm" type="submit" data-bk-off-run><i data-lucide="calculator"></i>Tính</button>
-    <button class="btn btn-secondary btn-sm" type="button" data-bk-off-export="pdf"><i data-lucide="file-text"></i>Xuất PDF kỹ thuật</button>
-    <button class="btn btn-secondary btn-sm" type="button" data-bk-off-export="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button>
+    <button class="btn btn-secondary btn-sm" type="button" data-bk-off-export="pdf"${d && d.total ? '' : ' disabled title="Tính trước rồi mới xuất được"'}><i data-lucide="file-text"></i>Xuất PDF kỹ thuật</button>
+    <button class="btn btn-secondary btn-sm" type="button" data-bk-off-export="xlsx"${d && d.total ? '' : ' disabled title="Tính trước rồi mới xuất được"'}><i data-lucide="sheet"></i>Xuất Excel</button>
     <span class="src-result" id="bkOffMsg" role="alert"></span></div></form>`;
 }
 
@@ -1392,7 +1392,10 @@ function bkTakeQuery(st) {
     for (const [k, f, d] of BK_OFF_URL) st.off[f] = Array.isArray(d) ? (q.get(k) || '').split(',').filter(Boolean) : q.get(k) ?? d;
     Object.assign(st.off, { server: st.server, data: null });      // same server: bkOffLoad must not clear the choice
   }
-  if (q.get('sel')) st.clientSel = q.get('sel');
+  if (st.sub === 'clients' && q.get('sel')) {      // a link names its client: a search left from an earlier visit must not hide it
+    st.clientSel = q.get('sel');
+    if (!m.some(([k]) => q.has(k))) for (const [, g, f, d] of m) st[g][f] = d;
+  }
   if (st.sub === 'clients' && q.get('client')) { st.clientFilter = { ...st.clientFilter, status: 'all', q: q.get('client') }; st.clientSel = q.get('client'); }
   st.deepSel = st.sub === 'clients' && !!(q.get('sel') || q.get('client'));      // a link to a client opens its sheet on a phone, once
   if (q.get('q')) { st.jobFilter = { ...st.jobFilter, q: q.get('q') }; st.jobs = null; }

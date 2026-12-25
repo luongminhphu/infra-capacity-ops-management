@@ -467,7 +467,11 @@ function rptRenderBatch() {
   $('#viewReports').classList.toggle('rpt-batch-mode', rptState.batch);
   const t = bar.querySelector('[data-rpt-batch="toggle"]');
   if (t) t.classList.toggle('btn-primary', rptState.batch);
-  $$('#viewReports [data-report]').forEach(b => b.classList.toggle('rpt-picked', rptState.picked.has(b.dataset.report)));
+  $$('#viewReports [data-report]').forEach(b => {
+    const on = rptState.picked.has(b.dataset.report);
+    b.classList.toggle('rpt-picked', on);
+    if (rptState.batch) b.setAttribute('aria-pressed', String(on)); else b.removeAttribute('aria-pressed');
+  });
   const c = $('#rptBatchCount');
   if (c) c.textContent = `Đã chọn ${rptState.picked.size}`;
   const run = bar.querySelector('[data-rpt-batch="run"]'), n = rptState.picked.size;

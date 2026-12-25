@@ -96,7 +96,8 @@ const xcShownFindings = (fnd) => (xcState.issues ? fnd.items.filter(f => f.level
 const XC_STATE = { open: 'Đang mở', ignored: 'Đã bỏ qua', resolved: 'Đã hết' };
 const XC_BULK_MAX = 50;      // one decide call per finding, in turn
 function xcListHtml(list) {
-  if (!list.length) return uiEmpty('Không có phát hiện đối soát nào đang mở.');
+  const open = xcState.dev.kpi.findingsOpen;
+  if (!list.length) return open && xcState.state === 'open' ? uiNoMatch(open, 'data-xc-clear', 'phát hiện') : uiEmpty(`Không có phát hiện nào ở trạng thái ${XC_STATE[xcState.state].toLowerCase()}${xcState.q || xcState.level || xcState.rule ? ' khớp bộ lọc' : ''}.`);
   const pick = xcState.state === 'open';      // only an open finding can be ignored
   const codes = new Set(pick ? list.map(f => f.code) : []);
   [...xcState.sel].forEach(c => { if (!codes.has(c)) xcState.sel.delete(c); });
@@ -340,7 +341,7 @@ function xcDraw(mount, dev, fnd) {
   const filtersOn = [xcState.level, xcState.rule, xcState.tab === 'devices' ? xcState.missing : xcState.state !== 'open', xcState.tab === 'findings' && xcState.issues].filter(Boolean).length;
   const bar = `<div class="sim-tabbar" role="tablist" aria-label="Đối soát">${tabs.map(([key, t]) => `<button class="sim-tab${key === xcState.tab ? ' active' : ''}" type="button" role="tab"
         aria-selected="${key === xcState.tab}" data-xc-tab="${key}">${esc(t)}</button>`).join('')}</div>
-    ${uiListBar({ qAttr: 'id="xcQ"', q: xcState.q, placeholder: 'Serial, mã đối soát, tên…', 
+    ${uiListBar({ qAttr: 'id="xcQ"', q: xcState.q, placeholder: 'Serial, mã, tên… rồi Enter', 
       extra: uiPhoneFold(`${xcState.tab === 'findings' ? `<label class="infra-check"><input type="checkbox" data-xc-issues${xcState.issues ? ' checked' : ''}> Chỉ mục cần xử lý</label>` : ''}${sel('xcLevel', 'Mức', `${uiOption('', 'Mọi mức', xcState.level)}${['crit', 'bad', 'warn', 'info'].map(l => uiOption(l, uiLevelText(l), xcState.level)).join('')}`)}
         ${sel('xcRule', 'Quy tắc', `${uiOption('', 'Mọi quy tắc', xcState.rule)}${xcState.rules.map(r => uiOption(r.rule, `${r.rule} · ${r.label}`, xcState.rule)).join('')}`)}
         ${xcState.tab === 'devices' ? sel('xcMissing', 'Thiếu ở nguồn', `${uiOption('', 'Mọi nguồn', xcState.missing)}${dev.families.map(f => uiOption(f, `Thiếu ở ${dev.familyLabels[f]}`, xcState.missing)).join('')}`)
@@ -351,7 +352,7 @@ function xcDraw(mount, dev, fnd) {
           <div class="table-scroll" role="region" tabindex="0" aria-label="Thiết bị × nguồn"><table class="data-table infra-table table-stack table-stack-inline" id="xcTable">
             <caption class="sr-only">Thiết bị theo serial và nguồn đang thấy</caption>
             <thead><tr><th data-key="serial">Serial</th>${dev.families.map(f => `<th class="xc-cell">${esc(dev.familyLabels[f])}</th>`).join('')}<th data-key="dellEnd">Bảo hành Dell</th><th data-key="findings">Phát hiện</th></tr></thead>
-            <tbody>${rows || uiEmptyRow(dev.families.length + 3, 'Không có thiết bị khớp bộ lọc.')}</tbody></table></div>`
+            <tbody>${rows || uiNoMatchRow(dev.families.length + 3, k.devices, 'data-xc-clear', 'thiết bị', 'Chưa có thiết bị nào.')}</tbody></table></div>`
     : xcListHtml(shown);
   // verdict → the list card → KPI (a phone shows the list right under the sentence)
   mount.innerHTML = `${dev.ownerScope ? uiNote(dev.ownerScope) : ''}
@@ -367,6 +368,7 @@ function xcDraw(mount, dev, fnd) {
     ])}`;
   mount.querySelectorAll('[data-xc-tab]').forEach(b => { b.onclick = () => { xcState.tab = b.dataset.xcTab; xcSyncUrl(); xcDraw(mount, dev, fnd); }; });
   const reload = () => { xcSyncUrl(); renderXcheckView(); };
+  mount.querySelectorAll('[data-xc-clear]').forEach(b => { b.onclick = () => { Object.assign(xcState, { q: '', level: '', rule: '', missing: '', issues: false }); reload(); }; });
   const q = $('#xcQ');
   q.onkeydown = (e) => { if (e.key === 'Enter') { xcState.q = q.value.trim(); reload(); } };
   q.onchange = () => { xcState.q = q.value.trim(); reload(); };

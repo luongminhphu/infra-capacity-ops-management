@@ -854,7 +854,6 @@ body[data-domain="finance"] :is(.validation-banner.info,.footer-note){display:no
 @media (max-width:1023px){
   .hm-split.hm-open .hm-d-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-2);}
   .hm-split.hm-open .hm-d-actions > *{width:100%;justify-content:center;white-space:normal;text-align:center;}
-  .hm-split.hm-open .hm-d-actions .hm-assign{grid-column:1 / -1;}
 }
 /* Sự cố: "Thêm bộ lọc" sits in the status row while closed; open, it takes the row below. */
 .inc-filters .inc-more:not([open]){border:0;padding:0;}
@@ -1107,7 +1106,7 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 @media (max-width:599px){
   .ep-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);}
   .ep-table,.ep-table tbody{display:block;}
-  .ep-table tr{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"h s" "v v" "t l";gap:var(--space-1) var(--space-3);padding:var(--space-3) 0;border-bottom:1px solid var(--border);}
+  .ep-table tr{display:grid;grid-template-columns:minmax(0,1fr) fit-content(55%);grid-template-areas:"h s" "v v" "t l";gap:var(--space-1) var(--space-3);padding:var(--space-3) 0;border-bottom:1px solid var(--border);}
   .ep-table td{display:block;height:auto;padding:0;border:0;min-width:0;white-space:normal;overflow-wrap:anywhere;}
   .ep-c-host{grid-area:h;}.ep-c-lv{grid-area:s;text-align:right;}.ep-c-vm{grid-area:v;}.ep-c-tp{grid-area:t;}.ep-c-seen{grid-area:l;text-align:right;}
   .ep-table td[data-label]::before{content:attr(data-label) ": ";color:var(--text-secondary);font-size:var(--fs-caption);}
@@ -2622,6 +2621,7 @@ details.lic-editor[open] > summary{margin-bottom:var(--space-3);}
 .rk-fix{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-top:var(--space-1);}
 .rk-table th:last-child,.rk-table td:last-child{position:sticky;right:0;background:var(--bg-surface);}
 .lic-os th:first-child,.lic-os td:first-child,.lic-os th:last-child,.lic-os td:last-child{position:sticky;background:var(--bg-surface);z-index:1;}
+.lic-os thead th:first-child,.lic-os thead th:last-child{z-index:3;background:var(--bg-surface-2);}
 .lic-os th:first-child,.lic-os td:first-child{left:0;}
 .lic-os th:last-child,.lic-os td:last-child{right:0;}
 @media (max-width:639px){.lic-os td:first-child,.lic-os td:last-child{position:static;}}

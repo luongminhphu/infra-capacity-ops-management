@@ -145,7 +145,7 @@ function bkdBody(d) {
   const hit = who && d.heatmap && d.heatmap.rows.find(r => r.client === who), cluster = d.diagnoses.find(mine);
   const note = who ? uiNote(`Đang xem cho client ${who}: ${hit && hit.today ? `${uiNumber(hit.today)} job lỗi ngày này` : 'không có job lỗi trong ngày này (hoặc ngoài nhóm client lỗi nhiều nhất)'}${cluster ? `, thuộc cụm “${cluster.cause}” (đã mở bên dưới)` : ''}.`) : '';
   const diag = d.diagnoses.length ? d.diagnoses.map(x => bkdItem(x, mine(x))).join('')
-    : (t.failed ? uiNote('Không có cụm lỗi bất thường — xem mục lỗi rải rác bên dưới.') : uiEmpty('Không có job lỗi trong ngày'));
+    : (t.failed ? uiNote('Không có cụm lỗi bất thường — xem mục lỗi rải rác bên dưới.') : uiEmpty(t.leafJobs ? 'Không có job lỗi trong ngày' : 'Không có dữ liệu job trong ngày này. Chọn ngày khác, hoặc kiểm nguồn NetBackup đã đồng bộ chưa.'));
   const scat = sc.jobs ? `<p class="muted-sub">${uiNumber(sc.jobs)} job · ${uiNumber(sc.clients)} client — ${sc.byGroup.map(g => `${esc(g.label)} ${uiNumber(g.jobs)}`).join(' · ')}</p>
     <details class="bkd-item"><summary><span class="bkd-head"><b>Job mẫu lỗi rải rác</b></span></summary><div class="bkd-deep">${bkdJobsTable(sc.sampleJobs, false)}</div></details>` : uiNote('Không có lỗi rải rác.');
   const counts = `<div class="kpi-strip-wrap">${kpis}</div>`;

@@ -181,7 +181,8 @@ def _maintenance(db: Session, t: dt.datetime, lag: dt.timedelta, ids: Set[int]) 
     for w in sla.windows(db, t - lag, t + dt.timedelta(seconds=1)):
         every, cis = sla.covered_cis(db, [w])
         if every or cis & ids:
-            out.append(_cause("maint", "high", f"Trong cửa sổ bảo trì “{w.title}”", w.note or "", w.starts_at))
+            # a window over the whole infrastructure covers everything: being inside it says little about this object
+            out.append(_cause("maint", "low" if every else "high", f"Trong cửa sổ bảo trì “{w.title}”", w.note or "", w.starts_at))
     return out
 
 

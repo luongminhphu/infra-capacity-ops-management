@@ -34,12 +34,12 @@ function payVerdict(g, items) {
   return band('ok', 'Đúng hạn', 'Không có đợt nào quá hạn hay thiếu hồ sơ.', []);
 }
 
-async function renderPaymentsPage(keepPane, reuse) {
+async function renderPaymentsPage(keepPane, reuse, want = '') {      // want: the ?p= the page was entered with, honoured once
   const mount = $('#spendMount');
   if (!keepPane) {      // entered from the menu: always "Chưa thanh toán" — a remembered "Đã thanh toán" hid what is due
     payListState.kept = null;
     payListState.status = uiHashParams().get('status') || PAY_DEFAULT.status;
-    payListState.selected = uiHashParams().get('p') || payListState.selected;
+    payListState.selected = want || payListState.selected;
   }
   if (!(reuse && payListState.raw)) {   // a search keystroke re-filters the last load
     try { payListState.raw = await api.spendPayments.allPayments({ query: { status: payListState.status } }); }
@@ -52,7 +52,7 @@ async function renderPaymentsPage(keepPane, reuse) {
   const pid = (p) => `${p.contractCode}:${p.seq}`;
   const kept = payListState.kept;      // just changed here: stays listed and selected although the view would drop it
   if (kept && pid(kept) === payListState.selected && !d.items.some(p => pid(p) === payListState.selected)) d.items = [...d.items, kept];
-  if (!d.items.some(p => pid(p) === payListState.selected)) payListState.selected = d.items.length ? pid(d.items[0]) : null;
+  if (!d.items.some(p => pid(p) === payListState.selected)) payListState.selected = d.items.length && !want ? pid(d.items[0]) : null;      // a linked instalment is never swapped for another one
   const row = (p) => `<li class="sp-li" role="option" id="pay-opt-${esc(pid(p).replace(/[^\w-]/g, '_'))}" data-pay-pick="${esc(pid(p))}" aria-selected="${pid(p) === payListState.selected}">
       <span class="hm-lv lv-${esc(p.status === 'paid' ? 'ok' : p.tone)}" aria-hidden="true"></span>
       <span class="sp-li-t">${esc(payName(p))}</span>
@@ -84,12 +84,12 @@ async function renderPaymentsPage(keepPane, reuse) {
         ${groups ? `<ul class="hm-rows" id="payList" role="listbox" tabindex="0" aria-label="Đợt thanh toán, nhóm theo hạn">${groups}</ul>` : q || payListState.status !== 'all' ? spFilteredEmpty('đợt', [q && `khớp “${q}”`, payListState.status !== 'all' && payViewLabel.toLowerCase()].filter(Boolean), q ? undefined : '<button class="btn btn-ghost btn-sm" type="button" data-paylist="all">Xem tất cả</button>') : uiEmpty('Không có đợt thanh toán nào. Bước 1: ký hợp đồng. Bước 2: lập lịch thanh toán trong', navLink('spend-contracts', 'inline-link', 'chi tiết hợp đồng') + '. Bước 3: đợt hiện ở đây để nộp hồ sơ và ghi nhận thanh toán.')}
         <div class="hm-hint"><span>${d.items.length} đợt · sớm nhất trước</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></div>
       </div>
-      <div class="hm-detail sp-detail" id="ctDetail" aria-live="polite" aria-labelledby="spPaneTitle">${d.items.length ? uiNote('Đang mở…') : uiEmpty('Chưa có đợt nào để chọn.', navLink('spend-contracts', 'btn btn-secondary btn-sm', 'Mở Hợp đồng để thêm đợt'))}</div>
+      <div class="hm-detail sp-detail" id="ctDetail" aria-live="polite" aria-labelledby="spPaneTitle">${want && !payListState.selected ? uiError(`Đợt ${want} không có trong danh sách “${payViewLabel}”. Đợt có thể đã thanh toán, hoặc đường dẫn sai.`, '', '<button class="btn btn-secondary btn-sm" type="button" data-paylist="all">Xem tất cả</button>', 'Không tìm thấy', 'missing') : d.items.length ? uiNote('Đang mở…') : uiEmpty('Chưa có đợt nào để chọn.', navLink('spend-contracts', 'btn btn-secondary btn-sm', 'Mở Hợp đồng để thêm đợt'))}</div>
     </section>${uiPhone() ? kpis : ''}`;
   if (keepNode) $('#ctDetail').replaceWith(keepNode);
   refreshIcons();
   payBindList();
-  if (!keepPane && payListState.selected && (uiWide() || uiHashParams().get('p') === payListState.selected)) payOpenPick(payListState.selected);
+  if (!keepPane && payListState.selected && (uiWide() || want === payListState.selected)) payOpenPick(payListState.selected);
 }
 
 /* The title without a leading "Đợt N" (the number is shown on its own); "Đợt N" plus the rest as the name. */

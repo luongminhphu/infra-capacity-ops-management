@@ -135,7 +135,9 @@ def priced(demo):  # noqa: F811
     return demo
 
 
-def test_cuts_without_a_price_are_counted_not_dropped_in_silence(priced):
+def test_cuts_without_a_price_are_counted_not_dropped_in_silence(priced, monkeypatch):
+    # rows of the other sources (file / licence / datastore) are not "priced cuts" and must not lower the count
+    monkeypatch.setattr(reclaim, "license_rows", lambda *a, **k: [{**dict.fromkeys(("ip", "vcenterKey", "cluster", "system", "owner"), None), "vm": "", "kind": "idle_license", "saving": 0, "reason": "", "code": f"L{i}"} for i in range(3)])
     full = reclaim.report(priced)
     cuts = sum(1 for r in full["items"] if r["kind"].startswith("rightsize"))
     priced.query(UnitPrice).filter(UnitPrice.item.in_(["vcpu", "ram_gb"])).delete()
