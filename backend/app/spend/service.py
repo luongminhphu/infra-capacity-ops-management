@@ -19,7 +19,7 @@ from sqlalchemy.exc import IntegrityError
 from ..security import client_ip
 from ..models import AuditLog, User
 from ..timeutil import to_iso_utc
-from . import codes, fiscal, vat
+from . import codes, fiscal, renewals, vat
 from ..shared.errors import bad as _bad
 from .models import (
     BILLING_CYCLES, Contract, DocLink, OpexAsset, OpexAttachment, OpexItem, OpexPeriod, ProposalOpex, QuoteRequest,
@@ -635,6 +635,7 @@ def delete_opex_children(db: Session, ids: List[int]) -> None:
     does not enforce ON DELETE CASCADE by default)."""
     for model in (OpexAttachment, OpexAsset, OpexPeriod, SpendReminderLog):
         db.query(model).filter(model.opex_id.in_(ids)).delete(synchronize_session=False)
+    renewals.forget(db, "opex", [str(i) for i in ids])
 
 
 def delete_opex(db: Session, item: OpexItem, user: User, request: Optional[Request],

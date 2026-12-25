@@ -196,9 +196,9 @@ async function spRenderAdmin() {
   const st = log.state || {};
   const STATUS = { sent: ['ok', 'Đã gửi'], failed: ['crit', 'Lỗi'], skipped: ['na', 'Bỏ qua (đã có mốc nhỏ hơn)'], unknown: ['warn', 'Không rõ'], pending: ['na', 'Đang gửi'] };
   const logRows = log.items.map(r => `<tr><td>${esc(spTime(r.createdAt))}</td><td><b>${esc(r.code)}</b><span class="muted-sub">${esc(r.title)}</span></td>
-      <td>${esc(r.threshold)} ngày<span class="muted-sub">hết hạn ${spDate(r.endDate)}</span></td><td>${esc(r.channel)}</td>
+      <td>${r.threshold ? `${esc(r.threshold)} ngày` : 'Quá hạn'}<span class="muted-sub">hết hạn ${spDate(r.endDate)}</span></td><td>${esc(r.channel)}</td>
       <td>${spPill(...(STATUS[r.status] || ['na', r.status]))}${r.error ? `<span class="muted-sub bk-wrap">${esc(r.error)}</span>` : ''}</td>
-      <td>${['failed', 'unknown'].includes(r.status) ? `<button class="btn btn-ghost btn-sm" type="button" data-log-retry="${esc(r.id)}">Gửi lại</button>` : ''}</td></tr>`).join('');
+      <td>${['failed', 'unknown'].includes(r.status) ? `<button class="btn btn-ghost btn-sm" type="button" data-log-retry="${esc(r.id)}" data-log="${esc(r.log)}">Gửi lại</button>` : ''}</td></tr>`).join('');
   const free = log.storage && log.storage.freeBytes !== null ? `${fmtNum(log.storage.freeBytes / 1073741824, 1)} GB trống` : 'không đọc được';
   const userRows = users.items.map(u => {
     const locked = u.isAdmin || u.roleSource === 'entra';
@@ -231,7 +231,7 @@ async function spRenderAdmin() {
     const b = e.target.closest('[data-log-retry]');
     if (!b) return;
     try {
-      await api.spendAdmin.retryReminder(b.dataset.logRetry);
+      await api.spendAdmin.retryReminder(b.dataset.logRetry, { query: { log: b.dataset.log } });
       await spRenderAdmin(); spNote('Đã đánh dấu gửi lại — sẽ gửi ở lần chạy kế tiếp (hoặc bấm “Chạy nhắc hạn ngay”).', true, '#spRunNow');
     } catch (err) { spSettingsStatus(err.message); }
   };

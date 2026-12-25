@@ -31,6 +31,7 @@ DOC_BUNDLE_STATUSES = ("uploaded", "analyzing", "review", "split", "failed")
 DOC_CONFIDENCE = ("high", "medium", "low", "manual")
 DOC_LINK_COLS = ("project_id", "contract_id", "payment_id", "capex_project_id", "opex_id")
 REMINDER_STATUSES = ("pending", "sent", "failed", "skipped", "unknown")
+RENEWAL_SOURCES = ("opex", "entitlement", "dell", "vsphere")
 
 
 class _Audited:
@@ -374,6 +375,47 @@ class SpendReminderLog(Base):
     last_error = Column(String(500), nullable=True)
     created_at = Column(DateTime, nullable=False, default=utcnow)
     sent_at = Column(DateTime, nullable=True)
+
+
+class RenewalReminderLog(Base):
+    """spend_reminder_log for everything that is not an Opex threshold: license entitlements, Dell warranties, vSphere keys and
+    the one "đã quá hạn" notice (threshold 0, Opex included). ref = id of the entitlement / Opex, service tag, vSphere key id."""
+    __tablename__ = "renewal_reminder_log"
+    __table_args__ = (
+        UniqueConstraint("source", "ref", "end_date", "threshold_days", "channel_id", name="uq_renewal_once"),
+        CheckConstraint(_in("source", RENEWAL_SOURCES), name="ck_renewal_source"),
+        CheckConstraint(_in("status", REMINDER_STATUSES), name="ck_renewal_status"),
+        CheckConstraint("threshold_days >= 0", name="ck_renewal_threshold"),
+        Index("ix_renewal_status", "status", "created_at"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    source = Column(String(12), nullable=False)
+    ref = Column(String(160), nullable=False)
+    title = Column(String(300), nullable=False)         # as sent, so the log still reads after the object is gone
+    end_date = Column(Date, nullable=False)
+    threshold_days = Column(Integer, nullable=False)
+    channel_id = Column(Integer, ForeignKey("spend_notify_channels.id", ondelete="CASCADE"), nullable=False, index=True)
+    status = Column(String(8), nullable=False)
+    attempts = Column(Integer, nullable=False, default=0)
+    last_error = Column(String(500), nullable=True)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+    sent_at = Column(DateTime, nullable=True)
+
+
+class RenewalMute(Base):
+    """"Bỏ qua nhắc": this object is never reminded again, whatever its end date becomes, until someone presses "Nhắc lại"."""
+    __tablename__ = "renewal_mute"
+    __table_args__ = (UniqueConstraint("source", "ref", name="uq_renewal_mute"),
+                      CheckConstraint(_in("source", RENEWAL_SOURCES), name="ck_renewal_mute_source"))
+
+    id = Column(Integer, primary_key=True)
+    source = Column(String(12), nullable=False)
+    ref = Column(String(160), nullable=False)
+    reason = Column(String(300), nullable=True)
+    end_date = Column(Date, nullable=True)              # end date when it was muted (display only)
+    muted_by = Column(String(255), nullable=False)
+    muted_at = Column(DateTime, nullable=False, default=utcnow)
 
 
 class SpendSavedFilter(Base):

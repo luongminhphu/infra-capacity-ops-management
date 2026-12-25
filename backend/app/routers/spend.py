@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..features import require_feature
 from ..models import AuditLog, HostSnapshot, SnapshotRun, User
-from ..spend import capex, execution, fiscal, files, service, settings as spend_settings, workflow, workspace
+from ..spend import capex, execution, fiscal, files, renewals, service, settings as spend_settings, workflow, workspace
 from ..spend.models import (
     CATEGORY_GROUPS, CLOSED_STATUSES, CapexProject, Contract, OpexAsset, OpexAttachment, OpexItem, OpexPeriod, SpendCategory, SpendCostCenter, SpendFile, SpendVendor,
 )
@@ -44,6 +44,8 @@ def _detail(db: Session, item: OpexItem) -> Dict[str, Any]:
     out["capexProjectCode"] = (db.query(CapexProject.code).filter(CapexProject.id == item.capex_project_id).scalar()
                                if item.capex_project_id else None)
     out["managedByCapex"] = capex.is_managed(item)
+    out["muted"] = (renewals.opex_mutes(db, [item.id], fiscal.today_vn()).get(str(item.id))
+                    if item.status == "active" else None)
     out["execution"] = execution.by_line(db, opex_ids=[item.id])[("opex", item.id)]
     out["contracts"] = execution.contract_rows(db, db.query(Contract).filter(Contract.opex_id == item.id).order_by(Contract.code).all())
     out["assets"] = [{"id": a.id, "serial": a.serial, "description": a.description, "vcenterKey": a.vcenter_key,

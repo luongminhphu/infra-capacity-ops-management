@@ -386,6 +386,7 @@
   api.home = {
     'runOpsAlerts': _apiFn('POST', '/admin/ops-alerts/run', [], 'home.runOpsAlerts'),
     'agenda': _apiFn('GET', '/agenda', [], 'home.agenda'),
+    'muteRenewal': _apiFn('PUT', '/agenda/mute', [], 'home.muteRenewal'),
     'helpGuide': _apiFn('GET', '/help/guide', [], 'home.helpGuide'),
     'getInbox': _apiFn('GET', '/inbox', [], 'home.getInbox'),
     'ackItem': _apiFn('POST', '/inbox/ack', [], 'home.ackItem'),

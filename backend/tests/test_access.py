@@ -111,7 +111,8 @@ def test_view_only_roles_reach_no_other_changing_route():
              "/api/licensing/whatif", "/api/rollout/preview", "/api/assets/dc/aged-mail", "/api/assets/dc/aged-mail/preview", "/api/assets/dc/list.xlsx", "/api/import-mappings/lookup",
              "/api/backup/diagnose/{diag_id}/ai", "/api/incidents/{iid}/assist/ai",
              "/api/report-archive/{archive_id}",           # own copies only (checked in the route)
-             "/api/correlation/findings/{code}"}           # owner admin / Chi phí editor (checked in service.decide)
+             "/api/correlation/findings/{code}",           # owner admin / Chi phí editor (checked in service.decide)
+             "/api/agenda/mute"}                           # right of the object's own source (checked in the route)
     rest = [r.path for r in ROUTES if r.methods - {"GET", "HEAD"} and api_catalog.access_of(r) == "user"
             and r.path not in reads and not r.path.startswith(("/api/auth/", "/api/ai/ask/"))]
     assert rest == []

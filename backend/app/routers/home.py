@@ -19,9 +19,10 @@ from ..dc_assets import ALIASES as DC_COLUMNS
 from ..features import get_features, is_on
 from ..models import AuditLog, InboxAck, InboxAssignment, User, UserPref
 from ..security import can_use_app, get_current_user, is_admin, require_admin, client_ip
+from ..spend import renewals, service as spend_service
 from ..spend.fiscal import today_vn
+from ..spend.models import RENEWAL_SOURCES, RenewalMute
 from ..spend.roles import has_role
-from ..shared.text import vn_g
 
 router = APIRouter(prefix="/api", tags=["home"])
 # docs/huong-dan-su-dung.md (the user guide, not the technical one): repo root locally, /docs in the image (Dockerfile copies it next to /frontend)
@@ -451,21 +452,25 @@ def agenda(days: int = Query(default=120, ge=7, le=400), user: User = Depends(ge
     features = get_features(db)
     out: List[Dict[str, Any]] = []
 
-    def add(date, kind, title, detail, page, tone, query=""):
+    def add(date, kind, title, detail, page, tone, query="", **extra):
         out.append({"date": date.isoformat(), "daysLeft": (date - today).days, "kind": kind, "title": title, "detail": detail,
-                    "page": page, "query": query, "tone": tone})
+                    "page": page, "query": query, "tone": tone, **extra})
+
+    def mute_fields(source, ref, muted, open_=True):
+        return {"source": source, "ref": ref, "muted": muted,
+                "canMute": open_ and (muted is None or bool(muted["by"])) and _can_mute(user, source, features)}
 
     def tone_of(d: dt.date, warn: int = 60, bad: int = 30) -> str:
         n = (d - today).days
         return "crit" if n < 0 else "bad" if n <= bad else "warn" if n <= warn else "ok"
 
-    if is_on(features, "license") and access.can(user, "license"):
-        from ..models import LicenseEntitlement
-        for e in db.query(LicenseEntitlement).filter(LicenseEntitlement.valid_to.isnot(None)):
-            d = e.valid_to.date()
-            if d <= end and (d - today).days >= -90:
-                add(d, "license", f"License {e.product} hết hạn", f"{vn_g(e.quantity)} {e.metric} · {e.scope_cluster or e.scope_vcenter or 'toàn bộ'}",
-                    "lic-assess", tone_of(d))
+    sources = ["entitlement", "vsphere"] if access.can(user, "license") else []       # due() drops them when the module is off
+    if access.can(user, "dcim"):
+        sources.append("dell")
+    kinds = {"entitlement": "license", "vsphere": "vsphere", "dell": "warranty"}
+    for d in renewals.due(db, today, end, today - dt.timedelta(days=90), sources):
+        add(d.end_date, kinds[d.source], f"{d.title} hết hạn", d.detail, d.page, tone_of(d.end_date), d.query,
+            **mute_fields(d.source, d.ref, d.muted))
     if is_on(features, "backup") and access.can(user, "backup"):
         from ..dr import service as dr_service
         for s in dr_service.due_drills(db, today, days):
@@ -473,19 +478,21 @@ def agenda(days: int = Query(default=120, ge=7, le=400), user: User = Depends(ge
                 add(s["due"], "drill", f"Diễn tập khôi phục — {s['code']} {s['name']}",
                     f"lần gần nhất {s['last']:%d/%m/%Y}" if s["last"] else "chưa diễn tập", "bk-dr", tone_of(s["due"]) if s["last"] else "crit", f"q={s['code']}")   # never drilled = late
     if is_on(features, "spend") and has_role(user, "viewer"):
-        from ..spend import service
         from ..spend.models import Contract, ContractPayment, OpexItem, Quotation, QuoteRequest, SpendVendor
-        vendors = {v.id: service.vendor_label(v) for v in db.query(SpendVendor)}
-        for o in (db.query(OpexItem).filter(OpexItem.status.in_(("planned", "active")), OpexItem.end_date <= end,
-                                            OpexItem.end_date >= today - dt.timedelta(days=90)).order_by(OpexItem.end_date).limit(400)):
+        vendors = {v.id: spend_service.vendor_label(v) for v in db.query(SpendVendor)}
+        items = (db.query(OpexItem).filter(OpexItem.status.in_(("planned", "active")), OpexItem.end_date <= end,
+                                           OpexItem.end_date >= today - dt.timedelta(days=90)).order_by(OpexItem.end_date).limit(400).all())
+        muted = renewals.opex_mutes(db, [o.id for o in items], today)
+        for o in items:
             add(o.end_date, "opex", f"{o.code} hết hạn — {o.title}",
-                f"{vendors.get(o.vendor_id, '—')} · {service.money_vn(o.amount_gross)}{' · dự kiến' if o.status == 'planned' else ''}",
-                "spend-opex", tone_of(o.end_date), f"code={o.code}")
+                f"{vendors.get(o.vendor_id, '—')} · {spend_service.money_vn(o.amount_gross)}{' · dự kiến' if o.status == 'planned' else ''}",
+                "spend-opex", tone_of(o.end_date), f"code={o.code}",
+                **mute_fields("opex", str(o.id), muted.get(str(o.id)), o.status == "active"))
         for p, c in (db.query(ContractPayment, Contract).join(Contract, Contract.id == ContractPayment.contract_id)
                      .filter(ContractPayment.status.in_(("pending", "submitted")), ContractPayment.due_date.isnot(None),
                              ContractPayment.due_date <= end).order_by(ContractPayment.due_date).limit(400)):
             add(p.due_date, "payment", f"{c.code} — đợt {p.seq}: {p.title}",
-                f"{vendors.get(c.vendor_id, '—')} · {service.money_vn(p.amount)} · {'đã nộp hồ sơ' if p.status == 'submitted' else 'chờ hồ sơ'}",
+                f"{vendors.get(c.vendor_id, '—')} · {spend_service.money_vn(p.amount)} · {'đã nộp hồ sơ' if p.status == 'submitted' else 'chờ hồ sơ'}",
                 "spend-contracts", tone_of(p.due_date, 30, 7), f"code={quote(c.code)}&pay={p.id}")
         for q, r in (db.query(Quotation, QuoteRequest).join(QuoteRequest, QuoteRequest.id == Quotation.request_id)
                      .filter(QuoteRequest.status.in_(("draft", "comparing")), Quotation.valid_until.isnot(None),
@@ -505,6 +512,45 @@ def agenda(days: int = Query(default=120, ge=7, le=400), user: User = Depends(ge
                 "crit" if r.credential_expires < today else "warn")
     out.sort(key=lambda x: (x["date"], x["title"]))
     return {"today": today.isoformat(), "days": days, "items": out}
+
+
+def _can_mute(user: User, source: str, features: Dict[str, bool]) -> bool:
+    if source == "opex":
+        return is_on(features, "spend") and has_role(user, "editor")
+    if source == "dell":
+        return access.can(user, "dcim", "edit")
+    return access.can(user, "license", "edit")
+
+
+@router.put("/agenda/mute", summary="Bỏ qua nhắc hoặc nhắc lại một khoản đến hạn")
+def mute_renewal(data: Dict[str, Any] = Body(...), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """"Bỏ qua nhắc" (muted = true) or "Nhắc lại". The permission follows the source of the object."""
+    source, ref, muted, reason = data.get("source"), data.get("ref"), data.get("muted"), data.get("reason")
+    if source not in RENEWAL_SOURCES or not isinstance(ref, str) or not 0 < len(ref) <= 160 or not isinstance(muted, bool):
+        raise HTTPException(400, "Yêu cầu không hợp lệ.")
+    if reason is not None and (not isinstance(reason, str) or len(reason) > 300):
+        raise HTTPException(400, "Lý do tối đa 300 ký tự.")
+    if not _can_mute(user, source, get_features(db)):
+        raise HTTPException(403, "Vai trò của bạn không được đổi nhắc hạn của khoản này.")
+    row = db.query(RenewalMute).filter_by(source=source, ref=ref).first()
+    done = {"ok": True}
+    if bool(row) == muted:
+        return done
+    if muted:
+        today = today_vn()
+        hit = next((d for d in renewals.due(db, today, dt.date(2999, 12, 31), dt.date(2000, 1, 1), [source]) if d.ref == ref), None)
+        if not hit:
+            raise HTTPException(404, "Không tìm thấy khoản đến hạn này.")
+        db.add(RenewalMute(source=source, ref=ref, reason=(reason or "").strip() or None, end_date=hit.end_date, muted_by=user.username))
+        try:
+            db.flush()
+        except IntegrityError:          # someone else muted it just now
+            db.rollback()
+            return done
+    else:
+        db.delete(row)
+    return inbox.changed(db, user, "renewals.mute" if muted else "renewals.unmute",
+                         {"source": source, "ref": ref, **({"reason": reason} if muted and reason else {})}, lambda _db: done)
 
 
 @router.get("/me/prefs", summary="Đọc tuỳ chọn cá nhân")

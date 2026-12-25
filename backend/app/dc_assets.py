@@ -848,6 +848,11 @@ def extended_until(a: DcAsset, on: dt.date) -> Optional[dt.date]:
     return until if until >= on else None
 
 
+def kept_without_cover(a: DcAsset, on: dt.date) -> bool:
+    """Kept in use on purpose without a hardware warranty on day `on`."""
+    return a.decision == "nocover" and extended_until(a, on) is not None
+
+
 def decision_public(a: DcAsset) -> Optional[Dict[str, Any]]:
     if a.disposed_on:
         kind = a.exit_kind if a.exit_kind in EXITS else "dispose"

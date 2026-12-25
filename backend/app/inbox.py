@@ -252,8 +252,11 @@ def backup_items(db: Session) -> List[Dict[str, Any]]:
 
 def license_items(db: Session, today: dt.date) -> List[Dict[str, Any]]:
     from .models import LicenseEntitlement
-    out = []
+    from .spend import renewals
+    out, muted = [], renewals.mutes(db, "entitlement")
     for e in db.query(LicenseEntitlement).filter(LicenseEntitlement.valid_to.isnot(None), LicenseEntitlement.kind == "owned"):
+        if str(e.id) in muted:
+            continue
         days = (e.valid_to.date() - today).days
         if days > 90:
             continue
@@ -274,13 +277,17 @@ def _due_level(d: int, bad_days: int) -> str:
 
 
 def spend_items(db: Session, today: dt.date) -> List[Dict[str, Any]]:
-    from .spend import service, settings as spend_settings
+    from .spend import renewals, service, settings as spend_settings
     from .spend.models import Contract, ContractPayment, OpexItem, Proposal, Quotation, QuoteRequest
     cfg = spend_settings.load(db)
     out = []
     horizon = today + dt.timedelta(days=max(cfg.reminder_days))
-    for o in (db.query(OpexItem).filter(OpexItem.status == "active", OpexItem.end_date <= horizon)
-              .order_by(OpexItem.end_date).limit(MAX_KEPT)):
+    ending = (db.query(OpexItem).filter(OpexItem.status == "active", OpexItem.end_date <= horizon)
+              .order_by(OpexItem.end_date).limit(MAX_KEPT).all())
+    muted = renewals.opex_mutes(db, [o.id for o in ending], today)
+    for o in ending:
+        if str(o.id) in muted:
+            continue
         st = service.derived_status(o, today, cfg)
         level = {"crit": "crit", "bad": "bad", "warn": "warn"}.get(st["tone"])
         if not level:

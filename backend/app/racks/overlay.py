@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from ..cmdb.impact import reach_grouped
 from ..cmdb.models import Ci, CiLink
 from ..cmdb.registry import chunks
-from ..dc_assets import age_text, evaluate, extended_until, opex_links
+from ..dc_assets import age_text, evaluate, kept_without_cover, opex_links
 from ..events.service import open_on
 from ..models import DcAsset
 from ..owners.service import systems_of_vms
@@ -75,7 +75,7 @@ def _age_warranty(db: Session, devs: List[DcAsset], today: dt.date, limit: int, 
         g["noDate"] += months is None
         if months is not None and (g["maxMonths"] is None or months > g["maxMonths"]):
             g["maxMonths"], g["maxAgeText"] = months, age_text(months)
-        if a.decision == "nocover" and extended_until(a, today) is not None:        # kept on purpose without a warranty
+        if kept_without_cover(a, today):        # kept on purpose without a warranty
             continue
         w, state = war[a.rack_id], ev["hw"]["state"]
         w["n"] += 1

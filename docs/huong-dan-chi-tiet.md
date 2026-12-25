@@ -175,8 +175,12 @@ báo lỗi ngay dưới ô sau khi rời ô.
 Trong 30 ngày / theo tháng*:
 - Opex hết hạn
 - Đợt thanh toán
-- License hết hạn
+- License hết hạn (quyền sử dụng đã khai và key vSphere đang dùng)
+- Bảo hành Dell hết hạn (đọc từ OME, mỗi máy một dòng)
 - Báo giá hết hiệu lực
+
+Ai được biên tập nguồn nào thì có nút **Bỏ qua nhắc** ở dòng đó (xem *Nhắc hạn* ở mục Chi phí). Mục đã bỏ qua chỉ hiện
+khi chọn *Loại mốc → Đã bỏ qua nhắc*, kèm nút **Nhắc lại**.
 
 **Hợp đồng & thanh toán → Đợt thanh toán**: mọi đợt của mọi hợp đồng, nhóm theo hạn (Quá hạn · Trong 30 ngày · 31–90 ngày ·
 Sau 90 ngày · Chưa có hạn · Đã thanh toán) kèm tổng tiền từng nhóm, tình trạng hồ sơ và tổng chưa thanh toán. Chọn một đợt là mở
@@ -2896,6 +2900,21 @@ Bật / tắt ở **Cài đặt → Tính năng** (khi tắt, API trả 404).
   UNIQUE). App tắt qua nhiều mốc thì chỉ gửi mốc nhỏ nhất đã tới; gửi lỗi tự thử lại tối đa 5 lần; tiến trình
   dừng giữa lúc gửi thì đánh dấu “Không rõ” và **không** gửi lại (admin bấm “Gửi lại” nếu cần). Mỗi kênh nhận
   một tin tổng hợp: mã, dịch vụ, nhà cung cấp, ngày hết hạn, số tiền, người phụ trách, link về app.
+- **Được nhắc tự động**: Opex *Đang hiệu lực*, quyền sử dụng license đã khai, bảo hành Dell đọc từ OME, key vSphere đang
+  dùng. **M365, WatchGuard, Pure, server không phải Dell** chỉ được nhắc khi có khoản Opex *Đang hiệu lực*. Máy Dell đã có
+  Opex bảo hành kết thúc cùng ngày hoặc muộn hơn thì nhắc theo Opex, không nhắc theo Dell.
+  - Quá hạn: một tin, chỉ khi quá không quá 30 ngày (trừ bảo hành Dell).
+  - Module Chi phí tắt thì không nhắc gì.
+  - Thêm kênh mới: kênh đó nhận một tin gộp mọi khoản đang trong cửa sổ nhắc.
+- **Không cần nhắc nữa** thì chọn theo ý định:
+  - **Ngừng** (khoản Opex): không dùng dịch vụ này nữa.
+  - **Dùng tiếp, không mua bảo hành** (Thiết bị Data Center): máy vẫn chạy, không mua bảo hành. Khi còn trong thời hạn đã
+    quyết, máy tự im và hiện lại khi qua hạn quyết định. Máy đã rời DC cũng tự im. Opex bảo hành phần cứng chỉ im khi mọi
+    thiết bị của khoản đều như vậy.
+  - **Bỏ qua nhắc** (Lịch hạn hoặc menu ⋯ của khoản Opex): giữ nguyên khoản, chỉ tắt nhắc. **Vĩnh viễn**, kể cả khi ngày
+    hết hạn đổi, cho tới khi bấm **Nhắc lại**. Tắt tin gửi kênh và mục Inbox hết hạn; ca đối soát bảo hành và ngày trên
+    trang chi tiết giữ nguyên.
+  - Quyền: Opex cần Biên tập Chi phí; license / vSphere cần Thao tác ở License; bảo hành Dell cần Thao tác ở Data Center.
 - **Kênh nhắc** (Cài đặt → Cảnh báo, chỉ admin): máy chủ SMTP (STARTTLS / SSL / relay), kênh email
   (danh sách người nhận, tuỳ chọn gửi thêm cho người phụ trách — chỉ các khoản của họ), kênh Discord / Teams / Slack (webhook), Telegram (bot token + Chat ID);
   bật / tắt từng kênh, nút **Gửi thử**, nhật ký gửi, **Chạy nhắc hạn ngay**. Mật khẩu SMTP và webhook lưu mã hoá

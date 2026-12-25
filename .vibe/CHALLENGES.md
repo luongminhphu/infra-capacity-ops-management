@@ -1,17 +1,24 @@
-# CHALLENGES (PQ)
-Gate 1: 15 góp ý, đều đã xử lý
-- F1 cổng Owner cho tài khoản đầy đủ: Accepted → thấy mọi hệ thống chỉ khi có nhóm Hệ thống & Owner.
-- F2 dữ liệu gộp lộ nhóm bị chặn: Accepted → bảng `CARD_AREA` + `access.prune`, khối → `None`.
-- F3 app role mới phải nằm trong danh sách được vào: Accepted. F4 thu role Entra: Accepted → `finance`, có audit, vai đặt trong ICO thì giữ.
-- F5 nhận thiết bị kèm mã Capex: Accepted → cần Chi phí Biên tập. F6 `owner_admin` nằm trong `level()`; cửa sổ bảo trì qua `require_windows`.
-- F7 route Chi phí do `require_spend` quyết. F8 tag lạ → đóng. F9 Kho báo cáo có cột `export_id`, nhóm lấy từ `exports.py` lúc đọc; bản cũ (NULL) cần đủ mọi nhóm của loại đó.
-- F10 báo cáo tháng cần cả Capacity và Sự cố; email định kỳ nằm ngoài ma trận (ghi trong tài liệu).
-- F11 test gọi thật, không chỉ so bảng. F12 Trang chủ "Nhận việc / Xong" theo quyền Sự cố. F13 sao lưu cấu hình gồm vai trò + ma trận.
-- F14 lùi phiên bản = mọi người về quyền cũ: ghi ở PR và tài liệu. F15 ma trận đọc một lần mỗi phiên DB.
-- Q3 việc chạm hệ thống thật giữ admin: Accepted.
-Gate 2: PASS WITH CONCERNS, 0 Blocker
-- G1 thuộc tính CI theo nhóm, G2 thẻ CI theo loại, G3 HĐH trong tìm kiếm, G4 quyết định đối soát, G7 lưu ma trận trùng lúc, G8 trạng thái nguồn, Q2 cổng Owner: Accepted, đã sửa.
-- G5 snapshot license tính lại cho người không xem giá: Rejected (an toàn hơn gỡ từng ô tiền; engine đổi thì số có thể lệch với bản lưu, ghi ở `_stored_result`).
-- Q1 Dọn rác thuộc nhóm Hệ thống & Owner; Q3 gói ISO là một nhóm riêng (Kiểm toán): Rejected, đúng ma trận đã duyệt.
-/security-review: 1 Medium, đã sửa: báo cáo VM theo hệ thống in trạng thái backup cho người không có nhóm Backup (`show_backup`, bản lưu kho cần cả hai nhóm).
-/simplify: sửa 12 điểm, trong đó Inbox lỗi 500 khi vai trò không có Hệ thống & Owner; bỏ qua lớp phủ tủ tính rồi mới ẩn (chưa đo thấy chậm).
+# CHALLENGES — NH
+## Gate 1 lượt 1 (fable-critic, 25/12): PASS WITH CONCERNS, 0 Blocker / 5 Major / 6 Minor
+- F1 Accepted (T-02): email không có người nhận nào cho một dòng thì ghi lỗi rõ lý do, không ghi `sent`; test.
+- F2 Accepted, chọn (a): kênh, mốc, nhật ký đều thuộc module Chi phí; module tắt thì không nhắc. Ghi vào D1 và hướng dẫn.
+- F3 Accepted (T-02): Teams và Telegram chia phần như Discord; test 150 dòng.
+- F4 Accepted: Opex quá hạn ghi ở bảng mới, source `opex`, ref = id. Quét `pending` treo, thoát sớm, truy vấn hạn, API nhật ký + gửi lại (`kind` + id) tính cả hai bảng. Test chỉ có entitlement, không có Opex.
+- F5 Accepted (T-01): dùng `warranty.servers` + `dell_coverage` và bộ lọc nguồn của `vclicense`; entitlement chỉ `owned`.
+- F6 Accepted: kiểm `ome.py`; Dell không gửi tin quá hạn (WCRT ở nguồn `asset` đã báo máy quan trọng) → D5 chỉ áp dụng Opex, entitlement, vSphere. Đóng luôn Q2.
+- F7 Accepted: ref = `key_id` toàn cục, hạn = min; dòng che ghi “nhiều key”.
+- F8, F10, F11 Accepted: agenda qua `renewals.due`; `expires_at` đổi sang ngày VN; D3 dùng `warranty._opex`, chỉ tính khi có máy trong cửa sổ.
+- F9 Accepted: `renewal_reminder_log` và `renewal_mute` cùng nhóm sao lưu với `spend_reminder_log`; test khôi phục, kiểm A1.
+- Q1 Accepted: hướng dẫn ghi rõ M365, WatchGuard, Pure, server không phải Dell cần khoản Opex.
+- A2: kiểm trên vCenter thật. A3: ghi vào hướng dẫn.
+
+## Gate 1 lượt 2, phần D10 (fable-critic, 25/12): PASS WITH CONCERNS, 0 Blocker / 4 Major / 4 Minor
+- G1 Accepted: đã sửa D10, không ẩn ca đối soát (đóng Q4).
+- G2 Accepted: quyền `nocover` giữ như hiện nay. Endpoint mute dùng `get_current_user`, kiểm quyền theo `source` và `ref` có thật ở server; test 403 (Biên tập Chi phí + `dell`; owner). Khi PQ (ma trận phân quyền) đã merge thì theo cơ chế quyền của PQ.
+- G3 Accepted, mỗi ca một test: chỉ nhóm `hw_warranty`; serial không khớp sổ hoặc khoản không có thiết bị → vẫn nhắc; `removed` tính là không cần gia hạn; `nocover` xét `extended_until(a, today)`.
+- G4 chọn (b), mute vĩnh viễn: đúng lời chủ sản phẩm và điều đã báo. Lưu `end_date` lúc bỏ qua; khi hạn nay đã dời về sau, danh sách và trang chi tiết hiện “bỏ qua từ …, lúc hạn là …”.
+- G5, G7 Accepted: hướng dẫn ghi khi nào dùng *Ngừng* / *Không mua bảo hành* / *Bỏ qua nhắc*; test nhập lại Excel giữ `nocover`.
+- G6 Accepted: đang mute thì không tạo dòng log.
+- G8 Accepted: sao lưu cấu hình, `inbox.changed()`, escape lý do, không đưa lý do vào tin, Lịch hạn lọc theo quyền.
+- Q3: không hỏi lại; thiết kế bao cả Inbox tuổi thiết bị (`nocover` sẵn có) lẫn tin gửi kênh.
+Gate 1 đã đủ 2 lượt, không còn Blocker.
