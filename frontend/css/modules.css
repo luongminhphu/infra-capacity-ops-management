@@ -2310,7 +2310,7 @@ button.sim-log-item .wi-time{display:block;}
   #homeMount .hm-r b{display:inline;margin-right:var(--space-2);}
 }
 .exec-over .entity-link{display:inline-block;min-height:24px;}
-@media (max-width:639px){body:has(.hm-split.hm-open) .hm-toast{top:calc(env(safe-area-inset-top) + 64px);bottom:auto;}}      /* the open sheet's action bar owns the bottom */
+@media (max-width:639px){body:has(.hm-split.hm-open,.bulk-bar.active) .hm-toast{top:calc(env(safe-area-inset-top) + 64px);bottom:auto;}}      /* the open sheet or the bulk bar owns the bottom */
 /* UI9-R2 P2 */
 @media (min-width:640px){.topbar-scope #filterHost{max-width:280px;}}      /* host names differ in their last digit */
 
