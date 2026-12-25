@@ -328,8 +328,9 @@ function uiSearchRedraw(holder, input, redraw) {
 document.addEventListener('keydown', (e) => {     // list keys typed on the page go to the visible list (the hint row promises it)
   if (e.ctrlKey || e.metaKey || e.altKey || !/^[jkehn]$/i.test(e.key)) return;
   // the page title holds the focus after a menu click; isTrusted: never react to the event sent on below
-  if (!e.isTrusted || ![document.body, document.documentElement, $('#pageTitle')].includes(/** @type {HTMLElement} */ (e.target))) return;
-  const lb = [.../** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('#mainContent [role="listbox"]'))].find(x => x.offsetParent);
+  const at = /** @type {HTMLElement} */ (e.target), pane = /^[jk]$/i.test(e.key) && uiWide() && !at.matches('input,select,textarea,[role="listbox"] *') && at.closest('.hm-split > .hm-detail');      // J / K go on from a button of the detail
+  if (!e.isTrusted || !pane && ![document.body, document.documentElement, $('#pageTitle')].includes(at)) return;
+  const lb = pane ? pane.parentElement.querySelector('[role="listbox"]') : [.../** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('#mainContent [role="listbox"]'))].find(x => x.offsetParent);
   if (!lb || document.querySelector('dialog[open]')) return;
   e.preventDefault();
   lb.focus();
@@ -969,7 +970,14 @@ function uiPrompt(message, defaultValue = '', opts = {}) {
   const input = $('#uiPromptInput', dlg.el);
   input.value = defaultValue || '';
   // Enter submits the form with its only submit button (the primary); Huỷ / the other choice close with their own value
-  dlg.body.querySelectorAll('[data-prompt]').forEach((/** @type {HTMLElement} */ b) => { b.onclick = () => dlg.el.close(b.dataset.prompt); });
+  const leave = async (how) => {      // a typed text is not dropped by one Esc
+    if (how !== 'alt' && opts.multiline && input.value.trim() !== (defaultValue || '').trim()
+      && !await uiConfirm('Bỏ nội dung vừa nhập?', { okLabel: 'Bỏ nội dung', cancelLabel: 'Tiếp tục sửa' })) return;
+    dlg.el.close(how);
+  };
+  dlg.body.querySelectorAll('[data-prompt]').forEach((/** @type {HTMLElement} */ b) => { b.onclick = () => leave(b.dataset.prompt); });
+  dlg.el.oncancel = (e) => { e.preventDefault(); leave('no'); };
+  dlg.el.querySelector('[data-ui-close]')?.addEventListener('click', (e) => { e.stopImmediatePropagation(); leave('no'); }, true);
   return new Promise(resolve => {
     dlg.el.addEventListener('close', () => {
       const v = dlg.el.returnValue;

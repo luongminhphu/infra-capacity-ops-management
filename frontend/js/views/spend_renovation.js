@@ -184,10 +184,13 @@ async function rnOpen(code) {
   if (!rnState.current || rnState.current.code !== code) { rnState.history = null; rnState.sameTags = false; rnState.similar = false; rnState.metric = null; }
   const flags = [rnState.sameTags && 'sameTags=true', rnState.similar && 'similar=true'].filter(Boolean).join('&');
   const qs = flags ? '?' + flags : rnState.history ? `?history=${encodeURIComponent(rnState.history.join(',') || '0')}` : '';
+  const stale = spOpenToken();
   try {
-    rnState.current = await api.spendRenovations.getProject(code, { query: qs });
-    rnState.mapping = rnState.current.kind !== 'it' && rnState.current.quoteRequests.length ? await api.spendRenovations.quoteMapping(code) : null;
-  } catch (err) { rnState.current = null; return spPageFailed(err, '#/procure/renovations', 'Danh sách dự án'); }
+    const cur = await api.spendRenovations.getProject(code, { query: qs });
+    const mapping = cur.kind !== 'it' && cur.quoteRequests.length ? await api.spendRenovations.quoteMapping(code) : null;
+    if (stale()) return;
+    rnState.current = cur; rnState.mapping = mapping;
+  } catch (err) { if (stale()) return; rnState.current = null; return spPageFailed(err, '#/procure/renovations', 'Danh sách dự án'); }
   rnRenderDetail();
 }
 

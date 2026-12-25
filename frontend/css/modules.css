@@ -2867,6 +2867,8 @@ body:has(#uiToast:not([hidden])) #homeMount .hm-rows{padding-bottom:calc(var(--s
 :is(#viewCompliance,#contentionMount,#techHistoryMount) .verdict-inbox{margin:0;}
 :is(#viewCompliance,#contentionMount,#techHistoryMount) .verdict-inbox .btn{white-space:normal;height:auto;text-align:left;}
 .cap-work{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-3);margin:var(--space-3) 0;}
+.chart-one{grid-template-columns:minmax(0,1fr);}
+@media (min-width:1024px){#viewContention .cp-split .hm-list{max-height:none;height:0;min-height:100%;}}      /* the list fills the height of the pane beside it */
 #viewContention .cp-split .hm-detail{max-height:none;}      /* the trend chart is the evidence: never cut by the pane */
 #viewHistory .table-scroll .data-table{width:100%;}
 #infraMount .infra-array .infra-reasons{margin:0 0 var(--space-2);font-weight:var(--fw-semibold);}
@@ -3019,4 +3021,5 @@ tr.lic-cluster-row.is-new{outline:2px solid var(--brand);outline-offset:-2px;}
 #rptFindMsg:not(:empty){margin-bottom:var(--space-3);}
 #aiSettingsMount>.criteria-status{margin:var(--space-2) 0 var(--space-3);}
 .set-criteria-row{padding:var(--space-2) 0;}
+@media (min-width:600px){#auTable th:last-child,#auTable td:last-child{position:sticky;right:0;}#auTable td:last-child{background:var(--bg-surface);}}      /* Khoá stays in view when an invite widens the table */
 /* /UI12-P9 */

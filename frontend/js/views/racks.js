@@ -662,12 +662,13 @@ function rkClashCheck(ids, rackId, self) {
   if (held && ids.hold) start.setCustomValidity(`Chồng U với chỗ giữ của dự án ${held.project} (${held.uText}).`);
   if (r && s >= 1 && h > 0 && end > r.uCount) start.setCustomValidity(`Vượt tủ ${r.name} (${r.uCount} U): U cuối là ${end}.`);
   const own = r && self() ? r.reservations.find(x => x.active && `r${x.id}` === self()) || r.devices.find(x => x.uid === self()) : null;      // editing: its own watts are already counted
-  if (r && r.freeW != null) overW = Number($(ids.w).value) > r.freeW + Number(own?.powerW || 0);
-  if (r && r.maxKg && ids.kg) overKg = Number($(ids.kg).value) > r.maxKg - r.weightKg + Number(own?.weightKg || 0);
+  const watts = Number($(ids.w).value);
+  if (r && r.freeW != null) overW = watts > 0 && watts > r.freeW + Number(own?.powerW || 0);      // no watts typed: this entry adds nothing
+  if (r && r.maxKg && ids.kg) overKg = Number($(ids.kg).value) > 0 && Number($(ids.kg).value) > r.maxKg - r.weightKg + Number(own?.weightKg || 0);
   if (start.getAttribute('aria-invalid')) { uiFieldCheck(start); uiFormSum($('#spDialogBody')); }
   const blocks = r && h > 0 ? r.freeBlocksAfter.filter(b => b.size >= h) : [];
   const chips = blocks.map(b => `<button class="btn btn-secondary btn-sm" type="button" data-rk-u="${b.from}">${b.size > 1 ? `U${b.from}–${b.to}` : `U${b.from}`}</button>`).join('');
-  const room = !r ? '' : [r.freeW == null ? (Number($(ids.w).value) ? 'Tủ chưa khai đủ điện nên chưa kiểm được công suất.' : '') : `Điện còn dùng được ${fmtInt(r.freeW)} W.`,
+  const room = !r ? '' : [r.freeW == null ? (Number($(ids.w).value) ? 'Tủ chưa khai đủ điện nên chưa kiểm được công suất.' : '') : r.freeW < 0 ? `Tủ đang vượt điện ${fmtInt(-r.freeW)} W.` : `Điện còn dùng được ${fmtInt(r.freeW)} W.`,
     ids.kg && r.maxKg ? `Tải sàn còn ${fmtNum(r.maxKg - r.weightKg, 1)} kg.` : ''].filter(Boolean).join(' ');
   const html = `${overW ? `<p>${uiTag('Vượt điện')} Công suất lớn hơn phần điện còn dùng được của tủ.</p>` : ''}${overKg ? `<p>${uiTag('Vượt tải sàn')} Khối lượng lớn hơn phần tải sàn còn lại của tủ.</p>` : ''}${blanks.length ? `<p>Có tấm che ${esc(blanks.map(x => x.uText).join(', '))} ở chỗ này: tháo ra khi lắp máy.</p>` : ''}${hit.length ? `<p>${uiTag('Chồng U')} Trùng chỗ với ${hit.map(x => `<b>${esc(x.name)}</b> (${esc(x.uText)})`).join(', ')}.</p>` : ''}${held && !ids.hold ? `<p>${uiTag('Đang giữ chỗ')} ${esc(held.uText)} đang giữ cho dự án <b>${esc(held.project)}</b>.</p>` : ''}
     ${h > 0 && r ? `<p class="rk-free">Khối trống đủ chỗ: ${chips || 'không còn khối đủ cao.'}</p>` : ''}${room ? `<p>${esc(room)}</p>` : ''}`;

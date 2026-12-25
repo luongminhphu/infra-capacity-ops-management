@@ -102,7 +102,7 @@ svg.lucide{width:1em;height:1em;flex:0 0 auto;}
 .btn-ghost{background:var(--btn-ghost-bg);color:var(--btn-ghost-fg);}
 .btn-ghost:hover{background:var(--btn-ghost-bg-hover);}
 .btn-sm{height:var(--control-h-sm);padding:0 var(--space-3);font-size:var(--fs-caption);}
-.btn-block{width:100%;margin-top:var(--space-2);}
+.btn-block{width:100%;flex-shrink:0;margin-top:var(--space-2);}
 .icon-btn{width:var(--control-h-md);height:var(--control-h-md);padding:0;background:transparent;color:var(--text-secondary);}
 .icon-btn:hover{background:var(--overlay-hover);color:var(--text-primary);}
 .icon-btn svg{width:var(--icon-lg);height:var(--icon-lg);}

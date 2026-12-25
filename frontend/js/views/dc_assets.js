@@ -286,7 +286,12 @@ function dcBulkEdit(first) {
    <span id="dcbAct2" class="hidden"><button class="btn btn-ghost btn-sm" type="button" id="dcbBack">Quay lại</button>
      <button class="btn btn-primary btn-sm" type="button" id="dcbApply">Áp dụng</button></span>`);
   const msg = $('#spDialogMsg'), form = $('#dcbForm'), prev = $('#dcbPrev');
-  if (first) queueMicrotask(() => { $(`[data-be-on="${first}"]`, form).click(); $(`#dcb_${first}`).closest('.field').scrollIntoView({ block: 'center' }); });
+  if (first) queueMicrotask(() => {
+    $(`[data-be-on="${first}"]`, form).click();
+    const el = $(`#dcb_${first}`).closest('.field');
+    el.scrollIntoView({ block: 'center' });
+    setTimeout(() => (el.querySelector('input:not([type=checkbox]):not([type=hidden]), select') || el).focus(), 50);      // the visible date box is enabled a tick after its hidden one
+  });
   $$('[data-be-on]', form).forEach(c => {
     c.onchange = () => {
       const k = c.dataset.beOn;
@@ -308,7 +313,7 @@ function dcBulkEdit(first) {
     });
     return { ids, fields, notesMode: $('#dcbMode').value, dryRun };
   };
-  let expected = 0;
+  let expected = 0, before = [];
   $('#dcbPreview').onclick = async () => {
     const b = body(true);
     if (!Object.keys(b.fields).length) { uiSetStatus(msg, 'Bật ít nhất một trường cần sửa.', 'error'); return; }
@@ -317,7 +322,7 @@ function dcBulkEdit(first) {
     try {
       const r = await api.dcAssets.bulkUpdate({ body: b });
       const w = r.warnings || {}, n = r.changes.length;
-      expected = n;
+      expected = n; before = r.changes;
       const warn = dcBulkWarnings(w);
       const rows = r.changes.flatMap(d => Object.entries(d.changes).map(([f, [o, nw]]) => ({ d, f, o, nw })));
       prev.innerHTML = `<p><b>${fmtInt(n)}</b> thiết bị sẽ đổi, ${fmtInt(r.unchanged)} không đổi${r.missing ? `, ${fmtInt(r.missing)} không còn` : ''}.</p>${warn}
@@ -337,7 +342,16 @@ function dcBulkEdit(first) {
       const r = await api.dcAssets.bulkUpdate({ body: body(false) });
       $('#spDialog').close();
       dcState.sel.clear(); await dcLoad(); dcRender();
-      uiSetStatus('#dcBulk', `Đã sửa ${fmtInt(r.updated)} thiết bị.${r.updated !== expected ? ` Bản xem trước là ${fmtInt(expected)}: dữ liệu vừa đổi ở nơi khác.` : ''}`);
+      const odd = r.updated !== expected;
+      if (odd) uiSetStatus('#dcBulk', `Đã sửa ${fmtInt(r.updated)} thiết bị. Bản xem trước là ${fmtInt(expected)}: dữ liệu vừa đổi ở nơi khác.`);
+      // the old values go back in one call per field and value; an empty date cannot be put back by a bulk edit, and a list that changed meanwhile is not ours to undo
+      const back = new Map();
+      before.forEach(d => Object.entries(d.changes).forEach(([f, [old]]) => { const k = JSON.stringify([f, old ?? null]); back.set(k, [...(back.get(k) || []), d.id]); }));
+      const undoable = !odd && ![...back.keys()].some(k => k === '["acquiredOn",null]');
+      uiToast(`Đã sửa ${fmtInt(r.updated)} thiết bị.`, undoable ? { undo: async () => {
+        for (const [k, list] of back) { const [f, old] = JSON.parse(k); await api.dcAssets.bulkUpdate({ body: { ids: list, fields: { [f]: old }, notesMode: 'replace', dryRun: false } }); }
+        await dcLoad(); dcRender();
+      } } : {});
     } catch (err) { uiSetStatus(msg, err.message, 'error'); $('#dcbApply').disabled = false; }
   };
 }

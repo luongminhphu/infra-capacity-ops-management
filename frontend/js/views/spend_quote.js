@@ -139,11 +139,12 @@ function vdBind() {
 
 /* A vendor profile in the right pane (phones: a sheet); the edit form is a dialog on top. */
 async function vdOpen(id, focus, cached) {
+  const stale = spOpenToken();
   vdState.sel = id;      // before the request: a slower answer of an earlier row must not replace this one
   let v = cached && vdState.profile && String(vdState.profile.id) === String(id) ? vdState.profile : null;   // typing in the search box re-renders the list: no new request
   if (!v) {
-    try { v = await api.spendQuotes.vendorProfile(id); } catch (err) { if (vdState.sel === id) uiFail('Chưa mở được hồ sơ nhà cung cấp', err); return; }
-    if (vdState.sel !== id) return;
+    try { v = await api.spendQuotes.vendorProfile(id); } catch (err) { if (!stale()) uiFail('Chưa mở được hồ sơ nhà cung cấp', err); return; }
+    if (stale()) return;
     vdState.profile = v;
   }
   const hist = (title, rows, empty) => `<div class="sp-h">${title}</div>${rows.length ? `<ul class="sp-cc">${rows.join('')}</ul>` : `<p class="muted-sub">${empty}</p>`}`;
@@ -381,10 +382,12 @@ async function qtOpenForm(r, prefill, from) {
 }
 
 async function qtOpen(code) {
+  const stale = spOpenToken();
   try {
     const [d, c] = await Promise.all([api.spendQuotes.getRequest(code), api.spendQuotes.getComparison(code)]);
+    if (stale()) return;
     qtState.current = d; qtState.comparison = c;
-  } catch (err) { qtState.current = null; return spPageFailed(err, '#/procure/quotes', 'Danh sách gói báo giá'); }
+  } catch (err) { if (stale()) return; qtState.current = null; return spPageFailed(err, '#/procure/quotes', 'Danh sách gói báo giá'); }
   qtRenderDetail();
 }
 

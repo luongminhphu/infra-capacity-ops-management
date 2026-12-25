@@ -156,12 +156,11 @@ function cpxPlanCell(it) {
 
 /* ---------- Detail ---------- */
 async function cpxOpenDetail(code, focus) {
+  const stale = spOpenToken();
   let p;
   try { await spLoadMeta(); p = await api.spendCapex.getProject(code); }
-  catch (err) {
-    spOpenFailed('#cpxDetail', err);
-    return;
-  }
+  catch (err) { if (!stale()) spOpenFailed('#cpxDetail', err); return; }
+  if (stale()) return;
   spRecent('capex', p.code, p.name);
   if ($('#cpxDetail') && uiWide()) spCloseDialog();   // the pane takes over
   const canConfirm = spCan('approver');

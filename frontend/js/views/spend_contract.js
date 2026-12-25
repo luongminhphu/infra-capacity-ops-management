@@ -199,11 +199,13 @@ async function ctOpenCreate(prefill) {
 
 /* ---------- Detail ---------- */
 async function ctOpenDetail(code, focus, toStep) {
+  const stale = spOpenToken();
   let c;
   // Payments start loading together with the contract, not after it rendered (audit API-06): one round trip.
   if (typeof payPrefetch === 'function') payPrefetch(code);
   try { await spLoadMeta(); c = await api.spendContracts.getContract(code); }
-  catch (err) { spOpenFailed('#ctDetail', err); return; }
+  catch (err) { if (!stale()) spOpenFailed('#ctDetail', err); return; }
+  if (stale()) return;
   spRecent('contract', c.code, c.title);
   const open = ['draft', 'negotiating'].includes(c.status);
   const dl = (label, value) => `<div class="sp-dl-item"><dt>${label}</dt><dd>${value}</dd></div>`;

@@ -73,6 +73,7 @@ def test_expiring_by_fiscal_quarter_and_decisions(data):
         ("Q4/FY 2026", 1, 110_000_000), ("Q1/FY 2027", 1, 220_000_000)]
     assert r["expiringByQuarter"][0]["items"][0]["daysLeft"] == 47
     assert [(d["cls"], d["amount"]) for d in r["decisions"]] == [("bad", 110_000_000), ("warn", 192_950_820)]
+    assert {i["status"] for g in r["expiringByQuarter"] for i in g["items"]} <= {"planned", "active"}      # the "N đang hiệu lực, N dự kiến" split reads it
     # Fiscal year starting in April: 31/12/2026 is Q3 of FY 2026, 28/02/2027 Q4 of FY 2026.
     q = report.fiscal_quarter
     assert q(dt.date(2026, 12, 31), 4)["label"] == "Q3/FY 2026" and q(dt.date(2027, 2, 28), 4)["label"] == "Q4/FY 2026"

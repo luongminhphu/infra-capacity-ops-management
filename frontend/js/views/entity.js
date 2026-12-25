@@ -150,7 +150,7 @@ function enTimeline(mount, d, ciId) {
     const open = t.open.filter(x => !same.includes(x)), worstLv = open.length ? uiWorst(...open.map(x => x.level)) : '';
     if (same.length) {
       enAreaUpdate(mount, { ...zbx, lv: uiWorst(zbx.lv, ...same.map(x => x.level)), text: zbx.text.replace(/(?=<span)|$/, ' · Zabbix và sự kiện đang mở cùng báo'),      // before the muted note, if any
-        action: navItemVisible('incidents') ? enNavBtn('incidents', 'Mở Sự cố') : '' });
+        action: navItemVisible('incidents') ? enIncidentLink(same, uiWorst(...same.map(x => x.level))) : '' });
     }
     const top = homeCleanTitle((open.find(x => x.level === worstLv) || {}).title)      // the card title already says whose event it is
       .replace(new RegExp(`^((VM|Host|Cluster|Datastore|Máy chủ) )?${String(d.name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}: `, 'i'), '');
@@ -160,7 +160,7 @@ function enTimeline(mount, d, ciId) {
       <section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Thay đổi gần đây</div>
         <div class="panel-toolbar"><a class="btn btn-secondary btn-sm" href="${esc(homeLink('changes', `q=${encodeURIComponent(d.name)}&days=90`))}">Nhật ký thay đổi</a></div></div>${chgListHtml(c.items)}</section>`;
     enAreaUpdate(mount, { key: 'events', lv: worstLv || (same.length ? '' : 'ok'), tag: 'đã tính', open: open.length, body: panels,
-      action: open.length && navItemVisible('incidents') ? enNavBtn('incidents', 'Mở Sự cố') : '',
+      action: open.length && navItemVisible('incidents') ? enIncidentLink(open, worstLv) : '',
       text: (open.length ? esc(`${fmtInt(open.length)} sự kiện đang mở, nặng nhất: ${top}`)
         : same.length ? 'Sự kiện đang mở duy nhất đã tính ở Giám sát Zabbix' : 'Không có sự kiện đang mở')
         + (d.type === 'cluster' ? ' <span class="muted-sub">Chỉ sự kiện của riêng cluster, không gồm host và datastore.</span>' : '') });
@@ -232,7 +232,7 @@ function enContentionArea(ct, off, offText, plan) {
     text: ct ? (lv && lv !== 'ok' && (ct.reasons || []).length ? esc([ct.reasons.join('; '), ctnCauses(ct)].filter(Boolean).join('. Nguyên nhân: ')) : esc([text, ctnCauses(ct), ct.cut && ct.cut.text].filter(Boolean).join(' · ')))
       + uiInfo('CPU ready: thời gian vCPU chờ được cấp CPU thật. Co-stop: chờ giữa các vCPU của cùng máy. Balloon và swap: host lấy lại RAM của VM.', 'Số đo nghẽn')
       : esc([off ? offText : 'Chưa có số đo', plan && plan.steps.length ? plan.steps[0].text : ''].filter(Boolean).join(' · ')),
-    action: enNavBtn('cap-contention', 'Mở Hiệu suất VM'), body: enContentionHtml(ct, plan) };
+    action: ct ? enNavA('cap-contention', `q=${encodeURIComponent(ct.name)}`, 'Mở Hiệu suất VM') : enNavBtn('cap-contention', 'Mở Hiệu suất VM'), body: enContentionHtml(ct, plan) };
 }
 
 /* "Cấu hình" of a VM / host: compliance findings (VM only; a host shows them under Capacity) and the baseline rules. */
@@ -242,7 +242,7 @@ function enConfigArea(d, findings) {
   return { key: 'config', lv: enWorstLv([...findings.map(enFindingLv), ...open.map(f => f.level)]) || 'ok',
     text: esc([sev ? `${fmtInt(sev)} phát hiện tuân thủ` : '', open.length ? `${fmtInt(open.length)} cấu hình chưa đạt` : '', info ? `${fmtInt(info)} phát hiện mức thông tin` : '',
       excepted ? `${fmtInt(excepted)} ngoại lệ được chấp nhận` : ''].filter(Boolean).join(' · ') || 'Không có phát hiện'),
-    action: cfg.length ? enNavBtn('infra-config', 'Mở Lệch cấu hình') : findings.length ? enNavBtn('compliance', 'Xem phát hiện') : '' };
+    action: cfg.length ? enNavA('infra-config', `q=${encodeURIComponent(d.name)}`, 'Mở Lệch cấu hình') : findings.length ? enNavA('compliance', `q=${encodeURIComponent(d.name)}`, 'Xem phát hiện') : '' };
 }
 
 function enOmeArea(o) {
@@ -427,6 +427,8 @@ const enAreaName = (a) => a.name || EN_AREAS[a.key];
 const EN_TAB_AREAS = { events: ['events'], config: ['config', 'ome', 'xcheck', 'capacity', 'score'], inventory: ['vms', 'hosts', 'impact'] };
 
 const enNavBtn = (page, label) => `<button class="btn btn-secondary btn-sm" type="button" data-nav-link="${page}">${esc(label)}</button>`;
+/* The incident of the worst open event, not whatever incident the list opens first. */
+const enIncidentLink = (open, lv) => { const id = (open.find(x => x.level === lv && x.incidentId) || open.find(x => x.incidentId) || {}).incidentId; return enNavA('incidents', id ? `id=${id}` : '', id ? `Mở sự cố #${id}` : 'Mở Sự cố'); };
 const enNavA = (page, query, label) => `<a class="btn btn-secondary btn-sm" href="${esc(homeLink(page, query))}">${esc(label)}</a>`;
 const enLoading = (key) => ({ key, state: 'loading', tag: 'đang đọc', text: 'Đang đọc…' });
 
@@ -1023,7 +1025,7 @@ function openPalette() {
     dlg.id = 'palDialog';
     dlg.className = 'src-dialog pal-dialog';
     dlg.setAttribute('aria-label', 'Tìm kiếm');
-    dlg.innerHTML = `<div class="pal-top"><input type="text" id="palInput" autocomplete="off" aria-controls="palList"><button class="btn btn-ghost btn-sm" type="button" data-pal-close>Đóng</button></div>
+    dlg.innerHTML = `<div class="pal-top"><input type="text" id="palInput" role="combobox" aria-expanded="true" aria-autocomplete="list" autocomplete="off" aria-controls="palList"><button class="btn btn-ghost btn-sm" type="button" data-pal-close>Đóng</button></div>
       <div class="pal-body"><ul class="pal-list" id="palList" role="listbox"></ul><aside class="pal-preview" id="palPreview"></aside></div>
       <p class="pal-hint">↑ ↓ chọn · Enter mở · Esc đóng · bấm ? ngoài hộp này để xem mọi phím tắt</p>`;
     document.body.appendChild(dlg);
@@ -1054,7 +1056,7 @@ function palShow(items, emptyText = PAL_NONE, retry = false) {
   palState.items = items; palState.active = 0;
   const plain = (it) => it.type === 'page' || it.type === 'action';      // the group label already says what the row is
   $('#palList').innerHTML = items.map((it, i) => `${i && palSection(items[i - 1]) === palSection(it) ? '' : `<li class="pal-sec" role="presentation">${esc(palSection(it))}</li>`}
-      <li class="pal-item${i === 0 ? ' active' : ''}${plain(it) ? ' pal-plain' : ''}" role="option" data-pal="${i}" aria-selected="${i === 0}">
+      <li class="pal-item${i === 0 ? ' active' : ''}${plain(it) ? ' pal-plain' : ''}" role="option" id="pal${i}" data-pal="${i}" aria-selected="${i === 0}">
       <span class="pal-type">${plain(it) || it.full ? '' : esc(PAL_TYPE[it.type] || EN_CI_TYPE[it.type] || it.type)}</span><span class="pal-label">${esc(it.label)}</span><span class="pal-sub">${esc(palSub(it))}</span></li>`).join('')
     || `<li class="pal-empty">${esc(emptyText)}${retry ? ' <button class="btn btn-secondary btn-sm" type="button" data-pal-retry>Thử lại</button>' : ''}</li>`;
   palPreview();
@@ -1064,6 +1066,8 @@ const plainSub = (it) => (it.type === 'action' ? '' : palSub(it));
 /* Ctrl K preview (>= 1024 px): the hit's own fields at once, the full VM card after 200 ms on the same row. */
 const palPrev = { timer: null, seq: 0, cache: new Map() };
 function palPreview() {
+  const input = $('#palInput');      // every change of the active row passes here
+  if (palState.active >= 0 && palState.items.length) input.setAttribute('aria-activedescendant', `pal${palState.active}`); else input.removeAttribute('aria-activedescendant');
   const box = $('#palPreview');
   if (!box || !uiWide()) return;
   clearTimeout(palPrev.timer);

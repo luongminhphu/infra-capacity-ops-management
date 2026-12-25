@@ -91,6 +91,13 @@ const spToolbar = (views, actions = '') => views || actions ? `<div class="hm-to
 /* A reload failed: the last good figures stay, with their time (R9). */
 const spStale = (error, at) => at ? `${error} Đang hiện số liệu lúc ${new Date(at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}.` : error;
 /* A record that cannot be opened (unknown ?code=): say so in the pane instead of leaving "Đang mở…". */
+/* One token for opening any record: true once a newer open started or the user moved to another page, so a late answer is dropped
+   instead of opening over what they look at now. */
+function spOpenToken() {
+  const seq = ++spState.openSeq, at = `${appState.view}/${spState.sub}`;
+  return () => seq !== spState.openSeq || at !== `${appState.view}/${spState.sub}`;
+}
+
 function spOpenFailed(paneSel, err) {
   const pane = $(paneSel), missing = err.status === 404;
   const back = missing ? `<a class="btn btn-secondary btn-sm" href="${esc(uiPageHash())}">Về danh sách</a>` : '';
@@ -135,7 +142,7 @@ function spOpenLink(link) {
     location.hash = `#/contracts/docs?code=${v}`;
     return;
   }
-  return spOpenDetail(v);
+  if (/^OPX-/.test(v) || spState.sub === 'opex') return spOpenDetail(v);      // a bad code on another list: that page says so itself
 }
 const SP_ROUTE_RE = /^#\/(spend-|budget|procure|contracts|docs)/;
 const SP_ITEM_RE = /^#\/(spend-item|budget\/item)/;
@@ -962,13 +969,13 @@ function spOnce(selector, handler) {
 
 /* ---------- Detail ---------- */
 async function spOpenDetail(code, focus) {
-  const seq = ++spState.openSeq;
+  const stale = spOpenToken();
   let it;
   try {
     await spLoadMeta();
     it = await api.spend.getOpex(code);
-  } catch (err) { if (seq === spState.openSeq) spOpenFailed('#spDetail', err); return; }
-  if (seq !== spState.openSeq) return;                    // a newer open (deep link, next row) won
+  } catch (err) { if (!stale()) spOpenFailed('#spDetail', err); return; }
+  if (stale()) return;
   spRecent('opex', it.code, it.title);
   spState.current = it;
   const dl = (label, value) => `<div class="sp-dl-item"><dt>${label}</dt><dd>${value}</dd></div>`;

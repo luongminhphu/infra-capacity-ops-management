@@ -58,6 +58,7 @@ async function szSavedWrite(mode, name, shared, status) {
 
 function szSaveDialog() {
   const st = sizingState();
+  if (!st.vms.length) { uiToast('Chưa có VM nào để lưu. Thêm VM trước.'); return; }
   const d = uiDialog('szSaveDlg', { title: 'Lưu kịch bản Sizing', narrow: true });
   const over = szCanWrite();
   d.body.innerHTML = `<form class="ui-prompt-form" id="szSaveForm">

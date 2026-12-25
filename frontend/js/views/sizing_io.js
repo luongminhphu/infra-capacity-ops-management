@@ -27,12 +27,13 @@ async function importSizingFile(file) {
 async function loadSizingSample() {
   try {
     const defaults = await api.sizing.sizingDefaults();
-    const st = sizingState();
+    const st = sizingState(), old = st.vms;
     st.vms = sizingTableRows(defaults.sampleVms);
     // Sample data never names the project — the user types the real project/system name so titles stay clean.
     persistSizing();
     renderSizingVmTable();
     szShowResult(false); $('#sizingAdjust').classList.add('hidden');
+    if (old.length) uiToast(`Đã thay ${fmtInt(old.length)} dòng VM bằng dữ liệu ví dụ.`, { undo: () => { st.vms = old; persistSizing(); renderSizingVmTable(); } });
   } catch (err) {
     showValidationBanner([`Không nạp được ví dụ: ${err.message}`], []);
   }

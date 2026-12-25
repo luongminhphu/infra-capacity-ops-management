@@ -513,8 +513,9 @@ async function ipLookup() {
       const cis = new Map();      // address → the machines the sources name for it
       r.rows.forEach(b => { if (b.ci) (cis.get(b.ip) || cis.set(b.ip, new Map()).get(b.ip)).set(b.ci.id, b.ci); });
       r.rows.forEach(b => { if (!b.ci && cis.get(b.ip)?.size === 1) b.of = [...cis.get(b.ip).values()][0]; });
+      const dup = [...cis].filter(([, m]) => m.size > 1).map(([ip]) => ip);
       const rows = xcIpByObject(r.rows);      // the same address on two sources is one line
-      out.innerHTML = `<p class="muted-sub">${esc(r.cidr)}: ${fmtInt(new Set(rows.map(b => b.ip)).size)} IP đang được giữ.</p>${xcIpRowsHtml(rows, { empty: 'Không IP nào trong dải này đang được nguồn báo.' })}`;
+      out.innerHTML = `<p class="muted-sub">${esc(r.cidr)}: ${fmtInt(new Set(rows.map(b => b.ip)).size)} IP đang được giữ.</p>${dup.length ? uiNote(`${fmtInt(dup.length)} IP có nhiều máy cùng giữ: ${dup.join(', ')}. Tra từng IP để xem phát hiện.`) : ''}${xcIpRowsHtml(rows.sort((a, b) => dup.includes(b.ip) - dup.includes(a.ip)), { empty: 'Không IP nào trong dải này đang được nguồn báo.' })}`;
       return;
     }
     const at = $('#ipAt').value ? new Date($('#ipAt').value).toISOString() : '';

@@ -350,7 +350,7 @@ function incDrawDetail(i) {
 function incDetailHtml(i, imp) {
   const note = `<button class="btn btn-secondary btn-sm" type="button" data-inc-act="note">${i.note ? 'Sửa ghi chú' : 'Ghi cách xử lý'}</button>`;
   const mine = i.status === 'acked' && !!currentUser && (uiIsAdmin() || i.ackedBy === (currentUser.displayName || currentUser.username));
-  const canReopen = i.status === 'resolved' && i.resolvedBy !== 'system' && Date.now() - Date.parse(i.resolvedAt) < 7 * 864e5;      // service.REOPEN_DAYS
+  const canReopen = i.canReopen && i.resolvedBy !== 'system';
   const act = i.status === 'resolved' ? `<div class="hm-d-actions">${canReopen ? '<button class="btn btn-secondary btn-sm" type="button" data-inc-act="reopen">Mở lại</button>' : ''}${note}<button class="btn btn-secondary btn-sm" type="button" data-inc-act="ticket">Số phiếu SDP</button></div>` : `<div class="hm-d-actions">
       ${i.status === 'open' ? '<button class="btn btn-primary btn-sm" type="button" data-inc-act="ack">Nhận xử lý <kbd>N</kbd></button>' : ''}
       <button class="btn ${i.status === 'open' ? 'btn-secondary' : 'btn-primary'} btn-sm" type="button" data-inc-act="resolve"><i data-lucide="check"></i>Đóng sự cố <kbd>E</kbd></button>

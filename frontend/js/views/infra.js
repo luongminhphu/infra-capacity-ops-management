@@ -859,12 +859,13 @@ async function renderAlertSettings() {
   const chans = cfg.channels;
   const chanBox = (r) => `<div class="alert-chans">${chans.map(c => `<label class="infra-check"><input type="checkbox" data-al-chan="${esc(r.source)}" value="${esc(c.id)}"${r.channels.includes(c.id) ? ' checked' : ''}> ${esc(c.name)} (${esc(({ discord: 'Discord', teams: 'Teams', slack: 'Slack', telegram: 'Telegram', email: 'email' })[c.kind] || c.kind)})</label>`).join('')}</div>`;
   // the conclusion stands above the panel; no channel = said once here, not on every row
-  const manage = alertCanManageChannels();
-  $('#alertVerdict').innerHTML = chans.length ? '' : uiVerdict('bad', '', 'Chưa có cảnh báo nào được gửi: chưa có kênh nhận.', ['Cần ít nhất một kênh Discord, Teams, Slack, Telegram hoặc email nhận cảnh báo vận hành.'], 'Trạng thái gửi cảnh báo',
+  const manage = alertCanManageChannels(), dead = chans.filter(c => !c.ready), live = chans.length - dead.length;
+  $('#alertVerdict').innerHTML = chans.length ? (dead.length ? uiVerdict(live ? 'warn' : 'bad', '', `${live ? `${fmtInt(dead.length)} kênh` : 'Chưa có cảnh báo nào được gửi: kênh'} email ${dead.map(c => c.name).join(', ')} chưa gửi được vì thiếu máy chủ SMTP.`, [], 'Trạng thái kênh cảnh báo',
+    manage ? '<button class="btn btn-primary btn-sm" type="button" data-al-smtp>Khai máy chủ SMTP</button>' : '') : '') : uiVerdict('bad', '', 'Chưa có cảnh báo nào được gửi: chưa có kênh nhận.', ['Cần ít nhất một kênh Discord, Teams, Slack, Telegram hoặc email nhận cảnh báo vận hành.'], 'Trạng thái gửi cảnh báo',
     manage ? '<button class="btn btn-primary btn-sm" type="button" data-al-add-chan>Thêm kênh nhận</button>'
       : featureOn('spend') ? '<button class="btn btn-primary btn-sm" type="button" data-nav-link="set-users">Cấp quyền quản trị Chi phí</button>'
         : '<button class="btn btn-primary btn-sm" type="button" data-nav-link="set-features">Bật module Chi phí</button>');
-  renderAlertChannels(chans.length);
+  renderAlertChannels(live);
   const row = (r) => `<tr data-al-row="${esc(r.source)}" data-set-item>
         <td><b>${esc(r.label)}</b></td>
         <td><label class="set-check"><input type="checkbox" data-al-on data-set-on aria-label="Gửi cảnh báo ${esc(r.label)}"${r.enabled ? ' checked' : ''}></label></td>
@@ -905,6 +906,8 @@ async function renderAlertSettings() {
   const quiet = () => ['#alQuietStart', '#alQuietEnd'].forEach(id => { $(id).disabled = !$('#alQuietOn').checked; });
   $('#alQuietOn').onchange = quiet;
   quiet();
+  const smtpBtn = $('#alertVerdict [data-al-smtp]');
+  if (smtpBtn) smtpBtn.onclick = () => { $('#alertChannelsPanel').open = true; $('#spSmtpMount').scrollIntoView({ block: 'center' }); $('#spSmtpMount').querySelector('input, button')?.focus({ preventScroll: true }); };
   const addChan = $('#alertVerdict [data-al-add-chan]');
   if (addChan) addChan.onclick = () => {
     const panel = $('#alertChannelsPanel');

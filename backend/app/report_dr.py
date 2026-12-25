@@ -18,7 +18,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     tiles = stat_tiles_html([
         {"label": "Hệ thống mức 1–2", "value": _vn(s["critical"]), "sub": f"trên {_vn(s['systems'])} hệ thống", "cls": "na"},
         {"label": "Thiếu immutable", "value": _vn(s["noImmutable"]), "sub": "hệ thống mức 1–2", "cls": "na"},
-        {"label": "Cần diễn tập", "value": _vn(s["drillDue"]), "sub": "> 12 tháng hoặc chưa có", "cls": "na"},
+        {"label": "Cần diễn tập", "value": _vn(s["drillDue"]), "sub": "> 12 tháng, không đạt hoặc chưa có", "cls": "na"},
         {"label": "VCSA có vấn đề", "value": _vn(s["vcsaIssues"]), "sub": "", "cls": "na"}])
     sys_rows = _table(["Mức", "Hệ thống", "Mức QT · RPO", "VM có backup", "Immutable", "Quá RPO", "Diễn tập gần nhất", "Lý do"],
                       [[level_or_unknown_pill(x["level"]), f"<b>{esc(x['code'])}</b><br><span class='small-note'>{esc(x['name'])}</span>",

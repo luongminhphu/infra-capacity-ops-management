@@ -291,7 +291,7 @@ def build_budget_report(db: Session, filters: Dict[str, Any], cfg: SpendSettings
         g = quarters.setdefault(fq["key"], {**fq, "count": 0, "total": 0, "items": []})
         g["count"] += 1
         g["total"] += r["amountGross"]
-        g["items"].append({"code": r["code"], "title": r["title"], "vendor": r["vendor"], "endDate": r["endDate"].isoformat(),
+        g["items"].append({"code": r["code"], "title": r["title"], "vendor": r["vendor"], "status": r["status"], "endDate": r["endDate"].isoformat(),
                            "daysLeft": (r["endDate"] - today).days,
                            "tone": service.expiry_tone((r["endDate"] - today).days, cfg), "amountGross": r["amountGross"], "owner": r["owner"]})
     expiring = [quarters[k] for k in sorted(quarters)]

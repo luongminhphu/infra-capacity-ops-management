@@ -480,8 +480,11 @@ function bindSizingView() {
 
   $('#szPdfCluster').addEventListener('change', e => setSizingTargetCluster(e.target.value));
   $('#btnSizingAddRow').addEventListener('click', () => addSizingVmRow());
-  $('#btnSizingClear').addEventListener('click', async () => {
-    if (!st.vms.length || await uiConfirm('Xoá toàn bộ danh sách VM yêu cầu?', { okLabel: 'Xoá danh sách' })) { st.vms = []; st.result = null; st.ran = false; persistSizing(); renderSizingVmTable(); szShowResult(false); $('#sizingAdjust').classList.add('hidden'); }
+  $('#btnSizingClear').addEventListener('click', () => {
+    const old = st.vms;
+    if (!old.length) return;
+    st.vms = []; st.result = null; st.ran = false; persistSizing(); renderSizingVmTable(); szShowResult(false); $('#sizingAdjust').classList.add('hidden');
+    uiToast(`Đã xoá ${fmtInt(old.length)} dòng VM.`, { undo: () => { st.vms = old.concat(st.vms); persistSizing(); renderSizingVmTable(); } });
   });
   $('#btnSizingImport').addEventListener('click', () => $('#sizingFile').click());
   $('#sizingFile').addEventListener('change', e => { importSizingFile(e.target.files && e.target.files[0]); e.target.value = ''; });

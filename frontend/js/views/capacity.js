@@ -339,8 +339,9 @@ function renderDashboardCharts() {
   let list = wrap.parentElement.querySelector('.hu-list');     // not nextElementSibling: the chart's "Xem bảng" box sits right after wrap
   if (!list) {
     list = document.createElement('ul'); list.className = 'hu-list'; wrap.after(list);
-    if (uiPhone()) { const fold = document.createElement('details'); fold.className = 'hm-ev-more'; fold.innerHTML = `<summary>Xem ${fmtInt(hostRows.length)} host</summary>`; list.before(fold); fold.append(list); }
+    if (uiPhone()) { const fold = document.createElement('details'); fold.className = 'hm-ev-more'; fold.innerHTML = '<summary></summary>'; list.before(fold); fold.append(list); }
   }
+  if (list.parentElement.matches('details')) list.previousElementSibling.textContent = `Xem ${fmtInt(hostRows.length)} host`;
   list.innerHTML = hostRows.map(h => { const m = h.overall || {}; return `<li><span class="hu-name">${uiEntityLink('host', h.host, h.vcenterKey, false)}</span>
     <span class="num">CPU ${fmtPct(h.cpuPct)} · RAM ${fmtPct(h.ramPct)}</span>${uiPill(m.cls, m.text)}</li>`; }).join('');
   appState.charts.hostUtil = uiChart($('#chartHostUtil'), {
@@ -496,7 +497,7 @@ function cpN1() {
 }
 const cpCode = (f) => (f.type === 'n1' ? '' : f.code);
 /* The row figure of an N+1 row: the worse of the two after losing the largest host. */
-const cpAfter = (f) => { const ram = f.ramAfter >= f.cpuAfter, v = ram ? f.ramAfter : f.cpuAfter; return isFinite(v) ? `${ram ? 'RAM' : 'CPU'} ${fmtPct(v)} khi mất 1 host` : 'Hết chỗ khi mất 1 host'; };
+const cpAfter = (f) => { const ram = f.ramAfter >= f.cpuAfter, v = ram ? f.ramAfter : f.cpuAfter; return isFinite(v) ? `${ram ? 'RAM' : 'CPU'} ${fmtPct(v)}` : 'Hết chỗ'; };
 const cpFind = (code) => [...buildComplianceFindings(), ...cpN1()].find(r => r.code === code);
 const cpPill = (f) => f.severity === 'info' ? uiTag(FINDING_LABEL.info) : uiLevelPill(findingLevel(f));
 

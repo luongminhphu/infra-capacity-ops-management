@@ -517,8 +517,8 @@ function bpBind() {
     if (act) {
       const cmd = act.dataset.bpAct;
       if (cmd === 'delete') {
-        if (!(await uiConfirm('Xoá bản nháp kế hoạch này?', { okLabel: 'Xoá bản nháp' }))) return;
-        try { await api.spendPlans.deletePlan(p.id); bpState.planId = null; await renderPlanPage(); } catch (err) { bpMsg(err.message); }
+        if (!(await uiConfirm(`Xoá “${p.name}” (FY ${p.fiscalYear}, ${uiNumber(p.lines.length)} dòng, tổng ${spMoney(p.summary.total)} sau VAT)? Giá đã nhập và dòng đã loại mất theo, không hoàn tác được.`, { okLabel: 'Xoá bản nháp' }))) return;
+        try { await api.spendPlans.deletePlan(p.id); bpState.planId = null; await renderPlanPage(); uiToast(`Đã xoá bản nháp FY ${p.fiscalYear}.`); } catch (err) { bpMsg(err.message); }
         return;
       }
       if (cmd === 'submit' && !await bpSubmitCheck(p)) return;

@@ -54,7 +54,7 @@ function drVerdict(d) {
   const noBackup = d.systems.reduce((n, x) => n + Math.max(0, x.vms - x.protected), 0);
   const extra = [...(overRpo ? [`${fmtInt(overRpo)} VM quá RPO.`] : []), ...(noBackup ? [`${fmtInt(noBackup)} VM chưa có bản backup.`] : [])];
   if (lv === 'ok') return uiVerdict('ok', meta, 'Diễn tập còn hạn; VM có backup đều có bản immutable.', extra, 'Kết luận khôi phục và DR');
-  const parts = [[s.drillDue, 'hệ thống mức 1–2 quá hạn hoặc chưa diễn tập khôi phục'], [s.noImmutable, 'hệ thống thiếu bản immutable'], [s.vcsaIssues, 'VCSA có vấn đề']]
+  const parts = [[s.drillDue, 'hệ thống mức 1–2 cần diễn tập khôi phục (quá hạn, không đạt hoặc chưa có)'], [s.noImmutable, 'hệ thống thiếu bản immutable'], [s.vcsaIssues, 'VCSA có vấn đề']]
     .filter(([n]) => n).map(([n, t]) => `${fmtInt(n)} ${t}`);
   const worst = d.systems.filter(x => x.level === lv).slice(0, 3).map(x => `${x.code}: ${x.reasons[0] ? drReason(x.reasons[0]) : 'Cần rà soát'}`);
   return uiVerdict(lv, meta, parts.length ? `${parts.join(', ')}.` : 'Có hệ thống chưa đạt RPO hoặc bản khôi phục — xem bảng theo hệ thống.', [...worst, ...extra], 'Kết luận khôi phục và DR');
@@ -93,7 +93,7 @@ function drRender(mount, deep, keep) {
   // Same level as the "Theo hệ thống" table (the worst of drill, immutable copy and RPO); the drill date says why it is listed here.
   const dueRows = due.map(x => `<tr><td>${DR_LV(x.level)}</td>
       <td>${uiSystemLink(x.id, `${x.code} — ${x.name}`)}</td><td class="num">${esc(x.criticality)}</td><td>${x.lastDrill ? uiDate(x.lastDrill.on) : 'Chưa diễn tập'}</td>
-      <td data-v="${esc(x.lastDrill ? x.drillDue : '0')}">${!x.lastDrill ? 'Ngay' : uiDate(x.drillDue)}<span class="muted-sub">${!x.lastDrill ? '' : x.drillDaysLeft < 0 ? `quá ${uiNumber(-x.drillDaysLeft)} ngày` : `còn ${uiNumber(x.drillDaysLeft)} ngày`}</span></td></tr>`).join('');
+      <td data-v="${esc(x.lastDrill ? x.drillDue : '0')}">${!x.lastDrill || x.lastDrill.result === 'failed' ? 'Ngay' : uiDate(x.drillDue)}<span class="muted-sub">${!x.lastDrill ? '' : x.lastDrill.result === 'failed' ? 'lần gần nhất không đạt' : x.drillDaysLeft < 0 ? `quá ${uiNumber(-x.drillDaysLeft)} ngày` : `còn ${uiNumber(x.drillDaysLeft)} ngày`}</span></td></tr>`).join('');
   mount.innerHTML = `${uiListPage({ verdict: drVerdict(d), title: 'Theo hệ thống', sub: 'Bấm một dòng để xem từng VM: backup gần nhất và bản immutable.',
       actions: uiMoreMenu([{ attr: 'data-dr-dl="pdf"', label: 'PDF' }, { attr: 'data-dr-dl="xlsx"', label: 'Excel' }], 'Báo cáo Khôi phục & DR', { text: 'Xuất báo cáo', icon: 'download' }),
       bar: uiListBar({ qAttr: 'data-dr-q', q: drState.q, placeholder: 'Hệ thống, VM hoặc IP', issuesAttr:'data-dr-issues', issues: drState.issues, extra: uiXlsxButton('data-dr-xlsx', systems.length) }),
@@ -104,7 +104,7 @@ function drRender(mount, deep, keep) {
     <details class="chart-table"><summary>Cách tính</summary><p class="muted-sub">RPO theo mức quan trọng (${[1, 2, 3, 4].map(k => `mức ${k}: ${uiNumber(d.rpo[k])} giờ`).join(', ')}; sửa ở Cài đặt → Ngưỡng backup).
         Bản khôi phục được lấy từ catalog NetBackup 8 ngày gần nhất (${uiNumber(s.catalogClients)} client); diễn tập mức 1–2 tối thiểu 12 tháng / lần.</p></details>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Sắp đến hạn diễn tập</div>
-      <p class="panel-sub">Hệ thống mức 1–2 có hạn diễn tập trong 60 ngày tới hoặc đã quá hạn.</p>
+      <p class="panel-sub">Hệ thống mức 1–2 có hạn diễn tập trong 60 ngày tới, đã quá hạn hoặc lần gần nhất không đạt.</p>
       <div class="table-scroll"><table class="data-table table-stack" data-ui-sort data-fold="3"><thead><tr><th>Tình trạng</th><th>Hệ thống</th><th class="num">Mức quan trọng</th><th>Diễn tập gần nhất</th><th>Hạn</th></tr></thead>
         <tbody>${bkCells(dueRows, ['', 'Hệ thống', 'Mức quan trọng', 'Diễn tập gần nhất', 'Hạn']) || uiEmptyRow(5, 'Không có hệ thống nào sắp đến hạn diễn tập.')}</tbody></table></div></section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">VCSA — sức khoẻ và backup${uiInfo('VCSA (vCenter Server Appliance) là máy ảo chạy vCenter. Mất VCSA thì không quản trị được cluster, nên cần bản backup file-based mới.', 'VCSA')}</div>

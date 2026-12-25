@@ -309,6 +309,7 @@ def analyze(jobs: List[Dict[str, Any]], policies: List[Dict[str, Any]], storage:
                         fixed_start=th.fixed_window_start, fixed_end=th.fixed_window_end)
     covered: Dict[str, str] = sched["covered"]
     rule_rpo = {r["system"]: r["rpoHours"] for r in sched["rules"] if r.get("rpoHours")}
+    night_pct = {r["system"]: r["compliancePct"] for r in sched["rules"]}
     policy_rpo = {p: rule_rpo[sysname] for p, sysname in covered.items() if sysname in rule_rpo}
 
     # -- daily trend (backup nights: a job before the cut-off hour belongs to the previous night)
@@ -438,6 +439,8 @@ def analyze(jobs: List[Dict[str, Any]], policies: List[Dict[str, Any]], storage:
             st, lbl = "crit", "Lỗi nhiều"
         elif f:
             st, lbl = "warn", "Có lỗi"
+        elif night_pct.get(covered.get(k[1])) == 0:
+            st, lbl = "warn", "Không đêm nào đạt"      # jobs end "partial" every night: no failure, yet no good night either
         else:
             st, lbl = "ok", "Đạt"
         policy_rows.append({
