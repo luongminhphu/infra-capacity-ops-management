@@ -559,10 +559,10 @@ function homeVerdictInbox(box, source) {   // the line under a page verdict: ope
     const v = box.matches('.verdict') ? box : box.querySelector('.verdict');
     if (!items.length || !v || v.querySelector('.verdict-inbox')) return;
     // The next step, last in the band's aside (critique 25/11/2026: it was a link at the end of a sentence). Same number as
-    // the menu badge; a grouped row of N objects says so, so "2 việc" next to "4 alarm" adds up.
+    // the menu badge; a grouped row of N objects says so, so "2 việc" next to "4 alarm" adds up. The Inbox ignores the page's scope: say it.
     const obj = items.reduce((n, i) => n + (i.objects || 1), 0), fresh = items.filter(i => i.fresh).length;
     (v.querySelector('.verdict-aside') || v).insertAdjacentHTML('beforeend', `<p class="verdict-inbox"><a class="btn btn-ghost btn-sm" href="#/home?${source ? `source=${encodeURIComponent(source)}` : `entry=${encodeURIComponent(e)}`}">Xử lý ${
-      esc(fmtInt(items.length))} việc của mục này trong Inbox<i data-lucide="arrow-right"></i></a><span>${obj > items.length ? `${esc(fmtInt(obj))} đối tượng gộp trong ${esc(fmtInt(items.length))} việc · ` : ''}${
+      esc(fmtInt(items.length))} việc ${scopeActive() ? 'toàn tổ chức' : 'của mục này'} trong Inbox<i data-lucide="arrow-right"></i></a><span>${obj > items.length ? `${esc(fmtInt(obj))} đối tượng gộp trong ${esc(fmtInt(items.length))} việc · ` : ''}${
       fresh ? `${esc(fmtInt(fresh))} việc mới trong 24 giờ` : 'đều tồn đọng từ trước'}</span></p>`);
     refreshIcons();
   };
@@ -591,16 +591,13 @@ function homeApplyBadges() {
     const p = per[en.key];
     return p && !p.unit ? { n: a.n + p.n, c: a.c + p.c, b: a.b + p.b } : a;   // incidents are their own queue, not "việc"
   }, { n: 0, c: 0, b: 0 });
-  // glyph + count of the worst level before the total ("✖ 40 / 114"); the link's name reads it as a phrase
-  const phrase = (p) => `${p.c || p.b ? `${fmtInt(p.c || p.b)} ${p.c ? 'vượt ngưỡng' : 'cảnh báo'} trong ` : ''}${fmtInt(p.n)} ${p.unit || 'việc'}`;
+  const phrase = (p) => `${fmtInt(p.n)} ${p.unit || 'việc'}`;
   const put = (el, cls, p, tip) => {
     let c = el.querySelector('.nav-count');
     if (!p || !p.n) { if (c) c.remove(); return; }
     if (!c) { c = document.createElement('span'); el.appendChild(c); }
-    c.className = cls + (cls.includes('rail') && p.c ? ' is-crit' : '');      // the rail says only that something is open; the numbers are in the menu beside it
-    const lv = p.c ? 'crit' : p.b ? 'bad' : '';   // rail: a dot, its title + sr-only text carry count and level
-    c.innerHTML = `<span class="sr-only">: ${esc(phrase(p))}</span>${cls.includes('rail') ? '' : `<span class="nav-count-v" aria-hidden="true">${
-      lv ? `<span class="hm-lv lv-${lv}"></span>${esc(fmtInt(p.c || p.b))} / ` : ''}${esc(fmtInt(p.n))}${p.unit ? '<small class="nav-count-u"> chưa nhận</small>' : ''}</span>`}`;      // incidents: not the list's "chưa đóng"
+    c.className = cls;      // a count of open Inbox work, never a level: the page's own sentence says how bad it is (the rail shows a dot only)
+    c.innerHTML = `<span class="sr-only">: ${esc(phrase(p))}</span>${cls.includes('rail') ? '' : `<span class="nav-count-v" aria-hidden="true">${esc(fmtInt(p.n))}<small>${p.unit ? ' chưa nhận' : ' việc'}</small></span>`}`;
     c.title = tip || '';
   };
   $$('#mainNav .nav-item').forEach(b => {
@@ -614,7 +611,7 @@ function homeApplyBadges() {
   });
   $$('#pageTabs [data-page-pick] option').forEach(o => {
     const p = per[`tab:${o.value}`], t = o.dataset.label || (o.dataset.label = o.textContent);
-    o.textContent = p ? `${t} (${p.c ? `${fmtInt(p.c)} vượt ngưỡng / ` : ''}${fmtInt(p.n)})` : t;
+    o.textContent = p ? `${t} (${fmtInt(p.n)} việc)` : t;
   });
   $$('#rail .rail-item[data-group]').forEach(b => {
     const p = sum(MENU[+b.dataset.group].entries);

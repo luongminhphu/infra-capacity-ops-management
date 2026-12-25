@@ -373,6 +373,8 @@ const uiWorst = (...levels) => levels.reduce((a, b) => ((UI_LEVEL_RANK[b] ?? 9) 
 const uiReplaceHash = (hash) => { history.replaceState(history.state, '', hash); uiHist.url = location.hash; };
 /* Page filters live in the hash (?q=&level=…): read on entry with uiHashParams, write back with uiSetHashParams (empty value drops the key). */
 const uiHashParams = () => new URLSearchParams(location.hash.split('?')[1] || '');
+/* The address without the scope (scope_filter.js): what a page compares to tell a new deep link from its own or the scope's write. */
+const uiPageHash = () => location.hash.replace(/([?&])(?:svc|scl|sh)=[^&]*/g, '$1').replace(/&{2,}/g, '&').replace(/\?&/, '?').replace(/[?&]$/, '');
 function uiSetHashParams(obj) {
   const [path, qs] = location.hash.split('?');
   const p = new URLSearchParams(qs || '');
@@ -409,6 +411,19 @@ new MutationObserver(() => {
   uiThemeToggleState();
   if (typeof renderActiveView === 'function' && typeof currentUser !== 'undefined' && currentUser) renderActiveView();
 }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+/* `data-commit` on a <select> that saves at once: moving with the arrow keys only picks; the value is sent on Enter or on leaving the box
+   (a mouse choice still saves right away). Held 'change' events never reach the page's own handler. */
+document.addEventListener('keydown', (e) => {
+  const s = /** @type {any} */ (e.target);
+  if (!s.matches?.('select[data-commit]')) return;
+  if (e.key === 'Enter' && s._held) { e.preventDefault(); uiCommitSelect(s); } else if (e.key === 'Escape' && s._held) { e.stopPropagation(); s.value = s._was; s._held = false; }
+  else { s._keys = !e.altKey && !['Enter', ' ', 'Tab', 'Escape'].includes(e.key); if (s._keys && !s._held) s._was = s.value; }
+}, true);
+document.addEventListener('pointerdown', (e) => { const s = /** @type {any} */ (e.target); if (s.matches?.('select[data-commit]')) s._keys = false; }, true);
+document.addEventListener('change', (e) => { const s = /** @type {any} */ (e.target); if (s.matches?.('select[data-commit]') && s._keys) { e.stopImmediatePropagation(); s._held = true; } }, true);
+document.addEventListener('focusout', (e) => { const s = /** @type {any} */ (e.target); if (s.matches?.('select[data-commit]') && s._held) uiCommitSelect(s); }, true);
+function uiCommitSelect(s) { const same = s.value === s._was; s._held = s._keys = false; if (!same) s.dispatchEvent(new Event('change', { bubbles: true })); }
 
 /* Phones: the whole left edge of a row is its checkbox, not the 24 px box. One capture listener for every list (`.hm-row.has-pick`). */
 function uiPickEdge(e) {
@@ -872,7 +887,7 @@ function uiConfirm(message, opts = {}) {
   }
   const safe = !opts.single && opts.danger !== false;      // a destructive question starts on Huỷ: Enter twice must not delete
   dlg.innerHTML = `<form method="dialog">
-      <p class="ui-confirm-text" id="uiConfirmText"></p>
+      ${opts.title ? `<h2 class="panel-title ui-confirm-title">${esc(opts.title)}</h2>` : ''}<p class="ui-confirm-text" id="uiConfirmText"></p>
       <div class="src-dialog-actions"><span class="src-spacer"></span>
         ${opts.single ? '' : `<button class="btn btn-ghost btn-sm" value="no" type="submit"${safe ? ' autofocus' : ''}>${esc(opts.cancelLabel || 'Huỷ')}</button>`}
         <button class="btn ${opts.danger === false ? 'btn-primary' : 'btn-secondary btn-danger'} btn-sm" value="yes" type="submit"${safe ? '' : ' autofocus'}>${esc(opts.okLabel || 'Đồng ý')}</button>
@@ -888,6 +903,13 @@ function uiConfirm(message, opts = {}) {
 /* Message box with a single OK (replaces window.alert). */
 function uiAlert(message, opts = {}) {
   return uiConfirm(message, { okLabel: opts.okLabel || 'Đóng', danger: false, single: true });
+}
+
+/* A write that failed: says WHAT failed (`title`, e.g. "Chưa ẩn được việc này"), why, and offers "Thử lại" (`retry`) in the same box. */
+async function uiFail(title, err, retry) {
+  const why = (err && err.message) || String(err || '');
+  if (!retry) return uiConfirm(why, { title, okLabel: 'Đóng', danger: false, single: true });
+  if (await uiConfirm(why, { title, okLabel: 'Thử lại', cancelLabel: 'Đóng', danger: false })) await retry();
 }
 
 /* One-line text input (replaces window.prompt). Resolves the text (Enter or the primary button), null when cancelled
@@ -1083,6 +1105,7 @@ function uiSaveBlob(blob, filename) {
   a.href = href; a.download = filename || 'download';
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(href), 2000);
+  if (!document.querySelector('dialog:modal')) uiToast(`Đã tải xuống ${a.download}.`);      // the browser's own download mark is easy to miss
 }
 
 /* "Lưu vào kho" (Trung tâm báo cáo): every export asks the server to keep a copy; the server archives
@@ -1576,6 +1599,45 @@ function bindSortableHeaders(tableId, tableKey, renderFn) {
   });
 }
 
+/* Any read-only list table: `data-ui-sort` on the <table> makes its headers sort the rows on screen (text, vi-VN numbers, dd/mm/yyyy;
+   `data-v` on a cell gives the raw value, `data-nosort` on a header leaves it out). Two columns' worth of state lives in the DOM:
+   shortcut: a redraw goes back to the server order; keep the choice per table when a page redraws often. */
+function uiSortUpgrade(root) {
+  root.querySelectorAll('table[data-ui-sort]:not([data-sorted-ready])').forEach(t => {
+    t.dataset.sortedReady = '1';
+    t.querySelectorAll('thead tr:last-child > th:not([data-nosort])').forEach((/** @type {HTMLElement} */ th) => {
+      if (!th.textContent.trim() || th.querySelector('.th-sort, input') || th.colSpan > 1) return;
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'th-sort'; b.dataset.uiSortCol = '';
+      while (th.firstChild && !(th.firstChild.nodeType === 1 && /** @type {Element} */ (th.firstChild).matches('.info-tip, .info-tip-pop'))) b.append(th.firstChild);
+      th.prepend(b);
+    });
+  });
+}
+function uiSortValue(/** @type {HTMLElement} */ td) {
+  if (!td) return null;
+  if (td.dataset.v !== undefined) return td.dataset.v === '' ? null : isNaN(Number(td.dataset.v)) ? td.dataset.v : Number(td.dataset.v);
+  const t = td.textContent.trim(), d = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(t);
+  if (!t || t === '—') return null;
+  if (d) return Number(d[3] + d[2] + d[1]);
+  const n = /^[+\-−]?[\d.]+(,\d+)?(?=$|[\s\u00a0%])/.exec(t);
+  return n ? Number(n[0].replace(/\./g, '').replace(',', '.').replace('−', '-')) : t;
+}
+document.addEventListener('click', (e) => {
+  const b = /** @type {Element} */ (e.target).closest('[data-ui-sort-col]');
+  if (!b) return;
+  const th = /** @type {HTMLTableCellElement} */ (b.closest('th')), body = th.closest('table').tBodies[0];
+  const asc = th.getAttribute('aria-sort') === 'descending' || (!th.hasAttribute('aria-sort') && !th.classList.contains('num'));
+  th.parentElement.querySelectorAll('th').forEach(x => { x.removeAttribute('aria-sort'); x.classList.remove('sorted', 'sorted-asc'); });
+  th.setAttribute('aria-sort', asc ? 'ascending' : 'descending'); th.classList.add(asc ? 'sorted-asc' : 'sorted');
+  const col = th.cellIndex, key = new Map([...body.rows].map(r => [r, uiSortValue(/** @type {HTMLElement} */ (r.cells[col]))]));
+  [...body.rows].sort((x, y) => {
+    const a = key.get(x), c = key.get(y);
+    if (a === null || c === null) return (a === null ? 1 : 0) - (c === null ? 1 : 0);      // blanks last both ways
+    return (typeof a === 'number' && typeof c === 'number' ? a - c : String(a).localeCompare(String(c), 'vi', { numeric: true })) * (asc ? 1 : -1);
+  }).forEach(r => body.append(r));
+});
+
 function highlightSortHeaders(tableId, tableKey) {
   const s = appState.sort.table[tableKey];
   $$(`#${tableId} th[data-key]`).forEach(th => {
@@ -1745,7 +1807,7 @@ function uiScrollRegions(root) {
 }
 (function () {
   let queued = false;
-  const run = () => { queued = false; uiAutoLabel(document); uiTipUpgrade(document); uiScrollRegions(document); };
+  const run = () => { queued = false; uiAutoLabel(document); uiTipUpgrade(document); uiScrollRegions(document); uiSortUpgrade(document); };
   const later = () => { if (!queued) { queued = true; requestAnimationFrame(run); } };
   const start = () => {
     run();

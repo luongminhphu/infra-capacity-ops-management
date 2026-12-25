@@ -98,7 +98,7 @@ const LIC_URL = [['oc', 'category', 'all'], ['ocf', 'confidence', 'all'], ['os',
 function renderLicOs() {
   const st = licState();
   const params = uiHashParams();
-  if (st.urlSeen !== location.hash) LIC_URL.forEach(([p, k]) => { if (params.has(p)) st.filters[k] = params.get(p); });
+  if (st.urlSeen !== uiPageHash()) LIC_URL.forEach(([p, k]) => { if (params.has(p)) st.filters[k] = params.get(p); });
   const s = st.inv.summary;
   const cats = Object.entries(s.byCategory);
   const opt = (obj, cur, allLabel) => `<option value="all"${cur === 'all' ? ' selected' : ''}>${allLabel}</option>` + Object.entries(obj).map(([k, l]) => `<option value="${k}"${cur === k ? ' selected' : ''}>${esc(l)}</option>`).join('');
@@ -160,7 +160,7 @@ function renderLicOsTable() {
   const rows = applySort(licFilteredVms(), 'licOs', (v, key) => sort[key](v));
   if (!$('#licOsTable').closest('.view-section').classList.contains('hidden')) {
     uiSetHashParams(Object.fromEntries(LIC_URL.map(([p, k, none]) => [p, st.filters[k] === none ? '' : st.filters[k]])));
-    st.urlSeen = location.hash;
+    st.urlSeen = uiPageHash();
   }
   tb.innerHTML = rows.slice(0, 1500).map((v, i) => {
     const o = v.os;

@@ -113,6 +113,7 @@
         <div class="topbar-h1"><h1 id="pageTitle">Capacity</h1><span id="pageInfo"></span>
           <span class="page-tools" id="pageTools" hidden>
             <button class="btn icon-btn" id="btnPin" type="button" aria-pressed="false" aria-label="Ghim trang này" title="Ghim trang này lên đầu menu"><i data-lucide="pin"></i><span class="tb-l">Ghim</span></button>
+            <button class="btn icon-btn" id="btnSaveView" type="button" aria-label="Lưu bộ lọc của trang này" title="Lưu bộ lọc của trang này vào menu"><i data-lucide="bookmark-plus"></i><span class="tb-l">Lưu bộ lọc</span></button>
             <button class="btn icon-btn" id="btnPageGuide" type="button" data-open-guide aria-label="Hướng dẫn trang này" title="Hướng dẫn trang này"><i data-lucide="book-open"></i><span class="tb-l">Hướng dẫn</span></button>
           </span></div>
       </div>
@@ -142,6 +143,7 @@
       <select id="filterCluster" data-scope="cluster" aria-label="Phạm vi: cluster"><option value="all">Tất cả cluster</option></select>
       <select id="filterHost" data-scope="host" aria-label="Phạm vi: host"><option value="all">Tất cả host</option></select>
       <button class="btn btn-secondary btn-sm owner-scope-btn" id="ownerScopeBtn" type="button" data-scope="owner" title="Lọc theo hệ thống / owner / phòng ban / dự án"><i data-lucide="users"></i><span id="ownerScopeBtnText">Owner</span></button>
+      <button class="btn btn-ghost btn-sm hidden" id="btnScopeClear" type="button">Bỏ lọc</button>
       <span class="pill na" id="dataFootprint" data-scope="footprint">Hosts: 0 | VMs: 0</span>
     </div>
     </div>

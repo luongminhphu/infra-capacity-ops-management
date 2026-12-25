@@ -69,8 +69,8 @@ function infraTabFilters() {
 /* Deep links from the inbox / alerts (once per hash): ?alarm=vc|key · ?ds=vc|key · ?vm= · ?host= · ?array= · ?q= (search) · ?issues=1 (chỉ mục cần xử lý). Filters are written back with infraSyncUrl. */
 function infraTakeQuery() {
   const raw = location.hash.split('?')[1] || '';
-  if (!raw || infraState.lastQuery === location.hash) return null;
-  infraState.lastQuery = location.hash;
+  if (!raw || infraState.lastQuery === uiPageHash()) return null;
+  infraState.lastQuery = uiPageHash();
   const q = new URLSearchParams(raw);
   const t = { alarm: q.get('alarm'), ds: q.get('ds'), snap: q.get('snap'), hsel: q.get('hsel'), vm: q.get('vm'), host: q.get('host'), array: q.get('array') };
   if (q.get('q')) infraState.q = q.get('q');
@@ -84,7 +84,7 @@ function infraTakeQuery() {
 function infraSyncUrl() {
   uiSetHashParams({ q: infraState.q.trim(), issues: infraState.onlyIssues ? '1' : '', vm: '', host: '', array: '' });
   uiSelHash(Object.fromEntries(Object.entries(INFRA_SEL_PARAM).map(([sub, p]) => [p, infraState.sub === sub ? infraState.sel[sub] : ''])));
-  infraState.lastQuery = location.hash;      // our own write is not a new deep link
+  infraState.lastQuery = uiPageHash();      // our own write is not a new deep link
 }
 
 function infraOpenTarget(t) {
@@ -590,7 +590,7 @@ async function infraSelect(sub, key, open, focus) {
   infraState.sel[sub] = key;
   uiListSelect('#infraList', 'infra', key, focus);
   uiSelHash({ [INFRA_SEL_PARAM[sub]]: key }, open);
-  infraState.lastQuery = location.hash;      // our own write is not a new deep link
+  infraState.lastQuery = uiPageHash();      // our own write is not a new deep link
   const box = $('#infraDetail');
   if (!box) return;
   const [vc, k] = infraSplit(key), rows = infraState.data[sub] || [];

@@ -174,10 +174,42 @@ function bindPdfFindingFilterDropdown() {
 
 /* ---------- vCenter scope of the top bar: remembered per user; "Chỉ dữ liệu import" only where imported rows are read ---------- */
 function scopeApplyPrefs() {
-  const v = uiPref('vcenterScope'), sel = $('#vcenterSelect');
+  const link = scopeFromUrl(), v = link ? link.svc || 'all' : uiPref('vcenterScope'), sel = $('#vcenterSelect');      // a shared link wins for this visit; the remembered scope stays as it was
+  if (link) appState.filters = { cluster: link.scl || 'all', host: link.sh || 'all' };
   // a placeholder option: refreshVcenterList (app.js) keeps the current value when the real list still has it
   if (v && sel) sel.innerHTML = `<option value="${esc(v)}" selected>${esc(v)}</option>`;
 }
+/* The scope lives in the address of every page that reads it (svc / scl / sh: names no page uses for its own filters), so a reload, Back or a shared
+   link shows the same numbers. The owner filter is personal and is not in the link; its own bar says when it is on. */
+const SCOPE_URL = { svc: 'vcenter', scl: 'cluster', sh: 'host' };
+function scopeFromUrl() {
+  const p = uiHashParams(), v = Object.fromEntries(Object.keys(SCOPE_URL).map(k => [k, p.get(k) || '']));
+  return v.svc || v.scl || v.sh ? v : null;
+}
+const scopeNow = () => ({ svc: currentVcenterFilter === 'all' ? '' : currentVcenterFilter, scl: appState.filters.cluster === 'all' ? '' : appState.filters.cluster, sh: appState.filters.host === 'all' ? '' : appState.filters.host });
+const scopePageHas = (kind) => ((NAV_ITEMS[activeNavId] || {}).scope || []).includes(kind);
+const scopeActive = () => Object.entries(scopeNow()).some(([k, v]) => v && scopePageHas(SCOPE_URL[k]));
+function scopeWriteUrl() {
+  if (!appState.reportTimestamp) return;      // nothing loaded yet: the address still holds what to open
+  const now = scopeNow();
+  uiSetHashParams(Object.fromEntries(Object.entries(now).map(([k, v]) => [k, scopePageHas(SCOPE_URL[k]) ? v : ''])));
+  Object.entries({ svc: '#vcenterSelect', scl: '#filterCluster', sh: '#filterHost' }).forEach(([k, s]) => $(s)?.classList.toggle('is-set', !!now[k]));
+  $('#btnScopeClear')?.classList.toggle('hidden', !scopeActive());
+}
+function scopeSet(vc, cluster, host) {
+  const sel = $('#vcenterSelect'), reload = vc !== currentVcenterFilter;
+  if (![...sel.options].some(o => o.value === vc)) { uiToast(`Đường dẫn chọn vCenter “${vc}” nhưng ICO không còn nguồn này: đang hiện mọi vCenter.`); vc = 'all'; }
+  appState.filters = { cluster, host };
+  sel.value = vc;
+  if (reload) { currentVcenterFilter = vc; apiCacheClear(); loadLiveData(); } else refreshAll();
+}
+window.addEventListener('ico:navigated', () => {
+  if (!appState.reportTimestamp) return;
+  const link = scopeFromUrl(), now = scopeNow();
+  if (link && Object.keys(now).some(k => scopePageHas(SCOPE_URL[k]) && link[k] !== now[k])) scopeSet(link.svc || 'all', link.scl || 'all', link.sh || 'all');
+  else scopeWriteUrl();
+});
+document.addEventListener('click', (e) => { if (e.target.closest('#btnScopeClear')) { uiSetPref('vcenterScope', 'all'); scopeSet('all', 'all', 'all'); $('#vcenterSelect').focus(); } });
 const SCOPE_NO_IMPORT = /^#\/(health|capacity\/contention)\b/;
 document.addEventListener('change', (e) => { if (e.target.id === 'vcenterSelect') uiSetPref('vcenterScope', e.target.value); });
 window.addEventListener('ico:navigated', () => {

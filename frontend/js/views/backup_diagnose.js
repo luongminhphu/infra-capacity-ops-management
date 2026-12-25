@@ -110,7 +110,7 @@ function bkdSetDay(day) {
   const g = bkdState();
   g.day = day;
   uiSetHashParams({ day: day === uiTodayVn() ? '' : day });      // the day lives in the hash like the other filters (reload / shared link keep it)
-  g.lastHash = location.hash;
+  g.lastHash = uiPageHash();
   renderBackupBody();
 }
 
@@ -176,8 +176,8 @@ function bkdToolbar(g) {
 
 function bkDiagnose() {
   const g = bkdState();
-  if (g.lastHash !== location.hash) {      // a link, reload or pasted URL: take the day and the client from the hash
-    g.lastHash = location.hash;
+  if (g.lastHash !== uiPageHash()) {      // a link, reload or pasted URL: take the day and the client from the hash
+    g.lastHash = uiPageHash();
     g.client = uiHashParams().get('client') || '';
     const q = uiHashParams().get('day');
     if (/^\d{4}-\d\d-\d\d$/.test(q || '') && q !== g.day && q >= uiTodayVn(-BKD_MAX_DAYS) && q <= uiTodayVn()) { bkdReset(); g.day = q; }

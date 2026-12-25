@@ -611,18 +611,20 @@ function populateFilterSelects() {
 
   const prevCluster = appState.filters.cluster;
   clusterSel.innerHTML = `<option value="all">Tất cả cluster</option>` + clusters.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
-  appState.filters.cluster = clusters.includes(prevCluster) ? prevCluster : 'all';
+  appState.filters.cluster = clusters.includes(prevCluster) || !appState.reportTimestamp ? prevCluster : 'all';      // before the first load every name is unknown
+  if (prevCluster !== appState.filters.cluster) uiToast(`Phạm vi này không có cluster “${prevCluster}”: đang hiện mọi cluster.`);
   clusterSel.value = appState.filters.cluster;
 
   const hosts = getHostList(appState.filters.cluster);
   const prevHost = appState.filters.host;
   hostSel.innerHTML = `<option value="all">Tất cả host</option>` + hosts.map(h => `<option value="${esc(h)}">${esc(h)}</option>`).join('');
-  appState.filters.host = hosts.includes(prevHost) ? prevHost : 'all';
+  appState.filters.host = hosts.includes(prevHost) || !appState.reportTimestamp ? prevHost : 'all';
   hostSel.value = appState.filters.host;
 
   $('#dataFootprint').textContent = `${fmtInt(getFilteredHosts().length)} host · ${fmtInt(getFilteredVms().length)} VM`;      // same scope as the page
 
   if (typeof populatePdfScopeFilter === 'function') populatePdfScopeFilter();
+  if (typeof scopeWriteUrl === 'function') scopeWriteUrl();
 }
 
 function syncViewSections() {

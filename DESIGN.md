@@ -38,10 +38,10 @@ colors:
 typography:
   verdict:
     fontFamily: "Inter Variable, Inter, Noto Sans, system-ui, sans-serif"
-    fontSize: "28px"
+    fontSize: "20px"
     fontWeight: 600
-    lineHeight: 1.25
-    letterSpacing: "-0.015em"
+    lineHeight: 1.35
+    letterSpacing: "-0.01em"
   headline:
     fontFamily: "Inter Variable, Inter, Noto Sans, system-ui, sans-serif"
     fontSize: "20px"

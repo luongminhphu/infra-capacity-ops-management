@@ -56,6 +56,8 @@ def _clean_prefs(data: Dict[str, Any]) -> Dict[str, Any]:
         out["recentEntity"] = _clean_recent_entity(data["recentEntity"])
     if isinstance(data.get("pinnedPages"), str):                # pages pinned to the top of the menu: JSON list of page ids
         out["pinnedPages"] = _clean_pinned_pages(data["pinnedPages"])
+    if isinstance(data.get("savedViews"), str):                 # pages kept with their filters: JSON list of {name, hash}
+        out["savedViews"] = _clean_saved_views(data["savedViews"])
     if isinstance(data.get("dcPasteCols"), str):                # column order of the last pasted device row (DD): JSON list of field names
         cols = _json_list(data["dcPasteCols"], 1500)[:60]
         out["dcPasteCols"] = json.dumps([c if isinstance(c, str) and c in DC_COLUMNS else "" for c in cols]) if cols else ""
@@ -124,6 +126,17 @@ def _clean_recent_entity(raw: str) -> str:
 def _clean_pinned_pages(raw: str) -> str:
     clean = list(dict.fromkeys(x for x in _json_list(raw, 1000) if isinstance(x, str) and _PAGE_ID.fullmatch(x)))
     return json.dumps(clean[:PINNED_PAGES_MAX]) if clean else ""
+
+
+SAVED_VIEWS_MAX = 8
+_VIEW_HASH = re.compile(r"#/[a-z0-9/-]{1,60}\?[^\s<>\"'`]{1,200}")
+
+
+def _clean_saved_views(raw: str) -> str:
+    """Only addresses inside the app (hash of a page + its query): the hash becomes a link in the menu."""
+    clean = [{"name": x["name"].strip()[:60], "hash": x["hash"]} for x in _json_list(raw, 3000)
+             if isinstance(x, dict) and isinstance(x.get("name"), str) and x["name"].strip() and isinstance(x.get("hash"), str) and _VIEW_HASH.fullmatch(x["hash"])]
+    return json.dumps(clean[:SAVED_VIEWS_MAX], ensure_ascii=False) if clean else ""
 
 
 OWNER_SCOPE_KEYS = ("systems", "owners", "departments", "projects", "criticality")

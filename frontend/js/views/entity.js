@@ -994,7 +994,8 @@ const PAL_RECENT_PAGE = { opex: 'spend-opex', capex: 'spend-capex', contract: 's
 const RECENT_SPEND_MAX = 8;       // = routers/home.py RECENT_SPEND_MAX
 const recentSpendList = () => uiPrefList('recentSpend').slice(0, RECENT_SPEND_MAX);
 /* Empty box: pinned pages, then the last objects and spend records opened. */
-const palPinned = () => pinnedPages().map(id => ({ type: 'page', sec: 'Đã ghim', label: pageName(id), sub: '', page: id }));
+const palPinned = () => [...pinnedPages().map(id => ({ type: 'page', sec: 'Đã ghim', label: pageName(id), sub: '', page: id })),
+  ...savedViews().map(v => { const [path, query] = v.hash.slice(2).split('?'); return { type: 'page', sec: 'Bộ lọc đã lưu', label: v.name, sub: pageName(PATH_PAGE[path]), page: PATH_PAGE[path], query }; })];
 const palRecentEntities = () => uiPrefList('recentEntity').slice(0, 6).filter(x => x && x.name)
   .map(x => ({ type: x.kind, sec: 'Vừa mở', label: x.name, sub: x.sub, entity: { type: x.type, name: x.name, vcenterKey: x.vc, id: x.id } }));
 function palRecent() {

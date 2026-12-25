@@ -745,8 +745,8 @@ function capSyncUrl() {
 let capLastQuery = '';
 function renderInventoryView() {
   const q = uiHashParams().get('q');     // ?q= seeds both search boxes once per hash (deep links); no q = unchanged
-  if (q && capLastQuery !== location.hash) {
-    capLastQuery = location.hash;
+  if (q && capLastQuery !== uiPageHash()) {
+    capLastQuery = uiPageHash();
     appState.hostTableSearch = appState.vmTableSearch = q;
     $('#hostSearch').value = $('#vmSearch').value = q;
   }

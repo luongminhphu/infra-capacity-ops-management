@@ -1964,7 +1964,10 @@ label.field:has(:required)>span:first-of-type::after,.field:has(:required)>label
 .nav-pins .nav-sub-label{padding-top:var(--space-1);}
 .nav-pin span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 @media (max-width:1023px){.nav-pins{display:none;}}
-@media (max-width:640px){#btnPin{display:none;}}
+@media (max-width:640px){#btnPin,#btnSaveView{display:none;}}
+.nav-saved{display:flex;align-items:center;}
+.nav-saved .nav-pin{flex:1;min-width:0;}
+.nav-saved .btn{padding:var(--space-1);color:var(--text-tertiary);}
 
 /* Ctrl K: groups with a label; pages and actions need no type column */
 .pal-sec{padding:var(--space-3) var(--space-2) var(--space-1);font-size:var(--fs-caption);font-weight:600;color:var(--text-secondary);}
@@ -2666,3 +2669,27 @@ details.lic-editor[open] > summary{margin-bottom:var(--space-3);}
   .ret-table.table-stack td[data-label="Dọn gần nhất"],.ret-table.table-stack tr:not([data-changed])>td[data-ret-will],.ret-table td:first-child .muted-sub{display:none;}
 }
 /* end UI10-9 */
+
+/* UI11: shared marks (sort glyph at rest, failure box title, active scope) */
+.data-table th:not(.sorted,.sorted-asc,[aria-sort="ascending"],[aria-sort="descending"]) .th-sort::after{content:"↕";font-size:10px;color:var(--text-secondary);}
+.ui-confirm-title{margin:0 0 var(--space-2);}
+.topbar-scope select.is-set{border-color:var(--text-brand);background-color:var(--row-hover);font-weight:var(--fw-semibold);}
+/* UI11 part blocks: one per part of the app, each task writes only inside its own */
+/* UI11-P1 */
+/* /UI11-P1 */
+/* UI11-P2 */
+/* /UI11-P2 */
+/* UI11-P3 */
+/* /UI11-P3 */
+/* UI11-P4 */
+/* /UI11-P4 */
+/* UI11-P5 */
+/* /UI11-P5 */
+/* UI11-P6 */
+/* /UI11-P6 */
+/* UI11-P7 */
+/* /UI11-P7 */
+/* UI11-P8 */
+/* /UI11-P8 */
+/* UI11-P9 */
+/* /UI11-P9 */

@@ -506,7 +506,7 @@ function bkClientSelect(name, focus) {
   $('#bkClientDetail').innerHTML = bkClientDetail(i >= 0 ? { ...all[i], _i: i } : null);
   refreshIcons();
   uiSelHash({ sel: name, client: '' }, !focus);
-  st.lastQuery = location.hash;      // our own write is not a new deep link (as bkSyncUrl)
+  st.lastQuery = uiPageHash();      // our own write is not a new deep link (as bkSyncUrl)
   if (focus) list.focus();
   else if (uiSheetMode()) uiSheet(list.closest('.hm-split'), true);
 }
@@ -751,7 +751,7 @@ const BK_OFF_URL = [['pol', 'sel', []], ['pool', 'pools', []], ['nas', 'nasTB', 
 function bkOffSyncUrl() {
   const o = bkState().off;
   uiSetHashParams(Object.fromEntries(BK_OFF_URL.map(([k, f, d]) => [k, Array.isArray(d) ? o[f].join(',') : o[f] === d ? '' : o[f]])));
-  bkState().lastQuery = location.hash;
+  bkState().lastQuery = uiPageHash();
 }
 
 async function bkOffLoad() {
@@ -1371,15 +1371,15 @@ function bkSyncUrl(st) {
   if (!BK_SERVER_TABS.includes(st.sub)) return;
   uiSetHashParams({ client: '', server: st.server === 'all' ? '' : st.server, days: BK_PERIOD_TABS.includes(st.sub) && st.days !== 7 ? String(st.days) : '',
     ...Object.fromEntries(m.map(([k, g, f, d]) => [k, st[g][f] === d ? '' : st[g][f]])) });
-  st.lastQuery = location.hash;      // our own write is not a new deep link
+  st.lastQuery = uiPageHash();      // our own write is not a new deep link
 }
 
 /* Deep links from the inbox (once per hash): ?client=<name> selects the client, ?q= searches every job (all outcomes);
    the filters of BK_URL (?status= ?cq= ?state= ?vc= ?cl= ?outcome= ?category=) restore the tab's filters. */
 function bkTakeQuery(st) {
   const raw = location.hash.split('?')[1] || '';
-  if (!raw || st.lastQuery === location.hash) return;
-  st.lastQuery = location.hash;
+  if (!raw || st.lastQuery === uiPageHash()) return;
+  st.lastQuery = uiPageHash();
   const q = new URLSearchParams(raw);
   st.server = q.get('server') || 'all';      // the URL leaves “all” out (bkSyncUrl)
   bkKnownServer(st);
