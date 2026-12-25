@@ -340,7 +340,7 @@ def build_budget_report(db: Session, filters: Dict[str, Any], cfg: SpendSettings
     ex = execution.for_report(db, rows, filters["fiscalYears"], cfg.fiscal_start_month,
                               item_scope=not (filters["categoryIds"] or filters["vendorIds"]
                                               or filters["amountMin"] is not None or filters["amountMax"] is not None),
-                              with_cashflow=cashflow)
+                              with_cashflow=cashflow, today=today)
     if ex["itemScope"]:       # one source per year for the page, the PDF and the Excel
         done = {e["fiscalYear"]: e for e in ex["byYear"]}
         for y in years:

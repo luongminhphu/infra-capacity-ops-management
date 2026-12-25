@@ -314,6 +314,7 @@ def analyze(jobs: List[Dict[str, Any]], policies: List[Dict[str, Any]], storage:
 
     # -- daily trend (backup nights: a job before the cut-off hour belongs to the previous night)
     daily_map: Dict[str, Dict[str, float]] = {}
+    night_groups: Dict[str, Counter] = defaultdict(Counter)      # failed jobs of a night by failure group
     today_night = bs.backup_day(now, cutoff)
     for d in range(days - 1, -1, -1):
         key = (today_night - dt.timedelta(days=d)).isoformat()
@@ -323,9 +324,12 @@ def analyze(jobs: List[Dict[str, Any]], policies: List[Dict[str, Any]], storage:
         if k in daily_map:
             o = sc.outcome(j["status"])
             daily_map[k][o] += 1
-            if o != "failed":
+            if o == "failed":
+                night_groups[k][sc.group_of(j["status"])] += 1
+            else:
                 daily_map[k]["tb"] += _tb(j["kbytes"])
-    daily = [{"date": k, **{kk: (round(v, 2) if kk == "tb" else int(v)) for kk, v in d.items()}} for k, d in daily_map.items()]
+    daily = [{"date": k, **{kk: (round(v, 2) if kk == "tb" else int(v)) for kk, v in d.items()},
+              "byGroup": dict(night_groups[k])} for k, d in daily_map.items()]
 
     # -- failure causes ------------------------------------------------------
     failed = [j for j in done if (j["status"] or 0) > 1]

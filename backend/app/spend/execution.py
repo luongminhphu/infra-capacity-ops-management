@@ -5,6 +5,7 @@ One source of numbers for the Opex and Capex details, the contracts list and the
 - scheduled = Σ amount of every instalment of every contract of the line (the payment schedule, after VAT);
 - paid      = Σ paid_amount (else amount) of the instalments marked paid.
 Contracts carry no value of their own, so "scheduled" is the payment schedule, not a signed price."""
+import datetime as dt
 from collections import defaultdict
 from decimal import Decimal
 from typing import Any, Dict, Iterable, Optional, Tuple
@@ -105,11 +106,12 @@ def by_line(db: Session, opex_ids: Iterable[int] = (), capex_ids: Iterable[int] 
     return {k: _judge(e) for k, e in out.items()}
 
 
-def cashflow(db: Session, ids: Dict[Tuple[str, int], str], t: Dict[str, Any], years: Iterable[int], start_month: int) -> Dict[str, Any]:
+def cashflow(db: Session, ids: Dict[Tuple[str, int], str], t: Dict[str, Any], years: Iterable[int], start_month: int,
+             today: Optional[dt.date] = None) -> Dict[str, Any]:
     """Instalments of the same lines as `for_report` (`t` = their `totals`), by month (quarter past 24 months): paid (paid_at,
     paid amount) and still to pay (due_date, instalment amount) split by whether the contract is signed (Contract.status ==
     "signed", as `by_line`). The axis runs without gaps from the first to the last fiscal year of the filter. Outside it:
-    "before" / "after"; no date: "none"."""
+    "before" / "after"; no date: "none". `current` = the column holding today."""
     years = sorted(set(years))
     months = fiscal.month_span(fiscal.fiscal_range(years[0], start_month)[0], fiscal.fiscal_range(years[-1], start_month)[1])
     quarterly = len(months) > 24
@@ -119,6 +121,11 @@ def cashflow(db: Session, ids: Dict[Tuple[str, int], str], t: Dict[str, Any], ye
         cols.setdefault(key, {"key": key, "label": label})
     order = [{"key": "before", "label": "Trước"}, *cols.values(), {"key": "after", "label": "Sau"}, {"key": "none", "label": "Chưa có hạn"}]
     out = {c["key"]: {**c, "paid": 0, "dueSigned": 0, "dueUnsigned": 0} for c in order}
+
+    def column(d: dt.date) -> str:
+        key = fiscal.period_label(d, start_month, quarterly)[0]
+        return key if key in cols else "before" if d < months[0] else "after"
+
     opex = {i for k, i in ids if k == "opex"}
     capex = {i for k, i in ids if k == "capex"}
     if opex or capex:
@@ -127,25 +134,19 @@ def cashflow(db: Session, ids: Dict[Tuple[str, int], str], t: Dict[str, Any], ye
              .filter(Contract.opex_id.in_(opex or {0}) | Contract.capex_project_id.in_(capex or {0})))
         for pstatus, due, paid_at, amount, paid, cstatus in q:
             d = paid_at if pstatus == "paid" else due
-            if d is None:
-                key = "none"
-            else:
-                key = fiscal.period_label(d, start_month, quarterly)[0]
-                if key not in out:
-                    key = "before" if d < months[0] else "after"
-            c = out[key]
+            c = out["none" if d is None else column(d)]
             if pstatus == "paid":
                 c["paid"] += int(paid)
             else:
                 c["dueSigned" if cstatus == "signed" else "dueUnsigned"] += int(amount)
-    return {"granularity": "quarter" if quarterly else "month", "columns": [out[c["key"]] for c in order],
+    return {"granularity": "quarter" if quarterly else "month", "columns": [out[c["key"]] for c in order], "current": column(today or fiscal.today_vn()),
             "coverage": {"itemsWithSchedule": t["withSchedule"], "items": t["items"],
                          "scheduled": t["scheduled"], "budget": t["budget"],
                          "pct": round(t["scheduled"] * 100.0 / t["budget"], 1) if t["budget"] else None}}
 
 
 def for_report(db: Session, rows: Iterable[Dict[str, Any]], fiscal_years: Iterable[int] = (), start_month: int = 1,
-               item_scope: bool = True, with_cashflow: bool = True) -> Dict[str, Any]:
+               item_scope: bool = True, with_cashflow: bool = True, today: Optional[dt.date] = None) -> Dict[str, Any]:
     """Execution of the Opex items / Capex projects present in the budget overview rows ({kind, code, fiscalYear}).
     Against their FULL budget (contracts are per item / project, not per filtered Capex item line); a project with
     several rows counts once. An Opex item split over fiscal years (row `split`, `yearShares`) spreads its scheduled / paid
@@ -184,7 +185,7 @@ def for_report(db: Session, rows: Iterable[Dict[str, Any]], fiscal_years: Iterab
            "byYear": [{"fiscalYear": y, **{k: v for k, v in totals(es).items() if k in ("budget", "scheduled", "paid")}}
                       for y, es in sorted(by_year.items())]}
     if fiscal_years and with_cashflow:
-        out["cashflow"] = cashflow(db, ids, t, fiscal_years, start_month)
+        out["cashflow"] = cashflow(db, ids, t, fiscal_years, start_month, today)
     return out
 
 

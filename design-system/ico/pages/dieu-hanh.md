@@ -9,4 +9,4 @@
   (critique 23/12/2026: người duyệt phải thấy quyết định trước số liệu nền; BD-1 25/12/2026.)
 - KPI “0 việc” không tô màu xanh cỡ lớn; số 0 dùng mực thường.
 - Khi chưa đủ lịch sử: một dòng giải thích + mốc dự kiến có biểu đồ, không để khối rỗng cao nửa màn hình.
-- Biểu đồ Backup “Kết quả job theo ngày”: tách thành 2 biểu đồ (số job theo kết quả; dung lượng TB) — không hai trục.
+- Trang Backup: chart dẫn là job lỗi mỗi đêm theo nguyên nhân + disk pool; số job theo kết quả và dung lượng TB là 2 biểu đồ riêng trong khối gập, không hai trục.

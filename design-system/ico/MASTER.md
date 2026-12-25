@@ -280,6 +280,9 @@ kiểm: skill `web-layout`.
   ghi “–” + chữ đọc máy. ≤ 640 px: tên + mức dòng trên, dải ô dòng dưới. Nguồn: mẫu chủ sản phẩm duyệt 25/12/2026.
 - **Dải chấm so hai trạng thái** (khi mất 1 host, BD-1): vòng rỗng = trước, chấm đặc = sau, chấm nhỏ xám = từng phần tử; dải 80–100 % và > 100 %.
   Chấm chỉ để nhìn, một điểm focus mỗi dòng mở danh sách. Nguồn: như trên.
+- **Thác nước** (ngân sách, BD-2): cột nổi `[lo, hi]`, cột đầu xám, các bước một sắc theo nấc, cột cuối `--chart-deep`; số trên mọi cột
+  (`uiBarLabels`) nên bỏ trục Y; `dataset.tableData` = số thật cho “Xem bảng”. Nguồn: mẫu chủ sản phẩm duyệt 25/12/2026.
+- **Thanh dùng + vạch ngưỡng** (disk pool, BD-2): `.bk-meter`, một màu series, vạch đứng = ngưỡng, mức luôn bằng pill cạnh thanh. Nguồn: như trên.
 - **“Xem bảng”**: plugin `icoDataTable` (ui.js) dựng bảng thu gọn dưới mọi biểu đồ từ chính dữ liệu biểu đồ. Nguồn:
   `--domain chart` — mọi loại có *A11y Fallback* = bảng dữ liệu (Q8).
 - KPI so với ngưỡng: bullet bar (`--domain chart` “KPI target progress” → bullet chart khi ≥ 3 KPI).

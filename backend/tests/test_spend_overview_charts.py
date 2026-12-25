@@ -75,6 +75,18 @@ def test_cashflow_identities_and_special_columns(flows):
     assert cols["after"]["dueUnsigned"] == 5_000_000
 
 
+def test_cashflow_current_column_follows_the_report_day(flows):
+    r = _report()
+    db = SessionLocal()
+    cur = lambda years, day, start=1: execution.for_report(db, r["rows"], years, start, today=day)["cashflow"]["current"]      # noqa: E731
+    try:
+        assert cur([2026], D(2026, 11, 14)) == "2026-11" and cur([2026, 2027], D(2027, 2, 1), 4) == "2027-02"
+        assert cur([2027], D(2026, 11, 14)) == "before" and cur([2025], D(2026, 11, 14)) == "after"
+        assert cur([2024, 2025, 2026], D(2026, 11, 14)) == "2026-Q4"
+    finally:
+        db.close()
+
+
 def test_cashflow_fiscal_start_month_4(flows):
     r = _report()
     wide = _cols(_ex(r, [2026, 2027], 4)["cashflow"])
