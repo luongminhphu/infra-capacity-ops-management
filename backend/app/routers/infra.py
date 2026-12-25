@@ -70,13 +70,33 @@ def storage_vms(source_key: str, volume: Optional[str] = None, container: Option
     """Not filtered by owner: a volume is shared, and its impact is what is asked for (like Kiểm tra trước thay đổi)."""
     from ..access import can_open
     from ..storage import chain
-    out = chain.affected(db, source_key, container, volume)
+    out = chain.affected(db, source_key, container, volume, with_systems=can_open(user, "owners"))
     if out is None:
         raise HTTPException(404, "Không có mảng hoặc volume này trong lần đọc mới nhất.")
-    if not can_open(user, "owners"):
-        out["systems"] = None
-        for r in out["vms"]:
-            r.update(systemId=None, system=None, criticality=None, criticalityLabel=None)
+    return out
+
+
+@router.get("/infra/storage/path", summary="Sơ đồ đường đi storage: hệ thống → VM → datastore → mảng")
+def storage_path(vcenter: Optional[str] = "all", array: Optional[str] = None, vm: Optional[str] = None, vc: Optional[str] = None, system: Optional[int] = None,
+                 osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """The VMs with a slow disk and where each is slow. vm + vc or system: every path of that VM / system. An array or a VM is shown whole, whatever
+    the owner filter (like the array's VM list and the VM card)."""
+    from .. import data_access
+    from ..access import can_open
+    from ..storage import chain
+    owners = can_open(user, "owners")
+    if system is not None:
+        if not owners:
+            raise HTTPException(403, "Vai trò của bạn không xem được Hệ thống & Owner.")
+        osc = OwnerScope(systems=[str(system)])
+    vms = inventory = data_access.get_latest_combined(db, None)[1]
+    if vm:
+        vms = [v for v in vms if v["vm"] == vm and (v.get("vcenterKey") or "") == (vc or "")]
+    elif not array:
+        vms = osc.filter_vms(db, [v for v in vms if system is not None or vcenter in (None, "", "all") or v.get("vcenterKey") == vcenter])
+    out = chain.path_map(db, vms, inventory, array=array or None, everything=bool(vm) or system is not None, with_systems=owners)
+    if out is None:
+        raise HTTPException(404, "Không có mảng này trong lần đọc mới nhất.")
     return out
 
 

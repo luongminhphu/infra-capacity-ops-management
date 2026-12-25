@@ -69,6 +69,7 @@ OLD_PATHS = {
     "health/snapshots": "infra-snap",
     "health/alarms": "infra-alarm",
     "health/storage": "infra-storage",
+    "health/path": "infra-path",
     "health/hosts": "infra-health",
     "health/servers": "hardware",
     "health/endpoint": "infra-endpoint",

@@ -3139,3 +3139,35 @@ i.dp-after{width:14px;height:14px;background:var(--chart-s1);box-shadow:0 0 0 2p
 #infraVolTable th.num{min-width:5rem;}
 #infraVolTable th.num:last-child{min-width:3rem;}
 #infraVolTable .infra-use .bullet,#infraVolTable .infra-use>:first-child{max-width:56px;}
+/* LK-2: Đường đi storage — a table whose cells are the objects, joined by the measured segments */
+.data-table.spath{min-width:860px;border-collapse:separate;border-spacing:0;}
+.table-scroll:has(>.spath){max-height:none;}
+.data-table.spath td{height:auto;padding:var(--space-2);white-space:normal;overflow-wrap:anywhere;vertical-align:middle;}
+.data-table.spath tbody tr:hover td{background:none;}
+.data-table.spath tr.is-on>.spath-vm,.data-table.spath tr.is-on>.spath-seg{background:var(--brand-tint);}
+.spath .spath-obj{border-inline:1px solid var(--border-subtle);}
+.spath .link-btn{min-height:24px;text-align:left;font-weight:600;overflow-wrap:anywhere;}
+.spath-seg{min-width:92px;font-variant-numeric:tabular-nums;}
+.data-table.spath td.spath-seg,.data-table.spath th.spath-segh{text-align:center;}
+.spath-seg b{display:block;font-weight:500;padding-bottom:var(--space-1);border-bottom:2px solid var(--border-strong);}
+.spath-seg.is-open b{border-bottom-style:dashed;color:var(--text-secondary);}
+.spath-seg.is-hot b{font-weight:700;color:var(--status-bad);border-bottom:5px solid var(--status-bad);}
+.spath-seg>span:last-child:not(:first-child){display:block;padding-top:var(--space-1);font-size:var(--fs-caption);}
+.spath-seg.is-hot>span:last-child{color:var(--status-bad);font-weight:600;}
+.spath-lv{display:block;margin-top:var(--space-1);}
+.spath-detail{margin-top:var(--space-4);padding-top:var(--space-4);border-top:1px solid var(--border-subtle);}
+.spath-why{display:grid;gap:var(--space-4) var(--space-5);grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));margin:var(--space-3) 0 0;}
+.spath-why dt{font-size:var(--fs-caption);font-weight:600;color:var(--text-secondary);}
+.spath-why dd{margin:var(--space-1) 0 0;overflow-wrap:anywhere;}
+.spath-narrow{display:none;margin-top:var(--space-3);}
+.spath-narrow select{width:100%;}
+.spath-col{list-style:none;margin:0;padding:0;}
+.spath-node{padding:var(--space-3);border:1px solid var(--border-subtle);border-radius:var(--radius-md);overflow-wrap:anywhere;}
+.spath .mono,.spath-node .mono{display:block;}
+.spath-node+.spath-node{margin-top:var(--space-2);}
+.spath-col .spath-seg{display:flex;flex-wrap:wrap;gap:0 var(--space-2);align-items:baseline;margin-left:var(--space-5);padding:var(--space-3);border-left:2px solid var(--border-strong);}
+.spath-col .spath-seg b{border:0;padding:0;}
+.spath-col .spath-seg.is-open{border-left-style:dashed;}
+.spath-col .spath-seg.is-hot{border-left:5px solid var(--status-bad);}
+.spath-col .spath-seg>span:last-child:not(:first-child){padding:0;}
+@media (max-width:1279px){.spath-wide{display:none;}.spath-narrow{display:block;}}

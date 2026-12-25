@@ -106,21 +106,28 @@ def _memory(c: Dict[str, Any], out) -> None:
         out("ram", bool(squeezed), "; ".join(evidence), text[0].upper() + text[1:] + ".", ramAfter=after, limited=limited or None)
 
 
+def storage_actions(hop: Optional[Dict[str, Any]]) -> str:
+    """What to check first for one datastore of a VM with a slow disk (a hop of storage/chain.py; None = no figure per LUN)."""
+    if hop is None or hop["deviceMs"] is None:
+        return "Kiểm tra tải của mảng, đường SAN / NFS và hàng đợi của host."
+    acts = []
+    if hop["queueMs"] >= R.QUEUE_MS:
+        acts.append("Lệnh chờ trong host: kiểm tra queue depth, số VM trên LUN và số đường đi")
+    if hop["deviceMs"] >= R.LATENCY[0]:
+        acts.append({"array": "Chậm tại mảng: kiểm tra tải của volume và của mảng",
+                     "qos": "Mảng đang giới hạn QoS của volume: xem lại hạn mức QoS",
+                     "path": "Chậm giữa host và mảng: kiểm tra cổng và đường kết nối, mảng xử lý không chậm",
+                     **({"unclear": "Chưa tách được mảng hay đường kết nối: đọc lại số đo của mảng khi VM đang chậm, xem cả cổng và đường nối"} if hop["arrayMs"] is not None else {}),
+                     }.get(hop["at"], "Mảng hoặc đường SAN trả lời chậm: kiểm tra tải của mảng, cổng và switch SAN"))
+    return ". ".join(acts or ["Các LUN đo được của VM không chậm khi tính trung bình cả host: chưa tách được đoạn chậm, xem lại ở lần đo sau"]) + "."
+
+
 def _storage(c: Dict[str, Any], out) -> None:
     ms, hops = (c.get("row") or {}).get("latencyMs"), c.get("hops") or []
     if ms is None or ms < R.LATENCY[0]:
         return
     hop = next((h for h in hops if h["deviceMs"] is not None), None)          # storage/chain.py sorts the slowest first
     device, kernel = (hop["deviceMs"], hop["queueMs"]) if hop else (0.0, 0.0)
-    acts = []
-    if kernel >= R.QUEUE_MS:
-        acts.append("Lệnh chờ trong host: kiểm tra queue depth, số VM trên LUN và số đường đi")
-    if device >= R.LATENCY[0]:
-        acts.append({"array": "Chậm tại mảng: kiểm tra tải của volume và của mảng",
-                     "qos": "Mảng đang giới hạn QoS của volume: xem lại hạn mức QoS",
-                     "path": "Chậm giữa host và mảng: kiểm tra cổng và đường kết nối, mảng xử lý không chậm",
-                     **({"unclear": "Chưa tách được mảng hay đường kết nối: đọc lại số đo của mảng khi VM đang chậm, xem cả cổng và đường nối"} if hop["arrayMs"] is not None else {}),
-                     }.get(hop["at"], "Mảng hoặc đường SAN trả lời chậm: kiểm tra tải của mảng, cổng và switch SAN"))
     evidence = f"Độ trễ disk {vn_num(ms, 1)} ms"
     if hop:
         evidence += f"; LUN của {hop['datastore']}: thiết bị {vn_num(device, 1)} ms, hàng đợi host {vn_num(kernel, 1)} ms"
@@ -128,8 +135,7 @@ def _storage(c: Dict[str, Any], out) -> None:
             evidence += f"; mảng {hop['arrayName']} đo {vn_num(hop['arrayMs'], 1)} ms"
     else:
         evidence += "; không có số đo theo LUN nên chưa tách được host hay mảng"
-    out("storage", True, evidence, ". ".join(acts or ["Các LUN đo được của VM không chậm khi tính trung bình cả host: chưa tách được đoạn chậm, xem lại ở lần đo sau" if hop
-                                                      else "Kiểm tra tải của mảng, đường SAN / NFS và hàng đợi của host"]) + ".")
+    out("storage", True, evidence, storage_actions(hop))
 
 
 def causes(c: Dict[str, Any]) -> List[Dict[str, Any]]:
