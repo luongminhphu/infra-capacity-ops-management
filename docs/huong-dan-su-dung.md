@@ -144,6 +144,14 @@ Việc làm mỗi tuần:
 
 **Nhật ký thay đổi**: ai làm gì trên vCenter, khi nào (tạo / xoá VM, đổi cấu hình, HA restart…). Dùng để tìm nguyên nhân khi có sự cố.
 
+**Kiểm tra trước thay đổi**: (1) chọn một hoặc nhiều host, cluster hay datastore; (2) chọn khung giờ; (3) đọc kết luận và danh sách VM bị ảnh hưởng (kèm IP, owner); (4) soạn email báo owner. Sửa mục tiêu hoặc giờ thì phải kiểm tra lại.
+
+**Bảo trì**: khai cửa sổ trước khi làm để ICO không gửi cảnh báo và không tính vào SLA. Việc lặp lại thì tạo cả chuỗi một lần.
+
+**SLA**: cột *Có dữ liệu* cho biết ICO đã ghi được bao nhiêu ngày trong tháng; ít ngày thì con số chưa nói lên nhiều.
+
+**Kế hoạch nâng cấp**: (1) lập đợt từ danh sách host cần nâng; (2) *Kiểm tra trước đợt*; (3) mở cửa sổ bảo trì; (4) đánh dấu từng host khi xong. ICO chỉ lập lịch và theo dõi, không tự nâng cấp.
+
 ## Bảo mật & tuân thủ
 
 **Agent tiêu chuẩn**: ma trận VM × agent tiêu chuẩn (HSOC / Elastic, Sophos, Patch Mgmt, SDP), mẫu số là VM đang bật trên vCenter / Proxmox / Nutanix.
@@ -413,9 +421,9 @@ Mục đầu tiên của nhóm *Cài đặt* (miền Hệ thống). Chỉ quản
 
 **Bật gửi cảnh báo.**
 
-1. Mở *Cài đặt → Cảnh báo*; chưa có kênh thì bấm *Khai kênh nhận* (ô *Nhận cả cảnh báo vận hành* đã chọn sẵn).
-2. Thêm kênh rồi bấm *Gửi thử*.
-3. Quay lại *Cảnh báo*, chọn nguồn gửi, mức tối thiểu, giờ im lặng và bấm *Lưu quy tắc*.
+1. Mở *Cài đặt → Cảnh báo*; máy chủ SMTP và các kênh nhận nằm ngay trên trang này.
+2. Thêm kênh, tick *Nhận cả cảnh báo vận hành*, rồi bấm *Gửi thử*.
+3. Chọn nguồn gửi, mức tối thiểu, giờ im lặng và bấm *Lưu quy tắc*.
 
 Công tắc áp dụng ngay (Tính năng, bật / tắt nguồn, kênh) có nút *Hoàn tác* ở thông báo góc màn hình.
 
@@ -445,5 +453,6 @@ VM đã gán bằng tay luôn thắng quy tắc.
 Dành cho quản trị viên ICO.
 
 - Thêm người dùng, đổi quyền: tab *Người dùng & quyền*.
+- Người nghỉ việc hoặc nghi lộ tài khoản: *Khoá* tài khoản cục bộ ở cùng tab. Link mời gửi nhầm: *Huỷ link mời*.
 - Đăng nhập bằng tài khoản công ty (SSO) hoặc passkey: tab *Đăng nhập & bảo mật*.
 - Đổi logo trên báo cáo PDF: tab *Thương hiệu*.
