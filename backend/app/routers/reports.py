@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from .. import capacity, data_access, history, planning, report_pdf, report_planning
 from ..config import get_settings
 from ..database import get_db
-from ..models import ReportLogo, User
+from ..models import User
 from ..features import ensure_feature, require_feature
 from ..security import get_current_user
 
@@ -89,8 +89,7 @@ def export_pdf(
         requested = {t.strip() for t in types.split(",") if t.strip()}
         include_types = [t for t in report_pdf.ALL_FINDING_TYPES if t in requested]
 
-    logo_row = db.query(ReportLogo).filter(ReportLogo.id == 1).first()
-    logo_data_url = f"data:{logo_row.mime_type};base64,{logo_row.data_base64}" if logo_row else None
+    logo_data_url = data_access.logo_data_url(db)
 
     # Snapshot history is always per cluster (one cluster = one project team)
     # and follows the same cluster scope as the rest of the report. Host

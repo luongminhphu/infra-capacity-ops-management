@@ -11,9 +11,7 @@ data lives on a dedicated "Dữ liệu biểu đồ" sheet.
 
 Pure openpyxl (+ Pillow for the logo, already a WeasyPrint dependency).
 """
-import base64
 import datetime as dt
-import io
 from typing import Any, Dict, List, Optional
 
 from openpyxl import Workbook
@@ -30,34 +28,8 @@ from .report_view import customer_view
 
 from .shared.text import vn_g, vn_num
 from .excel_style import (  # noqa: E402  (shared Excel look; names kept for this module)
-    AMBER, BLUE, CRIT, CRIT_BG, FAINT, INK, LINE, MONEY, MUTED, NAVY, NUM, NUM1, OK, OK_BG, READY, SERIES, SEV, SURFACE2, TEAL, WARN, _fill, _fit_heights, _font, _gb, _money_short, _print_setup, _r, _section, _sheet_title, _table, _tile, _widths, _write_rows, thin, Formula, ext_cell,
+    AMBER, BLUE, CRIT, CRIT_BG, FAINT, INK, LINE, MONEY, MUTED, NAVY, NUM, NUM1, OK, OK_BG, READY, SERIES, SEV, SURFACE2, TEAL, WARN, _fill, _fit_heights, _font, _gb, _money_short, _print_setup, _r, _section, _sheet_title, _table, _tile, _widths, _write_rows, thin, Formula, ext_cell, logo_image,
 )
-
-
-def _logo_image(data_url: Optional[str], max_h: int = 46):
-    if not data_url or ";base64," not in data_url:
-        return None
-    mime = data_url[5:data_url.index(";")].lower()
-    if "svg" in mime:
-        return None  # Excel/openpyxl cannot embed SVG
-    try:
-        from openpyxl.drawing.image import Image as XLImage
-        from PIL import Image as PILImage
-        raw = base64.b64decode(data_url.split(",", 1)[1])
-        im = PILImage.open(io.BytesIO(raw))
-        im.load()
-        if im.mode not in ("RGB", "RGBA"):
-            im = im.convert("RGBA")
-        buf = io.BytesIO()
-        im.save(buf, format="PNG")
-        buf.seek(0)
-        x = XLImage(buf)
-        ratio = max_h / float(x.height or max_h)
-        x.height = max_h
-        x.width = int((x.width or max_h) * ratio)
-        return x
-    except Exception:  # noqa: BLE001 — a bad logo must never break the export
-        return None
 
 
 # ---------------------------------------------------------------------------
@@ -105,7 +77,7 @@ def _dashboard(wb, result, payload_meta, data_ws, refs) -> None:
     ws.row_dimensions[1].height = 20
     ws.row_dimensions[2].height = 32
     ws.row_dimensions[3].height = 20
-    logo = _logo_image(payload_meta.get("logoDataUrl"))
+    logo = logo_image(payload_meta.get("logoDataUrl"))
     if logo is not None:
         # white plate behind the logo so any logo colour stays legible
         ws.merge_cells("N1:P3")
