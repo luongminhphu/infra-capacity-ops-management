@@ -3,6 +3,8 @@ import datetime as dt
 import re
 from typing import Any, Dict, Optional
 
+from ..shared.levels import LEVEL_TEXT
+
 
 FACES = ("front", "rear", "full")
 FEED_NAMES = ("A", "B")
@@ -60,7 +62,6 @@ def rack_why(errors: list, measures: list) -> str:
 
 def overall(d: Dict[str, Any]) -> tuple:
     """(tone, word) of the whole report: the worst rack, but never "AN TOÀN" while a rack lacks data (D6)."""
-    from ..shared.levels import LEVEL_TEXT
     if d["worst"] == "ok" and any(r["gap"] for r in d["racks"]):
         return "na", NO_DATA_TEXT
     return d["worst"], LEVEL_TEXT[d["worst"]]

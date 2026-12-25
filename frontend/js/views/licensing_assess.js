@@ -274,8 +274,7 @@ function licEntDialog(id) {
     } catch (err) { if (!uiFieldError(box, err)) uiSetStatus('#spDialogMsg', err.message, 'error'); return; } finally { btn.disabled = false; }
     uiMarkClean(); $('#spDialog').close();
     await licLoad(true); renderLicBody();
-    const h = $('#licBody .verdict h2');
-    if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); h.scrollIntoView({ block: 'nearest' }); }
+    uiFocusDetail('#licBody .verdict h2');
     const name = st.entMeta.products[payload.product];
     uiToast(kind === 'none' ? `Đã ghi nhận chưa có license ${name} và tính lại đánh giá` : `Đã lưu quyền sử dụng ${name} và tính lại đánh giá`);
   };

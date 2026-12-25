@@ -301,9 +301,9 @@ def inbox_items(db: Session, now: Optional[dt.datetime] = None) -> List[Dict[str
         vm = matches_.get((al[0].source_key, al[0].endpoint_id or ""), PENDING)["vm"]
         host = al[0].hostname or ep
         live = [a for a, l in zip(al, lv) if l == "crit" and not is_blocked(a)]
-        # threat: how the home page ranks it (display only, not part of any key)
-        out.append({"threat": "malware" if any(is_malware(a) for a in live) else "open" if live else None, **item("endpoint", worst, _key("ep", ep, worst, len(al)), f"{host}: {len(al)} cảnh báo Sophos trong 7 ngày",
+        out.append(item("endpoint", worst, _key("ep", ep, worst, len(al)), f"{host}: {len(al)} cảnh báo Sophos trong 7 ngày",
                         al[0].description or "", page="infra-endpoint", query=f"q={host}", alert_key=_key("ep", ep),
                         ci={"type": "vm", "key": vm["key"]} if vm else None,
-                        events=[_event(l, a.description or a.type or "", at=to_iso_utc(a.raised_at)) for a, l in zip(al, lv)])})
+                        events=[_event(l, a.description or a.type or "", at=to_iso_utc(a.raised_at)) for a, l in zip(al, lv)],
+                        threat="malware" if any(is_malware(a) for a in live) else "open" if live else None))
     return out

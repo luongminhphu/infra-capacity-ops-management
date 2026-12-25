@@ -159,7 +159,7 @@ function renderCapacityKpis() {
   capOverHosts(box);
   capNoBreak(box);
   const points = box.querySelectorAll('.verdict-aside > ul, .verdict-aside > details');
-  if (points.length && matchMedia('(max-width: 639px)').matches) {      // phones: the other risks behind one line, the cluster list starts sooner
+  if (points.length && uiPhone()) {      // phones: the other risks behind one line, the cluster list starts sooner
     points[0].insertAdjacentHTML('beforebegin', uiPhoneFold('<i></i>', { label: 'Rủi ro khác' }));
     box.querySelector('.verdict-aside .ui-fold-body').replaceChildren(...points);
   }
@@ -216,7 +216,7 @@ function renderClusterTable() {
   $$('#clusterTable th').filter(th => ['hosts', 'vms', 'cpuOvercommit', 'ramOvercommit'].includes(th.dataset.key)).forEach(th => th.remove());
   $('#clusterTable th[data-key="name"]').dataset.tip = 'Dưới tên: số host và số VM của cluster.';
   $$('#clusterTable th.col-storage').forEach(th => th.classList.toggle('hidden', !showStorage));
-  $('#clusterTableSub').classList.toggle('hidden', matchMedia('(max-width: 639px)').matches);      // the list starts sooner; ⓘ on each column says the same
+  $('#clusterTableSub').classList.toggle('hidden', uiPhone());      // the list starts sooner; ⓘ on each column says the same
   $('#clusterTableSub').textContent = (showStorage ? 'Chi tiết capacity, usage và overcommit từng cluster; CPU / RAM / Storage theo % ngưỡng.'
     : 'Chi tiết capacity, usage và overcommit từng cluster; CPU / RAM theo % ngưỡng overcommit. Storage không đánh giá (SAN dùng chung).')
     + ' Vạch mảnh = 80 % (bắt đầu THEO DÕI), vạch đậm = 100 % (ngưỡng).';
@@ -590,7 +590,7 @@ function cpBind() {
     sel.replaceWith(field);
     field.append(sel);
   });
-  if (matchMedia('(max-width: 639px)').matches) {
+  if (uiPhone()) {
     const rest = [...bar.children].slice(1);
     bar.insertAdjacentHTML('beforeend', uiPhoneFold('<i></i>', { label: 'Lọc và xuất' }));
     bar.querySelector('.ui-fold-body').replaceChildren(...rest);

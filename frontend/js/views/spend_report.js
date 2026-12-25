@@ -341,7 +341,7 @@ function srBodyHtml() {
     g.items.map(i => `<tr data-sp-goto-row="${esc(i.code)}" class="sp-row" tabindex="0"><td><b>${esc(i.code)}</b></td><td class="wrap" data-label="Dịch vụ"><div>${esc(i.title)}<span class="muted-sub">${esc(i.vendor)}</span></div></td>
       <td data-label="Hết hạn">${spDate(i.endDate)}</td><td data-label="Còn">${spPill(i.tone, i.daysLeft < 0 ? `Quá ${-i.daysLeft} ngày` : `${i.daysLeft} ngày`)}</td>
       <td class="num" data-label="Sau VAT">${spMoney(i.amountGross)}</td></tr>`).join('')).join('');
-  const fromCapex = r.fromCapex.items.map(i => `<tr data-sp-goto-row="${esc(i.code)}" class="sp-row" tabindex="0"><td><b>${esc(i.code)}</b></td><td class="wrap" data-label="Gia hạn">${esc(i.title)}</td><td data-label="FY">FY ${esc(i.fiscalYear)}</td><td data-label="Dự án">${esc(i.capexCode || '—')}</td><td data-label="Trạng thái">${spStatus(i.status === 'planned' || i.statusLabel.startsWith('Chưa bắt đầu') ? 'na' : 'ok', i.statusLabel)}</td><td class="num" data-label="Sau VAT">${spMoney(i.amountGross)}${i.split ? '<span class="muted-sub">phần năm</span>' : ''}</td></tr>`).join('');
+  const fromCapex = r.fromCapex.items.map(i => `<tr data-sp-goto-row="${esc(i.code)}" class="sp-row" tabindex="0"><td><b>${esc(i.code)}</b></td><td class="wrap" data-label="Gia hạn">${esc(i.title)}</td><td data-label="FY">FY ${esc(i.fiscalYear)}</td><td data-label="Dự án">${esc(i.capexCode || '—')}</td><td data-label="Trạng thái">${spStatus(i.status === 'planned' || i.notStarted ? 'na' : 'ok', i.statusLabel)}</td><td class="num" data-label="Sau VAT">${spMoney(i.amountGross)}${i.split ? '<span class="muted-sub">phần năm</span>' : ''}</td></tr>`).join('');
   const vendors = r.topVendors.map((v, i) => `<tr><td class="wrap">${i + 1}. ${esc(v.vendor)}<span class="muted-sub">${esc(v.count)} dòng${hasCapex ? ` · Opex ${srShort(v.opex)} · Capex ${srShort(v.capex)}` : ''}</span></td><td class="num" data-label="Tổng"><b>${spMoney(v.total)}</b></td><td data-label="Tỷ trọng">${srBar(v.sharePct)}</td></tr>`).join('');
   const vo = r.vendorsOther, shareOf = (v) => r.totals.total ? v * 100 / r.totals.total : 0;
   const vendorExtra = (label, total) => `<tr class="sr-other"><td>${esc(label)}</td><td class="num" data-label="Tổng"><b>${spMoney(total)}</b></td><td data-label="Tỷ trọng">${srBar(shareOf(total))}</td></tr>`;
@@ -350,7 +350,7 @@ function srBodyHtml() {
   const expiring = r.expiringByQuarter.reduce((n, g) => n + g.count, 0);
   return `
     ${quarters ? `<section class="panel sr-due"><div class="panel-title" role="heading" aria-level="2">Khoản quá hạn và sắp hết hạn (${uiNumber(expiring)})</div>
-      ${spIsPhone() ? '' : '<p class="panel-sub">Khoản dự kiến / đang hiệu lực, hết hạn từ 90 ngày trước đến 12 tháng tới (hoặc theo khoảng ngày đã lọc). Bấm một dòng để mở khoản.</p>'}
+      ${uiPhone() ? '' : '<p class="panel-sub">Khoản dự kiến / đang hiệu lực, hết hạn từ 90 ngày trước đến 12 tháng tới (hoặc theo khoảng ngày đã lọc). Bấm một dòng để mở khoản.</p>'}
       <div class="table-scroll table-scroll-flat"><table class="data-table table-stack"><thead><tr><th>Mã</th><th>Dịch vụ</th><th>Hết hạn</th><th>Còn</th><th class="num">Sau VAT</th></tr></thead><tbody>${quarters}</tbody></table></div></section>` : ''}
     ${uiKpiStrip([
       { label: `FY ${c.current.fiscalYear}`, valueHtml: srShort(c.current.total), sub: `Opex ${srShort(c.current.opex)} · Capex ${srShort(c.current.capex)}` },

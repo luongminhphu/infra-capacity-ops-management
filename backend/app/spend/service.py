@@ -130,9 +130,13 @@ def expiry_tone(days_left: int, cfg: SpendSettings) -> str:
     return "warn" if days_left <= max(cfg.reminder_days) else "ok"   # THEO DÕI / AN TOÀN
 
 
+def not_started(item: OpexItem, today: dt.date) -> bool:
+    return item.status == "active" and item.start_date > today
+
+
 def status_label(item: OpexItem, today: dt.date, key: Optional[str] = None) -> str:
     """The one label of web, PDF, Excel, proposal and search (D6): an active line before its start date does not cover anything yet."""
-    if item.status == "active" and item.start_date > today:
+    if not_started(item, today):
         return f"Chưa bắt đầu · từ {date_vn(item.start_date)}"
     return STATUS_LABELS.get(key or item.status, key or item.status)
 
@@ -149,7 +153,7 @@ def derived_status(item: OpexItem, today: dt.date, cfg: SpendSettings) -> Dict[s
             status = "expiring"
     tone = {"planned": "na", "renewed": "ok", "stopped": "na"}[item.status] if item.status != "active" else expiry_tone(days_left, cfg)
     return {"displayStatus": status, "displayLabel": status_label(item, today, status), "tone": tone, "daysLeft": days_left,
-            "notStarted": item.status == "active" and item.start_date > today}
+            "notStarted": not_started(item, today)}
 
 
 class Lookups:

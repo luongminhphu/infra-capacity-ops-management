@@ -65,6 +65,7 @@ def test_inbox_all_blocked_is_warn(monkeypatch, db):
     db.commit()
     items = {i["title"].split(":")[0]: i for i in service.inbox_items(db, NOW)}
     assert items["e1"]["level"] == "warn" and items["e2"]["level"] == "crit"
+    assert items["e1"]["threat"] is None and items["e2"]["threat"] in ("open", "malware")      # "Làm trước" ranks on it
 
 
 def test_inbox_repeated_blocked_is_crit(monkeypatch, db, caplog):
@@ -75,4 +76,5 @@ def test_inbox_repeated_blocked_is_crit(monkeypatch, db, caplog):
     with caplog.at_level("INFO", logger=service.logger.name):
         items = {i["title"].split(":")[0]: i for i in service.inbox_items(db, NOW)}
     assert items["e1"]["level"] == "crit" and items["e2"]["level"] == "warn"
+    assert items["e1"]["threat"] is None      # repeated but all blocked
     assert [r.getMessage() for r in caplog.records] == ["endpoint alert downgraded: id=a3, type=Threat::CleanedUp"]

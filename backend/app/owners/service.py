@@ -387,7 +387,7 @@ def coverage(db: Session, q: str = "", vcenter: str = "", offset: int = 0, limit
         vms = [v for v in vms if (v["cluster"] or "") in cls]
     return {"total": total, "owned": owned, "inSystemNoOwner": no_owner, "unassigned": total - owned - no_owner,
             "ownedPct": round(owned * 100.0 / total, 1) if total else None,
-            "items": _with_ip(db, _suggest(db, vms[offset:offset + limit])), "itemsTotal": len(vms),
+            "items": _with_ip(db, vms[offset:offset + limit] if ids else _suggest(db, vms[offset:offset + limit])), "itemsTotal": len(vms),      # ids = "chọn tất cả": the hint is not shown
             "facets": {"vcenters": [{"value": k, "count": n} for k, n in sorted(facets_vc.items())],
                        "clusters": [{"value": k, "count": n} for k, n in sorted(facets_cl.items(), key=lambda x: x[0].lower())]},
             **({"ids": [v["ciId"] for v in vms[:MAX_SELECT]]} if ids else {})}

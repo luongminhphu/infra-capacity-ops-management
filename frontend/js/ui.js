@@ -34,6 +34,7 @@ function uiFlow(steps, { label = 'Các bước' } = {}) {
 
 /* ---------- List → detail (MASTER §6, audit FE-20): one keyboard model and one pane / dialog for every page ---------- */
 const uiWide = () => matchMedia('(min-width: 1024px)').matches;
+const uiPhone = () => matchMedia('(max-width: 639px)').matches;
 /* Wide screens: open the selected item of a list, else the first. `paneSel` given → skip when the pane already shows that item. */
 async function uiShowFirst(codes, selected, open, paneSel) {
   if (!codes.length || !uiWide()) return;
@@ -78,7 +79,7 @@ function uiListBar({ qAttr, q = '', placeholder = '', issuesAttr = '', issues = 
 const uiFoldsOpen = new Set();
 const uiFoldKey = (label) => `${location.hash.split('?')[0]}|${label}`;
 function uiPhoneFold(html, { label = 'Lọc và xuất', active = 0 } = {}) {
-  if (!html || !matchMedia('(max-width: 639px)').matches) return html || '';
+  if (!html || !uiPhone()) return html || '';
   return `<details class="ui-fold" data-ui-fold="${esc(label)}"${uiFoldsOpen.has(uiFoldKey(label)) ? ' open' : ''}><summary>${esc(label)}${active ? ` <span class="ui-fold-n">${uiNumber(active)} đang bật</span>` : ''}</summary><div class="ui-fold-body">${html}</div></details>`;
 }
 document.addEventListener('toggle', (e) => {
@@ -409,7 +410,7 @@ new MutationObserver(() => {
 /* Phones: the whole left edge of a row is its checkbox, not the 24 px box. One capture listener for every list (`.hm-row.has-pick`). */
 function uiPickEdge(e) {
   const row = e.target.closest('.hm-row.has-pick'), box = row && row.querySelector('.hm-pick');
-  if (!box || e.target === box || !matchMedia('(max-width:639px)').matches || e.clientX - row.getBoundingClientRect().left >= 48) return;
+  if (!box || e.target === box || !uiPhone() || e.clientX - row.getBoundingClientRect().left >= 48) return;
   e.preventDefault(); e.stopPropagation();
   box.click();
 }

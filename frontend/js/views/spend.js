@@ -76,7 +76,6 @@ function spLinkVerdict(level, meta, html, points, label, actions = '') {
     uiVerdictPoints(points) + (actions ? `<div class="verdict-decision">${actions}</div>` : ''), label);
 }
 /* A phone list head keeps the search box and the one primary action; the rest sits in one fold (D3). Desktop is unchanged. */
-const spIsPhone = () => matchMedia('(max-width: 639px)').matches;
 /* The head of a full-page record (báo giá, dự án, hồ sơ giải pháp): back, title, one primary action, the rest in "Khác". */
 function spPageHead({ back, title, sub, primary = '', more = [] }) {
   return `<div class="sp-page-head">${back}<div class="sp-page-row"><div class="sp-page-t"><div class="panel-title" role="heading" aria-level="2">${title}</div>
@@ -488,14 +487,14 @@ function spRenderPage() {
     <section class="hm-split panel sp-split" aria-label="Danh sách Opex">
       <div class="hm-list">
         ${spToolbar(uiViews('data-sp-view', f.status, SP_VIEWS.map(([v, t]) => [v, `${esc(t)}${v === 'expiring' && c.expiring ? ` <span class="n">${esc(c.expiring)}</span>` : v === 'overdue' && c.overdue ? ` <span class="n">${esc(c.overdue)}</span>` : ''}`])),
-          `${spIsPhone() ? '' : secondary}${spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" data-sp-new><i data-lucide="plus"></i>Thêm khoản</button>' : ''}`)}
+          `${uiPhone() ? '' : secondary}${spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" data-sp-new><i data-lucide="plus"></i>Thêm khoản</button>' : ''}`)}
         ${spCan('editor') ? `<div class="sp-pickbar" id="spPickBar" role="region" aria-label="Khoản Opex đã chọn" hidden>
           <span class="sp-pickbar-n"><b class="num" id="spPickN" aria-live="polite"></b> khoản · tổng <b class="num" id="spPickSum"></b></span>
           <button class="btn btn-secondary btn-sm" type="button" data-sp-pick-act="owner">Đổi người phụ trách</button>
           <button class="btn btn-secondary btn-sm" type="button" data-sp-pick-act="cc">Đổi trung tâm chi phí</button>
           <button class="btn btn-ghost btn-sm" type="button" data-sp-pick-act="clear">Bỏ chọn</button></div>` : ''}
         ${spFilterChip(filterLabels)}
-        ${spSearchRow('spQ', `data-sp-filter="q" value="${esc(f.q)}" placeholder="Mã, dịch vụ, NCC, serial…"`, uiPhoneFold(`${spIsPhone() ? secondary : ''}
+        ${spSearchRow('spQ', `data-sp-filter="q" value="${esc(f.q)}" placeholder="Mã, dịch vụ, NCC, serial…"`, uiPhoneFold(`${uiPhone() ? secondary : ''}
           <details class="sp-more"${extraFilters ? ' open' : ''}><summary>Lọc${extraFilters ? ` <span class="n">${extraFilters}</span>` : ''}</summary>
             <div class="sp-filters sp-filters-pop">
               <label class="field"><span>Năm tài chính</span><select data-sp-filter="fy">${uiOption('', 'Tất cả', f.fy)}${m.fiscalYears.map(y => uiOption(y, `FY ${y}`, f.fy)).join('')}</select></label>

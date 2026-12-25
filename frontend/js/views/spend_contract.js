@@ -65,8 +65,8 @@ function ctRender() {
     <h2 class="sr-only">Danh sách hợp đồng</h2>
     <section class="hm-split panel sp-split" aria-label="Danh sách hợp đồng">
       <div class="hm-list">
-        ${spToolbar(uiViews('data-ct-view', f.status, CT_VIEWS.map(([v, t]) => [v, esc(t)])), spIsPhone() ? ctNewBtn(false) : ctNewBtn())}
-        ${spSearchRow('ctQ', `data-ct-filter="q" value="${esc(f.q)}" placeholder="Mã hoặc tên hợp đồng"`, uiPhoneFold(`${spIsPhone() ? ctImportBtn() : ''}${uiXlsxButton('data-ct-xlsx')}`))}
+        ${spToolbar(uiViews('data-ct-view', f.status, CT_VIEWS.map(([v, t]) => [v, esc(t)])), uiPhone() ? ctNewBtn(false) : ctNewBtn())}
+        ${spSearchRow('ctQ', `data-ct-filter="q" value="${esc(f.q)}" placeholder="Mã hoặc tên hợp đồng"`, uiPhoneFold(`${uiPhone() ? ctImportBtn() : ''}${uiXlsxButton('data-ct-xlsx')}`))}
         ${ctState.error ? uiError(spStale(ctState.error, ctState.loadedAt)) : ''}
         ${groups ? `<ul class="hm-rows" id="ctList" role="listbox" tabindex="0" aria-label="Hợp đồng, nhóm theo trạng thái">${groups}</ul>`
           : filtered.length ? spFilteredEmpty('hợp đồng', filtered)

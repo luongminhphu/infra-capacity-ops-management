@@ -437,12 +437,13 @@ function rkFitHtml() {
       ${group('Không đạt', f.rejected, x => `<li>${go(x)}${!rkState.site && x.siteCode ? ` · ${esc(x.siteCode)}` : ''}<span class="muted-sub">${esc(x.reason)}</span></li>`)}</div>` : ''}`);
 }
 
+/* OME machines a lot can create, by model. */
+const rkLots = (missing) => missing.reduce((o, m) => { if (!m.removedAssetId && m.serviceTag && m.model) (o[m.model] ||= []).push(m); return o; }, {});
 function rkOmeHtml(d, admin) {
   const unplaced = Object.values(d.unplaced).reduce((s, n) => s + n, 0);
   const rows = d.omeMissing.map((m, i) => `<tr><td><b>${esc(m.name || '—')}</b></td><td class="mono" data-label="Service tag">${esc(m.serviceTag || '—')}</td><td data-label="Model">${esc(m.model || '—')}</td>
       <td class="mono" data-label="iDRAC">${esc(m.idracIp || '—')}</td>${admin ? `<td class="stack-actions">${m.removedAssetId ? `<span class="muted-sub">Đã thanh lý trong danh sách DC</span> ${navLink('dc-assets', 'inline-link', 'Mở Thiết bị')}` : `<button class="btn btn-secondary btn-sm" type="button" data-rk-create="${i}">Tạo thiết bị</button>`}</td>` : ''}</tr>`).join('');
-  const lots = Object.entries(d.omeMissing.reduce((o, m) => { if (!m.removedAssetId && m.serviceTag && m.model) (o[m.model] ||= []).push(m); return o; }, {}))
-    .filter(([, l]) => l.length > 1);
+  const lots = Object.entries(rkLots(d.omeMissing)).filter(([, l]) => l.length > 1);
   const lotBar = admin && lots.length ? `<div class="dc-bulk"><span class="muted-sub">Tạo theo lô, cùng model:</span>${lots.map(([model, l]) => `<button class="btn btn-secondary btn-sm" type="button" data-rk-lot="${esc(model)}">${esc(model)} (${fmtInt(l.length)} máy)</button>`).join('')}</div>` : '';
   return rkFold('ome', 'Máy OME chưa có trong danh sách thiết bị DC', `${fmtInt(d.omeMissing.length)} máy`, `
     <p class="panel-sub">Máy chủ Dell đọc từ OME nhưng service tag chưa có trong danh sách thiết bị Data Center nên chưa đặt được vào tủ rack.</p>
@@ -1031,7 +1032,7 @@ function rkBind(mount) {
       return rkAct(async () => { await api.racks.deleteRack(r.id); rkState.sel = null; rkState.warn = []; });
     }
     if ((b = t('[data-rk-lot]'))) {
-      const model = b.dataset.rkLot, list = rkState.data.omeMissing.filter(m => m.model === model && !m.removedAssetId && m.serviceTag);
+      const model = b.dataset.rkLot, list = rkLots(rkState.data.omeMissing)[model] || [];
       await uiRequire('dcassets');
       await dcReceive(null, () => reload(), { category: 'server', brand: 'Dell', model, rows: list.map(m => `${m.serviceTag}; ${(m.name || '').replace(/[;\t\r\n]+/g, ' ')}`).join('\n') });
       return;

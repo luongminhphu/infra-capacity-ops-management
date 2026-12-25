@@ -57,9 +57,7 @@ async function runPlanningPreview(btn) {
     planState.result = d;
     planState.sig = sig;
     planMarkStale();      // the boxes may have changed while the server was computing
-    const h = out.querySelector('.verdict h2');
-    h.tabIndex = -1;
-    h.focus({ preventScroll: true });
+    uiFocusDetail(out.querySelector('.verdict h2'));
     out.querySelector('.verdict').scrollIntoView({ block: 'nearest' });
     out.onclick = (e) => { const b = e.target.closest('[data-plan-capex]'); if (b) planOpenCapex(d.clusters[Number(b.dataset.planCapex)]); };
   } catch (err) { out.innerHTML = uiError(err.message, '', '', 'Chưa tính được dự phóng'); }

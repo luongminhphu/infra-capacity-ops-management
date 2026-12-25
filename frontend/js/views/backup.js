@@ -165,7 +165,7 @@ function renderBackupHead() {
     </div>`;
   const where = st.server === 'all' ? '' : st.server, active = (where ? 1 : 0) + (BK_PERIOD_TABS.includes(st.sub) && st.days !== 7 ? 1 : 0);
   // phones: server / period / export behind one button; a failed sync stays in sight
-  head.innerHTML = `${uiPhoneFold(controls, { label: 'Phạm vi và xuất', active })}${matchMedia('(max-width: 639px)').matches && failed.length
+  head.innerHTML = `${uiPhoneFold(controls, { label: 'Phạm vi và xuất', active })}${uiPhone() && failed.length
     ? `<p class="bk-chips">${failed.map(s => `${uiPill('crit', 'VƯỢT NGƯỠNG', `Lỗi đồng bộ: ${s.lastError}`)} <b>${esc(s.name)}</b>`).join(' ')}</p>` : ''}${status}`;
   if ($('#bkServer')) $('#bkServer').value = st.server;
   refreshIcons();
@@ -366,7 +366,7 @@ function bkOverview(s) {
       <tbody>${bkCells(crit, ['', 'IP', 'Thành công gần nhất', 'Kết quả lần cuối', 'Đánh giá']) || uiEmptyRow(5, 'Mọi client đều đạt.')}</tbody></table></div>
     </section>`;
   // phones: the list to act on comes before the numbers
-  const top = matchMedia('(max-width: 639px)').matches ? clientBox + bkKpis(s) : bkKpis(s) + clientBox;
+  const top = uiPhone() ? clientBox + bkKpis(s) : bkKpis(s) + clientBox;
   return `${bkVerdict(s, r)}${top}${causeBox}${chart}${typeof bkSizeOverview === 'function' ? bkSizeOverview(s) : ''}`;
 }
 
@@ -661,7 +661,7 @@ function bkCoverage(s) {
       <div class="row-count">${vms.length} VM</div>
     </section>`;
   // phones: the VMs to check come before the numbers
-  return `${covVerdict}${matchMedia('(max-width: 639px)').matches ? vmList + kpis : kpis + vmList}
+  return `${covVerdict}${uiPhone() ? vmList + kpis : kpis + vmList}
     <section class="table-card">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Độ phủ theo cluster</div><p class="panel-sub">Đối chiếu VM ${cov.scopeActive ? 'trong phạm vi cần backup' : 'trong inventory vCenter'} với client NetBackup theo tên VM, hostname guest hoặc IP.</p></div>
         </div>

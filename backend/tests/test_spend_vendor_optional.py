@@ -137,7 +137,7 @@ def test_report_and_proposal_show_a_dash_for_no_vendor(app_, admin):
     db = SessionLocal()
     try:
         assert report.build_budget_report(db, report.parse_filters({}, cfg, today), cfg, today)["vendorsOther"]["unassigned"] == 110_000_000
-        row = next(r for r in report._rows(db, report.parse_filters({}, cfg, today), service.Lookups(db), cfg.fiscal_start_month) if r.get("code") == o["code"])
+        row = next(r for r in report._rows(db, report.parse_filters({}, cfg, today), service.Lookups(db), cfg.fiscal_start_month, today) if r.get("code") == o["code"])
         assert row["vendor"] == "—" and row["vendorId"] is None
         payload = {"khoan_opex": [{"ma": o["code"], "noi_dung": "x", "nha_cung_cap": None, "hieu_luc_tu": dt.date(2026, 1, 1),
                                    "hieu_luc_den": dt.date(2026, 12, 31), "truoc_vat": 1, "sau_vat": 1}],

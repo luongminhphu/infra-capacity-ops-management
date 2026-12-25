@@ -29,7 +29,7 @@ function licState() {
       filters: { category: 'all', confidence: 'all', source: 'all', q: '' },
       hwOpen: {}, editing: null, ruleEditing: null,
       whatif: { type: 'remove_host', form: {}, result: null, busy: false },
-      viewingSnapshot: null, lastScopeKey: null, folds: {},
+      viewingSnapshot: null, lastScopeKey: null, folds: {}, sel: new Set(),
     };
   }
   return appState.licensing;

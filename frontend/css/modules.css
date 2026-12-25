@@ -2324,7 +2324,6 @@ details.lic-editor[open] > summary{margin-bottom:var(--space-3);}
 
 /* UI9-R2 P1 */
 .hm-now-inc{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);margin:var(--space-2) 0 0;font-size:var(--fs-body-sm);}
-.ag-day{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);margin-top:var(--space-3);font-size:var(--fs-body-sm);color:var(--text-secondary);}
 .home-item-title.inline-link{display:inline-block;min-height:24px;line-height:24px;color:var(--text-brand);}
 .kpi-now td{white-space:normal;}
 .kpi-now .kpi-name{white-space:normal;text-align:left;}
@@ -2359,7 +2358,6 @@ details.lic-editor[open] > summary{margin-bottom:var(--space-3);}
   #viewBackup .table-stack-inline td[data-label]::before{float:none;margin-right:0;}
   #viewBackup .table-stack-inline td:not(:first-child) .muted-sub{display:inline;margin-left:var(--space-1);}
 }
-@media (min-width:600px){.bk-off-pools th,.bk-off-pools td,.bk-off-pools .muted-sub{white-space:normal;}}
 
 /* UI9-R2 P8 */
 #spPaneMsg:empty{min-height:0;margin:0;}

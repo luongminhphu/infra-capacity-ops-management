@@ -161,7 +161,7 @@ def _from_capex(r: Dict[str, Any]) -> str:
     by_year = " · ".join(f"FY {y['fiscalYear']}: <b>{esc(money_vn(y['total']))}</b>" for y in fc["byYear"])
     table = _table(["Mã Opex", "Gia hạn", "FY", "Dự án", "Trạng thái", "Sau VAT"], [
         [esc(i["code"]), esc(i["title"]), str(i["fiscalYear"]), esc(i["capexCode"] or "—"),
-         _pill(i["statusLabel"], "na" if i["status"] == "planned" or i["statusLabel"].startswith("Chưa bắt đầu") else "ok"), esc(money_vn(i["amountGross"]))] for i in items], (5,))
+         _pill(i["statusLabel"], "na" if i["status"] == "planned" or i["notStarted"] else "ok"), esc(money_vn(i["amountGross"]))] for i in items], (5,))
     more = fc["count"] - len(items)
     return f"""
   <div class="section">

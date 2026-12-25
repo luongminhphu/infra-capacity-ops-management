@@ -101,7 +101,7 @@ summary{min-height:24px;}
 }
 /* Touch layouts: main targets 44 px high (MASTER §5) — buttons, fields, tabs, view chips, list rows. */
 @media (max-width:1023px){
-  .btn,.btn-sm,.sim-tab,.hm-view,.view-toggle button,select,
+  .btn,.btn-sm,.sim-tab,.hm-view,select,
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]){height:auto;min-height:var(--control-h-lg);}
   .hm-row,.sp-li{min-height:var(--control-h-lg);}
   .nav-item{min-height:var(--control-h-lg);}

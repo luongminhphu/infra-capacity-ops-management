@@ -151,7 +151,7 @@ def _rows(db: Session, f: Dict[str, Any], lk: service.Lookups, fsm: int, today: 
                 rows.append({"kind": "opex", "code": o.code, "title": o.title, "fiscalYear": fy,
                              **names(o.category_id, o.vendor_id, o.cost_center_id),
                              "startDate": o.start_date, "endDate": o.end_date, "status": o.status,
-                             "statusLabel": service.status_label(o, today), "origin": o.origin,
+                             "statusLabel": service.status_label(o, today), "notStarted": service.not_started(o, today), "origin": o.origin,
                              "originLabel": service.ORIGIN_LABELS[o.origin], "capexCode": cpx_codes.get(o.capex_project_id),
                              "owner": o.owner_name, "amountNet": net, "amountGross": gross,
                              "itemGross": o.amount_gross, "split": sh is not None and len(sh) > 1,
@@ -353,7 +353,7 @@ def build_budget_report(db: Session, filters: Dict[str, Any], cfg: SpendSettings
         "fromCapex": {"total": sum(r["amountGross"] for r in from_capex), "count": len({r["code"] for r in from_capex}),
                       "byYear": [{"fiscalYear": y, "total": v} for y, v in sorted(capex_by_year.items())],
                       "items": [{k: r[k] for k in ("code", "title", "fiscalYear", "vendor", "capexCode", "status",
-                                                   "statusLabel", "amountGross", "split")} for r in from_capex]},
+                                                   "statusLabel", "notStarted", "amountGross", "split")} for r in from_capex]},
         "topVendors": top, "decisions": decisions, "rows": rows,
         "execution": ex,
     }

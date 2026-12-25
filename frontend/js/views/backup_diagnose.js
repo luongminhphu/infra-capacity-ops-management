@@ -153,7 +153,7 @@ function bkdBody(d) {
       <p class="panel-sub">Cụm lỗi nhiều hơn hẳn mức thường ngày (trung bình ${uiNumber(14)} ngày trước) hoặc nhiều client lỗi cùng lúc. Bấm một dòng để xem bằng chứng và job mẫu.</p></div></div>${diag}</section>`;
   return `${d.ownerScope ? uiNote(`${d.ownerScope}${d.scopeNote ? ` · ${d.scopeNote}` : ''}`) : ''}
     ${bkdToolbar(bkdState())}${note}
-    ${matchMedia('(max-width: 639px)').matches ? list + counts : counts + list}
+    ${uiPhone() ? list + counts : counts + list}
     ${bkdHistory(d)}
     ${bkdHeatmap(d)}
     <section class="table-card"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Lỗi rải rác</div>

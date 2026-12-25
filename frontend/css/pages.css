@@ -230,7 +230,6 @@
 .lic-h4:first-child{margin-top:0;}
 .lic-list{margin:0;padding-left:18px;font-size:var(--fs-caption);line-height:var(--lh-caption);}
 .lic-list li{margin-bottom:var(--space-1);}
-.lic-gap-card{border-left:2px solid var(--status-warn);}
 .lic-snap-banner{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap;}
 .lic-reasons{margin-top:var(--space-2);color:var(--status-bad);}
 .lic-actions{white-space:normal;}

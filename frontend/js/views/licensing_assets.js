@@ -68,7 +68,7 @@ function renderLicHardware() {
   }).join('');
 
   const strip = `<div class="kpi-strip lic-kpi-6">${kpis.map(([l, v, s]) => `<div class="kpi-cell"><div class="kpi-l">${l}</div><div class="kpi-v">${v}</div><div class="kpi-s">${s}</div></div>`).join('')}</div>`;
-  const phone = matchMedia('(max-width: 639px)').matches;      // phones: the list right under the verdict, the totals after it
+  const phone = uiPhone();      // phones: the list right under the verdict, the totals after it
   return `${licHostVerdict(inv)}
     ${phone ? '' : strip}
     <section class="table-card">
@@ -109,7 +109,7 @@ function renderLicOs() {
       '<button class="link-btn" type="button" data-lic-cat="other_unknown">Lọc VM chưa rõ</button>')
     : uiVerdict('ok', `${szNum(st.inv.vms.length)} VM`, 'Mọi VM đã phân loại được hệ điều hành.', [], 'Kết luận HĐH guest');
   const strip = `<div class="kpi-strip lic-kpi-5">${cats.map(([k, b]) => `<div class="kpi-cell lic-cat-card" role="button" tabindex="0" aria-pressed="${st.filters.category === k}" data-lic-cat="${k}" title="Lọc theo ${LIC_CATEGORY_LABEL[k]}"><div class="kpi-l">${LIC_CATEGORY_LABEL[k]}</div><div class="kpi-v">${b.count}</div><div class="kpi-s">${b.poweredOn} đang bật · ${szNum(b.vcpu)} vCPU · ${szNum(b.ramGB)} GB</div></div>`).join('')}</div>`;
-  const phone = matchMedia('(max-width: 639px)').matches;
+  const phone = uiPhone();
   const on = ['category', 'confidence', 'source'].filter(k => st.filters[k] !== 'all').length;
   return `${verdict}
     ${phone ? '' : strip}
@@ -158,7 +158,6 @@ function renderLicOsTable() {
   const st = licState(), sort = { vm: v => v.vm, cluster: v => `${v.cluster || ''} ${v.host || ''}`, vcpu: v => v.vcpu || 0,
     category: v => LIC_CATEGORY_LABEL[v.os.category] || '', os: v => v.os.osVersion || '', source: v => LIC_SOURCE_LABEL[v.os.source] || '' };
   const rows = applySort(licFilteredVms(), 'licOs', (v, key) => sort[key](v));
-  st.sel = st.sel || new Set();
   if (!$('#licOsTable').closest('.view-section').classList.contains('hidden')) {
     uiSetHashParams(Object.fromEntries(LIC_URL.map(([p, k, none]) => [p, st.filters[k] === none ? '' : st.filters[k]])));
     st.urlSeen = location.hash;

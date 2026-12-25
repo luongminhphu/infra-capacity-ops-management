@@ -62,7 +62,7 @@ function rnRenderList() {
     <section class="table-card">
       <div class="panel-head">
         <div><div class="panel-title" role="heading" aria-level="2">Quản lý dự án</div>
-          <p class="panel-sub${spIsPhone() ? ' hidden' : ''}">IT và cải tạo văn phòng. Dự án IT: quy mô tự đặt, tiền lấy từ Capex hoặc nhập tay, so với dự án IT tương đồng. Cải tạo văn phòng: mỗi tầng một dự án, 3 khối chi phí.</p></div>
+          <p class="panel-sub${uiPhone() ? ' hidden' : ''}">IT và cải tạo văn phòng. Dự án IT: quy mô tự đặt, tiền lấy từ Capex hoặc nhập tay, so với dự án IT tương đồng. Cải tạo văn phòng: mỗi tầng một dự án, 3 khối chi phí.</p></div>
       </div>
       ${spToolbar(chips, `
           ${spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" data-rn-act="new-it"><i data-lucide="plus"></i>Dự án IT mới</button><button class="btn btn-secondary btn-sm" type="button" data-rn-act="new"><i data-lucide="plus"></i>Cải tạo mới</button>' : ''}

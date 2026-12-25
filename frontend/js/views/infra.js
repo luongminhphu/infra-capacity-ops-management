@@ -329,7 +329,7 @@ function infraDatastores(rows) {
 
 /* The list and its supporting lines (threshold, map): above it on a wide screen; on phones after it and the rule folded,
    so the list starts on the first screen. */
-const infraWithRule = (rule, extra, list) => (matchMedia('(max-width: 639px)').matches ? `${list}${uiPhoneFold(rule, { label: 'Ngưỡng đánh giá' })}${extra}` : `${rule}${extra}${list}`);
+const infraWithRule = (rule, extra, list) => (uiPhone() ? `${list}${uiPhoneFold(rule, { label: 'Ngưỡng đánh giá' })}${extra}` : `${rule}${extra}${list}`);
 const infraOwner = (s) => (s.system ? `${s.owner || 'chưa khai owner'} · ${s.system}` : 'Chưa có owner');
 
 function infraSnapshots(rows) {
@@ -437,7 +437,7 @@ function infraRender(deep) {
   const error = infraState.errorSub === sub ? infraState.error : null, have = !!infraState.data[sub];
   const body = (error ? uiError(have ? `${error} Đang hiện số liệu lúc ${uiDateTime(infraState.at[sub], 'short')}.` : error, 'data-infra-retry') : '')
     + (error && !have ? '' : { datastores: infraDatastores, snapshots: infraSnapshots, alarms: infraAlarms, hosts: infraHosts, storage: infraStorage }[sub](rows));
-  const phone = matchMedia('(max-width: 639px)').matches;
+  const phone = uiPhone();
   const reload = '<button class="btn btn-ghost btn-sm" type="button" data-infra-reload><i data-lucide="refresh-cw"></i>Tải lại</button>';
   const unscoped = sub !== 'storage' && appState && (appState.filters.cluster !== 'all' || appState.filters.host !== 'all') ? ' Trang này không lọc theo cluster / host ở thanh trên.' : '';
   const vmwareTick = sub === 'storage' ? `<label class="infra-check"><input type="checkbox" data-infra-vmware${infraState.vmwareOnly ? ' checked' : ''}> Có datastore VMware</label>` : '';

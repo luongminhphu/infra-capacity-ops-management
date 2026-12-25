@@ -92,7 +92,7 @@ function bpRender() {
     ['export', true, 'data-bp-export', 'Xuất Excel', ''],
   ].filter(x => x[1]);
   const primary = (emptyPlan && editable ? items.find(x => x[0] === 'add') : items.find(x => ['submit', 'approve', 'apply', 'revise'].includes(x[0]))) || null;
-  const rest = items.filter(x => x !== primary), phone = spIsPhone();
+  const rest = items.filter(x => x !== primary), phone = uiPhone();
   const actions = [
     primary ? `<button class="btn btn-primary btn-sm" type="button" ${primary[2]}${primary[4]}>${primary[3]}</button>` : '',
     uiMoreMenu([...rest.map(x => ({ attr: x[2] + x[4], label: x[3] })), phone && editable && { attr: 'data-bp-act="delete"', label: 'Xoá bản nháp', danger: true }]),
@@ -171,7 +171,7 @@ function bpRender() {
     <div class="bp-views">${uiViews('data-bp-view', bpState.view, [['lines', 'Dòng kế hoạch'], ['dossier', 'Hồ sơ mua sắm']], 'Nội dung kế hoạch')}</div>
     ${bpState.view === 'dossier' ? bpDossierHtml() : `
     ${uiListPage({ title: 'Các dòng kế hoạch', actions: uiPhoneFold(groups + uiXlsxButton('data-bp-lines-xlsx'), { active: bpState.group === 'all' ? 0 : 1 }),
-      sub: spIsPhone() && !s.excludedCount ? '' : spIsPhone() ? `Bỏ khỏi kế hoạch: ${spMoney(s.excludedTotal)} (${esc(s.excludedCount)} dòng).` : `${editable ? 'Bấm một dòng để xem chi tiết rồi sửa % tăng, số tiền, ưu tiên, ghi chú. Bỏ chọn để loại khỏi kế hoạch.' : 'Bấm một dòng để xem chi tiết.'} Bỏ khỏi kế hoạch: ${spMoney(s.excludedTotal)} (${esc(s.excludedCount)} dòng).`,
+      sub: uiPhone() && !s.excludedCount ? '' : uiPhone() ? `Bỏ khỏi kế hoạch: ${spMoney(s.excludedTotal)} (${esc(s.excludedCount)} dòng).` : `${editable ? 'Bấm một dòng để xem chi tiết rồi sửa % tăng, số tiền, ưu tiên, ghi chú. Bỏ chọn để loại khỏi kế hoạch.' : 'Bấm một dòng để xem chi tiết.'} Bỏ khỏi kế hoạch: ${spMoney(s.excludedTotal)} (${esc(s.excludedCount)} dòng).`,
       split: `<section class="hm-split cp-split sp-split" aria-label="Các dòng kế hoạch">
       <div class="hm-list">${rows ? `<ul class="hm-rows${anyLv ? '' : ' no-lv'}" id="bpList" role="listbox" tabindex="0" aria-label="Các dòng kế hoạch">${rows}</ul>
         <div class="hm-hint"><span>${lines.length} dòng</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></div>` : uiEmpty('Không có dòng nào.')}</div>

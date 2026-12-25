@@ -86,7 +86,7 @@ function bkSchedule(s) {
       ${unm.length ? `<div class="row-count">Policy chưa có lịch (không có schedule Full / Incremental có cửa sổ, hoặc đã tắt tự đọc): ${esc(unm.slice(0, 20).join(', '))}${unm.length > 20 ? '…' : ''}</div>` : ''}
     </section>`;
   // phones: the nights come before the numbers
-  return `${verdict}${matchMedia('(max-width: 639px)').matches ? table + kpis : kpis + table}
+  return `${verdict}${uiPhone() ? table + kpis : kpis + table}
     ${bkScheduleEditor()}`;
 }
 

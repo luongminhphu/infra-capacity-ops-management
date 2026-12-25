@@ -120,9 +120,7 @@ function showSimResult(html, read, action = 'Chạy mô phỏng') {
   area.classList.remove('hidden');
   area.setAttribute('aria-live', 'polite');
   refreshIcons();
-  const h = area.querySelector('.verdict h2') || area;
-  h.tabIndex = -1;
-  h.focus({ preventScroll: true });
+  uiFocusDetail(area.querySelector('.verdict h2') || area);
   area.scrollIntoView({ block: 'nearest' });
 }
 

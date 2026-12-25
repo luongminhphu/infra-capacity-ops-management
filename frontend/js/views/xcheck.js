@@ -345,7 +345,7 @@ function xcDraw(mount, dev, fnd) {
         ${sel('xcRule', 'Quy tắc', `${uiOption('', 'Mọi quy tắc', xcState.rule)}${xcState.rules.map(r => uiOption(r.rule, `${r.rule} · ${r.label}`, xcState.rule)).join('')}`)}
         ${xcState.tab === 'devices' ? sel('xcMissing', 'Thiếu ở nguồn', `${uiOption('', 'Mọi nguồn', xcState.missing)}${dev.families.map(f => uiOption(f, `Thiếu ở ${dev.familyLabels[f]}`, xcState.missing)).join('')}`)
           : sel('xcStateSel', 'Trạng thái', Object.entries(XC_STATE).map(([v, t]) => uiOption(v, t, xcState.state)).join(''))}
-        ${xcState.tab === 'findings' ? uiXlsxButton('data-xc-xlsx', shown.length) : ''}${matchMedia('(max-width: 639px)').matches ? report : ''}`, { label: 'Bộ lọc và xuất', active: filtersOn }) })}`;
+        ${xcState.tab === 'findings' ? uiXlsxButton('data-xc-xlsx', shown.length) : ''}${uiPhone() ? report : ''}`, { label: 'Bộ lọc và xuất', active: filtersOn }) })}`;
   const split = xcState.tab === 'devices'
     ? `<p class="muted-sub">● có · — không có · ≠ có nhưng lệch model. ${fmtInt(dev.items.length)} / ${fmtInt(dev.total)} thiết bị${dev.hasMore ? ' (500 dòng đầu)' : ''}.</p>
           <div class="table-scroll" role="region" tabindex="0" aria-label="Thiết bị × nguồn"><table class="data-table infra-table table-stack table-stack-inline" id="xcTable">
@@ -356,7 +356,7 @@ function xcDraw(mount, dev, fnd) {
   // verdict → the list card → KPI (a phone shows the list right under the sentence)
   mount.innerHTML = `${dev.ownerScope ? uiNote(dev.ownerScope) : ''}
     ${uiListPage({ verdict: xcVerdict(k, dev.ownerScope), title: 'Đối soát dữ liệu', sub: 'Các nguồn có khớp nhau theo serial, IP và sổ tài sản không. Mã đối soát giữ nguyên giữa các vòng đồng bộ.',
-      actions: matchMedia('(max-width: 639px)').matches ? '' : report, bar, split })}
+      actions: uiPhone() ? '' : report, bar, split })}
     ${uiKpiStrip([
       { label: 'Thiết bị', value: uiNumber(k.devices), sub: `${uiNumber(k.running)} đang chạy` },
       { label: 'Đủ dữ liệu 3 nguồn', value: k.completePct == null ? '—' : `${uiNumber(k.completePct)} %`,

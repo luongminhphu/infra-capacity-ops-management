@@ -333,7 +333,7 @@ def _spend_hits(db: Session, t: str) -> List[Dict[str, Any]]:
             hits.append({"type": typ, "label": label(r), "sub": sub(r), "page": page, "query": query(r) if query else ""})
 
     add(db.query(OpexItem).filter(or_(func.lower(OpexItem.code).like(like, escape="\\"), func.lower(OpexItem.title).like(like, escape="\\"))).limit(PER_TYPE),
-        "opex", "spend-opex", lambda r: f"{r.code} — {r.title}", lambda r: f"Opex · {service.status_label(r, today_vn()) if r.status == 'active' and r.start_date > today_vn() else 'hết hạn ' + service.date_vn(r.end_date)}",
+        "opex", "spend-opex", lambda r: f"{r.code} — {r.title}", lambda r: f"Opex · {service.status_label(r, today_vn()) if service.not_started(r, today_vn()) else 'hết hạn ' + service.date_vn(r.end_date)}",
         lambda r: f"code={r.code}")
     add(db.query(CapexProject).filter(or_(func.lower(CapexProject.code).like(like, escape="\\"), func.lower(CapexProject.name).like(like, escape="\\"))).limit(PER_TYPE),
         "capex", "spend-capex", lambda r: f"{r.code} — {r.name}", lambda r: f"Capex · FY {r.fiscal_year}", lambda r: f"code={r.code}")

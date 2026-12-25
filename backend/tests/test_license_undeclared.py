@@ -5,6 +5,7 @@ from openpyxl import load_workbook
 
 from app.excel_asset_summary import build_xlsx
 from app.licensing.summary import undeclared
+from app.routers.licensing import _same_scope
 from test_spend_opex import admin, app_  # noqa: F401  (fixtures)
 
 
@@ -37,3 +38,9 @@ def test_same_snapshot_twice_is_not_stored_twice(app_, admin):  # noqa: F811
     scoped = admin.post("/api/licensing/assessments", json={"vcenter": "vc-khong-co"}).json()
     again = admin.post("/api/licensing/assessments", json={"vcenter": "all"}).json()
     assert again["id"] > scoped["id"] and "unchanged" not in again      # A → B → A keeps the third one
+
+
+def test_scope_compare_ignores_the_sync_run_only():
+    a = {"vcenterKeys": ["vc1"], "clusters": [], "runs": [{"finishedAt": "2026-12-25T01:00:00Z"}]}
+    assert _same_scope(a, {**a, "runs": [{"finishedAt": "2026-12-25T02:00:00Z"}]})
+    assert not _same_scope(a, {**a, "clusters": ["PROD"]})
