@@ -46,7 +46,7 @@ const bkPeriodText = (d) => d === 1 ? '24 giờ qua' : `${d} ngày qua`;
 /* data-label on every cell after the first of each row, so a .table-stack table reads as cards on a phone. */
 const bkCells = (rows, head) => rows.replace(/<tr[^>]*>[\s\S]*?<\/tr>/g, (tr) => {
   let i = 0;
-  return tr.replace(/<td\b/g, () => { const l = i++ ? head[i - 1] : ''; return l ? `<td data-label="${esc(l)}"` : '<td'; });
+  return tr.replace(/<td\b(?![^>]*data-label=)/g, () => { const l = i++ ? head[i - 1] : ''; return l ? `<td data-label="${esc(l)}"` : '<td'; });      // a cell that names itself keeps its label
 });
 
 
