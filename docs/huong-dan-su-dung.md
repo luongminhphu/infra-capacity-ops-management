@@ -201,6 +201,7 @@ Cho người vận hành và kiểm toán thấy biện pháp nào đã có bằ
 1. **Tổng quan**: chọn *Kỳ*, đọc phần *Còn thiếu gì*, bấm vào biện pháp để xem chi tiết.
 2. **Biện pháp**: mỗi biện pháp có số liệu trong gói, giới hạn, việc phải làm ngoài ICO và nút mở trang liên quan. Thẻ *Hiện trạng* nghĩa là số lấy lúc xem, kể cả khi chọn kỳ cũ.
 3. **Xuất báo cáo**: tải gói bằng chứng .zip của kỳ, hoặc PDF tổng hợp. Nên xuất ngay sau cuối kỳ và lưu ở nơi khác.
+4. **Tài liệu**: danh mục quy trình, biểu mẫu với link bản gốc trên SharePoint. Nhập một lần bằng Excel: *Xuất Excel*, điền, *Nhập từ Excel*. ICO nhắc trước hạn rà soát 30 ngày.
 
 ## Quy hoạch capacity
 

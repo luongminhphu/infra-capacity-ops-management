@@ -1121,3 +1121,4 @@ from .vlcm import models as _vlcm_models  # noqa: E402,F401
 from .vclicense import models as _vclicense_models  # noqa: E402,F401
 from .access import models as _access_models  # noqa: E402,F401
 from .documents import models as _documents_models  # noqa: E402,F401
+from .iso import models as _iso_models  # noqa: E402,F401

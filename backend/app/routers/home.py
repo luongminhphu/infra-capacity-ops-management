@@ -477,6 +477,12 @@ def agenda(days: int = Query(default=120, ge=7, le=400), user: User = Depends(ge
             if s["daysLeft"] >= -90:
                 add(s["due"], "drill", f"Diễn tập khôi phục — {s['code']} {s['name']}",
                     f"lần gần nhất {s['last']:%d/%m/%Y}" if s["last"] else "chưa diễn tập", "bk-dr", tone_of(s["due"]) if s["last"] else "crit", f"q={s['code']}")   # never drilled = late
+    if access.can(user, "iso"):
+        from ..iso import documents
+        for d in documents.due(db, today, days):
+            on = dt.date.fromisoformat(d["reviewOn"])
+            add(on, "iso", f"Rà soát lại {' '.join(x for x in (d['code'], d['title']) if x)}", f"phiên bản {d['version']}{' · ' + d['owner'] if d['owner'] else ''}",
+                "iso-documents", tone_of(on, 30, 7), f"q={quote(d['code'] or d['title'])}")
     if is_on(features, "spend") and has_role(user, "viewer"):
         from ..spend.models import Contract, ContractPayment, OpexItem, Quotation, QuoteRequest, SpendVendor
         vendors = {v.id: spend_service.vendor_label(v) for v in db.query(SpendVendor)}

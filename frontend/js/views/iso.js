@@ -1,5 +1,5 @@
 /* =========================================================
-   Tài sản & Tuân thủ → ISO 27001 (#/iso, #/iso/controls; nhóm quyền "audit").
+   Tài sản & Tuân thủ → ISO 27001 (#/iso, #/iso/controls; nhóm quyền "audit"). Các tab ghi của nhóm quyền "iso": iso_manage.js.
    Số liệu từ evidence/service.overview: cùng hàm với gói bằng chứng .zip, nên trang và gói không lệch nhau.
    Trạng thái (Có bằng chứng / Còn thiếu / …) là nhãn trung tính, không phải 4 mức; ICO không kết luận "đạt chuẩn".
    ========================================================= */
@@ -7,11 +7,12 @@ const isoState = { sub: 'overview', period: '', data: null, view: 'all', q: '', 
 const ISO_STATE = { error: 'Không đọc được', gap: 'Còn thiếu', have: 'Có bằng chứng', out: 'Làm ngoài ICO' };
 const ISO_THEMES = [['A.5', 'Tổ chức'], ['A.7', 'Vật lý'], ['A.8', 'Công nghệ']];
 /* The management loop of the standard and where ICO carries it: [clause, what must exist, page ids]. */
-const ISO_LOOP = [['8.1', 'Kiểm soát vận hành', ['incidents', 'maintenance']], ['9.1', 'Theo dõi và đo lường', ['kpi', 'sla']], ['9.2', 'Đánh giá nội bộ', ['iso-controls', 'report-archive']]];
+const ISO_LOOP = [['7.5', 'Kiểm soát tài liệu, hồ sơ', ['iso-documents']], ['8.1', 'Kiểm soát vận hành', ['incidents', 'maintenance']], ['9.1', 'Theo dõi và đo lường', ['kpi', 'sla']], ['9.2', 'Đánh giá nội bộ', ['iso-controls', 'report-archive']]];
 
 async function renderIsoView() {
   const mount = $('#isoMount');
   if (!mount) return;
+  if (isoState.sub === 'documents') { isoDocuments(mount); return; }
   isoBind(mount);
   const p = uiHashParams(), deep = p.get('id') || '';
   const periods = uiIsoPeriods();
@@ -26,9 +27,9 @@ async function isoLoad(mount, deep) {
   const period = isoState.period;
   if (!isoState.data || isoState.data.period !== period) mount.innerHTML = uiLoading();
   try {
-    const d = await api.evidence.overview({ query: { period } });
+    const [d, docs] = await Promise.all([api.evidence.overview({ query: { period } }), uiCan('iso') ? api.iso.listDocuments().catch(() => null) : null]);
     if (period !== isoState.period) return;      // another period was picked while this one was loading
-    isoState.data = d;
+    Object.assign(isoState, { data: d, docs: docs && docs.documents });
     isoRender(mount, deep);
   } catch (err) { if (period === isoState.period) mount.innerHTML = uiError(err.message); }
 }
@@ -115,11 +116,13 @@ function isoSelect(code, open, focus) {
   const sec = (title, body) => (body ? `<div class="hm-d-sec"><h4>${title}</h4>${body}</div>` : ''), para = (t) => (t ? `<p>${esc(t)}</p>` : '');
   const [first, ...rest] = isoPages(r.pages);
   const facts = r.facts.map(([k, v]) => `<tr><th scope="row">${esc(k)}</th><td>${typeof v === 'number' ? uiNumber(v) : esc(v)}</td></tr>`).join('');
+  const docs = isoState.docs && isoState.docs.filter(x => x.status !== 'retired' && x.controls.includes(code)).map(x => `<p>${isoOriginal(x, [x.code, x.title].filter(Boolean).join(' ')) || esc([x.code, x.title].filter(Boolean).join(' '))}
+    <span class="muted-sub">${esc([`phiên bản ${x.version}`, x.statusLabel, x.reviewOn && `rà soát lại ${uiDate(x.reviewOn)}`].filter(Boolean).join(' · '))}</span></p>`).join('');
   const basis = !r.facts.length ? '' : r.basis === 'snapshot' ? ' · hiện trạng lúc xem, không phải lúc kết thúc kỳ' : ' · tính theo việc làm trong kỳ';
   box.innerHTML = `${bar}${out ? uiOutOfList('data-iso-clear') : ''}${uiDetailHead(`${esc(r.code)} ${esc(r.title)}`, esc(isoState.data.label + basis), isoStateTag(r))}
     ${uiDetailActions(first ? `<a class="btn btn-primary btn-sm" href="#/${PAGE_ROUTE[first[0]].path}">Mở ${esc(first[1])}</a>${rest.map(([id, l]) => `<a class="btn btn-secondary btn-sm" href="#/${PAGE_ROUTE[id].path}">${esc(l)}</a>`).join('')}` : '')}
     ${sec(r.error ? 'Không đọc được' : 'Còn thiếu', para(r.error || r.missing))}${sec('Số liệu trong gói', facts && `<table class="iso-facts"><tbody>${facts}</tbody></table>`)}
-    ${sec('ICO có gì', para(r.have))}${sec('Giới hạn', para(r.limit))}${sec('Phải làm ngoài ICO', para(r.outside))}`;
+    ${sec('Tài liệu liên quan', docs)}${sec('ICO có gì', para(r.have))}${sec('Giới hạn', para(r.limit))}${sec('Phải làm ngoài ICO', para(r.outside))}`;
   refreshIcons();
 }
 

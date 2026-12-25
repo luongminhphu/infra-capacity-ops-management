@@ -15,7 +15,7 @@ from test_access import app_, by_role  # noqa: F401  (fixtures)
 from test_cmdb import db  # noqa: F401  (fixture: private SQLite)
 
 
-CODES = ["A.5.9", "A.5.15", "A.5.18", "A.5.22", "A.5.24 – A.5.27", "A.5.30", "A.5.33", "A.5.36", "A.7.8", "A.7.11", "A.7.13", "A.7.14",
+CODES = ["A.5.9", "A.5.15", "A.5.18", "A.5.22", "A.5.24 – A.5.27", "A.5.30", "A.5.33", "A.5.36", "A.5.37", "A.7.8", "A.7.11", "A.7.13", "A.7.14",
          "A.8.2", "A.8.6", "A.8.7", "A.8.8", "A.8.9", "A.8.13", "A.8.14", "A.8.15", "A.8.16", "A.8.17", "A.8.32"]
 TODAY = dt.date(2026, 11, 21)
 
@@ -59,7 +59,7 @@ def test_pack_every_control_hashes_match_and_failures_kept(db, monkeypatch):  # 
     names = set(z.namelist())
     assert {"00_Tong_hop.pdf", "manifest.json", "SHA256SUMS.txt", "A.8.32/Nhat_ky_thay_doi.xlsx", "A.5.24-A.5.27/Su_co_ATTT.xlsx"} <= names
     man = json.loads(z.read("manifest.json"))
-    assert man["period"] == "2026-Q3" and len(man["controls"]) == 23
+    assert man["period"] == "2026-Q3" and len(man["controls"]) == 24
     assert {f["path"] for f in man["files"]} == names - {"manifest.json", "SHA256SUMS.txt"}
     for f in man["files"]:
         assert hashlib.sha256(z.read(f["path"])).hexdigest() == f["sha256"] and len(z.read(f["path"])) == f["bytes"]

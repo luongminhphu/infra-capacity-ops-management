@@ -354,6 +354,7 @@ const RPT_ACTIONS = {
   'bk-tech': { label: 'Báo cáo Backup — Kỹ thuật (PDF)', run: () => rptBkPdf(!!rptOpt('bk.appendix', true), 'technical') },
   'bk-xlsx': { label: 'Thống kê backup (Excel)', run: () => api.backup.reportXlsx.download({ query: { server: rptOpt('bk.server', 'all') || 'all', days: Number(rptOpt('bk.days', 7)) || 7, policy: rptBkPolicies() } }, 'ICO_Thong_ke_backup.xlsx') },
   'iso-zip': { label: 'Gói bằng chứng ISO 27001 (.zip)', run: () => rptIso('zip') },
+  'iso-docs': { label: 'Danh mục tài liệu ISO 27001 (Excel)', run: () => api.iso.documentsXlsx.download({}, 'ICO_Danh_muc_tai_lieu.xlsx') },
   'iso-pdf': { label: 'Tổng hợp bằng chứng ISO 27001 (PDF)', run: () => rptIso('pdf') },
   'monthly-pdf': { label: 'Báo cáo vận hành tháng (PDF)', run: () => {
     const m = rptOpt('monthly.month', '');

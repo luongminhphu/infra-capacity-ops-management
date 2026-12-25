@@ -36,6 +36,7 @@ AREAS = {
     "owners": ("Hệ thống và Owner", "evvv"),
     "security": ("Bảo mật và tuân thủ", "evvn"),
     "audit": ("Quyền quản trị vCenter, bằng chứng ISO", "nnvn"),
+    "iso": ("ISO 27001: tài liệu, lịch, khắc phục", "vvvn"),
 }
 LOCKED_AREA = "settings"             # administrators only, never in the table
 ALLOWED = {"home": ("view", "edit"), "audit": ("none", "view")}      # everything else takes the three levels

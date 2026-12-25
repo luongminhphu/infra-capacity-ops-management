@@ -89,6 +89,10 @@ def save(db: Session, key: str, code: Optional[str], version: str, classificatio
     taken = next((d for d in docs if code and d["code"] == code and d["reportKey"] != key), None)
     if taken:
         raise CodeTaken(f"Mã {code} đang dùng cho “{taken['title']}”.")
+    from ..iso.models import IsoDocument          # the register of documents outside ICO shares the code space
+    other = db.query(IsoDocument.title).filter(IsoDocument.code == code).first() if code else None
+    if other:
+        raise CodeTaken(f"Mã {code} đang dùng cho “{other.title}” ở ISO 27001 → Tài liệu.")
     row, default = db.query(ControlledDocument).filter_by(report_key=key).first(), DEFAULTS[key]
     roles = _clean_signers(key, signers) if signers is not None else row.signers if row else None
     if (code, version, classification, roles) == (default.code, DEFAULT_VERSION, default.classification, None):

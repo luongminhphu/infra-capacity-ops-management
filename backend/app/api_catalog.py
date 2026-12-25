@@ -71,6 +71,7 @@ GROUPS: Dict[str, tuple] = {
     "health-score": ("Điểm sức khoẻ", "healthScore"),
     "monthly-report": ("Báo cáo tháng", "monthlyReport"),
     "evidence": ("Bằng chứng ISO 27001", "evidence"),
+    "iso": ("ISO 27001: tài liệu, lịch, khắc phục", "iso"),
     "changes": ("Nhật ký thay đổi", "changes"),
     "itsm": ("ServiceDesk Plus", "itsm"),
     "hardware": ("Máy chủ", "hardware"),

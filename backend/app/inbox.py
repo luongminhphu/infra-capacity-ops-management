@@ -33,7 +33,7 @@ SOURCE_LABELS = {      # sidebar order (Vận hành → Quy hoạch → Danh m�
     "capacity": "Capacity", "headroom": "Capacity vượt ngưỡng", "runway": "Capacity sắp chạm ngưỡng", "contention": "Hiệu suất VM", "anomaly": "Bất thường", "reclaim": "Dọn rác hệ thống",
     "datastore": "Datastore", "guestdisk": "Ổ đĩa trong HĐH", "snapshot": "Snapshot VM", "alarm": "Alarm vCenter", "storage": "Mảng lưu trữ", "health": "Cảm biến host", "endpoint": "Bảo vệ endpoint", "agents": "Tuân thủ agent",
     "hardware": "Máy chủ", "backup": "Backup", "flex": "Flex Appliance", "dr": "Khôi phục & DR", "config": "Lệch cấu hình", "lifecycle": "Vòng đời & bản vá",
-    "license": "License", "xcheck": "Đối soát dữ liệu", "asset": "Thiết bị Data Center", "system": "Hệ thống & Owner", "review": "Rà soát owner",
+    "license": "License", "iso": "ISO 27001", "xcheck": "Đối soát dữ liệu", "asset": "Thiết bị Data Center", "system": "Hệ thống & Owner", "review": "Rà soát owner",
     "spend": "Ngân sách & hợp đồng", "storage_blob": "Kho file", "database": "Cơ sở dữ liệu"}
 CACHE_SECONDS = 60
 MAX_PER_SOURCE = 60           # shown per source to one person, after the items they marked done or hid (routers/home)
@@ -1078,6 +1078,20 @@ def runway_items(db: Session) -> List[Dict[str, Any]]:
     return out
 
 
+def iso_items(db: Session, today: dt.date) -> List[Dict[str, Any]]:
+    """Documents of the ISO page whose review is due within 30 days or late."""
+    from .iso import documents
+    out = []
+    for d in documents.due(db, today, documents.SOON_DAYS):
+        lv = _due_level(d["daysLeft"], 7)
+        name = " ".join(x for x in (d["code"], d["title"]) if x)
+        out.append(item("iso", lv, _key("iso", "doc", d["id"], d["reviewOn"], lv), f"{name}: rà soát lại tài liệu",
+                        " · ".join(x for x in (_due_text(d["daysLeft"]), f"phiên bản {d['version']}", d["owner"]) if x), page="iso-documents",
+                        query=f"q={quote(d['code'] or d['title'])}", page_label="Mở danh mục tài liệu", due=dt.date.fromisoformat(d["reviewOn"]),
+                        alert_key=_key("iso", "doc", d["id"])))
+    return out
+
+
 PROVIDERS: List[Tuple[str, Callable[..., List[Dict[str, Any]]], bool]] = [
     ("capacity", capacity_items, False), ("headroom", headroom_items, False), ("runway", runway_items, False), ("backup", backup_items, False),
     ("datastore", datastore_items, False), ("guestdisk", guestdisk_items, False), ("snapshot", snapshot_items, False),
@@ -1087,7 +1101,7 @@ PROVIDERS: List[Tuple[str, Callable[..., List[Dict[str, Any]]], bool]] = [
     ("lifecycle", lifecycle_items, False), ("lifecycle", credential_items, True), ("contention", contention_items, False), ("anomaly", anomaly_items, False), ("reclaim", reclaim_items, False),
     ("storage_blob", blob_items, False), ("database", database_items, False),
     ("dr", dr_items, False), ("xcheck", xcheck_items, False), ("endpoint", endpoint_items, False),
-    ("agents", agent_items, False),
+    ("agents", agent_items, False), ("iso", iso_items, True),
 ]
 
 _cache: Dict[str, Any] = {"at": 0.0, "items": None, "errors": []}

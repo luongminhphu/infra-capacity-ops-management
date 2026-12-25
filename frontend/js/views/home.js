@@ -40,6 +40,7 @@ const HOME_NEXT = {
   endpoint: 'Cách ly máy nếu chưa xử lý được, rồi quét lại trên Sophos Central.', agents: 'Cài hoặc khởi động lại agent trên các VM thiếu.', hardware: 'Mở case bảo hành hoặc thay linh kiện.',
   backup: 'Mở job lỗi, sửa nguyên nhân rồi chạy bù.', flex: 'Kiểm tra linh kiện trên Flex Appliance, mở case với hãng.', dr: 'Bổ sung bản backup immutable hoặc diễn tập khôi phục còn thiếu.',
   config: 'Sửa cấu hình theo baseline hoặc ghi ngoại lệ có thời hạn.', lifecycle: 'Lên lịch nâng cấp, vá hoặc gia hạn trước hạn.', license: 'Chuẩn bị gia hạn license trước ngày hết hạn.',
+  iso: 'Rà soát xong thì cập nhật ngày hoặc ghi kết quả ở trang ISO 27001.',
   xcheck: 'Mở Đối soát dữ liệu, sửa nguồn sai hoặc bỏ qua có lý do.', asset: 'Đưa vào Kế hoạch năm sau hoặc gia hạn bảo hành.', system: 'Xem mức dùng và điều chỉnh hạn mức.',
   review: 'Quyết định thay owner hoặc nhắc trước khi kỳ đóng.', spend: 'Mở hồ sơ, hoàn tất việc trước hạn.', storage_blob: 'Khôi phục file từ bản sao lưu kho.', database: 'Kiểm tra cơ sở dữ liệu theo nội dung cảnh báo.',
 };
@@ -68,7 +69,7 @@ function homeCause(i) {
 const homeGroupKey = (i) => { const c = homeState.view === 'done' || homeState.q ? '' : homeCause(i); return c ? `${i.level}|${i.source}|${c}` : ''; };
 const homeSearchText = (i) => [i.title, i.detail, i.sourceLabel, ...(i.facts || []).map(f => f.value), ...(i.events || []).flatMap(e => [e.title, e.ip, e.entity && e.entity.name])].filter(Boolean).join(' ');
 const HOME_SOURCE_PAGE = { capacity: 'dashboard', backup: 'bk-overview', license: 'lic-assess', spend: 'spend-overview', guestdisk: 'infra-guest' };
-const AG_KIND = { opex: 'Opex hết hạn', payment: 'Đợt thanh toán', license: 'License hết hạn', quote: 'Báo giá hết hiệu lực', drill: 'Diễn tập khôi phục', credential: 'Key nguồn hết hạn', milestone: 'Mốc dự án', warranty: 'Bảo hành Dell hết hạn', vsphere: 'License vSphere hết hạn' };
+const AG_KIND = { opex: 'Opex hết hạn', payment: 'Đợt thanh toán', license: 'License hết hạn', quote: 'Báo giá hết hiệu lực', drill: 'Diễn tập khôi phục', iso: 'ISO 27001', credential: 'Key nguồn hết hạn', milestone: 'Mốc dự án', warranty: 'Bảo hành Dell hết hạn', vsphere: 'License vSphere hết hạn' };
 const AG_MUTED = 'Đã bỏ qua nhắc';
 /* "Đã bỏ qua nhắc" line of one object; a mute that follows the device decision has no person or date. Not escaped. */
 const agMutedText = (m, end) => (m.by ? `Đã bỏ qua nhắc bởi ${m.by} ngày ${uiDateTime(m.at, 'short')}${m.endDate && end > m.endDate ? `, lúc hạn là ${uiDate(m.endDate)}` : ''}${m.reason ? ` · ${m.reason}` : ''}` : `Đã bỏ qua nhắc: ${m.reason}`);
