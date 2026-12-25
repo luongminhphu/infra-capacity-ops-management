@@ -194,6 +194,14 @@ Việc làm mỗi tuần:
 2. Xem thành phần chưa đạt (WORM, RPO, diễn tập, Sophos, bản vá, SSH) và mở *mục chưa đạt*.
 3. Sửa ở trang nguồn, điểm cập nhật sau lần đồng bộ kế tiếp.
 
+## ISO 27001
+
+Cho người vận hành và kiểm toán thấy biện pháp nào đã có bằng chứng, còn thiếu gì. ICO không kết luận “đạt chuẩn”.
+
+1. **Tổng quan**: chọn *Kỳ*, đọc phần *Còn thiếu gì*, bấm vào biện pháp để xem chi tiết.
+2. **Biện pháp**: mỗi biện pháp có số liệu trong gói, giới hạn, việc phải làm ngoài ICO và nút mở trang liên quan. Thẻ *Hiện trạng* nghĩa là số lấy lúc xem, kể cả khi chọn kỳ cũ.
+3. **Xuất báo cáo**: tải gói bằng chứng .zip của kỳ, hoặc PDF tổng hợp. Nên xuất ngay sau cuối kỳ và lưu ở nơi khác.
+
 ## Quy hoạch capacity
 
 **Thêm VM mới thì cluster còn chịu được không?** Mở *Mô phỏng capacity*, nhập số VM thêm hoặc host bớt, bấm *Chạy mô phỏng*. Kết quả nói mức mới của cluster; không đổi gì trên vCenter.

@@ -29,8 +29,8 @@ Chính sách, đánh giá rủi ro, SoA (điều khoản 4 đến 6). ICO không
 # Task
 | Bước | Task | Rủi ro | Trạng thái |
 |---|---|---|---|
-| ISO-1 | I1-B: evidence lazy + 12 control mới + catalog + `GET /api/evidence/overview` + test | Cao | doing |
-| ISO-1 | I1-F: `iso.js` Tổng quan + Biện pháp, route, Trung tâm báo cáo, hướng dẫn | TB | todo |
+| ISO-1 | I1-B: evidence lazy + 12 control mới + catalog + `GET /api/evidence/overview` + test | Cao | done |
+| ISO-1 | I1-F: `iso.js` Tổng quan + Biện pháp, route, Trung tâm báo cáo, hướng dẫn | TB | done |
 | ISO-2 | I2: bảng `iso_document`, `iso/` + API tài liệu, Excel, Inbox / Lịch hạn, trang | Cao | todo |
 | ISO-3 | I3: `iso_task`, việc tự ghi, trang, xuất lịch | Cao | todo |
 | ISO-4 | I4: `iso_action`, sự cố ATTT, xoá dữ liệu ổ đĩa, nhật ký thao tác trong gói, báo cáo kỳ | Cao | todo |

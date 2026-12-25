@@ -33,8 +33,8 @@ def test_reports_admin_only(synced, app_):  # noqa: F811
 
 
 def test_evidence_control_a82(synced):  # noqa: F811
-    from app.evidence import service
-    c = service.Ctx(synced, "2026", "admin", __import__("datetime").date(2026, 12, 12))
-    r = service.a82(c)
-    assert r["empty"] is False and [n for n, _ in r["files"]] == ["Quyen_quan_tri_vCenter.pdf", "Quyen_quan_tri_vCenter.xlsx"]
+    from app.evidence import controls
+    c = controls.Ctx(synced, "2026", "admin", __import__("datetime").date(2026, 12, 12))
+    r = controls.a82(c)
+    assert r["empty"] is False and [n for n, _ in r["files"]()] == ["Quyen_quan_tri_vCenter.pdf", "Quyen_quan_tri_vCenter.xlsx"]
     assert dict(r["facts"])["vCenter có dữ liệu quyền"] == len(KEYS)
