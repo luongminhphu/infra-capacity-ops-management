@@ -34,6 +34,7 @@ function uiFlow(steps, { label = 'Các bước' } = {}) {
 
 /* ---------- List → detail (MASTER §6, audit FE-20): one keyboard model and one pane / dialog for every page ---------- */
 const uiWide = () => matchMedia('(min-width: 1024px)').matches;
+const uiPhone = () => matchMedia('(max-width: 639px)').matches;
 /* Wide screens: open the selected item of a list, else the first. `paneSel` given → skip when the pane already shows that item. */
 async function uiShowFirst(codes, selected, open, paneSel) {
   if (!codes.length || !uiWide()) return;
@@ -72,6 +73,30 @@ const uiViews = (attr, current, items, label = 'Chế độ xem') => `<div class
 function uiListBar({ qAttr, q = '', placeholder = '', issuesAttr = '', issues = false, extra = '' }) {
   return `<div class="ui-listbar"><label class="field"><span>Tìm</span><input type="search" ${qAttr} value="${esc(q)}" maxlength="120" placeholder="${esc(placeholder)}"></label>
     ${issuesAttr ? `<label class="infra-check"><input type="checkbox" ${issuesAttr}${issues ? ' checked' : ''}> Chỉ mục cần xử lý</label>` : ''}${extra}</div>`;
+}
+/* Phones: secondary filters, export and refresh sit in one closed "Lọc và xuất" row, so the list starts on the first screen. Wide
+   screens get the HTML as it is. `active` = how many filters are on (shown on the row). Stays open across redraws of the same page. */
+const uiFoldsOpen = new Set();
+const uiFoldKey = (label) => `${location.hash.split('?')[0]}|${label}`;
+function uiPhoneFold(html, { label = 'Lọc và xuất', active = 0 } = {}) {
+  if (!html || !uiPhone()) return html || '';
+  return `<details class="ui-fold" data-ui-fold="${esc(label)}"${uiFoldsOpen.has(uiFoldKey(label)) ? ' open' : ''}><summary>${esc(label)}${active ? ` <span class="ui-fold-n">${uiNumber(active)} đang bật</span>` : ''}</summary><div class="ui-fold-body">${html}</div></details>`;
+}
+document.addEventListener('toggle', (e) => {
+  const d = /** @type {HTMLDetailsElement} */ (e.target);
+  if (d.isConnected && d.matches('[data-ui-fold]')) uiFoldsOpen[d.open ? 'add' : 'delete'](uiFoldKey(d.dataset.uiFold));
+}, true);
+
+/* One action on many rows, one request after the other: every row is tried, a failure does not stop the rest.
+   run(item) must throw when it failed; name(item) is what the user calls it. Resolves { done, failed: [item], text } (text for the toast). */
+async function uiRunMany(items, run, { verb, noun = 'mục', name, progress }) {
+  const done = [], failed = [], why = [];
+  for (const it of items) {
+    if (progress) progress(done.length + failed.length + 1, items.length);
+    try { await run(it); done.push(it); } catch (err) { failed.push(it); why.push(`${name(it)} (${err.message})`); }
+  }
+  const text = `${verb} ${uiNumber(done.length)} ${noun}.${failed.length ? ` ${uiNumber(failed.length)} ${noun} lỗi, vẫn đang chọn: ${why.slice(0, 3).join('; ')}${why.length > 3 ? '…' : ''}` : ''}`;
+  return { done, failed, text };
 }
 /* Top of a phone sheet: "Về danh sách" (backAttr = the page's own data- hook) and Trước / Sau, which open the previous / next row of the
    list and keep the sheet open (like J / K). Hidden on wide screens. */
@@ -385,7 +410,7 @@ new MutationObserver(() => {
 /* Phones: the whole left edge of a row is its checkbox, not the 24 px box. One capture listener for every list (`.hm-row.has-pick`). */
 function uiPickEdge(e) {
   const row = e.target.closest('.hm-row.has-pick'), box = row && row.querySelector('.hm-pick');
-  if (!box || e.target === box || !matchMedia('(max-width:639px)').matches || e.clientX - row.getBoundingClientRect().left >= 48) return;
+  if (!box || e.target === box || !uiPhone() || e.clientX - row.getBoundingClientRect().left >= 48) return;
   e.preventDefault(); e.stopPropagation();
   box.click();
 }
@@ -410,6 +435,8 @@ function uiListKeys(e, keyAttr, current, open, onEnter) {
   else if (k === 'end') next = keys[keys.length - 1];
   else if (k === 'enter' || k === ' ') {
     if (onEnter && current) { e.preventDefault(); onEnter(current); return; }
+    const pane = k === 'enter' && current && uiWide() && lb.closest('.hm-split')?.querySelector('.hm-detail');
+    if (pane) { e.preventDefault(); uiFocusDetail(pane); return; }      // the row is open already: go into its detail
     next = current || keys[0];
   }
   if (!next) return;
@@ -548,11 +575,28 @@ function uiBoxChanged(/** @type {any} */ el) {
 }
 function uiPanelMark(panel) {
   const on = [...uiPanelEdits].some(el => panel.contains(el)), btn = panel.querySelector('.btn-primary:not([data-nav-link])');
-  if (on && btn && !panel.querySelector('.ui-dirty')) btn.insertAdjacentHTML('beforebegin', '<span class="ui-dirty" role="status">Có thay đổi chưa lưu</span>');
+  if (on && btn && !panel.querySelector('.ui-dirty')) btn.insertAdjacentHTML('beforebegin', '<span class="ui-dirty"><span role="status">Có thay đổi chưa lưu</span><button class="btn btn-ghost btn-sm" type="button" data-ui-revert>Bỏ thay đổi</button></span>');
+  if (!on) panel.querySelector('.ui-dirty')?.remove();
   panel.classList.toggle('is-dirty', on);
 }
-/* An edit made by a click (a row added or removed) raises no input event. */
-function uiPanelTouched(el) { uiPanelEdits.add(el); uiPanelMark(el.closest('[data-guard]')); }
+/* An edit made by a click (a row added or removed) raises no input event; it cannot be taken back box by box, so "Bỏ thay đổi" goes. */
+function uiPanelTouched(el) { const panel = el.closest('[data-guard]'); uiPanelEdits.add(el); uiPanelMark(panel); panel.querySelector('[data-ui-revert]')?.remove(); }
+function uiBoxRevert(/** @type {any} */ el) {
+  if (el.matches('[type="radio"]')) (el.form || document).querySelectorAll(`[type="radio"][name="${CSS.escape(el.name)}"]`).forEach(r => { r.checked = r.defaultChecked; });
+  else if (el.matches('[type="checkbox"]')) el.checked = el.defaultChecked;
+  else if (el.matches('select')) el.selectedIndex = Math.max(0, [...el.options].findIndex(o => o.defaultSelected));
+  else el.value = el.defaultValue;
+}
+document.addEventListener('click', (e) => {
+  const b = /** @type {Element} */ (e.target).closest('[data-ui-revert]'), panel = b && b.closest('[data-guard]');
+  if (!panel) return;
+  const back = [...uiPanelEdits].filter(el => panel.contains(el));
+  back.forEach(el => { uiBoxRevert(el); uiPanelEdits.delete(el); });
+  uiPanelMark(panel);
+  back.forEach(el => el.dispatchEvent(new Event('change', { bubbles: true })));      // what the page shows from the boxes follows
+  /** @type {HTMLElement} */ (back[0])?.focus({ preventScroll: true });
+  uiToast('Đã bỏ các thay đổi chưa lưu.');
+});
 function uiPanelSaved(el) {      // the values on screen are the saved ones now
   const panel = el.closest('[data-guard]');
   if (!panel) return;
@@ -571,11 +615,7 @@ function uiPanelSaved(el) {      // the values on screen are the saved ones now
   uiPanelMark(panel);
 }));
 uiRegisterUnsaved(() => [...uiPanelEdits].some(el => el.isConnected), () => {
-  uiPanelEdits.forEach((/** @type {any} */ el) => {      // discarded: the boxes go back to the saved values
-    if (el.matches('[type="checkbox"], [type="radio"]')) el.checked = el.defaultChecked;
-    else if (el.matches('select')) el.selectedIndex = Math.max(0, [...el.options].findIndex(o => o.defaultSelected));
-    else el.value = el.defaultValue;
-  });
+  uiPanelEdits.forEach(uiBoxRevert);      // discarded: the boxes go back to the saved values
   uiPanelEdits.clear();
   document.querySelectorAll('[data-guard].is-dirty').forEach(uiPanelMark);
 });
@@ -668,13 +708,13 @@ function uiMoreMenu(items, label = 'Thêm thao tác', { text = 'Khác', icon = '
     if (e.target === btn && !expanded && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); return open(btn, e.key === 'ArrowUp' ? -1 : 0); }
     if (!expanded) return;
     const its = items(wrap), i = its.indexOf(document.activeElement);
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeAll(); btn.focus(); }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closeAll(); btn.focus(); }
     else if (e.key === 'Tab') closeAll();
     else if (e.key === 'ArrowDown') { e.preventDefault(); its[(i + 1) % its.length].focus(); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); its[(i - 1 + its.length) % its.length].focus(); }
     else if (e.key === 'Home') { e.preventDefault(); its[0].focus(); }
     else if (e.key === 'End') { e.preventDefault(); its[its.length - 1].focus(); }
-  });
+  }, true);      // capture: Esc closes the menu only, never the sheet under it
 })();
 
 /* File pickers as a drop zone (no native "Choose File" button, which is English and unstyled):
@@ -762,16 +802,25 @@ function uiSetStatus(target, msg, kind, opts = {}) {
   el.classList.toggle('tone-crit', kind === 'error');
   el.classList.toggle('error', kind === 'error');
   el.classList.toggle('ok', kind === 'ok');
-  if (kind === 'ok' && opts.saved !== false) uiPanelSaved(el);      // saved: false = the message is not about a save
+  if (kind === 'ok' && opts.saved !== false) {      // saved: false = the message is not about a save
+    uiPanelSaved(el);
+    const r = el.getBoundingClientRect();      // the sticky save bar goes back under a long form: say it where the user is
+    if (msg && el.closest('[data-guard]') && (r.top < 0 || r.bottom > innerHeight)) uiToast(msg);
+  }
   if (msg && opts.scroll) el.scrollIntoView({ block: 'nearest' });
 }
 
 /* Short confirmation of something just done, 8 s (longer while the pointer or the focus is on it), with an optional "Hoàn tác". One at a time.
    It lives in <body>: close a modal dialog before calling, the backdrop covers it and makes the button inert.
    `undo` must throw when it did not undo. "Đã hoàn tác" (`undone`, '' = the button is not an undo) is shown unless `undo` said something itself. */
-let uiToastTimer = null, uiToastCount = 0;
+let uiToastTimer = null, uiToastCount = 0, uiToastAt = 0;
+window.addEventListener('ico:navigated', (/** @type {any} */ e) => {      // an old page's message does not follow to the next one (a message raised with the move stays)
+  const t = document.getElementById('uiToast');
+  const page = (h) => h.split('?')[0];      // closing a phone sheet (Back) stays on the page: its "Hoàn tác" stays too
+  if (t && Date.now() - uiToastAt > 1000 && page(e.detail.from || '') !== page(location.hash)) t.hidden = true;
+});
 function uiToast(text, { undo, undoLabel = 'Hoàn tác', undone = 'Đã hoàn tác.' } = {}) {
-  uiToastCount++;
+  uiToastCount++; uiToastAt = Date.now();
   const at = /** @type {HTMLElement} */ (document.activeElement);      // where the page put the focus after the action
   let t = document.getElementById('uiToast');
   if (!t) { t = document.createElement('div'); t.id = 'uiToast'; t.className = 'hm-toast'; t.setAttribute('role', 'status'); document.body.appendChild(t);

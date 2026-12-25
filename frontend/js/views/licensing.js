@@ -27,15 +27,19 @@ function licState() {
       sub: 'hardware', inv: null, assess: null, rules: null, ents: null, snaps: null, bound: false, loading: false,
       clusters: null, scopeClusters: licLoadScopePref(),
       filters: { category: 'all', confidence: 'all', source: 'all', q: '' },
-      hwOpen: {}, editing: null, entEditing: null, ruleEditing: null,
+      hwOpen: {}, editing: null, ruleEditing: null,
       whatif: { type: 'remove_host', form: {}, result: null, busy: false },
-      viewingSnapshot: null, lastScopeKey: null,
+      viewingSnapshot: null, lastScopeKey: null, folds: {}, sel: new Set(),
     };
   }
   return appState.licensing;
 }
 
 const licMoney = (v, cur) => uiMoney(v, cur && cur !== 'mixed' ? cur : '', 0);
+/* D6: nothing entered is unknown, not a shortage (display only: the engine result, and its hash, stay as they are). */
+const LIC_NOT_DECLARED = 'Chưa khai';
+const licNoEnt = (o) => o?.status === 'no_entitlement';
+const licShortText = (o, v) => licNoEnt(o) ? LIC_NOT_DECLARED : v;
 const licPill = (status) => { const s = LIC_STATUS[status] || { cls: 'na', label: status || '—' }; return s.word ? uiPill(s.cls, s.word, s.label) : uiTag(s.label); };
 const licRulePill = (status) => uiTag(LIC_RULE_STATUS[status] || status);
 const licDate = (iso) => uiDateTime(iso);
@@ -119,10 +123,10 @@ async function licLoad(force = false) {
     ]);
     if (st.loadingKey !== key) return;
     st.inv = inv; st.assess = assess; st.vsphere = vsphere; st.rules = rules; st.ents = ents.items; st.entMeta = ents; st.snaps = snaps;
-    st.lastScopeKey = key; st.viewingSnapshot = null;
+    st.lastScopeKey = key; st.loadError = null;
     licSetStatus('');
   } catch (e) {
-    if (st.loadingKey === key) licSetStatus(`Không tải được dữ liệu license: ${e.message}`, true);
+    if (st.loadingKey === key) { st.loadError = e.message; st.inv = null; st.assess = null; st.lastScopeKey = null; licSetStatus(''); }
   } finally {
     if (st.loadingKey === key) st.loading = false;
   }
@@ -166,7 +170,7 @@ function bindLicensingView() {
   $('#licBody').addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-lic-cat]')) { e.preventDefault(); onLicBodyClick(e); } });
   $('#licBody').addEventListener('change', onLicBodyChange);
   ['input', 'change'].forEach(k => $('#licBody').addEventListener(k, licMarkStale));
-  $('#licBody').addEventListener('toggle', (e) => { if (e.target.classList.contains('lic-rules')) st.rulesOpen = e.target.open; }, true);
+  $('#licBody').addEventListener('toggle', (e) => { const k = e.target.dataset?.licFold; if (k) st.folds[k] = e.target.open; }, true);
   $('#licBody').addEventListener('input', (e) => {
     if (e.target.id === 'licOsSearch') { st.filters.q = e.target.value; renderLicOsTable(); }
   });
@@ -176,7 +180,15 @@ async function renderLicensingView() {
   bindLicensingView();
   licSetStatus('');      // a message belongs to the sub-page it was raised on
   await licLoad(false);
+  await licLoadSnapshot();
   renderLicBody();
+}
+/* #/license/snapshots?id=N shows that snapshot: Back and reload keep it. */
+async function licLoadSnapshot() {
+  const st = licState();
+  const id = st.sub === 'snapshots' ? Number(uiHashParams().get('id')) : 0;
+  st.viewingSnapshot = null; st.snapError = null;
+  if (id) try { st.viewingSnapshot = await api.licensing.getSnapshot(id); } catch (e) { st.snapError = e.message; }
 }
 window.renderLicensingView = renderLicensingView;
 
@@ -185,12 +197,17 @@ function renderLicBody() {
   const body = $('#licBody');
   $('#viewLicensing').classList.toggle('lic-inventory', licInventoryTab());
   const needsAssess = !['hardware', 'os'].includes(st.sub);
+  if (st.loadError || st.snapError) {
+    body.innerHTML = st.loadError ? uiError(`Không tải được dữ liệu license: ${st.loadError}`, 'data-lic-action="reload"')
+      : uiError(st.snapError, '', '<a class="btn btn-secondary btn-sm" href="#/license/snapshots">Về danh sách ảnh chụp</a>', 'Không mở được ảnh chụp');
+    return;
+  }
   if (!st.inv || (needsAssess && !st.assess)) { body.innerHTML = `<div class="empty-note">${st.loading ? 'Đang tải dữ liệu…' : 'Chưa có dữ liệu inventory. Hãy đồng bộ vCenter hoặc import dữ liệu trước.'}</div>`; return; }
   if (st.sub === 'hardware') body.innerHTML = renderLicHardware();
   else if (st.sub === 'os') { body.innerHTML = renderLicOs(); renderLicOsTable(); if (typeof aiGate === 'function') aiGate(body); }
   else if (st.sub === 'assess') body.innerHTML = renderLicAssess();
   else if (st.sub === 'whatif') body.innerHTML = renderLicWhatif();
-  else if (st.sub === 'snapshots') body.innerHTML = renderLicSnapshots();
+  else if (st.sub === 'snapshots') body.innerHTML = st.viewingSnapshot ? renderLicAssess() : renderLicSnapshots();
   refreshIcons();
 }
 
@@ -204,12 +221,10 @@ function onLicBodyChange(e) {
   if (e.target.id === 'lwCluster') { const f = $('#licWhatifErr'); if (f) uiSetStatus(f, ''); }
   if (e.target.dataset.licEntproduct) {
     const m = $('#licEntMetric'); if (m) m.innerHTML = licMetricOptions(st.entMeta, e.target.value, m.value);
-    document.querySelectorAll('#licBody [data-lic-scopefield]').forEach(f => { f.hidden = licOrgWide(e.target.value); if (f.hidden) f.querySelector('select').value = ''; });
+    document.querySelectorAll('#licEntForm [data-lic-scopefield]').forEach(f => { f.hidden = licOrgWide(e.target.value); if (f.hidden) f.querySelector('select').value = ''; });
   }
   if (e.target.dataset.licEntkind) {
     const none = e.target.value === 'none';
-    st.entKindDraft = e.target.value;
-    if (st.entEditing) st.entEditing = { ...st.entEditing, kind: e.target.value };
     const qty = $('#licEntQty'); if (qty) { qty.disabled = none; if (none) qty.value = 0; }
     const lbl = qty?.closest('.field')?.querySelector('label'); if (lbl) lbl.textContent = none ? 'Số lượng (chưa có = 0)' : 'Số lượng';
   }
@@ -254,21 +269,7 @@ async function onLicBodyClick(e) {
       uiMarkClean(); st.editing = null; await licLoad(true); renderLicBody(); licFocusRow(vm); uiToast(`Đã lưu ghi đè HĐH cho ${vm.vm}`);
     }
     else if (act === 'override-delete') { await api.licensing.deleteOverride(id); uiMarkClean(); st.editing = null; await licLoad(true); renderLicBody(); uiToast('Đã xoá ghi đè HĐH'); }
-    else if (act === 'ent-edit') { st.entEditing = st.ents.find(x => x.id === id); renderLicBody(); $('#licEntProduct')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
-    else if (act === 'ent-focus') { const f = $('#licEntProduct')?.closest('details'); if (f) f.open = true; uiFocusForm('#licEntProduct'); }
-    else if (act === 'ent-cancel') { st.entEditing = null; st.entKindDraft = null; renderLicBody(); }
-    else if (act === 'ent-save') {
-      const box = btn.closest('.lic-editor');
-      if (!uiDatesValid(box) || !uiFormValid(box)) return;
-      const kind = $('#licEntKind')?.value || 'owned';
-      const payload = { product: $('#licEntProduct').value, kind, metric: $('#licEntMetric').value, quantity: kind === 'none' ? 0 : Number($('#licEntQty').value || 0), unitPrice: $('#licEntPrice').value === '' ? null : Number($('#licEntPrice').value), currency: $('#licEntCur').value.trim() || 'VND', hasSa: $('#licEntSa').value === '1', scopeVcenter: $('#licEntVc').value || null, scopeCluster: $('#licEntCl').value || null, validTo: $('#licEntValid').value || null, note: $('#licEntNote').value.trim() || null };
-      btn.disabled = true;
-      try {
-        if (st.entEditing?.id) await api.licensing.updateEntitlement(st.entEditing.id, {body: payload}); else await api.licensing.createEntitlement({body: payload});
-      } catch (err) { if (!uiFieldError(box, err)) uiSetStatus('#licEntMsg', err.message, 'error'); return; } finally { btn.disabled = false; }
-      st.entEditing = null; st.entKindDraft = null; await licLoad(true); renderLicBody(); $('#licEntProduct')?.focus({ preventScroll: true });
-      uiToast(kind === 'none' ? `Đã ghi nhận chưa có license ${st.entMeta.products[payload.product]} và tính lại đánh giá` : `Đã lưu quyền sử dụng ${st.entMeta.products[payload.product]} và tính lại đánh giá`);
-    }
+    else if (act === 'ent-open') licEntDialog(id);
     else if (act === 'ent-delete') {
       if (!await uiConfirm('Xoá quyền sử dụng này?', { okLabel: 'Xoá' })) return;
       const x = st.ents.find(e => e.id === id);
@@ -302,11 +303,10 @@ async function onLicBodyClick(e) {
       const sc = licScope();
       const title = $('#licSnapTitle')?.value.trim() || null;
       const s = await api.licensing.createSnapshot({body: { vcenter: sc.vcenter, clusters: sc.clusters.length ? sc.clusters : null, title }});
-      st.snaps = await api.licensing.listSnapshots(); licSetStatus(`Đã lưu ảnh chụp #${s.id} (mã kiểm tra ${s.resultHash}).`);
-      if (st.sub === 'snapshots') renderLicBody();
+      st.snaps = await api.licensing.listSnapshots();
+      if (st.sub === 'snapshots') { renderLicBody(); $('#licSnapTitle')?.focus({ preventScroll: true }); }
+      uiToast(s.unchanged ? `Không đổi so với ảnh chụp #${s.id}, không lưu thêm. Đặt tiêu đề nếu vẫn muốn lưu.` : `Đã lưu ảnh chụp #${s.id}`);
     }
-    else if (act === 'snap-view') { const full = await api.licensing.getSnapshot(id); st.viewingSnapshot = full; st.sub = 'assess'; if (typeof syncNavState === 'function') syncNavState(); renderLicBody(); }
-    else if (act === 'snap-close') { st.viewingSnapshot = null; renderLicBody(); }
     else if (act === 'snap-recompute') { const r = await api.licensing.recomputeSnapshot(id); const el = $(`#licRecomp${id}`); if (el) el.innerHTML = r.reproducible ? ' ' + uiPill('ok', 'AN TOÀN', 'Tái lập đúng') : ` ${uiPill('crit', 'VƯỢT NGƯỠNG', `Khác: ${r.recomputedHash}`)}`; }
     else if (act === 'snap-delete') { if (!await uiConfirm(`Xoá snapshot #${id}?`, { okLabel: 'Xoá snapshot' })) return; await api.licensing.deleteSnapshot(id); st.snaps = await api.licensing.listSnapshots(); renderLicBody(); }
   } catch (err) {
@@ -388,10 +388,10 @@ async function licExportAssess() {
     { k: 'Thời điểm tính', v: a.generatedAt || '' }, { k: 'Hash kết quả', v: a.resultHash || '' },
     { k: 'Rule Windows Server', v: a.rules.windows_server ? `${a.rules.windows_server.name} v${a.rules.windows_server.version} (${a.rules.windows_server.status})` : '—' },
     { k: 'Rule VMware', v: a.rules.vmware ? `${a.rules.vmware.name} v${a.rules.vmware.version} (${a.rules.vmware.status})` : '—' },
-    { k: 'VMware core nhu cầu', v: vm.demandCores }, { k: 'VMware core quyền sử dụng', v: vm.entitledCores }, { k: 'VMware core thiếu', v: vm.shortfallCores },
-    { k: 'WS Standard core nhu cầu', v: `${ws.standard.demandCores}${ws.standard.demandCoresMax !== ws.standard.demandCores ? ' – ' + ws.standard.demandCoresMax : ''}` }, { k: 'WS Standard quyền sử dụng', v: ws.standard.entitledCores }, { k: 'WS Standard thiếu', v: ws.standard.shortfallCores },
-    { k: 'WS Datacenter core nhu cầu', v: ws.datacenter.demandCores }, { k: 'WS Datacenter quyền sử dụng', v: ws.datacenter.entitledCores }, { k: 'WS Datacenter thiếu', v: ws.datacenter.shortfallCores },
-    ...(ws.standard.cost ? [{ k: 'Chi phí bù thiếu Standard', v: ws.standard.cost.shortfallCost }] : []), ...(ws.datacenter.cost ? [{ k: 'Chi phí bù thiếu Datacenter', v: ws.datacenter.cost.shortfallCost }] : []), ...(vm.cost ? [{ k: 'Chi phí bù thiếu VMware', v: vm.cost.shortfallCost }] : []),
+    { k: 'VMware core nhu cầu', v: vm.demandCores }, { k: 'VMware core quyền sử dụng', v: licShortText(vm, vm.entitledCores) }, { k: 'VMware core thiếu', v: licShortText(vm, vm.shortfallCores) },
+    { k: 'WS Standard core nhu cầu', v: `${ws.standard.demandCores}${ws.standard.demandCoresMax !== ws.standard.demandCores ? ' – ' + ws.standard.demandCoresMax : ''}` }, { k: 'WS Standard quyền sử dụng', v: licShortText(ws.standard, ws.standard.entitledCores) }, { k: 'WS Standard thiếu', v: licShortText(ws.standard, ws.standard.shortfallCores) },
+    { k: 'WS Datacenter core nhu cầu', v: ws.datacenter.demandCores }, { k: 'WS Datacenter quyền sử dụng', v: licShortText(ws.datacenter, ws.datacenter.entitledCores) }, { k: 'WS Datacenter thiếu', v: licShortText(ws.datacenter, ws.datacenter.shortfallCores) },
+    ...[['Standard', ws.standard], ['Datacenter', ws.datacenter], ['VMware', vm]].filter(([, o]) => o.cost).map(([l, o]) => ({ k: `Chi phí bù thiếu ${l}`, v: licShortText(o, o.cost.shortfallCost) })),
     ...ws.formula.map((x, i) => ({ k: `Công thức WS ${i + 1}`, v: x })), ...vm.formula.map((x, i) => ({ k: `Công thức VMware ${i + 1}`, v: x })),
     ...ws.assumptions.map((x, i) => ({ k: `Giả định WS ${i + 1}`, v: licVi(x) })), ...vm.assumptions.map((x, i) => ({ k: `Giả định VMware ${i + 1}`, v: licVi(x) })),
     ...[...ws.dataGaps, ...vm.dataGaps].map((x, i) => ({ k: `Thiếu dữ liệu ${i + 1}`, v: licVi(x) })),
@@ -409,7 +409,8 @@ async function licExportAssess() {
 
 async function licExportWhatif() {
   const r = licState().whatif.result; if (!r) return;
-  const rows = Object.entries(r.delta).filter(([, x]) => x && x.before !== null && x.before !== undefined).map(([k, x]) => ({ k, before: x.before, after: x.after, delta: x.delta }));
+  const rows = Object.entries(r.delta).filter(([, x]) => x && x.before !== null && x.before !== undefined).map(([k, x]) => licWhatifUndeclared(r, k)
+    ? { k, before: LIC_NOT_DECLARED, after: LIC_NOT_DECLARED, delta: '' } : { k, before: x.before, after: x.after, delta: x.delta });
   const cap = r.capacityAfter.map((a, i) => ({ cluster: a.cluster, hostsBefore: r.capacityBefore[i].hosts, hostsAfter: a.hosts, cpuBefore: r.capacityBefore[i].cpuPct, cpuAfter: a.cpuPct, ramBefore: r.capacityBefore[i].ramPct, ramAfter: a.ramPct, haBefore: r.capacityBefore[i].haSurvives, haAfter: a.haSurvives }));
   await licDownloadXlsx({ filename: `ICO_License_whatif_${licScopeSlug()}`, sheets: [
     { name: 'Kịch bản', columns: [{ key: 'k', label: 'Mục' }, { key: 'v', label: 'Giá trị' }], rows: [{ k: 'Mô tả', v: r.description }, { k: 'Kết luận capacity', v: r.capacityVerdict }, { k: 'Đề xuất được', v: r.recommendable ? 'Có' : 'Không' }, ...r.insights.map((x, i) => ({ k: `Insight ${i + 1}`, v: x }))] },

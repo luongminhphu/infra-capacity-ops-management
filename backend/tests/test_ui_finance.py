@@ -26,10 +26,14 @@ def test_submit_check_counts_unpriced_and_excluded_lines():
     line = lambda title, amount, included=True, applied=None: {"title": title, "amountNet": amount, "included": included, "appliedCode": applied}
     plan = {"fiscalYear": 2027, "summary": {"total": 5000, "count": 6},
             "lines": [line("A", 0), line("B", 0), line("C", 0), line("D", 0), line("E", 0, False), line("F", 0, True, "CPX-1"), line("G", 100)]}
-    msg = _run("spend_plan.js", "bpSubmitCheck",
-               _js("spend_plan.js", r"^const bpUnpriced = .*?$") + f"\nconst BP_DEVICE = () => true, spMoney = v => v + ' đ';\nconsole.log(JSON.stringify(bpSubmitCheck({json.dumps(plan)})))")
-    assert "tổng 5000 đ sau VAT, 6 dòng, 1 dòng bị loại." in msg
-    assert "4 dòng chưa có giá dự toán (0 đ): A; B; C…" in msg
+    html = _run("spend_plan.js", "bpSubmitCheck",
+                _js("spend_plan.js", r"^const bpUnpriced = .*?$") + f"""
+let html = ''; const BP_DEVICE = () => true, spMoney = v => v + ' đ', esc = String, uiLevelPill = l => l, uiPanelDialog = (t, b) => {{ html = b; }};
+const box = {{ querySelector: () => null, querySelectorAll: () => [], addEventListener() {{}} }}, $ = () => box;
+bpSubmitCheck({json.dumps(plan)}); console.log(JSON.stringify(html))""")
+    assert "Tổng 5000 đ sau VAT, 6 dòng, 1 dòng bị loại." in html
+    assert "4 dòng chưa có giá dự toán (0 đ)" in html
+    assert re.findall(r">([A-G])</button>", html) == ["A", "B", "C", "D"]      # every unpriced line opens from the list
 
 
 def test_list_filter_does_not_remember_search_text():

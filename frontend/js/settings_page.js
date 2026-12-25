@@ -1,5 +1,18 @@
 /* Cài đặt: assessment criteria, thresholds, company logo — moved out of app.js (audit FE-29). */
 
+/* ---------- Search box over a long table (users, data sources): hides the rows without the text. Call again after a redraw. ---------- */
+function setRowFind(input, table) {
+  const apply = () => {
+    const q = uiFold(input.value.trim());
+    let shown = 0;
+    table.querySelectorAll('tbody tr').forEach(tr => { tr.hidden = !!q && !uiFold(tr.textContent).includes(q); shown += tr.hidden ? 0 : 1; });
+    const none = input.closest('.set-find').nextElementSibling;
+    if (none && none.hasAttribute('data-set-none')) none.hidden = shown > 0;
+  };
+  input.oninput = apply;
+  apply();
+}
+
 /* ---------- Assessment criteria (Storage on/off) ---------- */
 function setCriteriaStatus(message, kind) { uiSetStatus('#criteriaStatus', message, kind || ''); }
 

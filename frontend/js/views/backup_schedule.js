@@ -8,7 +8,19 @@ const BK_NIGHT = {
   failed: { cls: 'crit', sym: '✕', label: 'Lỗi' }, missing: { cls: 'crit', sym: '!', label: 'Thiếu' },
   running: { cls: 'na', sym: '…', label: 'Đang chạy' }, pending: { cls: 'na', sym: '·', label: 'Chưa đến lịch' },
 };
+/* "24→25/12": the night that starts on `d` (= backup/schedule.py night_label). */
+function bkNightSpan(d) {
+  const dt = new Date(d + 'T00:00:00'), nx = new Date(dt.getTime() + 86400000), p2 = (n) => String(n).padStart(2, '0');
+  return nx.getMonth() === dt.getMonth() ? `${p2(dt.getDate())}→${p2(nx.getDate())}/${p2(nx.getMonth() + 1)}`
+    : `${p2(dt.getDate())}/${p2(dt.getMonth() + 1)}→${p2(nx.getDate())}/${p2(nx.getMonth() + 1)}`;
+}
 const bkDaysTxt = (arr) => (arr || []).length === 7 ? 'Hằng ngày' : (arr || []).map(d => BK_DAYS[d]).join(', ') || '—';
+
+/* The same policies' job success rate (Lưu trữ backup → Policy) beside the night compliance: two measures, both named. */
+function bkPolicyRates(s, r) {
+  const list = (s.policies || []).filter(p => r.policies.includes(p.name) && p.successRate !== null && p.successRate !== undefined);
+  return list.length ? `<a class="muted-sub bk-wrap" href="#/backup/storage" data-nav-link="bk-storage">Job đạt ${esc(list.map(p => `${list.length > 1 ? p.name + ' ' : ''}${bkPct(p.successRate)}`).join(', '))}</a>` : '';
+}
 
 function bkSchedule(s) {
   const st = bkState();
@@ -21,17 +33,15 @@ function bkSchedule(s) {
   const manN = (sc.rules || []).filter(r => r.source === 'manual').length;
   const cut = sc.cutoffHour ?? 12;
   const head = nights.map(d => { const dt = new Date(d + 'T00:00:00'); const wd = (dt.getDay() + 6) % 7;
-    const nx = new Date(dt.getTime() + 86400000), p2 = (n) => String(n).padStart(2, '0');
-    const span = nx.getMonth() === dt.getMonth() ? `${p2(dt.getDate())}→${p2(nx.getDate())}/${p2(nx.getMonth() + 1)}`
-      : `${p2(dt.getDate())}/${p2(dt.getMonth() + 1)}→${p2(nx.getDate())}/${p2(nx.getMonth() + 1)}`;   // = backup/schedule.py night_label
+    const span = bkNightSpan(d);
     return `<th class="bk-night-h" title="Đêm từ ${cut}:00 ${d.slice(8, 10)}/${d.slice(5, 7)} đến trước ${cut}:00 hôm sau">${BK_DAYS[wd]}<span class="muted-sub">${span}</span></th>`; }).join('');
   const rows = (sc.rules || []).map(r => {
     // A night with a result is a button: it opens the detail row right under its policy.
     const cells = r.nights.map(c => {
       if (!c.status) return `<td class="bk-night ${c.expected ? '' : 'off'}" title="${esc(c.detail || 'Không có lịch')}">${c.expected ? '<span class="muted">?</span>' : ''}</td>`;
       const m = BK_NIGHT[c.status];
-      const tip = `${uiDate(c.date)} · ${bkNightKind(c)} · ${m.label}${c.detail ? ' — ' + c.detail : ''}`, key = bkNightKey(r, c);
-      return `<td class="bk-night"><button type="button" class="bk-cell ${m.cls} ${c.expected === 'full' ? 'is-full' : ''}" title="${esc(tip)}" aria-label="${esc(`${r.system}: ${tip}`)}" data-bk-night="${esc(key)}" aria-expanded="${st.nightSel === key}">${m.sym}</button></td>`;
+      const n = bkNightClients(c), tip = `${uiDate(c.date)} · ${bkNightKind(c)} · ${m.label}${n ? ` · ${n}` : ''}${c.detail ? ' — ' + c.detail : ''}`, key = bkNightKey(r, c);
+      return `<td class="bk-night"><button type="button" class="bk-cell ${m.cls} ${c.expected === 'full' ? 'is-full' : ''}" title="${esc(tip)}" aria-label="${esc(`${r.system}: ${tip}`)}" data-bk-night="${esc(key)}" aria-expanded="${st.nightSel === key}">${m.sym}</button>${n && c.status !== 'ok' ? `<small class="bk-night-n">${esc(n.replace(' client', ''))}</small>` : ''}</td>`;
     }).join('');
     const src = `<span class="tag">${r.source === 'netbackup' ? 'Từ policy' : r.source === 'fixed' ? 'Khung cố định' : 'Thủ công'}</span>`;   // a category, not a status
     const pols = (r.source === 'netbackup' || r.source === 'fixed' ? '' : `<span class="muted-sub bk-wrap">${r.policies.length ? esc(r.policies.join(', ')) : '<b class="tone-warn">Chưa gán policy</b>'}</span>`)
@@ -47,7 +57,7 @@ function bkSchedule(s) {
         <details class="bk-sched-det"><summary>Lịch${r.rpoHours ? ` · RPO ${bkNum(r.rpoHours)} giờ` : ''}</summary>${sched}${extra}</details></td>
       <td class="wrap bk-col-sched">${sched}</td>
       ${cells}<td class="num"><b class="tone-${bkPctLevel(r.compliancePct, 95, 80) || 'na'}">${bkPct(r.compliancePct)}</b>
-      <span class="muted-sub">${r.counts.ok || 0}/${r.evaluated} đêm</span></td><td class="num bk-col-sched">${r.rpoHours ? bkNum(r.rpoHours) + ' giờ' : '—'}</td><td class="bk-col-sched">${extra}</td></tr>
+      <span class="muted-sub">${r.counts.ok || 0}/${r.evaluated} đêm</span>${bkPolicyRates(s, r)}</td><td class="num bk-col-sched">${r.rpoHours ? bkNum(r.rpoHours) + ' giờ' : '—'}</td><td class="bk-col-sched">${extra}</td></tr>
       ${open ? `<tr class="bk-night-row"><td colspan="${nights.length + (matchMedia('(max-width:640px)').matches ? 2 : 5)}">${bkNightDetail(r, open, cut)}</td></tr>` : ''}`;
   }).join('');
   const legend = Object.entries(BK_NIGHT).map(([k, m]) => `<span class="bk-legend-item"><span class="bk-cell ${m.cls}">${m.sym}</span>${m.label}${counts[k] ? ` (${counts[k]})` : ''}</span>`).join('')
@@ -58,14 +68,14 @@ function bkSchedule(s) {
   const verdict = uiVerdict(lv || 'info', `${nights.length} đêm gần nhất`,
     !lv ? 'Chưa đủ dữ liệu: chưa có đêm nào để đánh giá lịch.'
       : `Tuân thủ lịch ${bkPct(pct)}: ${bkNum(counts.ok || 0)} / ${bkNum(sc.evaluated || 0)} đêm đạt, ${bkNum(bad)} đêm lỗi hoặc không chạy.`, [], 'Kết luận tuân thủ lịch');
-  return `
-    ${verdict}
+  const kpis = `
     <div class="kpi-strip-wrap">${uiKpiStrip([
       { label: 'Tuân thủ lịch', valueHtml: `<span class="${tone}">${bkPct(pct)}</span>`, sub: `${counts.ok || 0} / ${sc.evaluated || 0} đêm đạt trong ${nights.length} đêm gần nhất` },
       { label: 'Lỗi / thiếu', valueHtml: `<span class="${bad ? 'tone-crit' : ''}">${bkNum(bad)}</span>`, sub: `${counts.failed || 0} đêm có client lỗi · ${counts.missing || 0} đêm không chạy` },
       { label: 'Trễ / sai loại', valueHtml: `<span class="${(counts.late || 0) + (counts.wrongtype || 0) ? 'tone-warn' : ''}">${bkNum((counts.late || 0) + (counts.wrongtype || 0))}</span>`, sub: `Kết thúc sau giờ kết thúc + ${sc.graceMinutes} phút · đêm Full không chạy Full` },
       { label: 'Nguồn lịch', value: bkNum((sc.rules || []).length), sub: `${sc.mode === 'fixed' ? 'Chế độ khung cố định' : 'Chế độ đọc từ NetBackup'} · ${nbN} theo NetBackup · ${fxN} theo khung ${sc.fixedWindow || ''} · ${manN} thủ công / Excel` },
-    ])}</div>
+    ])}</div>`;
+  const table = `
     <section class="table-card">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Tuân thủ lịch theo từng đêm</div>
         <p class="panel-sub">Bấm một ô để xem chi tiết đêm đó ngay dưới dòng policy.</p></div></div>
@@ -74,11 +84,15 @@ function bkSchedule(s) {
       <div class="table-scroll"><table class="data-table bk-sched-table"><thead><tr><th>Hệ thống / policy</th><th class="bk-col-sched">Lịch</th>${head}<th class="num">Tuân thủ</th><th class="num bk-col-sched">RPO</th><th class="bk-col-sched"></th></tr></thead>
       <tbody>${rows || `<tr><td colspan="${nights.length + 5}" class="empty-note">Chưa có lịch nào — đồng bộ NetBackup (lịch đọc tự động từ policy) hoặc khai báo lịch bên dưới.</td></tr>`}</tbody></table></div>
       ${unm.length ? `<div class="row-count">Policy chưa có lịch (không có schedule Full / Incremental có cửa sổ, hoặc đã tắt tự đọc): ${esc(unm.slice(0, 20).join(', '))}${unm.length > 20 ? '…' : ''}</div>` : ''}
-    </section>
+    </section>`;
+  // phones: the nights come before the numbers
+  return `${verdict}${uiPhone() ? table + kpis : kpis + table}
     ${bkScheduleEditor()}`;
 }
 
 const bkNightKind = (c) => c.expected === 'full' ? 'Full' : c.expected === 'any' ? 'Khung cố định' : 'Incremental';
+/* "81/87 client": clients that finished cleanly out of those that ran that night ('' when the night has no jobs). */
+const bkNightClients = (c) => c.clients ? `${bkNum(c.clients - c.failedClients.length - c.partialClients.length)}/${bkNum(c.clients)} client` : '';
 const bkNightKey = (r, c) => `${r.system}|${c.date}`;
 
 /* Jobs filtered to the policies of a schedule row (and one night). The server filters both. */
@@ -91,7 +105,7 @@ function bkNightDetail(r, c, cut) {
   const names = (label, list) => (list || []).length ? `<p><b>${label}:</b> ${list.map(bkClientLink).join(', ')}</p>` : '';
   return `<div class="bk-night-box" role="region" aria-label="${esc(`${r.system}, đêm ${uiDate(c.date)}`)}">
     <p><b>${esc(r.system)}</b> · đêm ${uiDate(c.date)} (từ ${cut}:00) · ${bkNightKind(c)} · ${uiPill(m.cls, m.label)}</p>
-    ${c.detail ? `<p>${esc(c.detail)}</p>` : ''}${names('Client lỗi', c.failedClients)}${names('Client một phần', c.partialClients)}
+    ${c.clients ? `<p>${esc(bkNightClients(c))} đạt trong đêm này.</p>` : ''}${c.detail ? `<p>${esc(c.detail)}</p>` : ''}${names('Client lỗi', c.failedClients)}${names('Client một phần', c.partialClients)}
     ${r.policies.length && c.jobs ? `<p><a href="${esc(bkJobsHref(r.policies, c.date))}">Xem job đêm này</a></p>` : ''}</div>`;
 }
 

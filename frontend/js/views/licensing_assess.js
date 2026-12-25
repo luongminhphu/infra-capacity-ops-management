@@ -3,8 +3,6 @@
 /* =========================================================
    3. License assessment
    ========================================================= */
-const LIC_NOT_COMPARED = '—';      // said once, in the verdict
-const licNoEnt = (o) => o.status === 'no_entitlement';
 /* Reasons come from the backend (`verdictReasons`, same text as the PDF); old snapshots lack the key and claim nothing. */
 function licVerdictText(a, ov) {
   const why = a.verdictReasons;
@@ -14,18 +12,57 @@ function licVerdictText(a, ov) {
   return `${a.overallStatus === 'no_entitlement' ? 'Chưa kết luận' : ov.label}: ${text}.`;
 }
 
-/* Next step of the verdict (MASTER §6): without entitlements the only useful move is to enter them. */
+/* Next step of the verdict (MASTER §6): entering what is owned opens here; without it there is nothing to conclude. */
 function licVerdictAction(a, st) {
-  if (st.viewingSnapshot || !['no_entitlement', 'insufficient_data'].includes(a.overallStatus)) return '';
-  return uiIsAdmin() ? '<button class="btn btn-primary btn-sm" type="button" data-lic-action="ent-focus">Nhập quyền sử dụng</button>'
-    : `<p class="muted-sub">Cần quản trị viên nhập quyền sử dụng. ${ADMIN_ONLY_NOTE}</p>`;
+  if (st.viewingSnapshot) return '';
+  const need = ['no_entitlement', 'insufficient_data'].includes(a.overallStatus);
+  return uiIsAdmin() ? `<button class="btn btn-${need ? 'primary' : 'secondary'} btn-sm" type="button" data-lic-action="ent-open">Khai quyền sử dụng</button>`
+    : need ? `<p class="muted-sub">Cần quản trị viên nhập quyền sử dụng. ${ADMIN_ONLY_NOTE}</p>` : '';
 }
+
+/* Shortage / surplus of one product. Undeclared says so (D6); a declared "Chưa có" is a shortage of everything. */
+function licGapHtml(o, demandMax, short, shortMax, entitled) {
+  if (licNoEnt(o)) return `<span class="muted-sub">${LIC_NOT_DECLARED}</span>`;
+  if (o.status === 'shortfall') return `${uiLevelPill('crit')} <b class="lic-bad">Thiếu ${licRange(short, shortMax)}</b>`;
+  if (o.status === 'insufficient_data') return `${uiLevelPill('warn')} <b>Thiếu ${licRange(short, shortMax)}</b>`;
+  const spare = entitled - (demandMax ?? 0);
+  return `${uiLevelPill('ok')} <span>${spare > 0 ? `Dư ${szNum(spare)}` : 'Đủ'}</span>`;
+}
+
+function licProductTable(a, st) {
+  const ws = a.windowsServer, vm = a.vmware;
+  const have = (o, units, none) => none && !(units > 0) ? 'Chưa có (đã xác nhận)' : licNoEnt(o) ? LIC_NOT_DECLARED : szNum(units);
+  const rows = [
+    ['VMware per-core', 'Core cần license = tổng theo host của max(core vật lý, số core tối thiểu mỗi CPU × socket) theo quy tắc đang áp dụng.',
+      `${szNum(vm.demandCores)} core`, have(vm, vm.entitledCores, vm.declaredNone), licGapHtml(vm, vm.demandCores, vm.shortfallCores, vm.shortfallCores, vm.entitledCores)],
+    ...[['Standard', ws.standard, 'Mỗi host: core tính license × số bộ license; mỗi bộ cho một số VM Windows Server (mặc định 2). Hai số khi có VM chưa rõ HĐH: chưa tính và tính cả chúng.'],
+      ['Datacenter', ws.datacenter, 'Mỗi host chỉ cần đủ core tính license một lần, không giới hạn số VM Windows Server trên host.']].map(([n, o, tip]) => [`Windows Server ${n}`, tip,
+      `${licRange(o.demandCores, o.demandCoresMax)} core`, have(o, o.entitledCores, o.entitlement?.declaredNone), licGapHtml(o, o.demandCoresMax ?? o.demandCores, o.shortfallCores, o.shortfallCoresMax, o.entitledCores)]),
+    ...(vm.legacy ? [['VMware per-CPU (perpetual)', 'License CPU cũ, chưa quy đổi sang core.', `${szNum(vm.legacy.demandCpuLicenses)} CPU`,
+      have(vm.legacy, vm.legacy.entitled), licGapHtml(vm.legacy, vm.legacy.demandCpuLicenses, vm.legacy.shortfall, vm.legacy.shortfall, vm.legacy.entitled)]] : []),
+  ];
+  const snap = st.viewingSnapshot || !uiIsAdmin() ? '' : '<button class="btn btn-secondary btn-sm" data-lic-action="snap-save" type="button">Lưu ảnh chụp</button>';
+  return `<section class="table-card lic-products">
+    <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Thiếu / dư theo sản phẩm</div></div>
+      <div class="panel-toolbar">${snap}${uiMoreMenu([
+        { attr: 'data-lic-action="export-pdf"', label: 'PDF tóm tắt' }, { attr: 'data-lic-action="export-assess"', label: 'Excel' },
+      ], 'Xuất đánh giá license', { text: 'Xuất báo cáo', icon: 'download' })}</div></div>
+    <div class="table-scroll"><table class="data-table table-stack table-stack-inline lic-table">
+      <thead><tr><th>Sản phẩm</th><th class="num">Cần</th><th class="num">Đang có</th><th>Thiếu / dư</th></tr></thead>
+      <tbody>${rows.map(([n, tip, need, has, gap]) => `<tr><td><b>${n}</b> ${uiInfo(tip)}</td><td class="num" data-label="Cần">${need}</td><td class="num" data-label="Đang có">${has}</td><td data-label="Thiếu / dư"><span>${gap}</span></td></tr>`).join('')}</tbody>
+    </table></div>
+  </section>`;
+}
+
+/* A block that starts folded (D2); what the user opened stays open over a redraw. */
+const licFold = (key, title, body, extra = '') => `<details class="table-card lic-fold" data-lic-fold="${key}"${licState().folds[key] ? ' open' : ''}>
+  <summary><span class="panel-title" role="heading" aria-level="2">${title}</span>${extra}</summary>${body}</details>`;
 
 function renderLicAssess() {
   const st = licState();
   const a = st.viewingSnapshot ? st.viewingSnapshot.result : st.assess;
   const ws = a.windowsServer, vm = a.vmware;
-  const snapBanner = st.viewingSnapshot ? `<div class="insight-box lic-snap-banner"><strong>Đang xem ảnh chụp #${st.viewingSnapshot.id}</strong> — ${esc(st.viewingSnapshot.title || '')} · lưu lúc ${licDate(st.viewingSnapshot.createdAt)} bởi ${esc(st.viewingSnapshot.createdBy || '—')} · mã kiểm tra ${esc(st.viewingSnapshot.resultHash || '')}. <button class="btn btn-secondary btn-sm" data-lic-action="snap-close" type="button">Quay về dữ liệu hiện tại</button></div>` : '';
+  const snapBanner = st.viewingSnapshot ? `<div class="insight-box lic-snap-banner"><strong>Đang xem ảnh chụp #${st.viewingSnapshot.id}</strong> — ${esc(st.viewingSnapshot.title || '')} · lưu lúc ${licDate(st.viewingSnapshot.createdAt)} bởi ${esc(st.viewingSnapshot.createdBy || '—')} · mã kiểm tra ${esc(st.viewingSnapshot.resultHash || '')}. <a class="btn btn-secondary btn-sm" href="#/license">Quay về dữ liệu hiện tại</a></div>` : '';
   const ruleWarn = [a.rules.windows_server, a.rules.vmware, a.rules.vmware_cpu_legacy].filter(Boolean).filter(r => r.status !== 'verified');
   const scp = a.scope || {};
   const scopeBanner = scp.partial ? `<div class="insight-box"><strong>Phạm vi mua đợt này:</strong> ${a.clusters.length} cluster (${esc(a.clusters.map(c => `${c.cluster} (${c.vcenterKey})`).join(', '))}). Chưa tính ${scp.excludedClusterKeys.length} cluster: ${esc(scp.excludedClusterKeys.map(licKeyLabel).join(', '))}.</div>` : '';
@@ -38,11 +75,11 @@ function renderLicAssess() {
         <tr><td>Nhu cầu core</td><td class="num"><b>${licRange(opt.demandCores, opt.demandCoresMax)}</b></td></tr>
         <tr><td>Pack 16 + pack 2</td><td class="num">${licRange(opt.packs.pack16 || 0, opt.packsMax.pack16)} pack 16 core + ${licRange(opt.packs.pack2 || 0, opt.packsMax.pack2)} pack 2 core</td></tr>
         <tr><td>Chỉ pack 16 core</td><td class="num">${licRange(opt.packs.pack16Only, opt.packsMax.pack16Only)} pack</td></tr>
-        <tr><td>Quyền sử dụng hiện có</td><td class="num">${opt.entitlement.declaredNone && !(opt.entitledCores > 0) ? uiLevelPill('crit') + '<span class="muted-sub">Chưa có (đã xác nhận)</span>' : licNoEnt(opt) ? '—' : `${szNum(opt.entitledCores)} core${opt.entitlement.hasSa ? ' <span class="tag">SA</span>' : ''}`}</td></tr>
-        <tr><td>Thiếu hụt</td><td class="num">${licNoEnt(opt) ? `<span class="muted-sub">${LIC_NOT_COMPARED}</span>` : `<b class="${opt.shortfallCores > 0 ? 'lic-bad' : ''}">${licRange(opt.shortfallCores, opt.shortfallCoresMax)} core</b> → ${opt.shortfallPacks.pack16} × 16 + ${opt.shortfallPacks.pack2} × 2`}</td></tr>
+        <tr><td>Quyền sử dụng hiện có</td><td class="num">${opt.entitlement.declaredNone && !(opt.entitledCores > 0) ? uiLevelPill('crit') + '<span class="muted-sub">Chưa có (đã xác nhận)</span>' : licNoEnt(opt) ? LIC_NOT_DECLARED : `${szNum(opt.entitledCores)} core${opt.entitlement.hasSa ? ' <span class="tag">SA</span>' : ''}`}</td></tr>
+        <tr><td>Thiếu hụt</td><td class="num">${licNoEnt(opt) ? `<span class="muted-sub">${LIC_NOT_DECLARED}</span>` : `<b class="${opt.shortfallCores > 0 ? 'lic-bad' : ''}">${licRange(opt.shortfallCores, opt.shortfallCoresMax)} core</b> → ${opt.shortfallPacks.pack16} × 16 + ${opt.shortfallPacks.pack2} × 2`}</td></tr>
         ${c ? `<tr><td>Đơn giá / core</td><td class="num">${licMoney(c.pricePerCore, c.currency)}</td></tr>
         <tr><td>Chi phí toàn bộ nhu cầu</td><td class="num">${licMoney(c.demandCost, c.currency)}${c.demandCostMax !== c.demandCost ? ` <span class="muted-sub">– ${licMoney(c.demandCostMax, c.currency)}</span>` : ''}</td></tr>
-        <tr><td>Chi phí bù thiếu hụt</td><td class="num">${licNoEnt(opt) ? '—' : `<b>${licMoney(c.shortfallCost, c.currency)}</b>${c.shortfallCostMax !== c.shortfallCost ? ` <span class="muted-sub">– ${licMoney(c.shortfallCostMax, c.currency)}</span>` : ''}`}</td></tr>` : '<tr><td>Chi phí</td><td class="num muted-sub">Chưa có đơn giá</td></tr>'}
+        <tr><td>Chi phí bù thiếu hụt</td><td class="num">${licNoEnt(opt) ? LIC_NOT_DECLARED : `<b>${licMoney(c.shortfallCost, c.currency)}</b>${c.shortfallCostMax !== c.shortfallCost ? ` <span class="muted-sub">– ${licMoney(c.shortfallCostMax, c.currency)}</span>` : ''}`}</td></tr>` : '<tr><td>Chi phí</td><td class="num muted-sub">Chưa có đơn giá</td></tr>'}
       </table></div>`;
   };
   const rec = ws.recommendedEdition || {};
@@ -67,35 +104,21 @@ function renderLicAssess() {
   const list = (arr) => arr && arr.length ? `<ul class="lic-list">${arr.map(x => `<li>${esc(licVi(x))}</li>`).join('')}</ul>` : '<div class="muted-sub">—</div>';
 
   const ov = LIC_STATUS[a.overallStatus] || { cls: 'na', label: a.overallStatus };
-  const pill = (stt) => { if (stt === 'no_entitlement') return null; const m = LIC_STATUS[stt] || { cls: 'na', label: stt }; return { cls: m.cls, text: m.word || m.label }; };
   return `${snapBanner}
     ${uiVerdictBand(ov.cls, `${licPill(a.overallStatus)}<span>${esc(a.totals.hosts)} host · ${szNum(a.totals.physicalCores)} core vật lý · ${esc(a.totals.vms)} VM · ${esc(a.totals.windowsServerVms)} Windows Server${a.totals.unknownVms ? ` · ${esc(a.totals.unknownVms)} chưa rõ HĐH` : ''}</span>`,
       esc(licVerdictText(a, ov)), licVerdictAction(a, st), 'Kết luận license')}
     ${scopeBanner}
-    <div class="kpi-strip-wrap">${uiKpiStrip([
-      { label: 'VMware per-core', valueHtml: `${szNum(vm.demandCores)}<small>core</small>`, subHtml: licNoEnt(vm) ? '—' : `Có ${szNum(vm.entitledCores)} · thiếu <b>${szNum(vm.shortfallCores)}</b>`, status: pill(vm.status), pct: null,
-        tip: 'Core cần license = tổng theo host của max(core vật lý, số core tối thiểu mỗi CPU × socket) theo rule đang áp dụng (mặc định 16 core / CPU). “Có” là quyền sử dụng đã nhập; “thiếu” = cần − có.' },
-      { label: 'Windows Server Standard', valueHtml: `${licRange(ws.standard.demandCores, ws.standard.demandCoresMax)}<small>core</small>`, subHtml: licNoEnt(ws.standard) ? '—' : `Có ${szNum(ws.standard.entitledCores)} · thiếu <b>${licRange(ws.standard.shortfallCores, ws.standard.shortfallCoresMax)}</b>`, status: pill(ws.standard.status), pct: null, tip: 'Mỗi host: core tính license × số bộ license; mỗi bộ cho phép một số VM Windows Server (theo rule, mặc định 2 VM / bộ). Hai số khi có VM chưa rõ HĐH: chưa tính và tính cả chúng.' },
-      { label: 'Windows Server Datacenter', tip: 'Mỗi host chỉ cần đủ core tính license một lần, không giới hạn số VM Windows Server chạy trên host.', valueHtml: `${szNum(ws.datacenter.demandCores)}<small>core</small>`, subHtml: licNoEnt(ws.datacenter) ? '—' : `Có ${szNum(ws.datacenter.entitledCores)} · thiếu <b>${szNum(ws.datacenter.shortfallCores)}</b>`, status: pill(ws.datacenter.status), pct: null },
-    ])}</div>
-    ${ruleWarn.length ? `<p class="note-line">${uiLevelPill('warn')} Quy tắc chưa xác minh: ${ruleWarn.map(r => `${esc(r.name)} v${esc(r.version)}`).join('; ')} — kết quả để tham khảo cho tới khi quy tắc được đối chiếu tài liệu nguồn và ghi người / ngày xác minh (mục Quản trị quy tắc ở cuối trang).</p>` : ''}
+    ${licProductTable(a, st)}
+    ${ruleWarn.length ? `<p class="note-line">${uiLevelPill('warn')} Quy tắc chưa xác minh: ${ruleWarn.map(r => `${esc(r.name)} v${esc(r.version)}`).join('; ')}. Kết quả để tham khảo cho tới khi quy tắc được đối chiếu tài liệu nguồn (mục Quản trị quy tắc ở cuối trang).</p>` : ''}
 
-    <section class="table-card">
-      <div class="panel-head">
-        <div><div class="panel-title" role="heading" aria-level="2">Nhu cầu license theo cluster</div><p class="panel-sub">Windows Server được tính theo cluster vì HA/DRS/vMotion cho phép mọi VM chạy trên mọi host; không đếm theo host hiện tại và không chỉ đếm số VM Windows. Cách đếm máy ảo cho Standard (OSE): <b>${ws.peakMode === 'current_placement' ? 'theo host hiện tại (tham chiếu)' : 'toàn cluster'}</b>.</p></div>
-        <div class="panel-toolbar">
-          ${st.viewingSnapshot || !uiIsAdmin() ? '' : '<button class="btn btn-primary btn-sm" data-lic-action="snap-save" type="button">Lưu ảnh chụp</button>'}
-          <button class="btn btn-secondary btn-sm" data-lic-action="export-pdf" type="button" title="Tóm tắt: kết luận, quyết định đề nghị, tổng quan license theo cluster">Xuất PDF tóm tắt</button>
-          <button class="btn btn-secondary btn-sm" data-lic-action="export-assess" type="button">Xuất Excel</button>
-        </div>
-      </div>
+    ${licFold('cluster', `Nhu cầu license theo cluster (${szNum(a.clusters.length)} cluster)`, `
+      <p class="panel-sub">Windows Server được tính theo cluster vì HA/DRS/vMotion cho phép mọi VM chạy trên mọi host; không đếm theo host hiện tại và không chỉ đếm số VM Windows. Cách đếm máy ảo cho Standard (OSE): <b>${ws.peakMode === 'current_placement' ? 'theo host hiện tại (tham chiếu)' : 'toàn cluster'}</b>.</p>
       <div class="table-scroll"><table class="data-table table-stack lic-table">
         <thead><tr><th>Cluster</th><th class="num" data-tip="Số host, socket, core vật lý và core tính license Windows Server (số lớn nhất giữa core vật lý, core tối thiểu mỗi CPU × socket và core tối thiểu mỗi host, theo rule đang áp dụng).">Host</th><th class="num" data-tip="Dòng “N chưa chắc”: N VM chỉ có bằng chứng cấu hình / tên, chưa chắc là Windows Server.">VM Windows Server</th><th class="num">VM chưa rõ</th><th class="num">Standard (core)</th><th class="num">Datacenter (core)</th><th class="num">VMware core</th><th>Edition ít core hơn</th></tr></thead>
         <tbody>${clusterRows || uiEmptyRow(8, 'Không có cluster.')}</tbody>
-      </table></div>
-    </section>
+      </table></div>`)}
 
-    <details class="chart-table lic-how"><summary>Chi tiết theo sản phẩm (pack, đơn giá, chi phí)</summary>
+    <details class="chart-table lic-how" data-lic-fold="detail"${st.folds.detail ? ' open' : ''}><summary>Chi tiết theo sản phẩm (pack, đơn giá, chi phí)</summary>
     <div class="lic-3col">
       ${wsCard(ws.standard, 'Windows Server Standard')}
       ${wsCard(ws.datacenter, 'Windows Server Datacenter')}
@@ -103,12 +126,12 @@ function renderLicAssess() {
         <div class="lic-opt-head"><b>VMware (VCF / VVF / vSphere, per-core)</b> ${licNoEnt(vm) ? '' : licPill(vm.status)}</div>
         <table class="lic-kv">
           <tr><td>Nhu cầu core</td><td class="num"><b>${szNum(vm.demandCores)}</b></td></tr>
-          <tr><td>Quyền sử dụng hiện có</td><td class="num">${vm.declaredNone && !(vm.entitledCores > 0) ? uiLevelPill('crit') + '<span class="muted-sub">Chưa có (đã xác nhận)</span>' : licNoEnt(vm) ? '—' : `${szNum(vm.entitledCores)} core`}${Object.values(vm.entitlements).filter(e => e.units > 0).map(e => `<div class="muted-sub">${esc(e.label)}: ${szNum(e.units)}</div>`).join('')}</td></tr>
-          <tr><td>Thiếu hụt</td><td class="num">${licNoEnt(vm) ? `<span class="muted-sub">${LIC_NOT_COMPARED}</span>` : `<b class="${vm.shortfallCores > 0 ? 'lic-bad' : ''}">${szNum(vm.shortfallCores)} core</b>${vm.orderCores !== vm.shortfallCores ? ` <span class="muted-sub">(đặt hàng tối thiểu ${szNum(vm.orderCores)})</span>` : ''}`}</td></tr>
+          <tr><td>Quyền sử dụng hiện có</td><td class="num">${vm.declaredNone && !(vm.entitledCores > 0) ? uiLevelPill('crit') + '<span class="muted-sub">Chưa có (đã xác nhận)</span>' : licNoEnt(vm) ? LIC_NOT_DECLARED : `${szNum(vm.entitledCores)} core`}${Object.values(vm.entitlements).filter(e => e.units > 0).map(e => `<div class="muted-sub">${esc(e.label)}: ${szNum(e.units)}</div>`).join('')}</td></tr>
+          <tr><td>Thiếu hụt</td><td class="num">${licNoEnt(vm) ? `<span class="muted-sub">${LIC_NOT_DECLARED}</span>` : `<b class="${vm.shortfallCores > 0 ? 'lic-bad' : ''}">${szNum(vm.shortfallCores)} core</b>${vm.orderCores !== vm.shortfallCores ? ` <span class="muted-sub">(đặt hàng tối thiểu ${szNum(vm.orderCores)})</span>` : ''}`}</td></tr>
           ${vmwCost ? `<tr><td>Đơn giá / core (${esc(vmwCost.basis)})</td><td class="num">${licMoney(vmwCost.pricePerCore, vmwCost.currency)}</td></tr>
           <tr><td>Chi phí toàn bộ nhu cầu</td><td class="num">${licMoney(vmwCost.demandCost, vmwCost.currency)}</td></tr>
-          <tr><td>Chi phí bù thiếu hụt</td><td class="num">${licNoEnt(vm) ? '—' : `<b>${licMoney(vmwCost.shortfallCost, vmwCost.currency)}</b>`}</td></tr>` : '<tr><td>Chi phí</td><td class="num muted-sub">Chưa có đơn giá</td></tr>'}
-          ${legacy ? `<tr><td colspan="2" class="lic-sep">Per-CPU perpetual (legacy)</td></tr><tr><td>Số license CPU cần</td><td class="num">${szNum(legacy.demandCpuLicenses)}</td></tr><tr><td>Có / thiếu</td><td class="num">${szNum(legacy.entitled)} / <b>${szNum(legacy.shortfall)}</b> ${licPill(legacy.status)}</td></tr>` : ''}
+          <tr><td>Chi phí bù thiếu hụt</td><td class="num">${licNoEnt(vm) ? LIC_NOT_DECLARED : `<b>${licMoney(vmwCost.shortfallCost, vmwCost.currency)}</b>`}</td></tr>` : '<tr><td>Chi phí</td><td class="num muted-sub">Chưa có đơn giá</td></tr>'}
+          ${legacy ? `<tr><td colspan="2" class="lic-sep">Per-CPU perpetual (legacy)</td></tr><tr><td>Số license CPU cần</td><td class="num">${szNum(legacy.demandCpuLicenses)}</td></tr><tr><td>Có / thiếu</td><td class="num">${licNoEnt(legacy) ? LIC_NOT_DECLARED : `${szNum(legacy.entitled)} / <b>${szNum(legacy.shortfall)}</b> ${licPill(legacy.status)}`}</td></tr>` : ''}
         </table></div>
     </div>
     </details>
@@ -117,8 +140,8 @@ function renderLicAssess() {
 
     <div class="insight-box"><strong>So sánh edition Windows Server:</strong> ${recText}</div>
 
-    <div class="sim-card lic-gap-card"><h3 class="lic-h4">Thiếu dữ liệu / cần xác nhận</h3>${list(gaps)}${gaps.length && a.totals.unknownVms ? '<a class="btn btn-secondary btn-sm" href="#/assets/os" data-nav-link="lic-os">Xác nhận HĐH của VM chưa rõ</a>' : ''}</div>
-    <details class="chart-table lic-how"><summary>Cách tính (công thức và giả định)</summary>
+    ${gaps.length ? licFold('gaps', `Thiếu dữ liệu / cần xác nhận (${szNum(gaps.length)})`, `${list(gaps)}${a.totals.unknownVms ? '<a class="btn btn-secondary btn-sm" href="#/assets/os" data-nav-link="lic-os">Xác nhận HĐH của VM chưa rõ</a>' : ''}`) : ''}
+    <details class="chart-table lic-how" data-lic-fold="how"${st.folds.how ? ' open' : ''}><summary>Cách tính (công thức và giả định)</summary>
       <div class="lic-3col">
         <div class="sim-card"><h3 class="lic-h4">Công thức — Windows Server</h3>${list(ws.formula)}<h3 class="lic-h4">Giả định</h3>${list(ws.assumptions)}</div>
         <div class="sim-card"><h3 class="lic-h4">Công thức — VMware</h3>${list(vm.formula)}<h3 class="lic-h4">Giả định</h3>${list(vm.assumptions)}</div>
@@ -134,8 +157,8 @@ const licVsLeft = (k) => (k.free === null || k.free === undefined ? '—' : szNu
 const licVsExpiry = (k) => (k.expiresAt ? uiDateTime(k.expiresAt, 'date') : '—');
 
 function renderLicVsphere(d) {
-  const head = (sub, extra = '') => `<div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">License vSphere trên vCenter</div>${sub}</div>${extra}</div>`;
-  if (!d) return `<section class="table-card">${head('')}${uiNote('Không đọc được license vSphere lúc này. Bấm Làm mới để thử lại.', 'warn')}</section>`;
+  const title = 'License vSphere trên vCenter';
+  if (!d) return licFold('vsphere', title, uiNote('Không đọc được license vSphere lúc này. Bấm Làm mới để thử lại.', 'warn'), uiTag('Không đọc được'));
   const unl = d.unlicensed, rec = d.reconcile;
   const unread = (d.vcenters || []).filter(v => !v.read).map(v => v.key);
   const notes = [unread.length ? `Chưa đọc được license của ${unread.join(', ')} — chưa xét host của vCenter này.` : '',
@@ -143,7 +166,7 @@ function renderLicVsphere(d) {
     d.keys.some(k => k.note) ? 'Có key báo số đã dùng khác nhau giữa các vCenter: ICO cộng lại.' : ''].filter(Boolean).map(t => uiNote(t)).join('');
   if (!d.keys.length) {
     const why = unread.length ? 'Chưa đọc được license từ vCenter nào; kiểm tra nguồn và lần đồng bộ gần nhất.' : 'vCenter không trả license nào.';
-    return `<section class="table-card">${head('')}${uiEmpty(why)}${notes}</section>`;
+    return licFold('vsphere', `${title} (0 key)`, `${uiEmpty(why)}${notes}`);
   }
   const rows = d.keys.map(k => `<tr><td class="mono">${esc(licVsKey(k))}</td><td class="wrap" data-label="Tên"><span>${esc(k.name || '—')}${k.note ? `<span class="muted-sub">${esc(k.note)}</span>` : ''}</span></td>
     <td data-label="Đơn vị">${esc(k.costUnit || '—')}</td><td class="num" data-label="Tổng">${licVsTotal(k)}</td><td class="num" data-label="Đã dùng">${szNum(k.used)}</td><td class="num" data-label="Còn">${licVsLeft(k)}</td>
@@ -153,9 +176,9 @@ function renderLicVsphere(d) {
   const recRow = (label, g) => `<tr><td>${label}</td><td class="num">${szNum(g.vcenterUnits)}</td><td class="num">${g.declared === null ? '—' : szNum(g.declared)}</td>
     <td class="num">${g.diff === null ? '—' : szNum(g.diff)}</td><td>${g.level ? uiLevelPill(g.level) : ''}<span class="muted-sub">${esc(g.reason)}</span></td></tr>`;
   const recShown = [['Per-core', rec.core], ['Per-CPU', rec.cpuPackage]].filter(([, g]) => g.vcenterUnits > 0 || g.declared !== null);
-  return `<section class="table-card">
-    ${head(`<p class="panel-sub">${uiLevelPill(d.level)} ${szNum(d.keys.length)} key · ${szNum(unl.hosts.length)} host chưa có license chính thức${rec.notCompared.length ? ` · ${szNum(rec.notCompared.length)} key không đối chiếu (đơn vị khác)` : ''}.</p>`,
-      `<div class="panel-toolbar">${uiXlsxButton('data-lic-action="export-vs-keys"')}</div>`)}
+  return licFold('vsphere', `${title} (${szNum(d.keys.length)} key)`, `
+    <div class="panel-head"><p class="panel-sub">${szNum(unl.hosts.length)} host chưa có license chính thức${rec.notCompared.length ? ` · ${szNum(rec.notCompared.length)} key không đối chiếu (đơn vị khác)` : ''}.</p>
+      <div class="panel-toolbar">${uiXlsxButton('data-lic-action="export-vs-keys"')}</div></div>
     <div class="table-scroll" role="region" tabindex="0" aria-label="License vSphere theo key"><table class="data-table table-stack lic-table">
       <thead><tr><th>Key</th><th>Tên</th><th>Đơn vị</th><th class="num">Tổng</th><th class="num">Đã dùng</th><th class="num">Còn</th><th>Hết hạn</th><th>vCenter</th><th class="num">Host gán</th><th>Mức</th></tr></thead>
       <tbody>${rows}</tbody></table></div>
@@ -169,8 +192,7 @@ function renderLicVsphere(d) {
       <p class="panel-sub">Chỉ key ESXi chính thức; tổng số trên vCenter so với tổng đã khai tay.</p></div></div>
       <div class="table-scroll" role="region" tabindex="0" aria-label="Đối chiếu license vSphere"><table class="data-table lic-table">
         <thead><tr><th>Nhóm</th><th class="num">Trên vCenter</th><th class="num">Đã khai</th><th class="num">Lệch</th><th>Mức</th></tr></thead>
-        <tbody>${recShown.map(([l, g]) => recRow(l, g)).join('')}</tbody></table></div>` : ''}
-  </section>`;
+        <tbody>${recShown.map(([l, g]) => recRow(l, g)).join('')}</tbody></table></div>` : ''}`, uiLevelPill(d.level));
 }
 
 function licExportVsphere(btn, which) {
@@ -200,16 +222,31 @@ const licMetricOptions = (meta, product, selected) => {
 function renderLicEntitlements() {
   const st = licState();
   const items = st.ents || [];
-  const products = st.entMeta?.products || {};
   const metrics = st.entMeta?.metrics || {};
+  const admin = uiIsAdmin();
+  const rows = items.map(x => `<tr>
+    <td><b>${esc(x.label)}</b>${x.kind === 'none' ? ' ' + uiPill('crit', 'VƯỢT NGƯỠNG', 'Chưa có') : ''}${x.hasSa && x.kind !== 'none' ? ' <span class="tag">SA</span>' : ''}</td><td>${esc(metrics[x.metric] || x.metric)}</td><td class="num">${x.kind === 'none' ? '0' : szNum(x.quantity)}</td>
+    <td class="num">${x.unitPrice != null ? licMoney(x.unitPrice, x.currency) : '—'}</td>
+    <td>${esc(x.scopeVcenter || 'Tất cả')} / ${esc(x.scopeCluster || 'Tất cả')}</td><td>${x.validTo ? licDate(x.validTo).split(' ')[0] : '—'}</td><td class="lic-note">${esc(x.note || '')}</td>
+    <td>${admin ? `<button class="btn btn-secondary btn-sm" data-lic-action="ent-open" data-id="${x.id}" type="button">Sửa</button> <button class="btn btn-secondary btn-sm btn-danger" data-lic-action="ent-delete" data-id="${x.id}" type="button">Xoá</button>` : ''}</td>
+  </tr>`).join('');
+  return licFold('ents', `Quyền sử dụng đã khai (${szNum(items.length)})`, `
+    <p class="panel-sub">Nhập license đang sở hữu, hoặc chọn tình trạng <b>Chưa có</b> để xác nhận chưa mua license sản phẩm đó (toàn bộ nhu cầu được tính là thiếu; có thể kèm báo giá để ước chi phí). Số lượng pack được quy đổi sang core; đơn giá là giá mỗi đơn vị đã chọn. Không có giá mặc định: thiếu giá thì không hiện chi phí.</p>
+    ${admin ? '<p><button class="btn btn-secondary btn-sm" data-lic-action="ent-open" type="button">Thêm quyền sử dụng</button></p>' : `<p class="muted-sub">${ADMIN_ONLY_NOTE}</p>`}
+    <div class="table-scroll"><table class="data-table lic-table"><thead><tr><th>Sản phẩm</th><th>Đơn vị</th><th class="num">Số lượng</th><th class="num">Đơn giá</th><th>Phạm vi</th><th>Hết hạn</th><th>Ghi chú</th><th></th></tr></thead>
+    <tbody>${rows || uiEmptyRow(8, 'Chưa có quyền sử dụng nào.')}</tbody></table></div>`);
+}
+
+/* Add / edit in a dialog; after saving, the focus lands on the recomputed verdict. */
+function licEntDialog(id) {
+  const st = licState();
+  const e = (id && st.ents.find(x => x.id === id)) || {};
+  const products = st.entMeta?.products || {};
   const clusters = [...new Set(st.inv.hosts.map(h => h.cluster).filter(Boolean))].sort();
   const vcs = [...new Set(st.inv.hosts.map(h => h.vcenterKey).filter(Boolean))].sort();
-  const e = st.entEditing || {};
   const kinds = st.entMeta?.kinds || LIC_KIND_LABEL;
-  const isNone = (e.id ? (e.kind || 'owned') : (st.entKindDraft || 'owned')) === 'none';
-  const admin = uiIsAdmin();
-  const form = !admin ? `<p class="muted-sub">${ADMIN_ONLY_NOTE}</p>` : `<details class="planning-panel lic-editor"${e.id || !items.length ? ' open' : ''}>
-    <summary class="planning-panel-title">${e.id ? `Sửa quyền sử dụng #${e.id}` : 'Thêm quyền sử dụng / báo giá'}</summary>
+  const isNone = e.kind === 'none';
+  uiPanelDialog(e.id ? `Sửa quyền sử dụng #${Number(e.id)}` : 'Khai quyền sử dụng', `<div id="licEntForm">
     <div class="sim-form-grid lic-form-6">
       <div class="field lic-span-2"><label>Sản phẩm</label><select id="licEntProduct" data-lic-entproduct="1">${Object.entries(products).map(([k, l]) => `<option value="${k}"${(e.product || 'ws_dc') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
       <div class="field"><label>Tình trạng</label><select id="licEntKind" data-lic-entkind="1">${Object.entries(kinds).map(([k, l]) => `<option value="${k}"${(isNone ? 'none' : 'owned') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
@@ -223,23 +260,24 @@ function renderLicEntitlements() {
       <div class="field"><label>Hết hạn</label><input id="licEntValid" data-date value="${e.validTo ? String(e.validTo).slice(0, 10) : ''}"></div>
       <div class="field"><label>Ghi chú (hợp đồng, PO…)</label><input id="licEntNote" value="${esc(e.note || '')}"></div>
     </div>
-    <div class="sim-actions">
-      <button class="btn btn-primary btn-sm" data-lic-action="ent-save" type="button">${e.id ? 'Cập nhật' : 'Thêm'}</button>
-      ${e.id ? '<button class="btn btn-secondary btn-sm" data-lic-action="ent-cancel" type="button">Huỷ</button>' : ''}
-      <p class="src-result" id="licEntMsg" role="alert"></p>
-    </div></details>`;
-  const rows = items.map(x => `<tr>
-    <td><b>${esc(x.label)}</b>${x.kind === 'none' ? ' ' + uiPill('crit', 'VƯỢT NGƯỠNG', 'Chưa có') : ''}${x.hasSa && x.kind !== 'none' ? ' <span class="tag">SA</span>' : ''}</td><td>${esc(metrics[x.metric] || x.metric)}</td><td class="num">${x.kind === 'none' ? '0' : szNum(x.quantity)}</td>
-    <td class="num">${x.unitPrice != null ? licMoney(x.unitPrice, x.currency) : '—'}</td>
-    <td>${esc(x.scopeVcenter || 'Tất cả')} / ${esc(x.scopeCluster || 'Tất cả')}</td><td>${x.validTo ? licDate(x.validTo).split(' ')[0] : '—'}</td><td class="lic-note">${esc(x.note || '')}</td>
-    <td>${admin ? `<button class="btn btn-secondary btn-sm" data-lic-action="ent-edit" data-id="${x.id}" type="button">Sửa</button> <button class="btn btn-secondary btn-sm btn-danger" data-lic-action="ent-delete" data-id="${x.id}" type="button">Xoá</button>` : ''}</td>
-  </tr>`).join('');
-  return `<section class="table-card">
-    <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Quyền sử dụng hiện có &amp; đơn giá</div><p class="panel-sub">Nhập license đang sở hữu, hoặc chọn tình trạng <b>Chưa có</b> để xác nhận chưa mua license sản phẩm đó (toàn bộ nhu cầu được tính là thiếu hụt; có thể kèm báo giá để ước chi phí). Số lượng pack được quy đổi sang core; đơn giá là giá mỗi đơn vị đã chọn (pack/core/CPU). Không có giá mặc định — thiếu giá thì không hiển thị chi phí.</p></div></div>
-    ${form}
-    <div class="table-scroll"><table class="data-table lic-table"><thead><tr><th>Sản phẩm</th><th>Đơn vị</th><th class="num">Số lượng</th><th class="num">Đơn giá</th><th>Phạm vi</th><th>Hết hạn</th><th>Ghi chú</th><th></th></tr></thead>
-    <tbody>${rows || uiEmptyRow(8, 'Chưa có quyền sử dụng nào.')}</tbody></table></div>
-  </section>`;
+    </div>`, `<button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button><button class="btn btn-primary btn-sm" type="button" id="licEntSave">${e.id ? 'Cập nhật' : 'Thêm'}</button>`);
+  const box = $('#licEntForm');
+  box.addEventListener('change', onLicBodyChange);
+  $('#licEntSave').onclick = async (ev) => {
+    const btn = ev.currentTarget;
+    if (!uiDatesValid(box) || !uiFormValid(box)) return;
+    const kind = $('#licEntKind').value;
+    const payload = { product: $('#licEntProduct').value, kind, metric: $('#licEntMetric').value, quantity: kind === 'none' ? 0 : Number($('#licEntQty').value || 0), unitPrice: $('#licEntPrice').value === '' ? null : Number($('#licEntPrice').value), currency: $('#licEntCur').value.trim() || 'VND', hasSa: $('#licEntSa').value === '1', scopeVcenter: $('#licEntVc').value || null, scopeCluster: $('#licEntCl').value || null, validTo: $('#licEntValid').value || null, note: $('#licEntNote').value.trim() || null };
+    btn.disabled = true;
+    try {
+      if (e.id) await api.licensing.updateEntitlement(e.id, {body: payload}); else await api.licensing.createEntitlement({body: payload});
+    } catch (err) { if (!uiFieldError(box, err)) uiSetStatus('#spDialogMsg', err.message, 'error'); return; } finally { btn.disabled = false; }
+    uiMarkClean(); $('#spDialog').close();
+    await licLoad(true); renderLicBody();
+    uiFocusDetail('#licBody .verdict h2');
+    const name = st.entMeta.products[payload.product];
+    uiToast(kind === 'none' ? `Đã ghi nhận chưa có license ${name} và tính lại đánh giá` : `Đã lưu quyền sử dụng ${name} và tính lại đánh giá`);
+  };
 }
 
 /* ---------- Rules ---------- */
@@ -277,7 +315,7 @@ function renderLicRules() {
       <button class="btn btn-secondary btn-sm" data-lic-action="rule-cancel" type="button">Đóng</button>
     </div>
     </div>` : '';
-  return `<details class="table-card lic-rules"${st.rulesOpen || ed ? ' open' : ''}>
+  return `<details class="table-card lic-rules" data-lic-fold="rules"${st.folds.rules || ed ? ' open' : ''}>
     <summary><span class="panel-title" role="heading" aria-level="2">Quản trị quy tắc licensing</span> <span class="muted-sub">phiên bản, nguồn, ngày xác minh</span></summary>
     <p class="panel-sub">Phép tính chỉ đọc tham số từ quy tắc đang kích hoạt. Quy tắc mặc định lấy từ tài liệu công khai của Microsoft / Broadcom, ở trạng thái "Chưa xác minh" cho tới khi người có trách nhiệm đối chiếu và bấm Xác minh.</p>
     ${editor}

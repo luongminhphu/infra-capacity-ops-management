@@ -11,6 +11,7 @@
    ========================================================= */
 
 const HISTORY_MONTH_OPTIONS = [3, 6, 12];
+const HISTORY_MIN_DAYS = 7;      // fewer days of snapshots: no trend is claimed
 // Series colours come from the --chart-s1…8 tokens (chartPalette().series).
 
 const historyState = {
@@ -66,10 +67,8 @@ function fmtShortDate(iso) {
 }
 
 function historyPanelTemplate(mountId, opts) {
-  const monthsBtns = HISTORY_MONTH_OPTIONS.map(m =>
-    `<button type="button" data-history-months="${m}" class="${historyState.months === m ? 'active' : ''}">${m} tháng</button>`).join('');
-  const groupBtns = [['cluster', 'Theo cluster'], ['vcenter', 'Theo vCenter']].map(([k, label]) =>
-    `<button type="button" data-history-group="${k}" class="${historyState.group === k ? 'active' : ''}">${label}</button>`).join('');
+  const monthsBtns = uiViews('data-history-months', historyState.months, HISTORY_MONTH_OPTIONS.map(m => [m, `${m} tháng`]), 'Khoảng thời gian');
+  const groupBtns = uiViews('data-history-group', historyState.group, [['cluster', 'Theo cluster'], ['vcenter', 'Theo vCenter']], 'Nhóm theo');
   return `
     <div id="${mountId}Verdict"></div>
     <section class="panel history-panel" id="${mountId}Panel">
@@ -79,22 +78,12 @@ function historyPanelTemplate(mountId, opts) {
           <p class="panel-sub" id="${mountId}Sub">So sánh mức sử dụng so với ngưỡng overcommit giữa các snapshot đã lưu — chọn khoảng thời gian và cách nhóm.</p>
         </div>
         <div class="history-controls">
-          <div class="view-toggle history-toggle" role="group" aria-label="Khoảng thời gian">${monthsBtns}</div>
-          <div class="view-toggle history-toggle" role="group" aria-label="Nhóm theo">${groupBtns}</div>
+          ${monthsBtns}
+          ${groupBtns}
         </div>
       </div>
+      <div class="history-body" id="${mountId}Body">
       <div class="history-kpis" id="${mountId}Kpis"></div>
-      <div class="chart-grid history-chart-grid">
-        <article class="card chart-card">
-          <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">CPU — % ngưỡng overcommit</div><p class="panel-sub">Mỗi đường là một ${historyState.group === 'cluster' ? 'cluster (nhóm dự án)' : 'vCenter'}; đường đứt là tổng của phạm vi đang xem.</p></div></div>
-          <div class="chart-wrap"><canvas id="${mountId}ChartCpu"></canvas></div>
-        </article>
-        <article class="card chart-card">
-          <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">RAM — % ngưỡng overcommit</div><p class="panel-sub">Mỗi đường là một ${historyState.group === 'cluster' ? 'cluster (nhóm dự án)' : 'vCenter'}; đường đứt là tổng của phạm vi đang xem.</p></div></div>
-          <div class="chart-wrap"><canvas id="${mountId}ChartRam"></canvas></div>
-        </article>
-      </div>
-      <div class="history-insights insight-note" id="${mountId}Insights"></div>
       <div class="table-scroll">
         <table class="data-table history-table" id="${mountId}Table">
           <thead><tr>
@@ -106,6 +95,18 @@ function historyPanelTemplate(mountId, opts) {
           </tr></thead>
           <tbody></tbody>
         </table>
+      </div>
+      <div class="chart-grid history-chart-grid">
+        <article class="card chart-card">
+          <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">CPU — % ngưỡng overcommit</div><p class="panel-sub">Mỗi đường là một ${historyState.group === 'cluster' ? 'cluster (nhóm dự án)' : 'vCenter'}; đường đứt là tổng của phạm vi đang xem.</p></div></div>
+          <div class="chart-wrap"><canvas id="${mountId}ChartCpu"></canvas></div>
+        </article>
+        <article class="card chart-card">
+          <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">RAM — % ngưỡng overcommit</div><p class="panel-sub">Mỗi đường là một ${historyState.group === 'cluster' ? 'cluster (nhóm dự án)' : 'vCenter'}; đường đứt là tổng của phạm vi đang xem.</p></div></div>
+          <div class="chart-wrap"><canvas id="${mountId}ChartRam"></canvas></div>
+        </article>
+      </div>
+      <div class="history-insights insight-note" id="${mountId}Insights"></div>
       </div>
       ${opts.showVmChanges ? `
       <div class="history-vm-changes" id="${mountId}VmChanges"></div>` : ''}
@@ -124,9 +125,13 @@ function renderHistoryVerdict(mountId, data) {
   // today's "lose one host" failures lead: a calm trend must not read as all clear
   const inScope = new Set(getFilteredHosts().map(h => clusterKey(h.vcenterKey, h.cluster)));
   const lost = evaluateHaHeadroom().filter(h => h.eligible && !h.survives && inScope.has(clusterKey(h.vcenterKey, h.cluster)));
-  box.innerHTML = uiVerdict(lost.length ? 'crit' : cpuRamStatus(top.last.cpuPct, top.last.ramPct).cls, `${fmtInt((Date.parse(data.overall.summary.lastDate) - Date.parse(data.overall.summary.firstDate)) / 864e5 + 1)} ngày dữ liệu · mức hôm nay`,
-    lost.length ? `${fmtInt(lost.length)} cluster không chịu được mất 1 host (${lost[0].label}${lost.length > 1 ? ', …' : ''}).` : `Cao nhất: ${top.label} ${what} ${fmtPct(peak(top))} ngưỡng.`,
-    [lost.length && `Cao nhất: ${top.label} ${what} ${fmtPct(peak(top))} ngưỡng.`, `Cả phạm vi trong kỳ: CPU ${fmtDeltaPts(d.cpuPct)}, RAM ${fmtDeltaPts(d.ramPct)}, VM ${fmtDeltaInt(d.vmCount)}.`, ...(data.insights || []).map(t => String(t).replace(/<\/?b>/g, ''))].filter(Boolean), 'Kết luận xu hướng capacity');
+  const days = fmtInt((Date.parse(data.overall.summary.lastDate) - Date.parse(data.overall.summary.firstDate)) / 864e5 + 1);
+  const highest = `Cao nhất: ${top.label} ${what} ${fmtPct(peak(top))} ngưỡng.`;
+  const short = data.pointCount < HISTORY_MIN_DAYS ? `Chưa đủ dữ liệu để nói xu hướng: mới có ${fmtInt(data.pointCount)} ngày.` : '';
+  box.innerHTML = uiVerdict(lost.length ? 'crit' : cpuRamStatus(top.last.cpuPct, top.last.ramPct).cls, `${days} ngày dữ liệu · mức hôm nay`,
+    lost.length ? `${fmtInt(lost.length)} cluster không chịu được mất 1 host (${lost.slice(0, 2).map(h => capLabel(h.label, h.vcenterKey)).join(', ')}${lost.length > 2 ? ', …' : ''}).` : short || highest,
+    [(lost.length || short) && highest, lost.length && short, !short && `Cả phạm vi trong kỳ: CPU ${fmtDeltaPts(d.cpuPct)}, RAM ${fmtDeltaPts(d.ramPct)}, VM ${fmtDeltaInt(d.vmCount)}.`,
+      ...(short ? [] : (data.insights || []).map(t => String(t).replace(/<\/?b>/g, '')))].filter(Boolean), 'Kết luận xu hướng capacity');
   capNoBreak(box);
 }
 
@@ -492,5 +497,14 @@ async function renderHistoryPanel(mountId, opts = {}, preload = null) {
     ins.classList.toggle('hidden', !(data.insights || []).length);
   } else if (ins) ins.classList.add('hidden');
   renderHistoryTable(mountId, data);
+  const delta = data.overall.summary.delta || {};
+  if (['cpuPct', 'ramPct', 'vmCount', 'hostCount'].every(k => Math.abs(delta[k] || 0) < DELTA_FLAT)
+    && data.groups.every(g => Math.abs((g.summary.delta || {}).cpuPct || 0) < DELTA_FLAT && Math.abs((g.summary.delta || {}).ramPct || 0) < DELTA_FLAT)) {
+    const body = document.getElementById(`${mountId}Body`);
+    const fold = Object.assign(document.createElement('details'), { className: 'chart-table' });
+    fold.innerHTML = `<summary>Không đổi trong kỳ: 4 chỉ số, ${fmtInt(data.groups.length)} ${historyState.group === 'cluster' ? 'cluster' : 'vCenter'}, 2 biểu đồ</summary>`;
+    body.replaceWith(fold);
+    fold.append(body);
+  }
   if (opts.showVmChanges) { renderHistoryVmChanges(mountId, changes); if (typeof aiGate === 'function') aiGate(document.getElementById(`${mountId}VmChanges`)); }
 }

@@ -173,7 +173,8 @@ def report(db: Session, target: str, start: Optional[str] = None, end: Optional[
         rest_names[t] = rest_names[f]
     all_cis = vm_cis | _below(db, vm_cis, ("protected_by",)) | {c for c in ds_ci.values() if c} | blocking | set(rest_names)
     items = events.open_on(db, all_cis)["items"]
-    reasons += calc.event_reasons(items, blocking, rest_names)
+    own_cis = {c for c in (target_ci, *(target_hosts_ci.values() if tgt["type"] == "cluster" else ())) if c}
+    reasons += calc.event_reasons(items, blocking, rest_names, own_cis)
 
     wins = sla.windows(db, lo, hi)
     cover = sla.ci_cover(db, {c for c in (target_ci, *(w.scope_id for w in wins if w.scope == "ci")) if c})
@@ -197,7 +198,7 @@ def report(db: Session, target: str, start: Optional[str] = None, end: Optional[
     rows = [{"vm": v["vm"], "vcenterKey": v["vcenterKey"], "ip": v.get("ip"), "host": v.get("host"), "cluster": v.get("cluster"),
              "powerOn": bool(v.get("isPoweredOn")), "ramGB": v.get("ramGB"), "vcpu": v.get("vcpu"), "datastore": v.get("datastore"),
              "ciId": ci, "system": (sys_of.get(i) or {}).get("id"), "backup": per_vm.get(i)} for i, (v, ci) in enumerate(zip(aff, vm_ci))]
-    reasons.sort(key=lambda r: calc.REASON_ORDER[r["level"]])
+    reasons.sort(key=lambda r: (calc.REASON_ORDER[r["level"]], r["kind"] != "target"))
     rep = {"target": {**tgt, "id": target, "ciId": target_ci, "typeText": calc.TYPE_TEXT[tgt["type"]]}, "from": lo, "to": hi, "dataAt": synced, "ownerScopeNote": OWNER_SCOPE_NOTE,
            "limitNote": LIMIT_NOTE, "vms": rows, "systems": list(sys_list.values()), "capacity": cap, "backup": backup,
            "events": items, "windows": others, "ownWindow": own, "muteCount": mute,

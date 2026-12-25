@@ -80,11 +80,11 @@
 .recommendation{max-width:34ch;color:var(--text-secondary);font-size:var(--fs-caption);white-space:normal;}
 
 /* Segmented tabs (in-page, mutually exclusive) */
-.sim-tabbar,.view-toggle{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--bg-surface-2);flex-wrap:wrap;}
+.sim-tabbar{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--bg-surface-2);flex-wrap:wrap;}
 .sim-tabbar{margin-bottom:var(--space-3);}
-.sim-tab,.view-toggle button{height:28px;padding:0 var(--space-3);border-radius:var(--radius-xs);color:var(--text-secondary);font-size:var(--fs-caption);font-weight:var(--fw-medium);white-space:nowrap;transition:background-color var(--transition),color var(--transition);}
-.sim-tab:hover,.view-toggle button:hover{color:var(--text-primary);background:var(--overlay-hover);}
-.sim-tab.active,.view-toggle button.active{background:var(--bg-elevated);color:var(--text-primary);font-weight:var(--fw-semibold);box-shadow:inset 0 -2px 0 var(--brand);}
+.sim-tab{height:28px;padding:0 var(--space-3);border-radius:var(--radius-xs);color:var(--text-secondary);font-size:var(--fs-caption);font-weight:var(--fw-medium);white-space:nowrap;transition:background-color var(--transition),color var(--transition);}
+.sim-tab:hover{color:var(--text-primary);background:var(--overlay-hover);}
+.sim-tab.active{background:var(--bg-elevated);color:var(--text-primary);font-weight:var(--fw-semibold);box-shadow:inset 0 -2px 0 var(--brand);}
 
 /* Checkbox lists (report options, criteria) */
 .finding-filter-item{display:flex;align-items:center;gap:var(--space-2);min-height:28px;padding:0 var(--space-2);border-radius:var(--radius-xs);font-size:var(--fs-caption);color:var(--text-primary);cursor:pointer;}

@@ -1,2 +1,2 @@
 # CHALLENGES
-Chưa có tính năng đang làm. Bản của UI9: `git show f656cf7c:.vibe/CHALLENGES.md`.
+Chưa có tính năng đang làm. Challenge của UI10: `git show 40a56f54:.vibe/CHALLENGES.md`.

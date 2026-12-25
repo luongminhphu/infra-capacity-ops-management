@@ -92,11 +92,11 @@ function bpRender() {
     ['export', true, 'data-bp-export', 'Xuất Excel', ''],
   ].filter(x => x[1]);
   const primary = (emptyPlan && editable ? items.find(x => x[0] === 'add') : items.find(x => ['submit', 'approve', 'apply', 'revise'].includes(x[0]))) || null;
-  const rest = items.filter(x => x !== primary);
+  const rest = items.filter(x => x !== primary), phone = uiPhone();
   const actions = [
     primary ? `<button class="btn btn-primary btn-sm" type="button" ${primary[2]}${primary[4]}>${primary[3]}</button>` : '',
-    uiMoreMenu(rest.map(x => ({ attr: x[2] + x[4], label: x[3] }))),
-    editable ? '<button class="btn btn-ghost btn-sm btn-danger bp-delete" type="button" data-bp-act="delete">Xoá bản nháp</button>' : '',
+    uiMoreMenu([...rest.map(x => ({ attr: x[2] + x[4], label: x[3] })), phone && editable && { attr: 'data-bp-act="delete"', label: 'Xoá bản nháp', danger: true }]),
+    editable && !phone ? '<button class="btn btn-ghost btn-sm btn-danger bp-delete" type="button" data-bp-act="delete">Xoá bản nháp</button>' : '',
   ].join('');
   const maxQ = Math.max(1, ...s.byQuarter);
   const quarters = s.byQuarter.map((v, i) => `<div class="sr-year"><div class="sr-year-label">Q${i + 1}</div>
@@ -150,10 +150,11 @@ function bpRender() {
     <section class="panel">
       <div class="panel-head">
         <div><div class="panel-title" role="heading" aria-level="2">${esc(p.name)} ${bpStatusTag(p.status, p.statusLabel)}</div>
-          <p class="panel-sub">FY ${esc(p.fiscalYear)} (${spDate(p.fiscalRange[0])} – ${spDate(p.fiscalRange[1])}) · bản v${esc(p.version)} ·
+          <p class="panel-sub${phone ? ' hidden' : ''}">FY ${esc(p.fiscalYear)} (${spDate(p.fiscalRange[0])} – ${spDate(p.fiscalRange[1])}) · bản v${esc(p.version)} ·
             lập bởi ${esc(p.createdBy)}${p.approvedBy ? ` · duyệt bởi ${esc(p.approvedBy)} ${esc(spTimeSafe(p.approvedAt))}` : ''}</p></div>
-        <div class="panel-toolbar">${picker}${newBtn}${actions}</div>
+        <div class="panel-toolbar">${phone ? '' : picker}${newBtn}${actions}</div>
       </div>
+      ${phone ? uiPhoneFold(picker, { label: 'Phiên bản khác' }) : ''}
       ${editable ? '' : '<p class="muted-sub">Kế hoạch đã gửi duyệt hoặc bạn không có quyền sửa: các ô chỉ để xem.</p>'}
       <details class="chart-table"><summary>Thông số kế hoạch và hướng dẫn thao tác</summary>
       <div class="form-grid-aligned bp-head">
@@ -169,8 +170,8 @@ function bpRender() {
     </section>
     <div class="bp-views">${uiViews('data-bp-view', bpState.view, [['lines', 'Dòng kế hoạch'], ['dossier', 'Hồ sơ mua sắm']], 'Nội dung kế hoạch')}</div>
     ${bpState.view === 'dossier' ? bpDossierHtml() : `
-    ${uiListPage({ title: 'Các dòng kế hoạch', actions: groups + uiXlsxButton('data-bp-lines-xlsx'),
-      sub: `${editable ? 'Bấm một dòng để xem chi tiết rồi sửa % tăng, số tiền, ưu tiên, ghi chú. Bỏ chọn để loại khỏi kế hoạch.' : 'Bấm một dòng để xem chi tiết.'} Bỏ khỏi kế hoạch: ${spMoney(s.excludedTotal)} (${esc(s.excludedCount)} dòng).`,
+    ${uiListPage({ title: 'Các dòng kế hoạch', actions: uiPhoneFold(groups + uiXlsxButton('data-bp-lines-xlsx'), { active: bpState.group === 'all' ? 0 : 1 }),
+      sub: uiPhone() && !s.excludedCount ? '' : uiPhone() ? `Bỏ khỏi kế hoạch: ${spMoney(s.excludedTotal)} (${esc(s.excludedCount)} dòng).` : `${editable ? 'Bấm một dòng để xem chi tiết rồi sửa % tăng, số tiền, ưu tiên, ghi chú. Bỏ chọn để loại khỏi kế hoạch.' : 'Bấm một dòng để xem chi tiết.'} Bỏ khỏi kế hoạch: ${spMoney(s.excludedTotal)} (${esc(s.excludedCount)} dòng).`,
       split: `<section class="hm-split cp-split sp-split" aria-label="Các dòng kế hoạch">
       <div class="hm-list">${rows ? `<ul class="hm-rows${anyLv ? '' : ' no-lv'}" id="bpList" role="listbox" tabindex="0" aria-label="Các dòng kế hoạch">${rows}</ul>
         <div class="hm-hint"><span>${lines.length} dòng</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></div>` : uiEmpty('Không có dòng nào.')}</div>
@@ -418,12 +419,25 @@ function bpOpenNew() {
 }
 
 /* What the approver will see, said before the plan leaves the drafter's hands (it cannot be withdrawn, only returned). */
+/* Resolves true only on "Gửi duyệt"; focus starts on "Huỷ" (Enter must not submit) and every 0 đ line opens from here. */
 function bpSubmitCheck(p) {
   const unpriced = bpUnpriced(p.lines);
   const out = p.lines.filter(l => !l.included).length;
-  return `Gửi duyệt kế hoạch FY ${p.fiscalYear}: tổng ${spMoney(p.summary.total)} sau VAT, ${p.summary.count} dòng, ${out} dòng bị loại. `
-    + (unpriced.length ? `${unpriced.length} dòng chưa có giá dự toán (0 đ): ${unpriced.slice(0, 3).map(l => l.title).join('; ')}${unpriced.length > 3 ? '…' : ''}. ` : '')
-    + 'Sau khi gửi, chỉ người duyệt trả lại được. Vẫn gửi?';
+  uiPanelDialog(`Gửi duyệt kế hoạch FY ${p.fiscalYear}`, `<p>Tổng ${spMoney(p.summary.total)} sau VAT, ${p.summary.count} dòng, ${out} dòng bị loại. Sau khi gửi, chỉ người duyệt trả lại được.</p>
+    ${unpriced.length ? `<p>${uiLevelPill('warn')} ${unpriced.length} dòng chưa có giá dự toán (0 đ):</p>
+      <ul class="sp-files">${unpriced.map(l => `<li><button class="btn btn-ghost btn-sm sp-link" type="button" data-bp-goto="${esc(l.id)}">${esc(l.title)}</button></li>`).join('')}</ul>` : ''}`,
+    '<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button><button class="btn btn-primary btn-sm" type="button" id="bpSubmitOk">Gửi duyệt</button>');
+  const dlg = $('#spDialog');
+  setTimeout(() => dlg.querySelector('.src-dialog-actions [data-sp-close], .hm-d-actions [data-sp-close]')?.focus());
+  return new Promise(resolve => {
+    let go = false;
+    $('#bpSubmitOk').onclick = () => { go = true; spCloseDialog(); };
+    $('#spDialogBody').querySelectorAll('[data-bp-goto]').forEach(b => { b.onclick = () => {
+      spCloseDialog();
+      setTimeout(() => { if (bpState.view !== 'lines') { bpState.view = 'lines'; bpRender(); } bpOpenLine(Number(b.dataset.bpGoto), true); uiRevealSplit($('#spendMount')); }, 50);
+    }; });
+    dlg.addEventListener('close', () => resolve(go), { once: true });
+  });
 }
 
 function bpBind() {
@@ -480,9 +494,10 @@ function bpBind() {
         try { await api.spendPlans.deletePlan(p.id); bpState.planId = null; await renderPlanPage(); } catch (err) { bpMsg(err.message); }
         return;
       }
-      const confirmText = { submit: cmd === 'submit' && bpSubmitCheck(p), approve: 'Duyệt kế hoạch này? Bản đã duyệt trước đó của cùng năm (nếu có) sẽ được thay thế.',
+      if (cmd === 'submit' && !await bpSubmitCheck(p)) return;
+      const confirmText = { approve: 'Duyệt kế hoạch này? Bản đã duyệt trước đó của cùng năm (nếu có) sẽ được thay thế.',
         apply: 'Tạo Opex “Dự kiến” / Capex “Nháp” cho các đề xuất mới đang được đưa vào? Đề xuất Opex cần có nhà cung cấp.' }[cmd];
-      if (confirmText && !(await uiConfirm(confirmText, cmd === 'submit' ? { okLabel: 'Gửi duyệt', danger: false } : { okLabel: 'Tiếp tục' }))) return;
+      if (cmd !== 'submit' && confirmText && !(await uiConfirm(confirmText, { okLabel: 'Tiếp tục' }))) return;
       let body = { rowVersion: p.rowVersion };
       if (cmd === 'return') {
         const reason = await uiPrompt('Lý do trả lại (người lập sẽ thấy trong nhật ký):');

@@ -56,8 +56,8 @@ function bkdDeep(d) {
       <div class="bkd-ai-out" id="bkdAi_${esc(d.id)}"></div></div></div>`;
 }
 
-function bkdItem(d) {
-  return `<details class="bkd-item" data-id="${esc(d.id)}"><summary>
+function bkdItem(d, open) {
+  return `<details class="bkd-item" data-id="${esc(d.id)}"${open ? ' open' : ''}><summary>
     <span class="bkd-head">${uiLevelPill(d.level)}<b class="bkd-cause">${esc(d.cause)}</b>${uiTag(BKD_CONF[d.confidence] || d.confidence)}${d.kind === 'persistent' ? uiTag(`Kéo dài ${uiNumber(d.persistDays)} ngày`) : ''}</span>
     <span class="muted-sub bkd-meta">${esc(d.groupLabel)} · ${esc(d.scope)}</span>
     <span class="muted-sub bkd-meta">${uiNumber(d.jobs)} job · ${uiNumber(d.clients)} client · ${d.baseline ? `thường ngày ${uiNumber(d.baseline, 1, 1)} lỗi` : 'thường ngày không lỗi'} · ${bkDate(d.firstAt)} – ${bkDate(d.lastAt)}</span></summary>${bkdDeep(d)}</details>`;
@@ -82,7 +82,7 @@ function bkdHeatmap(d) {
   if (!h || !h.values.length) return head(uiNote('Không có job lỗi trong 14 ngày.'));
   const shown = bkdHmTop(h), rest = h.rows.length - shown.rows.length;
   const { multi } = bkdHmFmt(h), narrow = matchMedia('(max-width: 480px)').matches;
-  const rows = shown.rows.map(r => `<tr><td>${bkClientLink(r.client)}${r.new ? ` ${uiTag('mới lỗi')}` : ''}${multi ? `<span class="muted-sub">${esc(r.nbuKey)}</span>` : ''}</td><td class="mono">${esc(r.ip || '—')}</td>
+  const rows = shown.rows.map(r => `<tr${r.client === bkdState().client ? ' aria-current="true"' : ''}><td>${bkClientLink(r.client)}${r.new ? ` ${uiTag('mới lỗi')}` : ''}${multi ? `<span class="muted-sub">${esc(r.nbuKey)}</span>` : ''}</td><td class="mono">${esc(r.ip || '—')}</td>
     <td class="num">${uiNumber(r.today)}</td><td class="num">${uiNumber(r.total)}</td></tr>`).join('');
   return head(`${h.todayClients ? `<p class="muted-sub">Ngày đang xem: ${uiNumber(h.todayClients)} client lỗi, ${uiNumber(h.newToday)} client mới lỗi (không lỗi ngày nào khác trong 14 ngày). Client lỗi ngày này xếp đầu.</p>` : ''}${h.scopeNote ? uiNote(h.scopeNote) : ''}${narrow ? '' : '<div class="chart-box" data-bkd-hm role="group" aria-label="Bản đồ nhiệt lỗi backup theo client và ngày"></div>'}
     <details class="chart-table"${narrow ? ' open' : ''}><summary>Xem bảng</summary><div class="table-scroll"><table class="data-table table-stack"><thead><tr><th>Client</th><th>IP</th>
@@ -93,7 +93,8 @@ function bkdHeatmap(d) {
 
 /* The first 10 rows (all after "Xem thêm") in the server's order: failing on the viewed day first. */
 function bkdHmTop(h) {
-  const n = bkdState().hmAll ? h.rows.length : 10;
+  const who = bkdState().client, at = who ? h.rows.findIndex(r => r.client === who) : -1;
+  const n = bkdState().hmAll ? h.rows.length : Math.max(10, at + 1);
   return { ...h, rows: h.rows.slice(0, n), values: h.values.filter(v => v[0] < n) };
 }
 
@@ -140,15 +141,19 @@ function bkdBody(d) {
   const t = d.totals, sc = d.scattered;
   const kpis = uiKpiStrip([{ label: 'Job thật (không tính job cha)', value: uiNumber(t.leafJobs) }, { label: 'Job lỗi', valueHtml: `<span class="${t.failed ? 'tone-crit' : ''}">${uiNumber(t.failed)}</span>` },
     { label: 'Client lỗi', value: uiNumber(t.failedClients) }]);
-  const diag = d.diagnoses.length ? d.diagnoses.map(x => bkdItem(x)).join('')
+  const who = bkdState().client, mine = (x) => !!who && x.sampleJobs.some(j => j.client === who);
+  const hit = who && d.heatmap && d.heatmap.rows.find(r => r.client === who), cluster = d.diagnoses.find(mine);
+  const note = who ? uiNote(`Đang xem cho client ${who}: ${hit && hit.today ? `${uiNumber(hit.today)} job lỗi ngày này` : 'không có job lỗi trong ngày này (hoặc ngoài nhóm client lỗi nhiều nhất)'}${cluster ? `, thuộc cụm “${cluster.cause}” (đã mở bên dưới)` : ''}.`) : '';
+  const diag = d.diagnoses.length ? d.diagnoses.map(x => bkdItem(x, mine(x))).join('')
     : (t.failed ? uiNote('Không có cụm lỗi bất thường — xem mục lỗi rải rác bên dưới.') : uiEmpty('Không có job lỗi trong ngày'));
   const scat = sc.jobs ? `<p class="muted-sub">${uiNumber(sc.jobs)} job · ${uiNumber(sc.clients)} client — ${sc.byGroup.map(g => `${esc(g.label)} ${uiNumber(g.jobs)}`).join(' · ')}</p>
     <details class="bkd-item"><summary><span class="bkd-head"><b>Job mẫu lỗi rải rác</b></span></summary><div class="bkd-deep">${bkdJobsTable(sc.sampleJobs, false)}</div></details>` : uiNote('Không có lỗi rải rác.');
+  const counts = `<div class="kpi-strip-wrap">${kpis}</div>`;
+  const list = `<section class="table-card"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Chẩn đoán</div>
+      <p class="panel-sub">Cụm lỗi nhiều hơn hẳn mức thường ngày (trung bình ${uiNumber(14)} ngày trước) hoặc nhiều client lỗi cùng lúc. Bấm một dòng để xem bằng chứng và job mẫu.</p></div></div>${diag}</section>`;
   return `${d.ownerScope ? uiNote(`${d.ownerScope}${d.scopeNote ? ` · ${d.scopeNote}` : ''}`) : ''}
-    ${bkdToolbar(bkdState())}
-    <div class="kpi-strip-wrap">${kpis}</div>
-    <section class="table-card"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Chẩn đoán</div>
-      <p class="panel-sub">Cụm lỗi nhiều hơn hẳn mức thường ngày (trung bình ${uiNumber(14)} ngày trước) hoặc nhiều client lỗi cùng lúc. Bấm một dòng để xem bằng chứng và job mẫu.</p></div></div>${diag}</section>
+    ${bkdToolbar(bkdState())}${note}
+    ${uiPhone() ? list + counts : counts + list}
     ${bkdHistory(d)}
     ${bkdHeatmap(d)}
     <section class="table-card"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Lỗi rải rác</div>
@@ -165,14 +170,15 @@ function bkdVerdict(d) {
 }
 
 function bkdToolbar(g) {
-  return `<div class="bkd-bar"><label class="field"><span>Ngày</span><input id="bkdDay" data-date value="${esc(g.day)}" min="${uiTodayVn(-BKD_MAX_DAYS)}" max="${uiTodayVn()}"></label>
+  return `<div class="bkd-bar"><label class="field"><span>Ngày lịch (0–24 giờ)</span><input id="bkdDay" data-date value="${esc(g.day)}" min="${uiTodayVn(-BKD_MAX_DAYS)}" max="${uiTodayVn()}"></label>
     ${uiMoreMenu([{ attr: 'data-bkd-dl="xlsx"', label: 'Excel' }, { attr: 'data-bkd-dl="pdf"', label: 'PDF' }], 'Báo cáo chẩn đoán', { text: 'Xuất báo cáo', icon: 'download' })}</div>`;
 }
 
 function bkDiagnose() {
   const g = bkdState();
-  if (g.lastHash !== location.hash) {      // a link, reload or pasted URL: take the day from the hash
+  if (g.lastHash !== location.hash) {      // a link, reload or pasted URL: take the day and the client from the hash
     g.lastHash = location.hash;
+    g.client = uiHashParams().get('client') || '';
     const q = uiHashParams().get('day');
     if (/^\d{4}-\d\d-\d\d$/.test(q || '') && q !== g.day && q >= uiTodayVn(-BKD_MAX_DAYS) && q <= uiTodayVn()) { bkdReset(); g.day = q; }
   }

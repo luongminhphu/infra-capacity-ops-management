@@ -5,6 +5,7 @@ from typing import Any, Dict, Optional
 
 from ..shared.levels import LEVEL_TEXT
 
+
 FACES = ("front", "rear", "full")
 FEED_NAMES = ("A", "B")
 FEED_MODES = ("2n", "shared")
@@ -44,6 +45,32 @@ def power_source_text(d: Dict[str, Any]) -> str:
     if src == "passive":
         return "Thụ động"
     return "Chưa có"
+
+
+NO_DATA_TEXT = "Chưa đủ dữ liệu"
+
+
+def rack_why(errors: list, measures: list) -> str:
+    """Why a rack is not green: its position errors first, else the measure(s) [(name, %)] that set its level."""
+    if errors:
+        e = errors[0]
+        first = f"2 thiết bị chồng U{e['u']}" if e["kind"] == "overlap" else e["text"]
+        return first + (f" và {len(errors) - 1} lỗi vị trí khác" if len(errors) > 1 else "")
+    from .. import pdf_kit
+    return ", ".join(f"{name} {pdf_kit.vn(pct, 1)} %" for name, pct in measures)
+
+
+def overall(d: Dict[str, Any]) -> tuple:
+    """(tone, word) of the whole report: the worst rack, but never "AN TOÀN" while a rack lacks data (D6)."""
+    if d["worst"] == "ok" and any(r["gap"] for r in d["racks"]):
+        return "na", NO_DATA_TEXT
+    return d["worst"], LEVEL_TEXT[d["worst"]]
+
+
+def level_mark(r: Dict[str, Any]) -> str:
+    """PDF pill of a rack: the same label as the web page (levelText / levelTone of calc.analyze_rack)."""
+    from .. import pdf_kit
+    return pdf_kit.status_pill({"text": r["levelText"], "cls": r["levelTone"]})
 
 
 def miss_text(value: str, missing: int) -> str:
@@ -198,7 +225,7 @@ def floor_cell_text(r: Dict[str, Any]) -> str:
     """Plain text of one floor cell: name, level, U %, kW % (— when the power is not measurable)."""
     from .. import pdf_kit
     kw = f"{pdf_kit.vn(r['pctPower'], 0)} %" if r["pctPower"] is not None else "—"
-    return f"{r['name']}\n{LEVEL_TEXT[r['level']]}\nU {pdf_kit.vn(r['pctU'], 0)} % · kW {kw}"
+    return f"{r['name']}\n{r['levelText']}\nU {pdf_kit.vn(r['pctU'], 0)} % · kW {kw}"
 
 
 def held_rows(data: Dict[str, Any]) -> list:

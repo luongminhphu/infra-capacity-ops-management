@@ -57,7 +57,7 @@ function bkScopeEditorHtml() {
       const open = ed.open.has(ck) || (q && c.hosts.some(h => h.name.toLowerCase().includes(q)) && !c.name.toLowerCase().includes(q));
       const hosts = open ? `<div class="bk-sc-hosts">${c.hosts.map(h => box(`data-sc-host="${esc(bkHostKey(v.vcenterKey, c.name, h.name))}"`,
         ed.checked.has(bkHostKey(v.vcenterKey, c.name, h.name)) ? 'all' : 'none', esc(h.name), `${h.vmsOn} VM đang chạy`)).join('')}</div>` : '';
-      return `<div class="bk-sc-cluster"><button type="button" class="bk-sc-caret" data-sc-toggle="${esc(ck)}" title="Chọn từng host">${open ? '▾' : '▸'}</button>
+      return `<div class="bk-sc-cluster"><button type="button" class="bk-sc-caret" data-sc-toggle="${esc(ck)}" title="Chọn từng host" aria-label="Chọn từng host của ${esc(c.name)}" aria-expanded="${!!open}">${open ? '▾' : '▸'}</button>
         ${box(`data-sc-cl="${esc(ck)}"`, bkTriState(cKeys, ed.checked), `<b>${esc(c.name)}</b>`, `${c.hosts.length} host · ${c.vmsOn} VM đang chạy`)}${hosts}</div>`;
     }).join('');
     return `<div class="bk-sc-vc">${box(`data-sc-vc="${esc(v.vcenterKey)}"`, bkTriState(vKeys, ed.checked), `<b>${esc(v.name)}</b> <span class="muted">(${esc(v.vcenterKey)})</span>`, `${v.clusters.length} cluster · ${v.vmsOn} VM đang chạy`)}

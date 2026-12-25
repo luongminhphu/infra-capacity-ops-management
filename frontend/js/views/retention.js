@@ -30,16 +30,20 @@ function retRowHtml(it) {
 
 /* Two blocks, each with its own Lưu: saving one keeps what is typed in the other. */
 function retRender() {
-  $('#retentionMount').innerHTML = `<p class="muted-sub">Quá hạn thì ICO tự xoá, mỗi ngày một lần. Biến môi trường (SNAPSHOT_RETENTION_MONTHS …) chỉ là giá trị mặc định; giá trị đặt ở đây thắng.
-      Dữ liệu đã xoá không khôi phục được. Tổng dung lượng cơ sở dữ liệu: <b>${uiBytes(retState.data.databaseBytes)}</b>.</p>
-    <div id="retAlerts"></div><div id="retTables" data-guard></div>`;
-  retRenderAlerts();
+  $('#retentionMount').innerHTML = `<p class="muted-sub">Quá hạn thì ICO tự xoá, mỗi ngày một lần; dữ liệu đã xoá không khôi phục được.
+      Giá trị đặt ở đây thắng mặc định lúc triển khai${uiInfo('Mặc định lấy từ biến môi trường, ví dụ SNAPSHOT_RETENTION_MONTHS.', 'Giá trị mặc định')}.
+      Tổng dung lượng cơ sở dữ liệu: <b>${uiBytes(retState.data.databaseBytes)}</b>.</p>
+    <div id="retTables" data-guard></div><div id="retAlerts"></div>`;
   retRenderTables();
+  retRenderAlerts();
 }
 
 function retRenderAlerts() {
   if (retState.chart) { retState.chart.destroy(); retState.chart = null; }
-  $('#retAlerts').innerHTML = retAlertsHtml(retState.alerts);
+  const a = retState.alerts, items = (a && a.items) || [];
+  // unfolded when there is something to act on (or the user had it open)
+  const open = $('#retAlerts details')?.open ?? (!a || !!a.error || items.length > 0);
+  $('#retAlerts').innerHTML = `<details class="set-group"${open ? ' open' : ''}><summary>Cảnh báo dung lượng CSDL <span class="muted-sub">${a && a.error ? 'không đọc được' : `${uiNumber(items.length)} cảnh báo đang mở`}</span></summary>${retAlertsHtml(a)}</details>`;
   retDrawChart(retState.alerts);
   const form = $('#retAlertForm');
   if (form) { form.oninput = () => { $('#retAlertSave').disabled = !retAlertDirty().length; }; $('#retAlertSave').onclick = retAlertSave; }
@@ -47,17 +51,18 @@ function retRenderAlerts() {
 
 function retRenderTables() {
   const mount = $('#retTables'), d = retState.data;
-  const groups = d.groups.map(g => `<div class="sp-h">${esc(g)}</div>
+  const was = mount.childElementCount ? new Set([...mount.querySelectorAll('details[open]')].map(x => x.dataset.group)) : new Set([d.groups[0]]);
+  const groups = d.groups.map(g => `<details class="set-group" data-group="${esc(g)}"${was.has(g) ? ' open' : ''}><summary>${esc(g)} <span class="muted-sub">${uiNumber(d.items.filter(i => i.group === g).length)} mục</span></summary>
       <div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-label="${esc(g)}"><table class="data-table ret-table table-stack">
         <colgroup><col class="ret-c-name"><col><col><col><col class="ret-c-keep"><col><col></colgroup>
         <thead><tr><th>Loại dữ liệu</th><th class="num">Số dòng</th><th class="num">Dung lượng</th><th>Cũ nhất</th><th class="num ret-h-keep">Giữ</th><th class="num">Sẽ xoá ở lần dọn tới</th><th>Dọn gần nhất</th></tr></thead>
-        <tbody>${d.items.filter(i => i.group === g).map(retRowHtml).join('')}</tbody></table></div>`).join('');
+        <tbody>${d.items.filter(i => i.group === g).map(retRowHtml).join('')}</tbody></table></div></details>`).join('');
   mount.innerHTML = `${groups}
       <div class="sp-inline set-save"><button class="btn btn-secondary btn-sm" type="button" id="retRun"><i data-lucide="trash-2"></i>Dọn ngay</button>
         <span class="src-spacer"></span><span class="src-result" id="retMsg" role="status"></span>
         <button class="btn btn-primary btn-sm" type="button" id="retSave" disabled>Lưu thay đổi</button></div>`;
   refreshIcons();
-  mount.oninput = (e) => { if (e.target.matches('[data-ret-input]')) retChanged(e.target); };
+  mount.oninput = mount.onchange = (e) => { if (e.target.matches('[data-ret-input]')) retChanged(e.target); };      // change: "Bỏ thay đổi"
   $('#retSave').onclick = retSave;
   $('#retRun').onclick = retRun;
 }
@@ -68,10 +73,10 @@ const RET_ALERT_FIELDS = [
   ['critPct', 'Vượt ngưỡng (%)'], ['tableGrowthPct', 'Bảng tăng nhanh (%)'], ['tableMinMb', 'Bảng tối thiểu (MB)']];
 
 function retAlertsHtml(a) {
-  if (!a || a.error) return `<div class="sp-h">Cảnh báo dung lượng CSDL</div>${uiError(a ? a.error : 'Không đọc được.')}`;
+  if (!a || a.error) return uiError(a ? a.error : 'Không đọc được.');
   const st = a.settings;
   const level = a.level;   // same ladder as the Inbox item (db_health._level)
-  const volSrc = st.volumeGb !== null ? 'đặt ở đây' : 'theo DB_VOLUME_GB';
+  const volSrc = st.volumeGb !== null ? 'đặt ở đây' : 'theo cấu hình triển khai';
   const kpis = a.measuredAt ? uiKpiStrip([
     { label: 'Đang dùng', value: uiBytes(a.totalBytes), sub: `Đo ${uiDateTime(a.measuredAt, 'short')}` },
     { label: 'Dung lượng volume', value: a.volumeBytes ? uiBytes(a.volumeBytes) : UI_DASH, sub: a.volumeBytes ? volSrc : 'Chưa khai' },
@@ -82,15 +87,16 @@ function retAlertsHtml(a) {
   const items = a.items.length ? `<ul class="ret-alert-list">${a.items.map(i => `<li>${uiLevelPill(i.level)} <b>${esc(i.title)}</b>${i.detail ? `<span class="muted-sub">${esc(i.detail)}</span>` : ''}</li>`).join('')}</ul>` : uiNote('Không có cảnh báo.');
   const fields = RET_ALERT_FIELDS.map(([k, label]) => `<label class="field"><span>${esc(label)}</span>
       <input id="retAl-${k}" type="number" inputmode="decimal" min="0" step="any" data-al="${k}" value="${st[k] === null ? '' : st[k]}"
-        ${k === 'volumeGb' ? `placeholder="${a.envVolumeGb ? `${esc(String(a.envVolumeGb))} (DB_VOLUME_GB)` : 'GiB'}"` : ''}></label>`).join('');
-  return `<div data-guard><div class="sp-h">Cảnh báo dung lượng CSDL</div>
+        ${k === 'volumeGb' ? `placeholder="${a.envVolumeGb ? `${esc(String(a.envVolumeGb))} (mặc định)` : 'GiB'}"` : ''}></label>`).join('');
+  return `<div data-guard>
     ${a.measuredAt ? kpis : uiNote('Chưa có số đo. ICO đo một lần mỗi ngày trên PostgreSQL.')}
     ${a.history.length >= 2 ? '<div class="infra-chart"><canvas id="retDbChart" aria-label="Dung lượng CSDL 90 ngày"></canvas></div>' : ''}
     ${tables}
     <div class="sp-h">Cảnh báo đang mở</div>${items}
     <div class="sp-h">Ngưỡng cảnh báo</div>
     <div class="form-grid-aligned ret-alert-form" id="retAlertForm">${fields}</div>
-    <p class="muted-sub">Dung lượng file chỉ giảm sau VACUUM FULL / pg_repack chạy tay (xem hướng dẫn). Ô dung lượng volume để trống thì theo biến môi trường.</p>
+    <p class="muted-sub">Xoá dữ liệu không làm file CSDL nhỏ lại ngay; cần dọn lại thủ công${uiInfo('Chạy VACUUM FULL hoặc pg_repack trên PostgreSQL, xem hướng dẫn.', 'Thu nhỏ file CSDL')}.
+      Ô dung lượng volume để trống thì theo mặc định lúc triển khai${uiInfo('Biến môi trường DB_VOLUME_GB.', 'Dung lượng volume mặc định')}.</p>
     <div class="sp-inline set-save"><span class="src-spacer"></span><span class="src-result" id="retAlertMsg" role="status"></span>
       <button class="btn btn-primary btn-sm" type="button" id="retAlertSave" disabled>Lưu ngưỡng</button></div></div>`;
 }
@@ -133,6 +139,7 @@ const retDirty = () => $$('[data-ret-input]').filter(i => Number(i.value) !== re
 /* Show how many rows the trial value would delete (debounced; nothing is saved). */
 function retChanged(input) {
   $('#retSave').disabled = !retDirty().length;
+  input.closest('tr').toggleAttribute('data-changed', Number(input.value) !== retItem(input).value);      // phone: shows what would be deleted
   clearTimeout(retState.timer);
   retState.timer = setTimeout(async () => {
     const it = retItem(input), v = Number(input.value), will = input.closest('tr').querySelector('[data-ret-will]');
@@ -149,7 +156,11 @@ function retChanged(input) {
 
 async function retSave() {
   const dirty = retDirty(), msg = '#retMsg';
-  if (!uiFormValid($('#retTables'))) return;
+  if (!uiFormValid($('#retTables'))) {
+    $$('#retTables [aria-invalid="true"]').forEach(i => { i.closest('details').open = true; });      // every bad box in view, not just the first
+    $('#retTables [aria-invalid="true"]')?.scrollIntoView({ block: 'center' });      // clear of the save bar and the phone tab bar
+    return;
+  }
   const values = {};
   dirty.forEach(i => { values[retItem(i).key] = Number(i.value); });
   const send = (confirm) => api.retention.updateRetention({ body: { values, confirm } });

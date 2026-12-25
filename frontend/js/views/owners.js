@@ -121,7 +121,7 @@ function osRender(how = 'pick', keepSheet, listOnly = false) {
   const unowned = osState.sub === 'unowned';
   let cached = null, pick = how === 'pick';
   if (unowned) {
-    mount.innerHTML = osVerdict() + osKpiStrip() + osUnownedHtml();
+    mount.innerHTML = osVerdict() + osUnownedHtml() + osKpiStrip();
     mount.querySelector('.ui-listbar-more')?.addEventListener('toggle', (e) => { osState.covMore = e.target.open; });
     bindSortableHeaders('osUnowned', 'osUnowned', () => osRender());
     highlightSortHeaders('osUnowned', 'osUnowned');
@@ -218,7 +218,8 @@ function osUnownedHtml() {
   const allShown = can && c.items.length > 0 && c.items.every(v => osState.sel.has(v.ciId));
   const items = applySort(c.items, 'osUnowned', (v, k) => ({ vm: v.vm.toLowerCase(), ip: v.ip || '', vcenter: v.vcenterKey || '', cluster: v.cluster || '', power: v.powerOn ? 1 : 0 })[k]);
   const rows = items.map(v => `<tr>${can ? `<td class="dc-pick"><input type="checkbox" data-os-sel="${esc(v.ciId)}"${osState.sel.has(v.ciId) ? ' checked' : ''} aria-label="Chọn ${esc(v.vm)}"></td>` : ''}
-      <td class="os-vm">${uiEntityLink('vm', v.vm, v.vcenterKey, false)}${v.folderPath ? `<span class="muted-sub">${esc(v.folderPath)}</span>` : ''}</td><td class="mono" data-label="IP">${esc(v.ip || '—')}</td><td data-label="vCenter">${esc(v.vcenterKey || '—')}</td><td data-label="Cluster">${esc(v.cluster || '—')}</td>
+      <td class="os-vm">${uiEntityLink('vm', v.vm, v.vcenterKey, false)}${v.folderPath ? `<span class="muted-sub">${esc(v.folderPath)}</span>` : ''}${can && v.suggest
+        ? `<button class="link-btn os-hint" type="button" data-os-hint="${esc(v.suggest.systemId)}" title="${esc(`${v.suggest.vms} VM cùng thư mục thuộc ${v.suggest.name}. Bấm để chọn mọi VM đang hiện có cùng gợi ý rồi gán.`)}">Gợi ý: ${esc(v.suggest.code)} ${esc(v.suggest.name)}</button>` : ''}</td><td class="mono" data-label="IP">${esc(v.ip || '—')}</td><td data-label="vCenter">${esc(v.vcenterKey || '—')}</td><td data-label="Cluster">${esc(v.cluster || '—')}</td>
       <td data-label="Bật / tắt">${uiPower(v.powerOn)}</td></tr>`).join('');
   const more = cf.vcenter.length + cf.cluster.length + [cf.power, cf.folder].filter(Boolean).length;
   const filters = `<div class="panel-toolbar infra-toolbar dc-filters">
@@ -276,6 +277,7 @@ async function osAssignDialog(ciIds, label, onDone, opts = {}) {
     ${opts.current ? '' : `<label class="infra-check"><input type="checkbox" id="osaMove"${opts.move ? ' checked' : ''}> Chuyển sang hệ thống này nếu VM đã thuộc hệ thống khác</label>`}`,
   `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
    <button class="btn btn-primary btn-sm" type="button" id="osaSave">Gán</button>`);
+  if (opts.preselect) $('#osaSys').value = opts.preselect;
   $('#osaSave').onclick = async () => {
     if (!uiFormValid($('#spDialogBody'))) return;
     $('#osaSave').disabled = true;
@@ -458,11 +460,11 @@ function osDetailHtml(s, vms) {
       ['Dự án', esc(s.project || '')], ['Môi trường', esc(s.envLabel || '')], ['Trung tâm chi phí', esc(s.costCenter || '')], ['Ghi chú', esc(s.note || '')],
       ['Cập nhật', esc(`${spTimeSafe(s.updatedAt)}${s.updatedBy ? ' · ' + s.updatedBy : ''}`)]])}
     <div class="sp-h" role="heading" aria-level="4">VM của hệ thống (${fmtInt(vms.length)})</div>
-    <div class="table-scroll" role="region" tabindex="0" aria-label="VM của hệ thống"><table class="data-table">
+    <div class="table-scroll" role="region" tabindex="0" aria-label="VM của hệ thống"><table class="data-table table-stack">
       <thead><tr><th>VM</th><th>IP</th><th>Cluster</th><th>Nguồn gán</th>${can ? '<th></th>' : ''}</tr></thead>
       <tbody>${vms.map(v => `<tr tabindex="-1" data-os-row="${esc(v.ciId)}"><td>${uiEntityLink('vm', v.vm, v.vcenterKey, false)}<span class="muted-sub">${esc(v.vcenterKey)}</span></td>
-        <td class="mono">${esc(v.ip || '—')}</td><td>${esc(v.cluster || '—')}</td><td>${uiTag(OS_SRC[v.source] || v.source)}<span class="muted-sub">${esc(v.assignedBy || '')}</span></td>
-        ${can ? `<td><button class="btn btn-ghost btn-sm" type="button" data-os-unassign="${esc(v.ciId)}">Bỏ gán</button></td>` : ''}</tr>`).join('')
+        <td class="mono" data-label="IP">${esc(v.ip || '—')}</td><td data-label="Cluster">${esc(v.cluster || '—')}</td><td data-label="Nguồn gán">${uiTag(OS_SRC[v.source] || v.source)}<span class="muted-sub">${esc(v.assignedBy || '')}</span></td>
+        ${can ? `<td class="stack-actions"><button class="btn btn-ghost btn-sm" type="button" data-os-unassign="${esc(v.ciId)}">Bỏ gán</button></td>` : ''}</tr>`).join('')
         || uiEmptyRow(can ? 5 : 4, 'Chưa có VM — gán ở tab “VM chưa có owner” hoặc trên thẻ VM.')}</tbody></table></div>
     ${vms.length ? `<div class="sp-pane-actions">${uiXlsxButton('data-os-xlsx="members" title="Tải danh sách VM của hệ thống"')}</div>` : ''}
     <div data-os-blk="profile"></div><div data-os-blk="dr"></div><div data-os-blk="sb"></div><div data-os-blk="hs"></div>`;
@@ -709,13 +711,16 @@ function osImportDialog() {
     <p class="muted-sub">Sheet <b>Hệ thống</b>: Mã, Tên hệ thống, Dự án, Phòng ban, Owner (email), Tên owner, Backup (email), Tên backup,
       Quản lý trực tiếp (email), Support (email — nhiều email cách nhau dấu phẩy), Tên support, Liên hệ support, Mức độ quan trọng (1–4),
       Môi trường (prod / uat / dev / dr / other). Để trống mã để tạo mới; có mã thì cập nhật.
-      Sheet <b>VM</b>: VM, vCenter, Hệ thống (mã hoặc tên). Dùng file “Xuất Excel” làm mẫu.</p>
+      Sheet <b>VM</b>: VM, vCenter, Hệ thống (mã hoặc tên). File mẫu chứa sẵn danh mục hiện có: sửa rồi nhập lại.</p>
+    <div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" id="osTpl"><i data-lucide="download"></i>Tải file mẫu</button></div>
     ${uiDropzone('osFile', 'Chọn file .xlsx', 'Tối đa 10 MB', '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')}
     <div id="osPreview"></div>`,
   `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
    <button class="btn btn-secondary btn-sm" type="button" id="osPrev" disabled>Kiểm tra</button>
    <button class="btn btn-primary btn-sm" type="button" id="osCommit" disabled>Nhập</button>`);
   const msg = $('#spDialogMsg');
+  $('#osTpl').onclick = () => api.owners.exportXlsx.download({}, 'he-thong-owner.xlsx').catch(err => uiSetStatus(msg, err.message, 'error'));
+  refreshIcons();
   $('#osFile').addEventListener('change', (e) => { osState.file = e.target.files[0] || null; $('#osPrev').disabled = !osState.file; $('#osCommit').disabled = true; $('#osPreview').innerHTML = ''; });
   const send = (fn) => { const fd = new FormData(); fd.append('file', osState.file); return fn({ body: fd }); };
   $('#osPrev').onclick = async () => {
@@ -832,12 +837,19 @@ function osBind() {
       } catch (err) { uiAlert(err.message); }
       return;
     }
-    if (e.target.closest('[data-os-bulk]')) {
+    const hint = e.target.closest('[data-os-hint]');      // every listed VM of the same suggestion, assigned in one step
+    if (hint) {
+      const to = Number(hint.dataset.osHint), like = osState.cov.items.filter(v => v.suggest?.systemId === to);
+      osState.sel = new Set(like.map(v => v.ciId));
+      like.forEach(v => osState.names.set(v.ciId, v.vm));
+      osRender();
+    }
+    if (hint || e.target.closest('[data-os-bulk]')) {
       const ids = [...osState.sel];
       osAssignDialog(ids, `${fmtInt(ids.length)} VM`, async () => {      // also runs after "Hoàn tác": the rows are back
         osState.sel.clear(); await osLoad(); osRender();
         ($(`[data-os-sel="${ids[0]}"]`) || $('#osUnowned')?.parentElement)?.focus();
-      }, { names: ids.map(x => osState.names.get(x)).filter(Boolean) });
+      }, { names: ids.map(x => osState.names.get(x)).filter(Boolean), preselect: hint ? hint.dataset.osHint : '' });
       return;
     }
     if (e.target.closest('[data-os-back]')) { uiSheet(e.target.closest('.hm-split'), false); return; }
@@ -855,7 +867,7 @@ function osBind() {
 }
 
 /* ---------------------------------------------------------------- Cài đặt → Owner (G2b): attributes, rules, proposals */
-const orState = { data: null, rules: [], systems: [], attrs: { system: '', owner: '' }, preview: null, proposals: [] };
+const orState = { data: null, rules: [], systems: [], attrs: { system: '', owner: '' }, preview: null, proposals: [], pick: new Set() };
 
 async function renderOwnerSettings() {
   const mount = $('#ownerSettingsMount');
@@ -866,6 +878,7 @@ async function renderOwnerSettings() {
     const [d, sys, props] = await Promise.all([api.owners.getRules(), api.owners.listSystems({ query: { limit: 500 } }), api.owners.listProposals()]);
     orState.data = d; orState.rules = d.rules.map(r => ({ ...r })); orState.attrs = { ...d.attributes };
     orState.systems = sys.items; orState.proposals = props.items; orState.preview = null;
+    orState.pick = new Set([...orState.pick].filter(id => props.items.some(p => p.id === id)));      // what failed stays ticked
   } catch (err) { mount.innerHTML = uiError(err.message); return; }
   orRender();
 }
@@ -896,12 +909,12 @@ function orRender() {
   const mount = $('#ownerSettingsMount');
   if (!mount) return;
   const d = orState.data, pend = d.pending;
-  const props = orState.proposals.map(p => `<tr><td>${p.kind === 'system' ? `Hệ thống <b>${esc(p.systemName)}</b>` : 'Owner chưa có hệ thống'}
+  const props = orState.proposals.map(p => `<tr><td class="dc-pick"><input type="checkbox" data-or-pick="${esc(p.id)}"${orState.pick.has(p.id) ? ' checked' : ''} aria-label="${esc(`Chọn đề xuất ${p.systemName || p.ownerEmail}`)}"></td><td>${p.kind === 'system' ? `Hệ thống <b>${esc(p.systemName)}</b>` : 'Owner chưa có hệ thống'}
       ${p.ownerEmail ? `<span class="muted-sub mono">${esc(p.ownerEmail)}</span>` : ''}</td>
       <td class="num" data-label="VM">${fmtInt(p.vmCount)}</td><td class="wrap" data-label="Ví dụ VM">${orSampleHtml(p)}</td>
       <td class="or-actions stack-actions"><button class="btn btn-secondary btn-sm" type="button" data-or-accept="${esc(p.id)}">Tạo hệ thống</button>
         <button class="btn btn-ghost btn-sm" type="button" data-or-dismiss="${esc(p.id)}">Bỏ qua</button></td></tr>`).join('');
-  mount.innerHTML = `
+  const form = `
     <div id="orForm" data-guard><div class="sp-h">Thuộc tính vCenter dùng làm nguồn</div>
     <div class="form-grid-aligned dc-form">
       <label class="field"><span>Thuộc tính hệ thống</span><input id="orAttrSys" maxlength="64" value="${esc(orState.attrs.system || '')}" placeholder="System"></label>
@@ -918,11 +931,15 @@ function orRender() {
     <div class="sp-inline set-save"><span class="src-spacer"></span><span class="criteria-status" id="orMsg" role="status">${pend.add || pend.change || pend.remove ? esc(`Quy tắc đã lưu còn ${fmtInt(pend.add + pend.change + pend.remove)} thay đổi chưa áp dụng — sẽ chạy ở vòng đồng bộ kế tiếp.`) : ''}</span>
       <button class="btn btn-secondary btn-sm" type="button" data-or-preview><i data-lucide="flask-conical"></i>Chạy thử</button>
       <button class="btn btn-primary btn-sm" type="button" data-or-save>Lưu &amp; áp dụng</button></div></div>
-    <div id="orPreview">${orPreviewHtml(orState.preview)}</div>
+    <div id="orPreview">${orPreviewHtml(orState.preview)}</div>`;
+  const review = `
     <div class="sp-h">Đề xuất cần duyệt (${fmtInt(orState.proposals.length)})</div>
+    ${orState.proposals.length ? `<div class="dc-bulk bulk-bar" id="orBulk" role="status"></div>` : ''}
     <div class="table-scroll" role="region" tabindex="0" aria-label="Đề xuất"><table class="data-table table-stack table-stack-prose">
-      <thead><tr><th>Đề xuất</th><th class="num">VM</th><th>Ví dụ VM</th><th></th></tr></thead>
-      <tbody>${props || uiEmptyRow(4, 'Không có đề xuất — mọi giá trị thuộc tính đều khớp một hệ thống.')}</tbody></table></div>`;
+      <thead><tr><th class="dc-pick"><input type="checkbox" data-or-pick-all aria-label="Chọn mọi đề xuất"></th><th>Đề xuất</th><th class="num">VM</th><th>Ví dụ VM</th><th></th></tr></thead>
+      <tbody>${props || uiEmptyRow(5, 'Không có đề xuất — mọi giá trị thuộc tính đều khớp một hệ thống.')}</tbody></table></div>`;
+  mount.innerHTML = orState.proposals.length ? review + form : form + review;      // proposals waiting are the work: first
+  orBulkBar();
   refreshIcons();
   orBind();
 }
@@ -938,6 +955,36 @@ function orBody() {
     attributes: { system: $('#orAttrSys').value.trim(), owner: $('#orAttrOwner').value.trim() } };
 }
 
+function orBulkBar() {
+  const bar = $('#orBulk');
+  if (!bar) return;
+  const n = orState.pick.size;
+  bar.classList.toggle('active', n > 0);
+  bar.innerHTML = n ? `<span><b>${fmtInt(n)}</b> đề xuất đã chọn</span><button class="btn btn-primary btn-sm" type="button" data-or-bulk="accept">Tạo hệ thống</button>
+      <button class="btn btn-secondary btn-sm" type="button" data-or-bulk="dismiss">Bỏ qua</button><span class="src-status-error" id="orBulkMsg"></span>`
+    : '<span class="muted-sub">Đánh dấu nhiều đề xuất để duyệt hoặc bỏ qua một lần.</span>';
+}
+
+/* One call per proposal. Neither step can be undone, so the count and that fact are said before. */
+async function orBulk(kind) {
+  const picked = orState.proposals.filter(p => orState.pick.has(p.id)), name = (p) => p.systemName || p.ownerEmail;
+  const list = kind === 'accept' ? picked.filter(p => p.systemName) : picked, unnamed = picked.length - list.length;
+  if (!list.length) { $('#orBulkMsg').textContent = 'Đề xuất đã chọn chưa có tên hệ thống: mở từng cái bằng “Tạo hệ thống” để đặt tên.'; return; }
+  const names = `${list.slice(0, 5).map(name).join(', ')}${list.length > 5 ? ` và ${fmtInt(list.length - 5)} nữa` : ''}`;
+  const skip = unnamed ? ` ${fmtInt(unnamed)} đề xuất chưa có tên hệ thống được giữ lại.` : '';
+  if (!await uiConfirm(kind === 'accept' ? `Tạo ${fmtInt(list.length)} hệ thống từ đề xuất (${names}) và gán VM? Không hoàn tác được.${skip}`
+    : `Bỏ qua ${fmtInt(list.length)} đề xuất (${names})? Không khôi phục được.`, { okLabel: kind === 'accept' ? 'Tạo hệ thống' : 'Bỏ qua đề xuất' })) return;
+  if (!await uiMayLeave()) return;
+  const r = await uiRunMany(list, (p) => (kind === 'accept' ? api.owners.acceptProposal(p.id, { body: {} }) : api.owners.dismissProposal(p.id)),
+    { verb: kind === 'accept' ? 'Đã tạo' : 'Đã bỏ qua', noun: kind === 'accept' ? 'hệ thống' : 'đề xuất', name,
+      progress: (n, all) => { const m = $('#orBulkMsg'); if (m) m.textContent = `Đang xử lý ${fmtInt(n)}/${fmtInt(all)}…`; } });
+  orState.pick = new Set([...r.failed, ...picked.filter(p => !list.includes(p))].map(p => p.id));
+  osState.list = null; osState.facets = null;
+  await renderOwnerSettings();
+  ($('[data-or-pick]') || $('[data-or-add]'))?.focus();
+  uiToast(r.text);
+}
+
 function orBind() {
   const mount = $('#ownerSettingsMount');
   const msg = (t, tone) => uiSetStatus('#orMsg', t, tone || 'ok');
@@ -947,11 +994,20 @@ function orBind() {
     else if (e.target.id === 'orAttrSys') orState.attrs.system = e.target.value;
     else if (e.target.id === 'orAttrOwner') orState.attrs.owner = e.target.value;
   };
-  mount.onchange = mount.oninput;
+  mount.onchange = (e) => {
+    const one = e.target.closest('[data-or-pick]'), all = e.target.closest('[data-or-pick-all]');
+    if (!one && !all) return mount.oninput(e);
+    for (const box of all ? mount.querySelectorAll('[data-or-pick]') : [one]) {
+      if (all) box.checked = all.checked;
+      if (box.checked) orState.pick.add(Number(box.dataset.orPick)); else orState.pick.delete(Number(box.dataset.orPick));
+    }
+    orBulkBar();
+  };
   mount.onclick = async (e) => {
     const b = e.target.closest('button');
     if (!b) return;
     const d = b.dataset;
+    if (d.orBulk) { orBulk(d.orBulk); return; }
     if ('orAdd' in d) {
       orState.rules.push({ matchKind: 'folder', pattern: '', systemId: orState.systems[0].id, enabled: true }); orRender();
       uiPanelTouched($('#orForm .or-table')); $(`[data-or-row="${orState.rules.length - 1}"] [data-or-f="pattern"]`).focus(); return;

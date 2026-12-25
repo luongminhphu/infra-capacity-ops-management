@@ -22,7 +22,7 @@ const asPanel = (key, title, sub, body) => `<details class="panel as-fold" data-
 function asLicenseTable(lics, showEnt) {
   const rows = lics.map(l => {
     return `<tr><td class="wrap"><b>${esc(l.label)}</b><span class="muted-sub">${esc(l.basis || '')}</span></td><td data-label="Đơn vị">${esc(l.unit)}</td><td class="num" data-label="Nhu cầu">${asRange(l.demand, l.demandMax)}</td>
-      ${showEnt ? `<td class="num" data-label="Đang có">${asN(l.entitled)}</td><td class="num" data-label="Thiếu">${asRange(l.shortfall, l.shortfallMax)}</td>` : ''}
+      ${showEnt ? `<td class="num" data-label="Đang có">${l.entitled === 0 && l.shortfall === null ? 'Chưa khai' : asN(l.entitled)}</td><td class="num" data-label="Thiếu">${asRange(l.shortfall, l.shortfallMax)}</td>` : ''}
       <td>${l.status ? licPill(l.status) : '—'}</td><td data-label="Tin cậy">${uiTag(LIC_CONF_LABEL[l.confidence] || l.confidence || '—')}</td></tr>`;
   }).join('');
   const notes = new Map();      // the same note under several products is written once, with its products
@@ -161,10 +161,10 @@ function asDraw(mount) {
     ])}
     <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Nhu cầu license</div>
       <p class="panel-sub">Suy ra từ dữ liệu đã thu thập, toàn tổ chức.${d.licenseOn ? '' : ' Module License đang tắt nên không so với quyền sử dụng.'}</p></div>
-      <div class="panel-toolbar infra-toolbar">
+      ${uiPhoneFold(`<div class="panel-toolbar infra-toolbar">
         <button class="btn btn-secondary btn-sm" type="button" data-as-dl="pdf"><i data-lucide="file-text"></i>Xuất PDF</button>
         <button class="btn btn-secondary btn-sm" type="button" data-as-dl="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button>
-        ${featureOn('license') ? '<button class="btn btn-secondary btn-sm" type="button" data-nav-link="lic-assess">Khai quyền sử dụng</button>' : ''}</div></div>
+        ${featureOn('license') ? '<button class="btn btn-secondary btn-sm" type="button" data-nav-link="lic-assess">Khai quyền sử dụng</button>' : ''}</div>`, { label: 'Xuất, khai quyền' })}</div>
       ${asLicenseTable(d.licenses, showEnt)}</section>
     <div class="as-grid">
       ${asPanel('hw', 'Phần cứng', 'Máy chủ vật lý theo sổ CI; thiết bị Data Center chỉ để đối chiếu, không cộng vào tổng.', asList([

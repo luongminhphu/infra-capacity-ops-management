@@ -130,6 +130,17 @@ def expiry_tone(days_left: int, cfg: SpendSettings) -> str:
     return "warn" if days_left <= max(cfg.reminder_days) else "ok"   # THEO DÕI / AN TOÀN
 
 
+def not_started(item: OpexItem, today: dt.date) -> bool:
+    return item.status == "active" and item.start_date > today
+
+
+def status_label(item: OpexItem, today: dt.date, key: Optional[str] = None) -> str:
+    """The one label of web, PDF, Excel, proposal and search (D6): an active line before its start date does not cover anything yet."""
+    if not_started(item, today):
+        return f"Chưa bắt đầu · từ {date_vn(item.start_date)}"
+    return STATUS_LABELS.get(key or item.status, key or item.status)
+
+
 def derived_status(item: OpexItem, today: dt.date, cfg: SpendSettings) -> Dict[str, Any]:
     """Display status (5 labels) and the HSC tone. "Sắp hết hạn" / "Quá hạn" are computed,
     never stored: a stored copy would be wrong the first day the job does not run."""
@@ -141,7 +152,8 @@ def derived_status(item: OpexItem, today: dt.date, cfg: SpendSettings) -> Dict[s
         elif days_left <= max(cfg.reminder_days):
             status = "expiring"
     tone = {"planned": "na", "renewed": "ok", "stopped": "na"}[item.status] if item.status != "active" else expiry_tone(days_left, cfg)
-    return {"displayStatus": status, "displayLabel": STATUS_LABELS[status], "tone": tone, "daysLeft": days_left}
+    return {"displayStatus": status, "displayLabel": status_label(item, today, status), "tone": tone, "daysLeft": days_left,
+            "notStarted": not_started(item, today)}
 
 
 class Lookups:

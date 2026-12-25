@@ -172,8 +172,8 @@ function dcRender(openSheet) {
       ${uiSelectField('dcAge', 'Tuổi thiết bị', `${dcOpt('', 'Mọi độ tuổi', dcState.age)}${Object.entries(DC_AGE).map(([k, t]) => dcOpt(k, t, dcState.age)).join('')}`)}
       <label class="infra-check"><input type="checkbox" id="dcRemoved"${dcState.showRemoved ? ' checked' : ''}> Hiện thiết bị đã thanh lý / luân chuyển</label></div></details>`;
   const bar = uiListBar({ qAttr: 'id="dcQ"', q: dcState.q, placeholder: 'Tên, SN, asset tag, model…', issuesAttr: 'id="dcIssues"', issues: dcState.onlyIssues,
-    extra: `${uiSelectField('dcCat', 'Nhóm thiết bị', `${dcOpt('', 'Mọi nhóm', dcState.cat)}${dcCats(dcState.cat).map(([c, t]) => dcOpt(c, t, dcState.cat)).join('')}`)}
-      ${uiSelectField('dcLevel', 'Trạng thái', `${dcOpt('', 'Mọi trạng thái', dcState.level)}${dcOpt('crit', 'VƯỢT NGƯỠNG', dcState.level)}${dcOpt('bad', 'CẢNH BÁO', dcState.level)}${dcOpt('warn', 'THEO DÕI', dcState.level)}${dcOpt('ok', 'AN TOÀN', dcState.level)}${dcOpt('nodata', 'Chưa đủ dữ liệu', dcState.level)}`)}${more}` });
+    extra: uiPhoneFold(`${uiSelectField('dcCat', 'Nhóm thiết bị', `${dcOpt('', 'Mọi nhóm', dcState.cat)}${dcCats(dcState.cat).map(([c, t]) => dcOpt(c, t, dcState.cat)).join('')}`)}
+      ${uiSelectField('dcLevel', 'Trạng thái', `${dcOpt('', 'Mọi trạng thái', dcState.level)}${dcOpt('crit', 'VƯỢT NGƯỠNG', dcState.level)}${dcOpt('bad', 'CẢNH BÁO', dcState.level)}${dcOpt('warn', 'THEO DÕI', dcState.level)}${dcOpt('ok', 'AN TOÀN', dcState.level)}${dcOpt('nodata', 'Chưa đủ dữ liệu', dcState.level)}`)}${more}`, { label: 'Bộ lọc', active: [dcState.cat, dcState.level, dcState.kind, dcState.age, dcState.showRemoved].filter(Boolean).length }) });
   const rule = `Ngưỡng: dùng từ ${limitY} năm CẢNH BÁO (không còn bảo hành phần cứng: VƯỢT NGƯỠNG), từ ${warnY} năm THEO DÕI. Thiết bị đủ ${limitY} năm trong năm kế hoạch được gợi ý ở Ngân sách → Ngân sách năm sau → “Thay thế thiết bị” (Capex). Bảo hành / license: Opex có số serial trùng${d.opexDetail ? '' : ' (chi tiết hợp đồng cần quyền xem Chi phí)'}.`;
   const split = `<section class="hm-split hm-sheet cp-split" data-sel-param="id" aria-label="Thiết bị Data Center"><div class="hm-list">
         ${pick ? `<div class="hm-bulk"><label><input type="checkbox" id="dcSelAll"${allOn ? ' checked' : ''}> Chọn tất cả đang hiện</label></div><div class="dc-bulk" id="dcBulk" role="status"></div>` : ''}
@@ -181,14 +181,14 @@ function dcRender(openSheet) {
         <p class="hm-hint"><span>${fmtInt(list.length)} / ${fmtInt(d.items.length)} thiết bị${list.length > 1000 ? ' (hiện 1.000 dòng đầu)' : ''} ${uiInfo(rule, 'Ngưỡng tuổi và bảo hành')}</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>
         <div class="hm-detail" id="dcDetail" aria-live="polite">${uiEmpty('Chọn một thiết bị ở danh sách bên trái.')}</div></section>`;
   mount.innerHTML = `${uiListPage({ verdict: dcVerdict(d.summary, d, dcState.warranty), title: 'Danh sách thiết bị', sub: 'Nhập từ Excel. Tuổi tính từ ngày đưa vào dùng; bảo hành ghép theo serial với Opex.',
-      actions: `${dcAddButtons(admin)}
+      actions: uiPhoneFold(`${dcAddButtons(admin)}
         ${uiMoreMenu([{ attr: 'data-dc-report="catalogPdf"', label: 'Danh mục PDF', title: 'Danh mục thiết bị theo loại và bản vẽ từng tủ rack' },
           { attr: 'data-dc-report="catalogXlsx"', label: 'Danh mục Excel', title: 'Danh mục thiết bị theo loại và bản vẽ từng tủ rack' },
           { attr: 'data-dc-report="agedPdf"', label: `Thiết bị từ ${limitY} năm PDF`, title: 'Đánh giá và đề xuất thay thế' },
           { attr: 'data-dc-report="agedXlsx"', label: `Thiết bị từ ${limitY} năm Excel`, title: 'Đánh giá và đề xuất thay thế' },
           { attr: 'data-dc-xlsx', label: `Danh sách đang lọc (Excel)` }], 'Xuất báo cáo', { text: 'Xuất báo cáo', icon: 'download' })}
         ${uiMoreMenu([admin && { attr: 'data-dc-kinds', label: 'Loại & mã tài sản' }, admin && { attr: 'data-dc-suggest', label: 'Đề xuất điền dữ liệu' },
-          d.summary.ge5 && { attr: 'data-dc-mail', label: 'Soạn email trình', title: `Hiện trạng, đề xuất và thiết bị dùng từ ${limitY} năm` }, { attr: 'data-dc-reload', label: 'Tải lại' }])}`, bar, split })}
+          d.summary.ge5 && { attr: 'data-dc-mail', label: 'Soạn email trình', title: `Hiện trạng, đề xuất và thiết bị dùng từ ${limitY} năm` }, { attr: 'data-dc-reload', label: 'Tải lại' }])}`, { label: 'Thêm, nhập và xuất' }), bar, split })}
     ${dcKpis(d.summary, d)}
     ${dcWarrantyHtml(dcState.warranty)}`;
   uiPhoneRows(mount.querySelector('.dc-wtable'), 5);
@@ -700,7 +700,7 @@ async function dcReceive(project = null, onDone = null, preset = {}) {
   if (!project && dcState.vendors) {       // supplier list present = this admin sees Chi phí
     try { projects = (await api.spendCapex.listProjects()).filter(p => p.status !== 'closed'); } catch (err) { uiAlert(err.message); return; }
   }
-  const kindList = dcKinds(), f = dcFields('dcr', { category: preset.category || 'server' }, '— Theo ghi chú vị trí —');
+  const kindList = dcKinds(), f = dcFields('dcr', { category: preset.category || 'server', brand: preset.brand }, '— Theo ghi chú vị trí —');
   uiPanelDialog('Nhận thiết bị theo lô', `
     <p class="dc-form-help">Một lô gồm các máy cùng model. Nhập thông tin chung một lần, dán danh sách serial, xem trước rồi tạo.</p>
     <div class="form-grid-aligned dc-form" id="dcrForm">

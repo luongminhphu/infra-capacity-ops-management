@@ -323,6 +323,7 @@ def _xcheck_hits(db: Session, term: str, sk: str) -> List[Dict[str, Any]]:
 
 def _spend_hits(db: Session, t: str) -> List[Dict[str, Any]]:
     from ..spend import service
+    from ..spend.fiscal import today_vn
     from ..spend.models import CapexProject, Contract, DocBundle, OpexItem, Proposal, QuoteRequest, RenovationProject, SpendVendor
     like = like_pattern(t)
     hits: List[Dict[str, Any]] = []
@@ -332,7 +333,7 @@ def _spend_hits(db: Session, t: str) -> List[Dict[str, Any]]:
             hits.append({"type": typ, "label": label(r), "sub": sub(r), "page": page, "query": query(r) if query else ""})
 
     add(db.query(OpexItem).filter(or_(func.lower(OpexItem.code).like(like, escape="\\"), func.lower(OpexItem.title).like(like, escape="\\"))).limit(PER_TYPE),
-        "opex", "spend-opex", lambda r: f"{r.code} — {r.title}", lambda r: f"Opex · hết hạn {service.date_vn(r.end_date)}",
+        "opex", "spend-opex", lambda r: f"{r.code} — {r.title}", lambda r: f"Opex · {service.status_label(r, today_vn()) if service.not_started(r, today_vn()) else 'hết hạn ' + service.date_vn(r.end_date)}",
         lambda r: f"code={r.code}")
     add(db.query(CapexProject).filter(or_(func.lower(CapexProject.code).like(like, escape="\\"), func.lower(CapexProject.name).like(like, escape="\\"))).limit(PER_TYPE),
         "capex", "spend-capex", lambda r: f"{r.code} — {r.name}", lambda r: f"Capex · FY {r.fiscal_year}", lambda r: f"code={r.code}")
@@ -387,9 +388,10 @@ def _findings_for(hosts, vms, policy, entity: str) -> List[Dict[str, Any]]:
 
 
 def _opex_rows(rows) -> List[Dict[str, Any]]:
+    from ..spend.fiscal import today_vn
     from ..spend import service
     return [{"code": o.code, "title": o.title, "serial": a.serial, "endDate": o.end_date.isoformat(), "status": o.status,
-             "statusLabel": service.STATUS_LABELS.get(o.status, o.status)} for a, o in rows]
+             "statusLabel": service.status_label(o, today_vn())} for a, o in rows]
 
 
 def _opex_for_server(db: Session, server) -> List[Dict[str, Any]]:

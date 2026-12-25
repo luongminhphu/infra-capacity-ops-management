@@ -449,7 +449,7 @@ def _payload(db: Session, p: Proposal) -> Dict[str, Any]:
             # several VAT periods: no single rate (the stored one is an average), only the list
             "vat_pct": float(o.vat_pct) if len(rates.get(o.id, ())) <= 1 else None,
             "vat_text": " · ".join(vn_g(x) + " %" for x in rates.get(o.id) or [float(o.vat_pct)]),
-            "trang_thai": service.STATUS_LABELS[o.status], "ma_hop_dong": ", ".join(linked[o.id]) if o.id in linked else o.contract_ref, "mo_ta": o.description,
+            "trang_thai": service.status_label(o, fiscal.today_vn()), "ma_hop_dong": ", ".join(linked[o.id]) if o.id in linked else o.contract_ref, "mo_ta": o.description,
             "so_thiet_bi": devices.get(o.id, 0),
         } for o in rows]
         out["tong_truoc_vat"] = sum(o.amount_net for o in rows)

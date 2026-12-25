@@ -50,7 +50,7 @@ def item(source: str, level: str, key: str, title: str, detail: str = "", page: 
          due: Optional[dt.date] = None, feature: Optional[str] = None, role: Optional[str] = None,
          push: bool = False, alert_key: Optional[str] = None, page_label: str = "",
          facts: Optional[List[Dict[str, Any]]] = None, links: Optional[List[Dict[str, Any]]] = None,
-         events: Optional[List[Dict[str, Any]]] = None, ci: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+         events: Optional[List[Dict[str, Any]]] = None, ci: Optional[Dict[str, Any]] = None, threat: Optional[str] = None) -> Dict[str, Any]:
     """role: None (any signed-in user) | 'spend:viewer|editor|approver' | 'admin'.
     alert_key: identity for Discord alerts when it must not change with the level (the inbox key does
     change, so a worsened item reappears after "Xong"); defaults to the key.
@@ -60,11 +60,12 @@ def item(source: str, level: str, key: str, title: str, detail: str = "", page: 
     or {label, href} (an external https link built by a checked helper, e.g. vcenter/links.object_url).
     events: the concrete events behind the item (alerts, failed jobs, sensors, parts), newest / worst first,
     {level, title, detail?, at?, page?, query?, entity?} — the drill-down to the root cause (max MAX_EVENTS).
-    ci: the CI the item is about, for the event store (events/service.CiResolver): {type, key} or {type, name, vc?}."""
+    ci: the CI the item is about, for the event store (events/service.CiResolver): {type, key} or {type, name, vc?}.
+    threat: 'malware' | 'open' — how "Làm trước" of the home page ranks an endpoint item (display only, not in any key)."""
     return {"key": key[:255], "source": source, "level": level, "title": title[:300], "detail": detail[:600], "page": page,
             "query": query, "pageLabel": page_label, "due": due, "feature": feature, "role": role, "push": push,
             "alertKey": (alert_key or key)[:255], "facts": facts or [], "links": links or [],
-            "events": (events or [])[:MAX_EVENTS], "ci": ci}
+            "events": (events or [])[:MAX_EVENTS], "ci": ci, "threat": threat}
 
 
 def _fact(label: str, value: Any, kind: str = "") -> Optional[Dict[str, Any]]:

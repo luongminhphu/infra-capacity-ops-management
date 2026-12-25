@@ -7,7 +7,7 @@ with the thresholds of the Capacity page (80 / 100 %), so the numbers match it."
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from ..capacity import Policy, _finite, build_capacity_model, get_status_for_pct
-from ..shared.levels import LEVEL_RANK
+from ..shared.levels import LEVEL_RANK, LEVEL_TEXT
 from ..shared.text import vn_num
 
 TYPES = ("host", "cluster", "datastore")
@@ -139,14 +139,24 @@ def _names(rows, n: int = 5) -> str:
     return ", ".join(names[:n]) + (f" và {len(names) - n} VM khác" if len(names) > n else "")
 
 
-def event_reasons(items: List[Dict[str, Any]], blocking_cis: Set[int], rest_names: Optional[Dict[int, str]] = None) -> List[Dict[str, str]]:
+def event_reasons(items: List[Dict[str, Any]], blocking_cis: Set[int], rest_names: Optional[Dict[int, str]] = None,
+                  target_cis: Set[int] = frozenset()) -> List[Dict[str, str]]:
     """items: {source, level, title, ciId, rootCiId?}. crit of a BLOCKING source on the blocking set (the target, its hosts / for a
     datastore target the datastore, plus the infrastructure below) → crit (one line each); any crit on a host left to receive the
     VMs or its server (rest_names: ci id → host name) → bad (one line each, does not block); the other bad / crit → one summary
-    line, warn → one."""
+    line, warn → one. The worst event on the target itself (target_cis) that does not block also gets its own line (kind "target",
+    listed first at its level); a crit one counts as bad there, so the verdict is the same as before."""
     rest_names = rest_names or {}
     out, bad, warn = [], 0, 0
+    own = [it for it in items if it.get("ciId") in target_cis and it["level"] in ("warn", "bad", "crit")
+           and not (it["level"] == "crit" and it["source"] in BLOCKING and {it.get("ciId"), it.get("rootCiId")} & blocking_cis)]
+    top = min(own, key=lambda it: LEVEL_RANK[it["level"]], default=None)
+    if top:
+        out.append(reason("bad" if top["level"] == "crit" else top["level"],
+                          f"Đang mở trên chính mục tiêu, mức {LEVEL_TEXT[top['level']]}{' (không chặn thay đổi)' if top['level'] == 'crit' else ''}: {top['title']}.", "target"))
     for it in items:
+        if it is top:
+            continue
         ids = {it.get("ciId"), it.get("rootCiId")}
         host = next((rest_names[i] for i in ids if i in rest_names), None)
         if it["level"] == "crit" and it["source"] in BLOCKING and ids & blocking_cis:

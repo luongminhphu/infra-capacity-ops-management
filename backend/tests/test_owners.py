@@ -128,6 +128,21 @@ def test_coverage_counts_vms_with_owner(app_, admin, vms):  # noqa: F811
     assert [v["vm"] for v in c["items"]] == ["own-web-01"]
 
 
+def test_coverage_suggests_the_system_of_the_folder(app_, admin, vms):  # noqa: F811
+    a = _sys(admin).json()
+    b = _sys(admin, name="Website", ownerEmail="web@corp.example").json()
+    s = SessionLocal()
+    for name, folder in (("own-app-01", "/P/CB"), ("own-app-02", "/P/CB"), ("own-db-01", "/P/CB"), ("own-web-01", "/P/CB")):
+        c = s.get(Ci, vms[name])
+        c.attrs = json.dumps({**json.loads(c.attrs), "folderPath": folder})
+    s.commit()
+    s.close()
+    admin.post(f"/api/systems/{a['id']}/members", json={"ciIds": [vms["own-app-01"], vms["own-app-02"]]})
+    admin.post(f"/api/systems/{b['id']}/members", json={"ciIds": [vms["own-db-01"]]})
+    (item,) = admin.get("/api/systems/coverage").json()["items"]
+    assert item["suggest"] == {"systemId": a["id"], "code": a["code"], "name": "Core Banking", "vms": 2}       # 2 of 3 in the folder
+
+
 # ---------------------------------------------------------------- Excel
 def _xlsx(systems, vm_rows) -> bytes:
     wb = Workbook()

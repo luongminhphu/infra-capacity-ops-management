@@ -137,3 +137,18 @@ def test_passive_items_with_watts_count_like_devices_without_are_zero():
     assert {f["name"]: f["loadW"] for f in r["feedsOut"]} == {"A": 225, "B": 225} and r["totalW"] == 450
     r = calc.analyze_rack(rk, [server, item(5, 30, 1, "rear", kind="other", declaredW=60)], NOW)          # any kind; no branch = both
     assert (r["totalW"], r["feedUnknown"], r["powerStatus"]) == (360, 1, "ok") and {f["loadW"] for f in r["feedsOut"]} == {360}
+
+
+def test_missing_data_is_not_safe_and_level_is_explained():
+    r = calc.analyze_rack(rack(), [dev(1, 1, 2, declaredW=100)], NOW)                      # no kW declared
+    assert (r["level"], r["levelText"], r["levelTone"], r["why"]) == ("ok", "Chưa đủ dữ liệu", "na", "chưa khai kW")
+    r = calc.analyze_rack(rack(powerKw=8), [dev(1, 1, 2)], NOW)                             # one device of unknown power
+    assert (r["level"], r["gap"]) == ("ok", "1 thiết bị chưa rõ công suất")
+    r = calc.analyze_rack(rack(powerKw=8, maxKg=500), [dev(1, 1, 2, declaredW=100)], NOW)   # floor limit, no kg
+    assert (r["levelText"], r["gap"]) == ("Chưa đủ dữ liệu", "thiếu kg của 1 thiết bị")
+    r = calc.analyze_rack(rack(powerKw=8), [dev(1, 1, 2, declaredW=100)], NOW)
+    assert (r["levelText"], r["levelTone"], r["why"]) == ("AN TOÀN", "ok", "")
+    r = calc.analyze_rack(rack(powerKw=1), [dev(1, 1, 2, declaredW=950)], NOW)              # 95 % of 1 kW
+    assert (r["level"], r["levelText"], r["why"]) == ("bad", "CẢNH BÁO", "công suất 95,0 %")
+    r = calc.analyze_rack(rack(), [dev(1, 11, 1), dev(2, 11, 1)], NOW)                      # no kW, but the overlap still wins
+    assert (r["level"], r["gap"], r["why"]) == ("crit", "", "2 thiết bị chồng U11")

@@ -16,9 +16,15 @@ const bkRpKind = (r) => r.kind === 'FULL' ? 'Full' : r.kind === 'INCR' ? 'Incr' 
 const bkRpCals = () => ({ real: bkRp.data && bkRp.data.calendar, sim0: bkRp.sim && bkRp.sim.scenarios[0].calendar, sim1: bkRp.sim && bkRp.sim.scenarios[1].calendar });
 const bkRpPoints = (cal) => cal === 'real' ? bkRp.data.points : bkRp.sim.scenarios[cal === 'sim0' ? 0 : 1].points;
 
+/* Why the catalog has nothing to restore from, in the client's own numbers. */
+function bkRpWhyEmpty(c) {
+  if (c && !c.lastSuccessAt) return 'Client này không có lần backup thành công nào trong 35 ngày, nên catalog NetBackup không có bản còn hạn để khôi phục.';
+  return `Catalog không có bản còn hạn của client này${c ? ` dù lần backup thành công gần nhất là ${uiDateTime(c.lastSuccessAt, 'short')}` : ''}: bản đó đã hết hạn, hoặc catalog chưa được đọc lại sau lần đồng bộ.`;
+}
+
 async function bkRestoreOpen(key, client) {
   const dlg = uiDialog('bkRpDialog', { title: `Điểm khôi phục — ${client}`, className: 'bk-rp-dialog' });
-  Object.assign(bkRp, { data: null, sim: null, form: null, pick: {}, dlg });
+  Object.assign(bkRp, { data: null, sim: null, form: null, pick: {}, dlg, client: ((bkState().summary || {}).clients || []).find(c => c.key === key) });
   dlg.body.innerHTML = uiLoading('Đang đọc catalog NetBackup…');
   dlg.open();
   dlg.el.querySelector('[data-ui-close]').onclick = async () => { if (!bkRpDirty() || await uiConfirmDiscard()) dlg.close(); };
@@ -179,12 +185,12 @@ function bkRpCompare() {
 function bkRpRender() {
   const d = bkRp.data;
   const tab = (k, l) => `<button type="button" class="btn btn-sm ${k === 'real' ? 'btn-primary' : 'btn-secondary'}" data-rp-act="tab" data-tab="${k}" aria-pressed="${k === 'real'}">${l}</button>`;
-  bkRp.dlg.body.innerHTML = `${bkRpFacts(d)}
+  bkRp.dlg.body.innerHTML = `${d.points.length ? bkRpFacts(d) : `<p class="bk-rp-base"><b>${esc(d.vm ? d.vm.name : bkRp.client ? bkRp.client.client : '')}</b> ${d.vm ? `<span class="mono">IP ${esc(d.vm.ip || '—')}</span>` : ''}</p>`}
     <div class="bk-rp-tabs" role="group" aria-label="Phần của hộp thoại">${tab('real', 'Điểm khôi phục')}${tab('sim', 'Giả định policy mới')}</div>
     <section class="bk-rp-sec" data-rp-pane="real"><h3>Điểm khôi phục hiện có</h3>
       ${d.points.length ? `<div class="bk-rp-two"><div>${bkRpCalendar(d.calendar, 'real')}</div><div>${bkRpChainBox('real')}${bkRpLongTerm(d.longTerm || [])}</div></div>`
-        : uiEmpty('Catalog chưa có image còn hạn của client này.')}
-      ${d.capturedAt ? `<p class="muted-sub">Catalog cập nhật lúc ${uiDateTime(d.capturedAt)}.</p>` : ''}</section>
+        : uiEmpty(bkRpWhyEmpty(bkRp.client))}
+      ${d.capturedAt && d.points.length ? `<p class="muted-sub">Catalog cập nhật lúc ${uiDateTime(d.capturedAt)}.</p>` : ''}</section>
     <section class="bk-rp-sec" data-rp-pane="sim" hidden><h3>Giả định policy mới</h3>
       <p class="muted-sub">Cả hai policy chạy trên cùng số liệu gốc lấy từ backup thật của client. Sửa dung lượng, tỷ lệ thay đổi hoặc schedule bên dưới rồi bấm So sánh (nút bật khi có thay đổi).</p>
       <div id="bkRpForm">${bkRpForm()}</div>

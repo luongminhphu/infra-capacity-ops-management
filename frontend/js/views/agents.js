@@ -13,7 +13,7 @@ const CMP_ACTION = { exclude: 'Loại trừ', include: 'Bắt buộc cài' };
 const CMP_INCLUDE_WARN = 20;      // an include rule pulling in this many appliance VMs raises a P01 item per VM: say so
 const CMP_PAGE = 500, CMP_MAX_PICK = 500;      // the batch API takes at most 500 VMs per call
 const cmpState = { tab: 'matrix', q: '', miss: [], st: '', vc: '', cl: '', sys: '', own: '', limit: CMP_PAGE, sel: new Set(), msOpen: '',
-  uq: '', ulimit: CMP_PAGE, err: '', data: null, ex: null, rules: null, rulesDraft: null, note: '', more: false };
+  uq: '', ulimit: CMP_PAGE, pick: null, cardsOpen: false, err: '', data: null, ex: null, rules: null, rulesDraft: null, note: '', more: false };
 const cmpAgents = () => cmpState.data.stats.filter(s => s.configured);
 
 async function renderConformView() {
@@ -28,7 +28,8 @@ async function renderConformView() {
   try {
     cmpState.data = await api.agentCompliance.report();
     cmpState.ex = null; cmpState.rules = null; cmpState.rulesDraft = null;
-    cmpState.sel.clear();
+    cmpState.sel = new Set(cmpState.pick || []);      // VMs ticked on Bảo vệ endpoint arrive selected
+    cmpState.pick = null;
     await cmpLoadTab();
     cmpRender(mount);
   } catch (err) { mount.innerHTML = uiError(err.message); }
@@ -42,8 +43,10 @@ async function cmpLoadTab() {
 }
 
 /* ---------- Header: source chips, verdict, cards ---------- */
-function cmpChips(d) {
-  return `<div class="ag-chips">${d.stats.map(s => {
+/* Only = the sources that need attention (above the verdict); all of them sit with the per-agent numbers. */
+function cmpChips(d, onlyBad) {
+  const list = onlyBad ? d.stats.filter(s => s.configured && !s.sourceOk) : d.stats;
+  return !list.length ? '' : `<div class="ag-chips">${list.map(s => {
     if (!s.configured) return uiTag(`${s.label}: chưa cấu hình nguồn`);
     return s.sourceOk ? `<span class="ag-chip-ok">${uiTag(`${s.label}: nguồn đồng bộ ổn`)}</span>` : (s.sourceNote ? uiTag(`${s.label}: đang chờ ghép VM, cột chưa xác định`)
       : `<span>${uiLevelPill('bad')} ${esc(s.label)}: nguồn lỗi, cột chưa xác định</span>`);
@@ -69,7 +72,7 @@ function cmpCards(d) {
   const on = cmpAgents();
   const sum = (k) => on.reduce((a, s) => a + s[k], 0);
   const out = d.rows.length - d.total.vms;
-  return `<div class="ag-cards">${d.stats.map(cmpCard).join('')}
+  return `${cmpChips(d)}<div class="ag-cards">${d.stats.map(cmpCard).join('')}
     <div class="ag-card"><h2>VM không tính ${uiInfo('Ngoài mẫu số của phần trăm: appliance, vCLS, VM mới tạo, ô miễn trừ.', 'VM không tính')}</h2><div class="ag-big">${uiNumber(out)}<small> VM</small></div>
       <div class="muted-sub">Appliance, vCLS, VM mới; ${uiNumber(sum('exempt'))} ô miễn trừ, ${uiNumber(sum('unknown'))} ô chưa xác định.</div></div></div>`;
 }
@@ -121,6 +124,7 @@ function cmpTable(rows) {
   const head = `<tr>${admin ? `<th class="ag-pick"><input type="checkbox" data-cmp-all aria-label="Chọn mọi VM đang hiện"${shown.length && shown.every(r => cmpState.sel.has(r.ciId)) ? ' checked' : ''}></th>` : ''}
     ${sortTh('name', 'VM · IP', 'ag-vm')}${sortTh('system', 'Hệ thống · owner')}
     ${on.map(a => sortTh(a.code, a.label, 'ag-c', `<span class="muted-sub ag-sub">${a.pct == null ? 'chưa xác định' : `${uiNumber(a.pct, 1)}\u00a0%\u00a0đạt`}</span>`)).join('')}${sortTh('ok', 'Đạt', 'ag-c')}</tr>`;
+  const legend = `<div class="ag-legend">${Object.values(CMP_CELL).map(([g, l, t]) => `<span class="ag-cell is-${t}">${g} ${esc(l)}</span>`).join('')}<span class="muted-sub">* ghép theo tên</span></div>`;
   const body = shown.map(r => `<tr${cmpState.sel.has(r.ciId) ? ' class="is-picked"' : ''}>
     ${admin ? `<td class="ag-pick"><input type="checkbox" data-cmp-pick="${r.ciId}" aria-label="Chọn ${esc(r.name)}"${cmpState.sel.has(r.ciId) ? ' checked' : ''}></td>` : ''}
     <td class="ag-vm" data-label="VM"><a class="entity-link" href="${esc(uiEntityHref('ci', r.name, '', r.ciId))}"><strong>${esc(r.name)}</strong></a>${uiVmIp(r.ip)}</td>
@@ -128,12 +132,11 @@ function cmpTable(rows) {
     ${on.map(a => cmpCell(r.cells[a.code], a.label)).join('')}
     <td class="ag-c ag-sum" data-label="Đạt">${r.applicable ? `${uiNumber(r.okCount)}/${uiNumber(r.applicable)}` : '—'}</td></tr>`).join('');
   const cols = on.length + 3 + (admin ? 1 : 0);
-  return `<div class="ag-legend">${Object.values(CMP_CELL).map(([g, l, t]) => `<span class="ag-cell is-${t}">${g} ${esc(l)}</span>`).join('')}<span class="muted-sub">* ghép theo tên</span></div>
-    ${admin && shown.length ? `<label class="infra-check sel-all-ph"><input type="checkbox" data-cmp-all${shown.every(r => cmpState.sel.has(r.ciId)) ? ' checked' : ''}> Chọn mọi VM đang hiện</label>` : ''}
+  return `${admin && shown.length ? `<label class="infra-check sel-all-ph"><input type="checkbox" data-cmp-all${shown.every(r => cmpState.sel.has(r.ciId)) ? ' checked' : ''}> Chọn mọi VM đang hiện</label>` : ''}
     <div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-label="Ma trận VM theo agent"><table class="data-table table-stack ag-table" id="cmpMatrix">
       <caption class="sr-only">VM theo agent tiêu chuẩn: đạt, mất liên lạc, thiếu, không áp dụng, chưa xác định, miễn trừ</caption>
       <thead>${head}</thead><tbody>${body || uiNoMatchRow(cols, cmpState.data.rows.length, 'data-cmp-clear', 'VM', 'Chưa có VM nào.')}</tbody></table></div>
-    <p class="muted-sub">${uiNumber(shown.length)} / ${uiNumber(rows.length)} VM${rows.length > shown.length ? ` · <button class="btn btn-ghost btn-sm" type="button" data-cmp-more>Xem thêm ${uiNumber(CMP_PAGE)}</button>` : ''}</p>`;
+    <p class="muted-sub">${uiNumber(shown.length)} / ${uiNumber(rows.length)} VM${rows.length > shown.length ? ` · <button class="btn btn-ghost btn-sm" type="button" data-cmp-more>Xem thêm ${uiNumber(CMP_PAGE)}</button>` : ''}</p>${legend}`;
 }
 
 /* Draw the matrix into #cmpTable and wire the shared sortable headers (the table is rebuilt on every redraw). */
@@ -172,7 +175,7 @@ function cmpFilters(d) {
   const more = [cmpState.vc, cmpState.cl, cmpState.sys, cmpState.own].filter(Boolean).length;
   return `<div class="panel-toolbar infra-toolbar dc-filters ag-filters">
     <input type="search" id="cmpQ" placeholder="Tìm VM hoặc IP" value="${esc(cmpState.q)}" aria-label="Tìm VM hoặc IP">
-    ${cmpMissSelect()}
+    ${uiPhoneFold(`${cmpMissSelect()}
     <select id="cmpSt" aria-label="Trạng thái ô">${CMP_STATUS.map(([v, t]) => `<option value="${v}"${v === cmpState.st ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>
     ${uiMoreMenu([{ attr: 'data-cmp-dl="xlsx"', label: 'Tuân thủ agent (Excel)' }, { attr: 'data-cmp-dl="technical"', label: 'PDF kỹ thuật' }, { attr: 'data-cmp-dl="executive"', label: 'PDF điều hành' },
       { attr: 'data-cmp-list="matrix"', label: 'Danh sách đang lọc (Excel)' }], 'Xuất báo cáo', { text: 'Xuất báo cáo', icon: 'download' })}
@@ -181,7 +184,7 @@ function cmpFilters(d) {
     ${cls.length ? `<select id="cmpCl" aria-label="Cluster">${opt(cls, cmpState.cl, 'Mọi cluster')}</select>` : ''}
     ${sys.length ? `<select id="cmpSys" aria-label="Hệ thống">${opt(sys, cmpState.sys, 'Mọi hệ thống')}</select>` : ''}
     <select id="cmpOwn" aria-label="Owner">${ownOpts.map(([v, t]) => `<option value="${esc(v)}"${v === cmpState.own ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>
-    </div></details></div>`;
+    </div></details>`, { label: 'Lọc và xuất', active: more + (cmpState.miss.length ? 1 : 0) + (cmpState.st ? 1 : 0) })}</div>`;
 }
 
 /* ---------- Exemptions tab ---------- */
@@ -249,15 +252,19 @@ function cmpRender(mount) {
     return;
   }
   const tabs = [['matrix', 'Agent tiêu chuẩn'], ['exempt', 'Miễn trừ'], ['unmatched', `Agent không khớp VM${s.data.ownerScope ? '' : ` (${uiNumber(d.unmatched.length)})`}`]];
+  const gap = cmpAgents().filter(a => a.sourceOk && a.missing).sort((a, b) => (a.pct ?? 101) - (b.pct ?? 101))[0];      // the weakest agent first
   const verdict = d.total.pct == null ? uiNote(d.conclusion)
-    : uiVerdict(d.total.level, `${uiNumber(d.total.full)} / ${uiNumber(d.total.den)} VM đủ agent`, d.conclusion, [], 'Kết luận tuân thủ agent');
-  mount.innerHTML = `${cmpChips(d)}${verdict}${cmpCards(d)}
+    : uiVerdict(d.total.level, `${uiNumber(d.total.full)} / ${uiNumber(d.total.den)} VM đủ agent`, d.conclusion, [], 'Kết luận tuân thủ agent',
+      gap ? `<button class="btn btn-primary btn-sm" type="button" data-cmp-gap="${esc(gap.code)}">Xem ${uiNumber(gap.missing)} VM thiếu ${esc(gap.label)}</button>` : '');
+  mount.innerHTML = `${cmpChips(d, true)}${verdict}
     <section class="panel">
       <div class="sim-tabbar" role="tablist" aria-label="Tuân thủ agent">${tabs.map(([k, t]) => `<button class="sim-tab${k === s.tab ? ' active' : ''}" type="button" role="tab" aria-selected="${k === s.tab}" data-cmp-tab="${k}">${esc(t)}</button>`).join('')}</div>
       <div id="cmpNote">${s.note ? uiNote(s.note) : ''}</div>
       ${s.tab === 'matrix' ? `${cmpFilters(d)}${uiIsAdmin() ? cmpPickBar() : ''}<div id="cmpTable"></div>`
         : s.tab === 'exempt' ? (s.err ? uiError(s.err) : cmpExemptTab()) : cmpUnmatchedTab(d)}
-    </section>`;
+    </section>
+    <details class="panel ag-more"${s.cardsOpen ? ' open' : ''}><summary class="panel-title">Số theo từng agent (${uiNumber(d.stats.length)})</summary>${cmpCards(d)}</details>`;
+  mount.querySelector('.ag-more').addEventListener('toggle', (e) => { cmpState.cardsOpen = e.target.open; });
   s.note = '';
   mount.querySelector('.ui-listbar-more')?.addEventListener('toggle', (e) => { cmpState.more = e.target.open; });
   if (s.tab === 'matrix') cmpDrawTable();
@@ -378,6 +385,15 @@ function cmpBind(mount) {
     const t = /** @type {HTMLElement} */ (e.target);
     const tab = t.closest('[data-cmp-tab]');
     if (tab) { cmpState.tab = tab.dataset.cmpTab; uiSetHashParams({ tab: cmpState.tab === 'matrix' ? '' : cmpState.tab }); try { await cmpLoadTab(); } catch (err) { cmpState.err = err.message; } return full(); }
+    const gap = t.closest('[data-cmp-gap]');
+    if (gap) {
+      Object.assign(cmpState, { tab: 'matrix', q: '', miss: [gap.dataset.cmpGap], st: '', vc: '', cl: '', sys: '', own: '', limit: CMP_PAGE });
+      cmpState.sel.clear();
+      uiSetHashParams({ tab: '' });
+      full();
+      const to = $('#cmpMatrix'); to.scrollIntoView({ block: 'start' }); to.closest('.table-scroll').focus({ preventScroll: true });
+      return;
+    }
     if (t.closest('[data-cmp-more]')) { cmpState.limit += CMP_PAGE; return cmpDrawTable(); }
     if (t.closest('[data-cmp-clear]')) { Object.assign(cmpState, { q: '', miss: [], st: '', vc: '', cl: '', sys: '', own: '' }); return cmpRender(mount); }
     if (t.closest('[data-cmp-uclear]')) { cmpState.uq = ''; return cmpRender(mount); }

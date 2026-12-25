@@ -222,6 +222,25 @@ def test_list_filters_and_derived_status(app_, editor):
     assert editor.get("/api/spend/opex?status=bogus").status_code == 400
 
 
+def test_not_started_line_says_so_everywhere_and_keeps_totals(app_, editor):
+    """D6: an active line before its start date is labelled "Chưa bắt đầu"; status, level, filter and money are unchanged."""
+    import datetime as dt
+    from app.spend.fiscal import today_vn
+    t = today_vn()
+    start = t + dt.timedelta(days=38)
+    it = editor.post("/api/spend/opex", json=_opex(title="Ky sau", startDate=start.isoformat(),
+                                                   endDate=(start + dt.timedelta(days=364)).isoformat())).json()
+    label = f"Chưa bắt đầu · từ {start:%d/%m/%Y}"
+    assert (it["displayLabel"], it["notStarted"], it["status"], it["tone"]) == (label, True, "active", "ok")
+    listed = editor.get("/api/spend/opex?status=active").json()
+    assert (listed["total"], listed["sumGross"]) == (1, 132_000_000)
+    rep = editor.post("/api/spend/reports/budget", json={"fiscalYears": [it["fiscalYear"], it["fiscalYear"] + 1]}).json()
+    mine = [r for r in rep["rows"] if r["code"] == it["code"]]
+    assert ({r["statusLabel"] for r in mine}, sum(r["amountGross"] for r in mine)) == ({label}, 132_000_000)
+    hit = next(h for h in editor.get("/api/search?q=Ky sau").json()["items"] if h["type"] == "opex")
+    assert hit["sub"] == f"Opex · {label}"
+
+
 def _docx(extra=None):
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as z:

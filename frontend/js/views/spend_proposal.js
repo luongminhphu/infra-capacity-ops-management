@@ -10,6 +10,7 @@ const PP_STATUS = { draft: ['na', 'Nháp'], submitted: ['warn', 'Đã trình'], 
 const PP_STEPS = { gen: ['editor', 'Soạn file (chỉ dữ liệu)'], submit: ['editor', 'Đánh dấu đã trình'], approve: ['approver', 'Duyệt'], reopen: ['editor', 'Mở lại để sửa'], contract: ['editor', 'Tạo hợp đồng'] };
 const ppKey = (p) => `${p.code} ${p.subject} ${p.capexCode || ''}`.toLowerCase();   // text the search box matches
 const ppStepKey = (p, canCreate) => ({ draft: p.file ? 'submit' : 'gen', submitted: 'approve', rejected: 'reopen', approved: canCreate ? 'contract' : null })[p.status] || null;
+const PP_ORDER = ['submitted', 'draft', 'rejected', 'approved'];      // needs a person first, as the verdict says
 const PP_KIND = { A: 'Mẫu A — trình Tổng Giám Đốc', B: 'Mẫu B — trình Ban Mua sắm / COO' };
 const PP_SECTION_KIND = { editable: ['ok', 'Soạn nội dung'], locked: ['na', 'Giữ nguyên'], opinion: ['na', 'Để trống'], approval: ['warn', 'Bảng ký'], title: ['na', 'Tiêu đề phụ lục'] };
 
@@ -34,6 +35,7 @@ async function renderProposalsPage() {
 /* Tờ trình as list → detail (pages/danh-sach.md): grouped by status; the detail opens beside the list on wide screens,
    in the dialog otherwise. Same pattern as Hợp đồng (spend_contract.js). */
 function ppRender() {
+  if (ppState.error) { $('#spendMount').innerHTML = `<div class="panel">${uiError(ppState.error)}</div>`; return; }      // a failed load is not an empty register
   const list = ppState.list || [];
   const row = (p) => {
     const [tone, label] = PP_STATUS[p.status] || ['na', p.statusLabel];
@@ -46,7 +48,7 @@ function ppRender() {
       <span class="sp-li-s">${p.hasFile ? (p.aiProvider === 'anthropic' ? 'AI soạn' : 'Điền theo mẫu') : 'Chưa soạn file'}${p.quoteCode ? ` · So sánh ${esc(p.quoteCode)}` : ''}</span>
       <span class="sr-only">${esc(label)}</span></li>`;
   };
-  const groups = Object.keys(PP_STATUS).map(k => {
+  const groups = PP_ORDER.map(k => {
     const g = list.filter(p => p.status === k);
     return g.length ? `<li class="hm-group" role="presentation"><span>${esc(PP_STATUS[k][1])}</span><span>${g.length}</span></li>${g.map(row).join('')}` : '';
   }).join('');
@@ -54,7 +56,7 @@ function ppRender() {
   const newBtn = spCan('editor') ? `<button class="btn btn-primary btn-sm" type="button" data-pp-new ${noTpl ? 'disabled title="Chưa có mẫu tờ trình đang dùng — thêm mẫu ở Cài đặt"' : ''}><i data-lucide="plus"></i>Soạn tờ trình</button>` : '';
   const importBtn = spCan('approver') ? '<button class="btn btn-secondary btn-sm" type="button" data-pp-import title="Nhập tờ trình đã duyệt từ bản PDF đã ký"><i data-lucide="upload"></i>Nhập tờ trình đã duyệt</button>' : '';
   $('#spendMount').innerHTML = `
-    ${ppState.error ? '' : ppVerdict(list)}
+    ${ppVerdict(list)}
     <div class="panel-head">
       <div><div class="panel-title" role="heading" aria-level="2">Tờ trình</div><p class="panel-sub">Soạn tờ trình từ mẫu .docx của công ty cho một dự án Capex hoặc một / nhiều khoản Opex. ${ppState.ai.enabled ? 'AI đang bật: nội dung từng mục được soạn sẵn để bạn chỉnh tiếp.' : 'AI đang tắt: file chỉ điền các trường dữ liệu và bảng chi phí.'}</p></div>
     </div>
@@ -64,7 +66,6 @@ function ppRender() {
       <div class="hm-list">
         ${spToolbar('', importBtn + newBtn)}
         ${spSearchRow('ppQ', 'data-pp-q-input placeholder="Mã, tiêu đề, mã khoản…"', uiXlsxButton('data-pp-xlsx'))}
-        ${ppState.error ? uiError(ppState.error) : ''}
         ${groups ? `<ul class="hm-rows" id="ppList" role="listbox" tabindex="0" aria-label="Tờ trình, nhóm theo trạng thái">${groups}</ul>`
           : uiEmpty('Chưa có tờ trình. Tờ trình soạn từ một dự án Capex, khoản Opex hoặc gói so sánh báo giá.',
             spCan('editor') && !noTpl ? '' : '<a class="btn btn-secondary btn-sm" href="#/procure/quotes">Mở So sánh báo giá</a>')}
@@ -79,20 +80,21 @@ function ppRender() {
 function ppVerdict(list) {
   const wait = list.filter(p => p.status === 'submitted'), drafts = list.filter(p => p.status === 'draft'), label = 'Kết luận tờ trình';
   const meta = `${list.length} tờ trình`, more = (n) => n ? [`${n} bản nháp chưa trình.`] : [];
-  if (wait.length) return uiVerdict('warn', meta, `${wait.length} tờ trình chờ duyệt: ${wait[0].subject}.`, more(drafts.length), label);
-  if (drafts.length) return uiVerdict('warn', meta, `${drafts.length} tờ trình nháp chưa trình: ${drafts[0].subject}.`, [], label);
+  const named = (p) => `${spRecLink('procure/proposals', p.code)} ${esc(p.subject)}`;
+  if (wait.length) return spLinkVerdict('warn', meta, `${esc(wait.length)} tờ trình chờ duyệt: ${named(wait[0])}.`, more(drafts.length), label);
+  if (drafts.length) return spLinkVerdict('warn', meta, `${esc(drafts.length)} tờ trình nháp chưa trình: ${named(drafts[0])}.`, [], label);
   return list.length ? uiVerdict('ok', meta, 'Không tờ trình nào chờ xử lý.', [], label) : uiVerdict('info', meta, 'Chưa có tờ trình.', [], label);
 }
 
 /* Render the list and open the selected (or first) tờ trình in the pane. */
 async function ppShow() {
-  const order = Object.keys(PP_STATUS).flatMap(k => (ppState.list || []).filter(p => p.status === k).map(p => p.code));   // list order = group order
+  const order = PP_ORDER.flatMap(k => (ppState.list || []).filter(p => p.status === k).map(p => p.code));   // list order = group order
   await uiShowFirst(order, ppState.selected, ppOpenDetail);
 }
 
 function ppExport(btn) {
   const q = ($('#ppQ').value || '').trim().toLowerCase();       // the list hides rows client-side: filter the same way
-  const list = Object.keys(PP_STATUS).flatMap(k => (ppState.list || []).filter(p => p.status === k && (!q || ppKey(p).includes(q))));
+  const list = PP_ORDER.flatMap(k => (ppState.list || []).filter(p => p.status === k && (!q || ppKey(p).includes(q))));
   return uiExportList({ btn, filename: 'ICO_To_trinh', title: 'Tờ trình',
     cols: [{ key: 'code', label: 'Mã' }, { key: 'subject', label: 'Tiêu đề' }, { key: 'status', label: 'Trạng thái' }, { key: 'kind', label: 'Mẫu' }, { key: 'link', label: 'Khoản / dự án' },
       { key: 'quote', label: 'So sánh báo giá' }, { key: 'file', label: 'File' }, { key: 'updated', label: 'Cập nhật' }],
@@ -275,7 +277,8 @@ function ppDrawDetail(p, note, focus) {
     ],
     more: [spCan('admin') && (p.status !== 'approved' || p.imported) && { attr: 'id="ppDelete"', label: 'Xoá', danger: true }] });
   ppState.selected = p.code;
-  const host = uiPaneOrDialog('#ppDetail', esc(p.subject), p.code, body, actions);
+  spUrlRecord('proposals', p.code);
+  const host = uiPaneOrDialog('#ppDetail', esc(p.subject), p.code, body, actions, undefined, 'code');
   uiListSelect('#ppList', 'ppCode', p.code, focus);
   const reopen = async (msg) => { await ppRefresh(); await ppOpenDetail(p.code, msg); };
   host.onclick = spHandleRef;

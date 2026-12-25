@@ -9,9 +9,9 @@ import itertools
 import math
 from typing import Any, Dict, List, Optional, Sequence
 
-from ..shared.levels import LEVEL_RANK, worst
+from ..shared.levels import LEVEL_RANK, LEVEL_TEXT, worst
 from ..timeutil import to_iso_utc, to_vn_str
-from .text import DRAW_AS, power_source_text, slot_text, u_text
+from .text import DRAW_AS, NO_DATA_TEXT, power_source_text, rack_why, slot_text, u_text
 
 MEASURE_MAX_AGE = dt.timedelta(days=3)
 PEAK_MAX_WINDOW = dt.timedelta(days=35)
@@ -245,6 +245,18 @@ def analyze_rack(rack: Dict[str, Any], devices: List[Dict[str, Any]], now: dt.da
         stranded_w = free_w if largest_after == 0 and free_w >= STRANDED_MIN_W else 0
         free_u = sum(b["size"] for b in free_after)
         stranded_u = free_u if free_w < STRANDED_MAX_W_FOR_U and free_u >= 2 else 0
+    lv = worst(u_level, p_level or "ok", kg_level or "ok")
+    # D6: green on what was measured is not "safe" when a limit cannot be checked; `level` itself stays on the 4 levels
+    gap = []
+    if lv == "ok":
+        if status == "none":
+            gap.append("chưa khai kW")
+        elif status == "insufficient":
+            gap.append(f"{missing} thiết bị chưa rõ công suất")
+        if max_kg and missing_kg:
+            gap.append(f"thiếu kg của {missing_kg} thiết bị")
+    why = [rack_why(errors, [(n, p) for n, one, p in (("U", u_level, pct_u), ("công suất", p_level, pct_p), ("tải trọng", kg_level, pct_kg))
+                            if one == lv != "ok"]), ", ".join(gap)]
     return {**rack, "hw": hw_summary(out_devices), "powerKw": kw, "usedU": used, "usedUFront": front, "usedURear": rear, "pctU": round(pct_u, 1), "uLevel": u_level,
             "freeBlocks": free, "largestFree": max((b["size"] for b in free), default=0), "errors": errors, "needsSplit": needs_split,
             "devices": out_devices, "totalW": total_w, "missingPower": missing, "powerStatus": status,
@@ -258,7 +270,8 @@ def analyze_rack(rack: Dict[str, Any], devices: List[Dict[str, Any]], now: dt.da
             "reservations": res["list"], "reservedU": len(res["held"]), "reservedW": res["w"], "reservedKg": res["kg"],
             "freeBlocksAfter": free_after, "largestFreeAfter": largest_after,
             "freeW": free_w, "strandedW": stranded_w, "strandedU": stranded_u,
-            "level": worst(u_level, p_level or "ok", kg_level or "ok")}
+            "level": lv, "gap": ", ".join(gap), "why": "; ".join(filter(None, why)),
+            "levelText": NO_DATA_TEXT if gap else LEVEL_TEXT[lv], "levelTone": "na" if gap else lv}
 
 
 def hw_summary(devices: Sequence[Dict[str, Any]]) -> Dict[str, Any]:

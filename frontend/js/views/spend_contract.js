@@ -34,6 +34,11 @@ function ctPurgeText(c) {
   return '';
 }
 
+/* Worst first, the order of the verdict: overdue instalments, waiting to be finalised / signed, other open step, done. */
+const CT_GROUPS = ['Có đợt quá hạn', 'Chờ chốt / ký', 'Còn việc ở bước kế', 'Đã xong'];
+const ctRank = (c) => c.overdue ? 0 : c.step && ['finalize', 'sign'].includes(c.step.key) ? 1 : c.step && c.step.key !== 'done' ? 2 : 3;
+const ctSorted = () => [...(ctState.list || [])].sort((a, b) => ctRank(a) - ctRank(b) || a.code.localeCompare(b.code));
+
 const CT_VIEWS = [['', 'Tất cả'], ['draft', 'Nháp'], ['negotiating', 'Đang đàm phán'], ['final', 'Đã chốt'], ['signed', 'Đã ký']];
 
 /* Hợp đồng as list → detail (pages/danh-sach.md): views by status, grouped draft → negotiating → final → signed;
@@ -46,22 +51,22 @@ function ctRender() {
       <span class="hm-lv lv-${esc(c.overdue ? 'crit' : c.value && c.paid > c.value ? 'warn' : (CT_STATUS[c.status] || ['na'])[0])}" aria-hidden="true"></span>
       <span class="sp-li-t">${esc(c.title)}</span>
       <span class="sp-li-r"><b>${c.step && c.step.key === 'upload' ? 'chưa có bản' : c.currentVersion ? `v${esc(c.currentVersion)}` : esc((CT_STATUS[c.status] || ['', c.statusLabel])[1])}</b>${esc(spTime(c.updatedAt))}</span>
-      <span class="sp-li-m">${esc(c.code)} · ${esc(c.vendorName || 'chưa có nhà cung cấp')}</span>
+      <span class="sp-li-m">${esc(c.code)} · ${esc((CT_STATUS[c.status] || ['', c.statusLabel])[1])} · ${esc(c.vendorName || 'chưa có nhà cung cấp')}</span>
       <span class="sp-li-s">${c.step && c.step.key !== 'done' ? spStepLine(c.step) : `Đã trả ${uiMoney(c.paid)}`}${ctPurgeText(c) ? ` · ${esc(ctPurgeText(c))}` : ''}</span>
       ${spOverHtml(c, (h) => `<span class="sp-li-s">${h}</span>`)}
-      ${c.overdue ? `<span class="sp-li-s tone-crit">${esc(c.overdue)} đợt quá hạn</span>` : ''}
-      <span class="sr-only">${esc((CT_STATUS[c.status] || ['', c.statusLabel])[1])}</span></li>`;
-  const groups = Object.keys(CT_STATUS).map(k => {
-    const g = list.filter(c => c.status === k);
-    return g.length ? `<li class="hm-group" role="presentation"><span>${esc(CT_STATUS[k][1])}</span><span>${g.length}</span></li>${g.map(row).join('')}` : '';
+      ${c.overdue ? `<span class="sp-li-s tone-crit">${esc(c.overdue)} đợt quá hạn</span>` : ''}</li>`;
+  const sorted = ctSorted();
+  const groups = CT_GROUPS.map((label, k) => {
+    const g = sorted.filter(c => ctRank(c) === k);
+    return g.length ? `<li class="hm-group" role="presentation"><span>${label}</span><span>${g.length}</span></li>${g.map(row).join('')}` : '';
   }).join('');
   $('#spendMount').innerHTML = `
     ${ctVerdict()}
     <h2 class="sr-only">Danh sách hợp đồng</h2>
     <section class="hm-split panel sp-split" aria-label="Danh sách hợp đồng">
       <div class="hm-list">
-        ${spToolbar(uiViews('data-ct-view', f.status, CT_VIEWS.map(([v, t]) => [v, esc(t)])), ctNewBtn())}
-        ${spSearchRow('ctQ', `data-ct-filter="q" value="${esc(f.q)}" placeholder="Mã hoặc tên hợp đồng"`, uiXlsxButton('data-ct-xlsx'))}
+        ${spToolbar(uiViews('data-ct-view', f.status, CT_VIEWS.map(([v, t]) => [v, esc(t)])), uiPhone() ? ctNewBtn(false) : ctNewBtn())}
+        ${spSearchRow('ctQ', `data-ct-filter="q" value="${esc(f.q)}" placeholder="Mã hoặc tên hợp đồng"`, uiPhoneFold(`${uiPhone() ? ctImportBtn() : ''}${uiXlsxButton('data-ct-xlsx')}`))}
         ${ctState.error ? uiError(spStale(ctState.error, ctState.loadedAt)) : ''}
         ${groups ? `<ul class="hm-rows" id="ctList" role="listbox" tabindex="0" aria-label="Hợp đồng, nhóm theo trạng thái">${groups}</ul>`
           : filtered.length ? spFilteredEmpty('hợp đồng', filtered)
@@ -83,8 +88,9 @@ function ctVerdict() {
   const over = st.scheduleOver || 0, overText = 'lịch đợt vượt giá trị HĐ';
   const points = [...Object.entries(CT_WAIT).filter(([k]) => c[k]).map(([k, t]) => `${c[k]} ${t}`), ...(over ? [`${over} ${overText}`] : [])];
   const late = st.overdue;
-  if (late && late.count) return uiVerdict('crit', meta, `${late.count} đợt thanh toán quá hạn, ${spMoney(late.amount)}, ở ${late.codes.slice(0, 3).join(', ')}${late.codes.length > 3 ? '…' : ''}.`, points, 'Kết luận hợp đồng');
-  if (c.sign + c.finalize) return uiVerdict('bad', meta, `${c.sign + c.finalize} hợp đồng chờ chốt / ký.`, points, 'Kết luận hợp đồng');
+  if (late && late.count) return spLinkVerdict('crit', meta, `${esc(late.count)} đợt thanh toán quá hạn, ${esc(spMoney(late.amount))}, ở ${late.codes.slice(0, 3).map(x => spRecLink('contracts', x)).join(', ')}${late.codes.length > 3 ? '…' : ''}.`, points, 'Kết luận hợp đồng');
+  const first = ctSorted().find(x => ctRank(x) === 1);
+  if (c.sign + c.finalize) return spLinkVerdict('bad', meta, `${esc(c.sign + c.finalize)} hợp đồng chờ chốt / ký${first ? `, mở đầu ${spRecLink('contracts', first.code)}` : ''}.`, points, 'Kết luận hợp đồng');
   if (points.length) {
     const work = c.upload + c.schedule + c.submit + c.pay;
     return uiVerdict('warn', meta, work ? `${work} hợp đồng còn việc ở bước kế${over ? `, ${over} có ${overText}` : ''}.` : `${over} hợp đồng có ${overText}.`, points, 'Kết luận hợp đồng');
@@ -92,7 +98,8 @@ function ctVerdict() {
   return uiVerdict('ok', meta, 'Mọi hợp đồng đã xong các bước.', [], 'Kết luận hợp đồng');
 }
 
-const ctNewBtn = () => (spCan('approver') ? '<button class="btn btn-secondary btn-sm" type="button" data-sp-import="contract" title="Đổ hợp đồng và đợt thanh toán từ file Excel"><i data-lucide="upload"></i>Nhập Excel</button>' : '')
+const ctImportBtn = () => (spCan('approver') ? '<button class="btn btn-secondary btn-sm" type="button" data-sp-import="contract" title="Đổ hợp đồng và đợt thanh toán từ file Excel"><i data-lucide="upload"></i>Nhập Excel</button>' : '');
+const ctNewBtn = (withImport = true) => (withImport ? ctImportBtn() : '')
   + (spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" data-ct-new><i data-lucide="plus"></i>Thêm hợp đồng</button>' : '');
 
 /* First-run guide in the empty detail pane (instead of "chọn bên trái" with nothing to choose). */
@@ -105,11 +112,11 @@ function ctFirstRun() {
 /* Render the list and open the selected (or first) contract in the pane. */
 async function ctShow() {
   ctRender();
-  await uiShowFirst((ctState.list || []).map(c => c.code), ctState.selected, ctOpenDetail);
+  await uiShowFirst(ctSorted().map(c => c.code), ctState.selected, ctOpenDetail);
 }
 
 function ctExport(btn) {
-  const f = ctState.filter, list = Object.keys(CT_STATUS).flatMap(k => (ctState.list || []).filter(c => c.status === k));   // same grouping as the screen
+  const f = ctState.filter, list = ctSorted();   // same order as the screen
   return uiExportList({ btn, filename: 'ICO_Hop_dong', title: 'Hợp đồng',
     cols: [{ key: 'code', label: 'Mã' }, { key: 'title', label: 'Hợp đồng' }, { key: 'status', label: 'Trạng thái' }, { key: 'version', label: 'Phiên bản' }, { key: 'vendor', label: 'Nhà cung cấp' },
       { key: 'link', label: 'Khoản / dự án' }, { key: 'value', label: 'Giá trị (đ)', fmt: 'int' }, { key: 'paid', label: 'Đã trả (đ)', fmt: 'int' }, { key: 'budget', label: 'Ngân sách (đ)', fmt: 'int' }, { key: 'updated', label: 'Cập nhật' }],
@@ -185,7 +192,7 @@ async function ctOpenCreate(prefill) {
 }
 
 /* ---------- Detail ---------- */
-async function ctOpenDetail(code, focus) {
+async function ctOpenDetail(code, focus, toStep) {
   let c;
   // Payments start loading together with the contract, not after it rendered (audit API-06): one round trip.
   if (typeof payPrefetch === 'function') payPrefetch(code);
@@ -281,7 +288,8 @@ async function ctOpenDetail(code, focus) {
     more: [spCan('approver') && c.valueOverridden && { attr: 'id="ctValueReset"', label: 'Đặt lại theo ngân sách' },
       spCan('admin') && open && { attr: 'id="ctDelete"', label: 'Xoá', danger: true }] });
   ctState.selected = c.code;
-  const host = uiPaneOrDialog('#ctDetail', esc(c.title), c.code, body, actions);
+  spUrlRecord('contracts', c.code);
+  const host = uiPaneOrDialog('#ctDetail', esc(c.title), c.code, body, actions, undefined, 'code');
   uiListSelect('#ctList', 'ctCode', c.code, focus);
   if (typeof payRender === 'function') {
     const at = uiHashParams(), pay = at.get('code') === c.code ? Number(at.get('pay')) : 0;      // ?pay= (lịch hạn, Inbox): that instalment opens
@@ -297,6 +305,7 @@ async function ctOpenDetail(code, focus) {
     if (e.target.closest('[data-ct-plan]')) return ctPlanDialog(c, reopen);
   };
   spOnce('#ctNext', () => ctGoStep(c, reopen));
+  if (toStep && c.step && c.step.key !== 'done' && spCan(c.step.role)) setTimeout(() => ctGoStep(c, reopen));
   spOnce('#ctValueEdit', () => ctValueDialog(c, reopen));
   spOnce('#ctValueReset', async () => {
     try { await api.spendContracts.setValue(c.code, { body: { value: null } }); await reopen(); } catch (err) { spMsg(err.message); }

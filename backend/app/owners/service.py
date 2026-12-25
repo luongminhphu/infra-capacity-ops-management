@@ -3,6 +3,7 @@ this module; every change writes an audit_log row. Callers commit (except where 
 import datetime as dt
 import json
 import re
+from collections import Counter
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from fastapi import HTTPException
@@ -386,10 +387,31 @@ def coverage(db: Session, q: str = "", vcenter: str = "", offset: int = 0, limit
         vms = [v for v in vms if (v["cluster"] or "") in cls]
     return {"total": total, "owned": owned, "inSystemNoOwner": no_owner, "unassigned": total - owned - no_owner,
             "ownedPct": round(owned * 100.0 / total, 1) if total else None,
-            "items": _with_ip(db, vms[offset:offset + limit]), "itemsTotal": len(vms),
+            "items": _with_ip(db, vms[offset:offset + limit] if ids else _suggest(db, vms[offset:offset + limit])), "itemsTotal": len(vms),      # ids = "chọn tất cả": the hint is not shown
             "facets": {"vcenters": [{"value": k, "count": n} for k, n in sorted(facets_vc.items())],
                        "clusters": [{"value": k, "count": n} for k, n in sorted(facets_cl.items(), key=lambda x: x[0].lower())]},
             **({"ids": [v["ciId"] for v in vms[:MAX_SELECT]]} if ids else {})}
+
+
+def _suggest(db: Session, vms: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """`suggest` = the system that holds most of the assigned VMs of the same vCenter folder (none assigned there → no hint)."""
+    wanted = {(v["vcenterKey"], v["folderPath"]) for v in vms if v.get("folderPath")}
+    if not wanted:
+        return vms
+    votes: Dict[Tuple[str, str], Counter] = {}
+    for attrs, sid, code, name in (db.query(Ci.attrs, System.id, System.code, System.name).join(SystemMember, SystemMember.ci_id == Ci.id)
+                                   .join(System, System.id == SystemMember.system_id)
+                                   .filter(Ci.type == "vm", Ci.status == "active", System.status != "retired")):
+        a = json.loads(attrs or "{}")
+        key = (a.get("vcenterKey") or "", a.get("folderPath"))
+        if key in wanted:
+            votes.setdefault(key, Counter())[(sid, code, name)] += 1
+    for v in vms:
+        c = votes.get((v["vcenterKey"], v.get("folderPath")))
+        if c:
+            (sid, code, name), n = max(c.items(), key=lambda x: (x[1], -x[0][0]))
+            v["suggest"] = {"systemId": sid, "code": code, "name": name, "vms": n}
+    return vms
 
 
 def _with_ip(db: Session, rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -412,6 +434,17 @@ def find_vms(db: Session, pairs: Iterable[Tuple[str, str]]) -> Dict[Tuple[str, s
             cands = [c for c in cands if (json.loads(c.attrs or "{}").get("vcenterKey") or "").lower() == vc.lower()]
         out_[(n, vc)] = cands
     return out_
+
+
+def attach_system(db: Session, rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """`system` / `owner` of each VM row {vm, vcenterKey}: its active system (None = unassigned). Reads only the VMs of the rows."""
+    key = lambda r: (r["vm"].lower(), r["vcenterKey"])  # noqa: E731
+    cis = find_vms(db, {key(r) for r in rows})
+    systems = systems_of_vms(db, {c.id for found in cis.values() for c in found})
+    for r in rows:
+        s = next((systems[c.id] for c in cis[key(r)] if c.id in systems), {})
+        r["system"], r["owner"] = s.get("name"), s.get("ownerName") or s.get("ownerEmail")
+    return rows
 
 
 # ---------------------------------------------------------------- owner scope → VMs (G2c), cached per round

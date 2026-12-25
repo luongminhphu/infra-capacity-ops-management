@@ -151,6 +151,8 @@ function drSystemHtml(d, id) {
   return s ? `<div class="sp-h" role="heading" aria-level="4">Khôi phục &amp; DR ${DR_LV(s.level)}</div>${drVmTable(s)}` : '';
 }
 
+const drRefOf = (r) => (r && r.lastBackupAt ? `bản ${uiDate(r.lastBackupAt)} (${r.copies} copy)` : '');
+
 /* Drill form of system `s`, in a dialog; VM and backup default to the member VM with the newest backup. */
 function drDrillForm(mount, s) {
   const best = (s.vmRows || []).filter(r => r.lastBackupAt).sort((a, b) => b.lastBackupAt.localeCompare(a.lastBackupAt))[0];
@@ -159,16 +161,21 @@ function drDrillForm(mount, s) {
     <div class="form-grid-aligned dr-form">
       <label class="field"><span>Ngày</span><input id="drOn" data-date required value="${uiTodayVn()}" max="${uiTodayVn()}"></label>
       <label class="field"><span>Người thực hiện</span><input id="drWho" name="performedBy" maxlength="255" required></label>
-      <label class="field"><span>VM khôi phục</span><input id="drVm" maxlength="255" value="${esc(best ? best.vm : '')}"></label>
-      <label class="field"><span>Bản backup dùng</span><input id="drRef" maxlength="255" value="${esc(best ? `bản ${uiDate(best.lastBackupAt)} (${best.copies} copy)` : '')}" placeholder="VD: bản 20/11 copy 2 (WORM)"></label>
+      <label class="field"><span>VM khôi phục</span><select id="drVm" name="vm"><option value="">Không ghi VM</option>${[...new Set((s.vmRows || []).map(r => r.vm))].sort().map(v => `<option value="${esc(v)}"${best && v === best.vm ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
+      <label class="field"><span>Bản backup dùng</span><input id="drRef" maxlength="255" value="${esc(drRefOf(best))}" placeholder="VD: bản 20/11 copy 2 (WORM)"></label>
       <label class="field"><span>RTO đo được (phút)</span><input id="drRto" type="number" inputmode="numeric" min="0" max="43200" step="1"></label>
       <label class="field"><span>Kết quả</span><select id="drRes"><option value="ok">Đạt</option><option value="partial">Đạt một phần</option><option value="failed">Không đạt</option></select></label>
       <label class="field"><span>Biên bản</span><input id="drEv" maxlength="500" placeholder="số biên bản / link tài liệu"></label>
     </div></form>`, `<button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button><button class="btn btn-primary btn-sm" type="submit" form="drForm">Lưu lần diễn tập</button>`);
   const form = $('#drForm');
+  $('#drWho').focus();
+  $('#drVm').addEventListener('change', () => { $('#drRef').value = drRefOf((s.vmRows || []).find(r => r.vm === $('#drVm').value)); });
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!uiFormValid(form)) return;
+    // not blocked (the entry rule is the product owner's to decide): a pass without proof is confirmed, saying what is missing
+    const missing = [!$('#drRto').value.trim() && 'RTO đo được', !$('#drEv').value.trim() && 'biên bản'].filter(Boolean);
+    if ($('#drRes').value === 'ok' && missing.length && !await uiConfirm(`Ghi “Đạt” mà chưa có ${missing.join(' và ')}. Audit sẽ không có bằng chứng cho lần diễn tập này. Vẫn lưu?`, { okLabel: 'Vẫn lưu' })) return;
     const btn = $('#spDialog [type="submit"]');
     btn.disabled = true;
     try {
@@ -213,7 +220,7 @@ function drBind(mount) {
       const del = e.target.closest('[data-dr-del]');
       if (del) {
         const x = drState.data.drills.find(r => String(r.id) === del.dataset.drDel);
-        if (!await uiConfirm(`Xoá lần diễn tập ${x.system} ngày ${uiDate(x.on)} khỏi sổ? Không hoàn tác được.`, { okLabel: 'Xoá lần diễn tập' })) return null;
+        if (!await uiConfirm(`Xoá lần diễn tập ${x.system} ngày ${uiDate(x.on)} (VM ${x.vm || 'không ghi'}, ${x.resultLabel}, người thực hiện ${x.performedBy}) khỏi sổ? Không hoàn tác được.`, { okLabel: 'Xoá lần diễn tập' })) return null;
         redraw(await api.dr.deleteDrill(del.dataset.drDel));
         uiToast(`Đã xoá lần diễn tập ${x.system} ngày ${uiDate(x.on)}`);
         const log = mount.querySelector('#drLog'); if (log) { log.tabIndex = -1; log.focus(); }

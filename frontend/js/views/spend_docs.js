@@ -7,6 +7,7 @@
 
 const dbState = { list: [], q: '', selected: null, cur: null, items: [], error: null, bound: false, timer: null, dirty: false, ai: false };
 const DB_STATUS = { uploaded: ['na', 'Mới tải lên'], analyzing: ['warn', 'Đang phân tích'], review: ['warn', 'Chờ duyệt'], split: ['ok', 'Đã tách'], failed: ['bad', 'Phân tích lỗi'] };
+const DB_ORDER = ['failed', 'review', 'uploaded', 'analyzing', 'split'];      // needs a person first
 const DB_KIND = { project: 'Dự án', contract: 'Hợp đồng', payment: 'Đợt thanh toán', capex: 'Capex', opex: 'Opex' };
 const DB_QUERY = { project: 'project_id', contract: 'contract_id', payment: 'payment_id', capex: 'capex_project_id', opex: 'opex_id' };
 /* Next step of a bundle by status: [button id, label]; the viewer's role decides button vs "Chờ …". */
@@ -30,7 +31,7 @@ async function renderDocsPage(keepCounts) {
   // the waiting-instalment count only changes with payments, not with the search box: reuse it then
   const [list, pend] = await Promise.allSettled([dbListBundles(),
     keepCounts ? Promise.resolve(dbState.pendingPayments) : api.spendPayments.allPayments({ query: { status: 'open', limit: 1 } }).then(r => (r.global || {}).missingDocs || 0)]);
-  if (list.status === 'fulfilled') { dbState.list = list.value.items; dbState.error = null; }
+  if (list.status === 'fulfilled') { dbState.list = list.value.items.sort((a, b) => DB_ORDER.indexOf(a.status) - DB_ORDER.indexOf(b.status)); dbState.error = null; }
   else { dbState.list = []; dbState.error = list.reason.message; }
   dbState.pendingPayments = pend.status === 'fulfilled' ? pend.value : 0;
   const ai = await aiStatus();
@@ -42,10 +43,10 @@ async function renderDocsPage(keepCounts) {
 function dbVerdict(list) {
   const pend = dbState.pendingPayments || 0;
   if (!list.length && !pend) return '';
-  const wait = list.filter(b => ['review', 'failed', 'uploaded'].includes(b.status)).length;
-  const text = [pend && `${pend} đợt thanh toán đang chờ chứng từ bắt buộc.`,
-    wait ? `${wait} bộ hồ sơ chưa tách xong, cần người duyệt.` : (!pend && 'Mọi bộ hồ sơ đã được tách thành từng tài liệu.')].filter(Boolean).join(' ');
-  return uiVerdict(wait || pend ? 'warn' : 'ok', `${list.length} bộ hồ sơ`, text, [], 'Kết luận hồ sơ chứng từ');
+  const wait = list.filter(b => ['review', 'failed', 'uploaded'].includes(b.status));
+  const text = [pend && `${esc(pend)} <a class="inline-link" href="#/contracts/payments">đợt thanh toán</a> đang chờ chứng từ bắt buộc.`,
+    wait.length ? `${esc(wait.length)} bộ hồ sơ chưa tách xong, đầu tiên ${spRecLink('contracts/docs', wait[0].code)}.` : (!pend && 'Mọi bộ hồ sơ đã được tách thành từng tài liệu.')].filter(Boolean).join(' ');
+  return spLinkVerdict(wait.length || pend ? 'warn' : 'ok', `${list.length} bộ hồ sơ`, text, [], 'Kết luận hồ sơ chứng từ');
 }
 
 const dbRow = (b) => `<li class="sp-li" role="option" id="db-opt-${esc(b.code)}" data-db-code="${esc(b.code)}" aria-selected="${b.code === dbState.selected}">
@@ -139,7 +140,7 @@ document.addEventListener('click', async (e) => {
     return;
   }
   const go = e.target.closest('[data-db-goto]');
-  if (go) goPage('spend-docs', () => { dbState.selected = go.dataset.dbGoto; });
+  if (go) location.hash = `#/contracts/docs?code=${encodeURIComponent(go.dataset.dbGoto)}`;
 });
 
 /* ---------------------------------------------------------------- links picker (shared by the upload dialog and the detail) */
@@ -308,7 +309,8 @@ function dbShow(b, focus) {
       dbCanEdit() && analyzing && { attr: 'id="dbCancel"', label: 'Huỷ phân tích' },
       spCan('admin') && { attr: 'id="dbDelete"', label: 'Xoá', danger: true },
     ] });
-  const host = uiPaneOrDialog('#dbDetail', esc(b.title), b.code, body, actions);
+  spUrlRecord('docs', b.code);
+  const host = uiPaneOrDialog('#dbDetail', esc(b.title), b.code, body, actions, undefined, 'code');
   uiListSelect('#dbList', 'dbCode', b.code, focus);
   dbDraw();
   dbLinkPicker($('#dbLinks'), dbState.links = b.links.map(l => ({ kind: l.kind, id: l.id, label: l.label })), dbLinksDirty);

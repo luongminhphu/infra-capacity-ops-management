@@ -230,7 +230,9 @@ async function renderUsersSettings(force) {
       <button class="btn btn-primary btn-sm" type="button" id="auCreate" title="Tạo tài khoản cục bộ đăng nhập bằng passkey; gửi link mời cho người dùng"><i data-lucide="user-plus"></i>Tạo tài khoản (passkey)</button></div>
     <p class="criteria-status" id="auMsg" role="status"></p>
     <div id="auInvite"></div>
-    <div class="table-scroll"><table class="data-table table-stack"><thead><tr><th>Tài khoản</th><th>Nguồn</th><th>Mật khẩu</th><th class="num">Passkey</th>${spendCol ? '<th>Chi phí &amp; HĐ</th>' : ''}<th>Hệ thống &amp; Owner</th><th>Đăng nhập gần nhất</th><th><span class="sr-only">Thao tác</span></th></tr></thead><tbody>
+    <label class="field set-find"><span class="sr-only">Tìm tài khoản</span><input type="search" id="auFind" placeholder="Tìm tài khoản (tên, họ tên, nguồn)" autocomplete="off" value="${esc($('#auFind')?.value || '')}"></label>
+    <p class="muted-sub" data-set-none hidden>Không có tài khoản khớp.</p>
+    <div class="table-scroll"><table class="data-table table-stack" id="auTable"><thead><tr><th>Tài khoản</th><th>Nguồn</th><th>Mật khẩu</th><th class="num">Passkey</th>${spendCol ? '<th>Chi phí &amp; HĐ</th>' : ''}<th>Hệ thống &amp; Owner</th><th>Đăng nhập gần nhất</th><th><span class="sr-only">Thao tác</span></th></tr></thead><tbody>
       ${users.items.map(u => `<tr><td><b>${esc(u.username)}</b>${u.displayName ? `<span class="muted-sub">${esc(u.displayName)}</span>` : ''}${u.isAdmin ? ' <span class="badge-admin">Admin</span>' : ''}</td>
         <td data-label="Nguồn">${esc(src[u.source] || u.source)}</td><td data-label="Mật khẩu">${u.source === 'local' ? (u.hasPassword ? 'Có' : 'Không') : '—'}</td>
         <td class="num" data-label="Passkey">${u.source === 'local' ? esc(u.passkeys) : '—'}${u.inviteExpiresAt ? `<span class="muted-sub">link mời hạn ${esc(spTimeSafe(u.inviteExpiresAt))}</span>` : ''}</td>
@@ -241,6 +243,7 @@ async function renderUsersSettings(force) {
     </tbody></table></div>
     <p class="panel-sub">${spendCol ? 'Vai trò Chi phí: Xem — đọc dữ liệu; Biên tập — tạo / sửa / gia hạn; Duyệt — xác nhận khoản dự kiến. Tài khoản Entra lấy vai trò từ app role ICO.Spend.*. ' : ''}Quản trị Hệ thống &amp; Owner: tạo / sửa hệ thống, gán VM, nhập Excel. Đổi vai trò có hiệu lực ở lần tải trang kế tiếp của người dùng đó; mọi thay đổi được ghi nhật ký.</p>`;
   refreshIcons();
+  setRowFind($('#auFind'), $('#auTable'));
   const msg = (t, tone) => uiSetStatus('#auMsg', t, tone || 'ok');
   const showInvite = (r, who) => {
     $('#auInvite').innerHTML = `<div class="insight-box"><div><b>Link mời cho ${esc(who)}</b> (dùng 1 lần, hạn ${esc(spTimeSafe(r.expiresAt))}). Gửi riêng cho người dùng; mở trên iPhone để tạo passkey.</div>

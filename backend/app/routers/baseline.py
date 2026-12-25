@@ -22,11 +22,15 @@ def report(user: User = Depends(get_current_user), db: Session = Depends(get_db)
 
 @router.put("/rules/{rule}", summary="Bật / tắt hoặc đổi tham số một quy tắc baseline")
 def save_rule(rule: str, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    reason = str(data.get("reason") or "").strip()[:500]
+    # turning a control off hides its findings (ISO evidence): it needs a reason, kept in the audit log
+    if data.get("enabled") is False and not reason and any(r["rule"] == rule and r["enabled"] for r in service.rules(db)):
+        raise HTTPException(422, "Tắt quy tắc cần lý do.")
     try:
         service.save_rule(db, rule, data, user.username)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
-    return inbox.changed(db, user, "baseline.rule", {"rule": rule, **{k: data.get(k) for k in ("enabled", "level", "param")}}, service.report)
+    return inbox.changed(db, user, "baseline.rule", {"rule": rule, **{k: data.get(k) for k in ("enabled", "level", "param")}, **({"reason": reason} if reason else {})}, service.report)
 
 
 @router.post("/exceptions", summary="Thêm ngoại lệ cho quy tắc baseline")

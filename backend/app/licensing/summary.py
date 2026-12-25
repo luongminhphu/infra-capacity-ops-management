@@ -284,6 +284,11 @@ def build(db: Session, license_on: bool, today: Optional[dt.date] = None, now: O
             "sources": {"vcenter": meta.get("runs"), "endpoint": to_iso_utc(max((s.captured_at for s in states if s.captured_at), default=None))}}
 
 
+def undeclared(row: Dict[str, Any]) -> bool:
+    """D6: a compared line with nothing entered ("Đang có 0" would read as owning none). Display only."""
+    return row["entitled"] == 0 and row["shortfall"] is None
+
+
 # ---- the objects behind one number of the page (same helpers as build, so list and number cannot drift) ----
 MAX_ROWS = 5000
 SW_PRODUCTS = ("sql_server", "office", "visio", "project")

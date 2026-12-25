@@ -39,13 +39,19 @@ function ciPickWire(input, items, search) {
 
 const pcTargetLabel = (o) => `${o.label} · ${o.group}`;
 
-/* Typed text that is not a suggestion: a single match is taken, several are named. */
+function pcSetTarget(o) {
+  const input = $('#pcTarget');
+  input.value = pcTargetLabel(o); input.dataset.id = o.id; input.setCustomValidity('');
+}
+
+/* Typed text that is not a suggestion: a single match is taken, several are listed as buttons. */
 function pcResolveTarget() {
   const input = $('#pcTarget'), q = uiFold(input.value.trim());
   if (!q || input.dataset.id) return;
   const exact = pcState.options.filter(o => uiFold(o.label) === q), hits = exact.length ? exact : pcState.options.filter(o => uiFold(pcTargetLabel(o)).includes(q));
-  if (hits.length === 1) { input.value = pcTargetLabel(hits[0]); input.dataset.id = hits[0].id; input.setCustomValidity(''); }
-  else input.setCustomValidity(hits.length ? `${uiNumber(hits.length)} mục khớp: ${hits.slice(0, 4).map(pcTargetLabel).join('; ')}. Chọn một mục.` : 'Không tìm thấy mục nào khớp.');
+  if (hits.length === 1) pcSetTarget(hits[0]);
+  else input.setCustomValidity(hits.length ? `${uiNumber(hits.length)} mục khớp. Bấm một mục bên dưới.` : 'Không tìm thấy mục nào khớp.');
+  $('#pcHits').innerHTML = hits.length > 1 ? `${hits.slice(0, 8).map(o => `<button class="btn btn-ghost btn-sm" type="button" data-pc-hit="${esc(o.id)}">${esc(pcTargetLabel(o))}</button>`).join('')}${hits.length > 8 ? `<span class="muted-sub">còn ${uiNumber(hits.length - 8)} mục: gõ thêm để thu hẹp</span>` : ''}` : '';
 }
 
 async function renderPrechangeView() {
@@ -59,17 +65,20 @@ async function renderPrechangeView() {
   if (seq !== pcState.seq) return;
   const picked = pcState.options.find(o => o.id === p.t);
   const none = uiVerdict('info', 'Chưa kiểm tra', 'Chọn mục tiêu rồi bấm “Kiểm tra” để biết có nên làm thay đổi không.', [], 'Kết luận kiểm tra');
+  // no window in the URL: the server's default (22:00 tomorrow, 4 hours, Vietnam time), shown so it can be changed
+  const night = new Date(`${uiTodayVn(1)}T22:00:00+07:00`), [from, to] = p.from || p.to ? [p.from, p.to] : [night.toISOString(), new Date(+night + 4 * 36e5).toISOString()];
   mount.innerHTML = `<div id="pcVerdict">${p.t ? '' : none}</div><section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Kiểm tra trước thay đổi</div>
       <p class="panel-sub">Trước khi bảo trì host, cluster hoặc datastore: VM nào bị ảnh hưởng, ai là owner, backup còn trong RPO không, có sự cố hoặc cửa sổ bảo trì trùng không.
         Chỉ đọc dữ liệu đã đồng bộ, không tác động hạ tầng.</p></div></div>
       <div class="pc-bar form-grid-aligned">
         <label class="field"><span>Mục tiêu</span><input id="pcTarget" list="pcTargetList" autocomplete="off" required placeholder="Gõ tên host, cluster, datastore" value="${picked ? esc(pcTargetLabel(picked)) : ''}"><datalist id="pcTargetList"></datalist></label>
-        <label class="field"><span>Từ</span><input id="pcFrom" data-datetime value="${esc(uiLocalInput(p.from))}"></label>
-        <label class="field"><span>Đến</span><input id="pcTo" data-datetime value="${esc(uiLocalInput(p.to))}"></label>
+        <label class="field"><span>Từ</span><input id="pcFrom" data-datetime value="${esc(uiLocalInput(from))}"></label>
+        <label class="field"><span>Đến</span><input id="pcTo" data-datetime value="${esc(uiLocalInput(to))}"></label>
         <button class="btn btn-primary" type="button" data-pc-run><i data-lucide="list-checks"></i>Kiểm tra</button></div>
-      <p class="panel-sub">Để trống khung giờ: 22:00 ngày mai đến 02:00 hôm sau (giờ Việt Nam).</p></section>
+      <div class="pc-hits" id="pcHits" role="group" aria-label="Mục khớp"></div></section>
     <div id="pcResult">${p.t ? uiLoading('Đang kiểm tra…') : ''}</div>`;
   ciPickWire($('#pcTarget'), pcState.options.map(o => ({ id: o.id, label: pcTargetLabel(o) })));
+  $('#pcTarget').addEventListener('input', () => { $('#pcHits').innerHTML = ''; });
   mount.querySelector('.pc-bar').onkeydown = (e) => { if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); mount.querySelector('[data-pc-run]').click(); } };
   uiDateAfter($('#pcFrom'), $('#pcTo'));
   $('#pcTo').setAttribute('data-min-msg', 'Kết thúc phải sau giờ bắt đầu.');
@@ -125,9 +134,10 @@ function pcVmsHtml(d) {
 function pcDrawVms() { $('#pcVms').innerHTML = pcVmsHtml(pcState.data); refreshIcons(); uiPhoneRows($('#pcVmTable'), 10); }
 
 function pcListHtml(title, items, row, first = 5) {
+  if (!items.length) return '';
   const list = (xs) => `<ul class="pc-list">${xs.map(row).join('')}</ul>`, rest = items.slice(first);
-  return `<section class="panel"><div class="panel-title" role="heading" aria-level="2">${esc(title)}${items.length ? ` (${uiNumber(items.length)})` : ''}</div>
-    ${items.length ? list(items.slice(0, first)) : uiEmpty('Không có.')}${rest.length ? `<details class="rpt-opts"><summary>Thêm ${uiNumber(rest.length)} mục</summary>${list(rest)}</details>` : ''}</section>`;
+  return `<section class="panel"><div class="panel-title" role="heading" aria-level="2">${esc(title)} (${uiNumber(items.length)})</div>
+    ${list(items.slice(0, first))}${rest.length ? `<details class="rpt-opts"><summary>Thêm ${uiNumber(rest.length)} mục</summary>${list(rest)}</details>` : ''}</section>`;
 }
 
 function pcRecipientsHtml(d) {
@@ -137,21 +147,21 @@ function pcRecipientsHtml(d) {
   const rows = owners.map(o => `<tr><td><b>${esc(o.name || o.email)}</b><span class="muted-sub">${esc(o.email)}</span></td>
       <td>${esc(o.cc.join(', ') || '—')}</td><td>${esc(o.systems.map(s => s.code).join(', '))}</td><td class="num">${uiNumber(o.vms.length)}</td>
       ${manage ? `<td><button class="btn btn-ghost btn-sm" type="button" data-pc-eml="${esc(o.email)}">Nháp .eml</button></td>` : ''}</tr>`).join('');
+  const missing = nr.vms || nr.systems ? uiNote(`Thiếu người nhận: ${[nr.vms && `${uiNumber(nr.vms)} VM chưa gắn hệ thống nên không có owner`, nr.systems && `${uiNumber(nr.systems)} hệ thống chưa có email owner`].filter(Boolean).join('; ')}.`, 'warn') : '';
+  if (!owners.length) return missing;
   return `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Người nhận thông báo</div>
       <p class="panel-sub">Nháp email chỉ tải về (không gửi); sửa và gửi từ hộp thư của bạn.</p></div>
-      ${manage && owners.length ? '<div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-pc-eml=""><i data-lucide="mail"></i>Tải nháp email (.zip)</button></div>' : ''}</div>
-    ${nr.vms || nr.systems ? uiNote(`Thiếu người nhận: ${[nr.vms && `${uiNumber(nr.vms)} VM chưa gắn hệ thống nên không có owner`, nr.systems && `${uiNumber(nr.systems)} hệ thống chưa có email owner`].filter(Boolean).join('; ')}.`, 'warn') : ''}
+      </div>
+    ${missing}
     <div class="table-scroll" role="region" tabindex="0" aria-label="Người nhận thông báo"><table class="data-table"><thead><tr><th>Owner</th><th>Cc</th><th>Hệ thống</th><th class="num">Số VM</th>${manage ? '<th></th>' : ''}</tr></thead>
-      <tbody>${rows || uiEmptyRow(manage ? 5 : 4, 'Không có owner nào để gửi.')}</tbody></table></div></section>`;
+      <tbody>${rows}</tbody></table></div></section>`;
 }
 
-function pcWindowHtml(d) {
-  const w = d.ownWindow;
-  if (w) return `<section class="panel">${uiNote(`Đã có cửa sổ bảo trì cho thay đổi này: ${w.title}, ${uiDateTime(w.startsAt, 'short')} → ${uiDateTime(w.endsAt, 'short')}.`)}</section>`;
-  if (!uiCanManageOwners() || !d.target.ciId || !featureOn('sla')) return '';
-  return `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Cửa sổ bảo trì</div>
-      <p class="panel-sub">Trong khung giờ này, cảnh báo của ${uiNumber(d.muteCount.hosts)} host / ${uiNumber(d.muteCount.vms)} VM trong phạm vi được giữ im và không tính vào SLA.</p></div>
-      <div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-pc-window><i data-lucide="wrench"></i>Mở cửa sổ bảo trì</button></div></div></section>`;
+/* The next step sits with the verdict: tell the owners, mute the alerts. */
+function pcStepsHtml(d) {
+  const mail = uiCanManageOwners() && d.recipients.length ? '<button class="btn btn-secondary btn-sm" type="button" data-pc-eml=""><i data-lucide="mail"></i>Tải nháp email owner (.zip)</button>' : '';
+  const win = !d.ownWindow && uiCanManageOwners() && d.target.ciId && featureOn('sla') ? '<button class="btn btn-primary btn-sm" type="button" data-pc-window><i data-lucide="wrench"></i>Mở cửa sổ bảo trì</button>' : '';
+  return `${win}${mail}${uiMoreMenu([{ attr: 'data-pc-report="pdf"', label: 'PDF' }, { attr: 'data-pc-report="xlsx"', label: 'Excel' }], 'Xuất kết quả kiểm tra', { text: 'Xuất báo cáo', icon: 'file-text' })}`;
 }
 
 function pcVerdictHtml(d) {
@@ -159,10 +169,11 @@ function pcVerdictHtml(d) {
   const t = d.target;
   const meta = `${uiPill(tone, d.verdict.text)}<span>${esc(`${t.typeText} ${t.name} · ${uiDateTime(d.from, 'short')} → ${uiDateTime(d.to, 'short')}`)}</span>`;
   const attn = d.reasons.filter(r => r.level !== 'ok' && r.level !== 'info');      // the server sorts worst first
-  const files = '<button class="btn btn-secondary btn-sm" type="button" data-pc-report="pdf"><i data-lucide="file-text"></i>Xuất PDF</button><button class="btn btn-secondary btn-sm" type="button" data-pc-report="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button>';
+  const w = d.ownWindow;
   const decision = { stop: 'Không nên làm', review: 'Cần xem lại', ready: 'Có thể làm' }[d.verdict.code] || d.verdict.text;
   return uiVerdictBand(tone, meta, esc(`${decision}: ${attn.length ? attn[0].text.replace(/ %/g, '\u00a0%') : 'không thấy trở ngại trong dữ liệu đã đồng bộ.'}`),
-    uiVerdictPoints([`${uiNumber(d.vms.length)} VM bị ảnh hưởng, ${uiNumber(attn.length)} điểm cần chú ý`]) + files, 'Kết luận kiểm tra');
+    uiVerdictPoints([`${uiNumber(d.vms.length)} VM bị ảnh hưởng, ${uiNumber(attn.length)} điểm cần chú ý`, w && `Đã có cửa sổ bảo trì: ${w.title}, ${uiDateTime(w.startsAt, 'short')} → ${uiDateTime(w.endsAt, 'short')}`].filter(Boolean))
+    + `<div class="verdict-decision">${pcStepsHtml(d)}</div>`, 'Kết luận kiểm tra');
 }
 
 function pcResultHtml(d) {
@@ -170,6 +181,7 @@ function pcResultHtml(d) {
   const winRow = (w) => `<li class="pc-reason">${uiTag('Cửa sổ khác')}<span>${esc(w.title)}<span class="muted-sub">${esc(uiDateTime(w.startsAt, 'short'))} → ${esc(uiDateTime(w.endsAt, 'short'))}</span></span></li>`;
   const calm = (r) => r.level === 'ok' || r.level === 'info', attn = d.reasons.filter(r => !calm(r)), rest = d.reasons.filter(calm);
   const reasons = (xs) => `<ul class="pc-reasons">${xs.map(uiReasonItem).join('')}</ul>`;
+  const checked = [!d.events.length && 'không có sự cố hoặc sự kiện đang mở', !d.windows.length && 'không có cửa sổ bảo trì trùng giờ', !d.recipients.length && !d.noRecipient.vms && !d.noRecipient.systems && 'không có owner cần báo'].filter(Boolean);
   return `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Lý do</div>
       ${attn.length ? reasons(attn) : '<p class="muted-sub">Không có lưu ý nào.</p>'}${rest.length ? `<details class="rpt-opts"><summary>Đã kiểm, không đáng ngại (${uiNumber(rest.length)})</summary>${reasons(rest)}</details>` : ''}</section>
     <p class="muted-sub">Số liệu tính đến ${d.dataAt ? esc(uiDateTime(d.dataAt, 'short')) : 'chưa rõ'}. ${esc(d.ownerScopeNote)} ${esc(d.limitNote)}</p>
@@ -178,13 +190,20 @@ function pcResultHtml(d) {
     ${pcListHtml('Sự cố và sự kiện đang mở', [...d.events].sort((a, b) => uiLevelCmp(a.level, b.level)), evRow)}
     ${pcListHtml('Cửa sổ bảo trì trùng khung giờ', d.windows, winRow)}
     ${pcRecipientsHtml(d)}
-    ${pcWindowHtml(d)}`;
+    ${checked.length ? `<p class="muted-sub">Đã kiểm: ${checked.join('; ')}.</p>` : ''}`;
 }
 
 /* ---- events: one delegated handler (bound once) ---- */
 document.addEventListener('click', async (e) => {
   const mount = $('#prechangeMount');
   if (!mount || !mount.contains(e.target)) return;
+  const hit = e.target.closest('[data-pc-hit]');
+  if (hit) {
+    pcSetTarget(pcState.options.find(o => o.id === hit.dataset.pcHit));
+    $('#pcHits').innerHTML = '';
+    mount.querySelector('[data-pc-run]').click();
+    return;
+  }
   if (e.target.closest('[data-pc-run]')) {
     const bar = mount.querySelector('.pc-bar');
     pcResolveTarget();
@@ -214,7 +233,7 @@ document.addEventListener('click', async (e) => {
     const d = pcState.data;
     try { await uiRequire('sla'); } catch (err) { uiAlert(err.message); return; }      // mwSlaMonths lives in the lazily loaded sla.js
     const months = mwSlaMonths([[d.from, d.to]]);
-    const title = await uiPrompt(`Cảnh báo của ${uiNumber(d.muteCount.hosts)} host / ${uiNumber(d.muteCount.vms)} VM sẽ được giữ im trong khung giờ này. ${months.length ? ` Khung giờ đã bắt đầu: SLA tháng ${months.join(', ')} sẽ tính lại.` : ''} Tên cửa sổ bảo trì:`, `Bảo trì ${d.target.name}`, { title: 'Mở cửa sổ bảo trì' });
+    const title = await uiPrompt(`${d.verdict.code === 'stop' ? 'Kết luận kiểm tra là Không nên làm. ' : ''}Cảnh báo của ${uiNumber(d.muteCount.hosts)} host / ${uiNumber(d.muteCount.vms)} VM sẽ được giữ im trong khung giờ này. ${months.length ? ` Khung giờ đã bắt đầu: SLA tháng ${months.join(', ')} sẽ tính lại.` : ''} Tên cửa sổ bảo trì:`, `Bảo trì ${d.target.name}`, { title: 'Mở cửa sổ bảo trì' });
     if (!title) return;
     try {
       const made = await api.sla.createWindow({ body: { title, scope: 'ci', scopeId: d.target.ciId, startsAt: d.from, endsAt: d.to, note: 'Tạo từ Kiểm tra trước thay đổi' } });

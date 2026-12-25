@@ -394,6 +394,15 @@ async function qtOpen(code) {
 
 function qtLocked() { const d = qtState.current; return !d || d.status === 'selected' || d.status === 'closed'; }
 
+/* The one next step of a package, as a jump to the tab that does it ('' on that tab: the tab has its own button). */
+function qtPrimary(d) {
+  const verified = d.quotations.filter(q => q.state === 'verified').length;
+  const [tab, label] = d.status === 'selected' ? ['decide', 'Bước tiếp: tờ trình, Capex, hợp đồng'] : qtLocked() ? ['', '']
+    : !d.quotations.length ? ['quotes', 'Bước tiếp: tải báo giá lên'] : verified < Math.min(d.minQuotes, d.quotations.length) ? ['quotes', 'Bước tiếp: kiểm tra báo giá']
+    : ['decide', 'Bước tiếp: chọn nhà cung cấp'];
+  return tab && tab !== qtState.tab && spCan('editor') ? `<button class="btn btn-primary btn-sm" type="button" data-qt-tab="${tab}">${label}</button>` : '';
+}
+
 function qtRenderDetail() {
   qtDirty = false;
   const d = qtState.current;
@@ -401,16 +410,14 @@ function qtRenderDetail() {
   const body = { quotes: qtTabQuotes, compare: qtTabCompare, eval: qtTabEval, decide: qtTabDecide }[qtState.tab] || qtTabQuotes;
   $('#spendMount').innerHTML = `
     <section class="panel">
-      <div class="panel-head">
-        <div><button class="btn btn-ghost btn-sm" type="button" data-qt-back><i data-lucide="arrow-left"></i>Danh sách gói</button>
-          <div class="panel-title" role="heading" aria-level="2">${esc(d.code)} — ${esc(d.title)}</div>
-          <p class="panel-sub">${esc(d.workstreamLabel)} · dự toán ${spMoney(d.estimateAmount)}${d.capex ? ` · Capex ${esc(d.capex.code)}` : ''}${d.opexCode ? ` · Opex <button class="btn btn-ghost btn-sm sp-link" type="button" data-sp-ref="${esc(d.opexCode)}">${esc(d.opexCode)}</button>` : ''}${d.renovation ? ` · cải tạo ${esc(d.renovation.floor)} (${esc(d.renovation.code)})` : ''} · ${uiTag((QT_STATUS[d.status] || ['', d.statusLabel])[1])}</p>${spCapexAssetsLine(d.capexAssets)}</div>
-        <div class="panel-toolbar">
-          ${spCan('editor') && !qtLocked() ? '<button class="btn btn-ghost btn-sm" type="button" data-qt-act="edit"><i data-lucide="pencil"></i>Sửa gói</button>' : ''}
-          ${spCan('editor') ? '<button class="btn btn-ghost btn-sm" type="button" data-qt-act="clone"><i data-lucide="copy"></i>Nhân bản</button>' : ''}
-          ${spCan('admin') && !qtLocked() ? '<button class="btn btn-ghost btn-sm" type="button" data-qt-act="delete"><i data-lucide="trash-2"></i>Xoá</button>' : ''}
-        </div>
-      </div>
+      ${spPageHead({
+        back: '<button class="btn btn-ghost btn-sm" type="button" data-qt-back><i data-lucide="arrow-left"></i>Danh sách gói</button>',
+        title: `${esc(d.code)} — ${esc(d.title)}`,
+        sub: `${esc(d.workstreamLabel)} · dự toán ${spMoney(d.estimateAmount)}${d.capex ? ` · Capex ${esc(d.capex.code)}` : ''}${d.opexCode ? ` · Opex <button class="btn btn-ghost btn-sm sp-link" type="button" data-sp-ref="${esc(d.opexCode)}">${esc(d.opexCode)}</button>` : ''}${d.renovation ? ` · cải tạo ${esc(d.renovation.floor)} (${esc(d.renovation.code)})` : ''} · ${uiTag((QT_STATUS[d.status] || ['', d.statusLabel])[1])}`,
+        primary: qtPrimary(d),
+        more: [spCan('editor') && !qtLocked() && { attr: 'data-qt-act="edit"', label: 'Sửa gói' }, spCan('editor') && { attr: 'data-qt-act="clone"', label: 'Nhân bản' },
+          spCan('admin') && !qtLocked() && { attr: 'data-qt-act="delete"', label: 'Xoá', danger: true }] })}
+      ${spCapexAssetsLine(d.capexAssets)}
       ${d.warnings.map(w => `<p class="criteria-status">${esc(w)}</p>`).join('')}
       <div class="sim-tabbar" role="tablist">${tabs.map(([k, t]) => `<button class="sim-tab${qtState.tab === k ? ' active' : ''}" type="button" role="tab" aria-selected="${qtState.tab === k}" data-qt-tab="${k}">${esc(t)}</button>`).join('')}</div>
       <div id="qtTabBody">${body(d)}</div>
@@ -509,7 +516,7 @@ function qtTabEval(d) {
       <label class="field"><span>Người thực hiện đánh giá</span><input name="evaluator" maxlength="128" value="${esc(ev.evaluator || '')}"${ro}></label>
       <label class="field"><span>Trưởng Bộ phận phê duyệt</span><input name="approver" maxlength="128" value="${esc(ev.approver || '')}"${ro}></label>
     </div></form>
-    <div class="table-scroll"><table class="data-table table-stack qt-eval tbl-inputs" style="--tbl-first:280px;--tbl-col:112px;--tbl-n:${cols.length + 1};--tbl-act:${ro ? 0 : 48}px">
+    <div class="table-scroll" id="qtGrid"><table class="data-table table-stack qt-eval tbl-inputs" style="--tbl-first:280px;--tbl-col:112px;--tbl-n:${cols.length + 1};--tbl-act:${ro ? 0 : 48}px">
       <colgroup><col><col class="c-num">${cols.map(() => '<col class="c-num">').join('')}${ro ? '' : '<col class="c-act">'}</colgroup>
       <thead><tr><th>Tiêu chí đánh giá</th><th class="num">Tỷ trọng (%)</th>${cols.map(x => `<th class="num" title="${esc(x.label)}">${esc(x.label)}</th>`).join('')}${ro ? '' : '<th></th>'}</tr></thead>
       <tbody id="qtCrit">${sec('A', 'A. Khung đánh giá tiêu chuẩn — 70\u00a0%')}${crit('A')}${sec('B', 'B. Khung đánh giá mở rộng — 30\u00a0% (2–4 tiêu chí)')}${crit('B')}</tbody>
@@ -658,7 +665,7 @@ async function qtAction(act, qid, btn) {
   }
   if (act === 'crit-del') { btn.closest('tr').remove(); qtDirty = true; return; }
   if (act === 'eval-suggest') return qtEvalApplySuggestion(d);
-  if (act === 'eval-save') return run(() => api.spendQuotes.saveEvaluation(code, { body: qtReadEval() }), 'Đã lưu đánh giá.');
+  if (act === 'eval-save') return uiFormValid($('#qtGrid')) && run(() => api.spendQuotes.saveEvaluation(code, { body: qtReadEval() }), 'Đã lưu đánh giá.');
   if (act === 'select') {
     const pick = $('input[name="qtPick"]:checked');
     if (!pick) { qtMsg('Chọn một báo giá đã kiểm tra.'); return; }

@@ -32,15 +32,30 @@ function inCluster(r, name, vc = appState.whatif.vc || '') {
   return r.cluster === name && (r.vcenterKey || '') === vc;
 }
 
+/* A model remembers the rows it was built from, so the N+1 check of a result can rerun it without one host. */
+const wiInputs = new WeakMap();
+function wiModel(hosts, vms) {
+  const m = buildCapacityModel(hosts, vms);
+  wiInputs.set(m, { hosts, vms });
+  return m;
+}
+
 function baseModelForCluster(clusterName) {
-  return buildCapacityModel(appState.hosts.filter(h => inCluster(h, clusterName)), appState.vms.filter(v => inCluster(v, clusterName)));
+  return wiModel(appState.hosts.filter(h => inCluster(h, clusterName)), appState.vms.filter(v => inCluster(v, clusterName)));
+}
+
+/* Lose the biggest host (core.js haHeadroomOf, same rule as capacity.evaluate_ha_headroom); one host left = not protected. */
+function wiN1(model) {
+  const { hosts, vms } = wiInputs.get(model);
+  const h = haHeadroomOf(hosts, vms);
+  return h.eligible ? { cpuPct: h.cpuPctAfter, ramPct: h.ramPctAfter, ok: h.survives, host: h.largestHost } : { cpuPct: NaN, ramPct: NaN, ok: false, host: null };
 }
 
 function modelWithOverrides(clusterName, overrides) {
   const vcenterKey = appState.whatif.vc || '';
   const stamp = (rows) => rows && rows.map(r => ({ vcenterKey, ...r }));      // simulated rows belong to the chosen vCenter
   const eff = getEffectiveData({ ...overrides, addHosts: stamp(overrides.addHosts), addVms: stamp(overrides.addVms) });
-  return buildCapacityModel(eff.hosts.filter(h => inCluster(h, clusterName)), eff.vms.filter(v => inCluster(v, clusterName)));
+  return wiModel(eff.hosts.filter(h => inCluster(h, clusterName)), eff.vms.filter(v => inCluster(v, clusterName)));
 }
 
 function deltaBadge(before, after, higherIsWorse = true) {
@@ -68,16 +83,17 @@ function renderSingleBlock(label, value, unit) {
     </div>`;
 }
 
-function buildInsight(clusterName, before, after) {
+function buildInsight(clusterName, before, after, n1) {
   // CPU%/RAM% đã tính theo overcommit ratio / ngưỡng overcommit nên dùng ngưỡng cố định 80%/100%.
   const worstAfter = cpuRamStatus(after.cpuPct, after.ramPct), was = cpuRamStatus(before.cpuPct, before.ramPct);
   const better = was.cls !== worstAfter.cls && uiWorst(was.cls, worstAfter.cls) === was.cls;
   let msg = `Cluster ${clusterName}: `;
+  if (n1 && !n1.ok) return msg + (n1.host ? `không chịu được mất 1 host (mất ${n1.host}: RAM ${fmtPct(n1.ramPct)}, CPU ${fmtPct(n1.cpuPct)} ngưỡng). Cần thêm host trước khi triển khai.` : 'chỉ có 1 host, mất host này là mất toàn bộ. Cần thêm host trước khi triển khai.');
   if (better) msg += `sau thay đổi từ ${uiLevelWord(was.cls)} về ${uiLevelWord(worstAfter.cls)}${worstAfter.cls === 'ok' ? ', còn dư năng lực.' : '; vẫn cần theo dõi tiếp.'}`;
   else if (worstAfter.cls === 'crit') msg += 'sau thay đổi sẽ VƯỢT NGƯỠNG năng lực — cần bổ sung tài nguyên trước khi triển khai.';
   else if (worstAfter.cls === 'bad') msg += 'sau thay đổi bước vào vùng CẢNH BÁO — nên có kế hoạch mở rộng trong ngắn hạn.';
   else if (worstAfter.cls === 'warn') msg += 'sau thay đổi ở mức THEO DÕI (từ 80 % ngưỡng), cần giám sát sát.';
-  else msg += 'sau thay đổi vẫn AN TOÀN với số host đang tính; để biết khi mất thêm một host, chạy kịch bản “Mất 1 host”.';
+  else msg += n1 ? 'sau thay đổi vẫn AN TOÀN, kể cả khi mất 1 host.' : 'sau thay đổi vẫn AN TOÀN với số host đang tính.';
   if (after.cpuPct - before.cpuPct > 15) msg += ' CPU tăng đáng kể, là yếu tố cần ưu tiên theo dõi.';
   if (after.ramPct - before.ramPct > 15) msg += ' RAM tăng đáng kể, là yếu tố cần ưu tiên theo dõi.';
   return msg;
@@ -102,18 +118,25 @@ function showSimResult(html, read, action = 'Chạy mô phỏng') {
   area.classList.remove('plan-stale');
   area.innerHTML = html;
   area.classList.remove('hidden');
-  area.scrollIntoView({ block: 'nearest' });
+  area.setAttribute('aria-live', 'polite');
   refreshIcons();
+  uiFocusDetail(area.querySelector('.verdict h2') || area);
+  area.scrollIntoView({ block: 'nearest' });
 }
 
-function renderSimResult(clusterName, before, after, extraRows, title, template) {
+function renderSimResult(clusterName, before, after, extraRows, title, template, lossScenario) {
   if (clusterName === appState.whatif.cluster) {      // show "name · vCenter" when the name repeats
     const g = buildClusterGroups(), i = g.findIndex(x => inCluster({ cluster: x.name, vcenterKey: x.vcenterKey }, clusterName));
     if (i >= 0) clusterName = clusterLabels(g)[i];
   }
+  // the "lose 1 host" template already shows that loss: no second one on top
+  const n1a = lossScenario ? null : wiN1(after), n1b = n1a && wiN1(before);
+  const now = cpuRamStatus(after.cpuPct, after.ramPct).cls;
+  const n1Row = (n) => n ? `<div class="metric-row"><span>Khi mất 1 host (N+1)</span><span>${uiN1Pill(n)}</span></div>
+        <div class="metric-row"><span>CPU / RAM khi đó</span><span class="mono">${fmtPct(n.cpuPct)} / ${fmtPct(n.ramPct)}</span></div>` : '';
   const html = `
     <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">${esc(title)}</div><p class="panel-sub">So sánh trước và sau thay đổi của cluster ${esc(clusterName)}.</p></div></div>
-    ${uiVerdict(cpuRamStatus(after.cpuPct, after.ramPct).cls, 'Sau thay đổi', buildInsight(clusterName, before, after), [], 'Kết luận mô phỏng')}
+    ${uiVerdict(n1a && !n1a.ok ? uiWorst(now, uiN1Status(n1a).cls) : now, 'Sau thay đổi', buildInsight(clusterName, before, after, n1a), [], 'Kết luận mô phỏng')}
     <div class="compare-grid">
       <div class="compare-col">
         <h5>Trước</h5>
@@ -122,6 +145,7 @@ function renderSimResult(clusterName, before, after, extraRows, title, template)
         ${appState.policy.includeStorage ? renderSingleBlock('Storage %', before.storagePct, '%') : ''}
         ${renderSingleBlock('CPU overcommit', before.cpuOvercommit, 'x')}
         ${renderSingleBlock('RAM overcommit', before.ramOvercommit, 'x')}
+        ${n1Row(n1b)}
       </div>
       <div class="compare-arrow">→</div>
       <div class="compare-col">
@@ -131,6 +155,7 @@ function renderSimResult(clusterName, before, after, extraRows, title, template)
         ${appState.policy.includeStorage ? renderCompareBlock('Storage %', before.storagePct, after.storagePct, '%') : ''}
         ${renderCompareBlock('CPU overcommit', before.cpuOvercommit, after.cpuOvercommit, 'x')}
         ${renderCompareBlock('RAM overcommit', before.ramOvercommit, after.ramOvercommit, 'x')}
+        ${n1Row(n1a)}
       </div>
     </div>
     ${extraRows || ''}
@@ -345,15 +370,8 @@ function buildUpgradeExtra(cluster, hosts, upgradeHosts, addHosts) {
   const avgRam = hosts.length ? hosts.reduce((a, h) => a + h.ramGB, 0) / hosts.length : 0;
   const eqCpu = avgCores > 0 ? dCores / avgCores : 0, eqRam = avgRam > 0 ? dRam / avgRam : 0;
 
-  // N+1 after the change (new hosts included): CPU against losing the host with most cores, RAM against losing the one
-  // with most RAM — the same rule as capacity.evaluate_ha_headroom / planning.
-  const upgraded = hosts.map(h => byName.has(h.host) ? { ...h, ...byName.get(h.host) } : h).concat(addHosts);
-  const bigCpu = [...upgraded].sort((a, b) => b.cores - a.cores || b.ramGB - a.ramGB)[0];
-  const bigRam = [...upgraded].sort((a, b) => b.ramGB - a.ramGB || b.cores - a.cores)[0];
-  const lose = (h) => modelWithOverrides(cluster, { upgradeHosts, addHosts, removeHostNames: h ? [h.host] : [] });
-  const n1 = { cpuPct: lose(bigCpu).cpuPct, ramPct: (bigRam === bigCpu ? lose(bigCpu) : lose(bigRam)).ramPct };
-  const biggest = bigCpu === bigRam || !(n1.ramPct > n1.cpuPct) ? bigCpu : bigRam;
-  const n1Ok = upgraded.length >= 2 && isFinite(n1.cpuPct) && isFinite(n1.ramPct) && n1.cpuPct <= 100 && n1.ramPct <= 100;
+  // N+1 after the change (new hosts included)
+  const n1 = wiN1(modelWithOverrides(cluster, { upgradeHosts, addHosts }));
   const addCores = addHosts.reduce((a, h) => a + h.cores, 0), addRam = addHosts.reduce((a, h) => a + h.ramGB, 0);
   const addRows = addHosts.map(h => `<tr><td><strong>${esc(h.host)}</strong> ${uiTag('mới')}</td>
       <td class="mono">— → <strong>${fmtInt(h.cores)}</strong></td><td class="mono">— → <strong>${fmtNum(h.ramGB, 0)}</strong> GB</td>
@@ -381,7 +399,7 @@ function buildUpgradeExtra(cluster, hosts, upgradeHosts, addHosts) {
     </div>
     <p class="panel-sub wi-note">${combinedLine}Nâng cấp <strong>${changed.length}/${hosts.length}</strong> host hiện hữu: <strong>${dCores >= 0 ? '+' : ''}${fmtInt(dCores)} cores</strong>, <strong>${dRam >= 0 ? '+' : ''}${fmtNum(dRam, 0)} GB RAM</strong>
       — tương đương ${fmtNum(eqCpu, 1)} host (CPU) / ${fmtNum(eqRam, 1)} host (RAM) so với host trung bình hiện có (${fmtInt(avgCores)} cores / ${fmtInt(avgRam)} GB).
-      N+1 sau thay đổi (mất ${biggest ? esc(biggest.host) : 'host lớn nhất'}): ${uiN1Pill({ ...n1, ok: n1Ok })}
+      N+1 sau thay đổi (mất ${n1.host ? esc(n1.host) : 'host lớn nhất'}): ${uiN1Pill(n1)}
       (CPU ${fmtPct(n1.cpuPct)} · RAM ${fmtPct(n1.ramPct)}). ${addHosts.length ? 'Host mới làm tăng số host nên cải thiện dự phòng N+1; phần nâng cấp tại chỗ chỉ tăng năng lực.' : 'Lưu ý: nâng cấp tại chỗ không tăng số host nên không cải thiện dự phòng N+1.'} Cần xác nhận slot DIMM / socket CPU còn trống và downtime bảo trì từng host.</p>`;
 }
 
@@ -556,7 +574,7 @@ function runScenarioTemplate(id) {
     const offVms = appState.vms.filter(v => inCluster(v, cluster) && !v.isPoweredOn);
     const eff = getEffectiveData({});
     eff.vms = eff.vms.map(v => (inCluster(v, cluster) && !v.isPoweredOn) ? { ...v, isPoweredOn: true, powerState: 'Powered On' } : v);
-    after = buildCapacityModel(eff.hosts.filter(h => inCluster(h, cluster)), eff.vms.filter(v => inCluster(v, cluster)));
+    after = wiModel(eff.hosts.filter(h => inCluster(h, cluster)), eff.vms.filter(v => inCluster(v, cluster)));
     title = 'Kịch bản: Diễn tập DR (bật toàn bộ VM tắt)';
     extra = `<p class="panel-sub wi-note">Kích hoạt ${offVms.length} VM đang tắt.</p>`;
   } else if (id === 'lostHost') {
@@ -584,8 +602,8 @@ function runScenarioTemplate(id) {
     const eff = getEffectiveData({});
     eff.vms = eff.vms.map(v => (same(v, highest) && moving.has(v.vm)) ? { ...v, cluster: lowest.name, vcenterKey: lowest.vcenterKey } : v);
     const target = inCluster({ cluster: lowest.name, vcenterKey: lowest.vcenterKey }, cluster) ? lowest : highest;   // selected cluster, else the busiest
-    after = buildCapacityModel(eff.hosts.filter(h => same(h, target)), eff.vms.filter(v => same(v, target)));
-    const beforeTarget = buildCapacityModel(appState.hosts.filter(h => same(h, target)), appState.vms.filter(v => same(v, target)));
+    after = wiModel(eff.hosts.filter(h => same(h, target)), eff.vms.filter(v => same(v, target)));
+    const beforeTarget = wiModel(appState.hosts.filter(h => same(h, target)), appState.vms.filter(v => same(v, target)));
     title = `Kịch bản: di chuyển VM ${esc(highest.label)} → ${esc(lowest.label)}`;
     extra = `<p class="panel-sub wi-note">Di chuyển ${moveCount} VM từ cluster tải cao nhất (${esc(highest.label)}) sang cluster tải thấp nhất (${esc(lowest.label)}). Kết quả hiển thị cho cluster ${esc(target.label)}.</p>`;
     const targetCluster = target.label;
@@ -622,7 +640,7 @@ function runScenarioTemplate(id) {
     extra = buildUpgradeExtra(cluster, hosts, upgradeHosts, addHosts);
   }
 
-  renderSimResult(cluster, before, after, extra, title, true);
+  renderSimResult(cluster, before, after, extra, title, true, id === 'lostHost');
 }
 
 function renderScenarioTemplates() {

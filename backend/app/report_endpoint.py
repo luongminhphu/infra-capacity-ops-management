@@ -48,7 +48,8 @@ def render_html(d: Dict[str, Any], username: str) -> str:
         if d["missing"] else f'<div class="small-note">{esc(d["note"])}</div>' if d.get("note") else '<div class="small-note">Mọi VM máy chủ đang chạy đều có agent Sophos.</div>'
     bad = [e for e in d["endpoints"] if e["level"] != "ok"]
     sec2 = _table(["Endpoint", "VM", "Ghép VM", "Trạng thái", "Tamper", "Liên lạc cuối"],
-                  [[esc(e["hostname"] or e["endpointId"]), _vm(e["vm"]), esc(match_text(e["match"])), _pill(e["level"]), "Tắt" if e["tamper"] is False else "Bật",
+                  [[esc(e["hostname"] or e["endpointId"]), _vm(e["vm"]), esc(match_text(e["match"])),
+                    _pill(e["level"]) + (f"<br><span class='small-note'>{esc(e['reason'])}</span>" if e.get("reason") else ""), "Tắt" if e["tamper"] is False else "Bật",
                     esc((e["lastSeenAt"] or "—")[:10])] for e in bad]) if bad else '<div class="small-note">Mọi agent khoẻ.</div>'
     sec3 = _table(["Thời điểm", "Mức", "Máy", "Nội dung"],
                   [[esc((a["at"] or "")[:16].replace("T", " ")), _pill(a["level"]), _vm(a["vm"]) if a["vm"] else esc(a["hostname"] or "—"),
