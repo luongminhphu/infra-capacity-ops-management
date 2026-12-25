@@ -275,6 +275,17 @@ async function renderMaintenanceView() {
 /* The incidents behind a system's downtime, newest first. */
 const slaIncLinks = (ids) => (ids.length ? `<span class="muted-sub">Sự cố ${[...ids].reverse().slice(0, 5).map(i => `<a class="inline-link" href="#/incidents?id=${encodeURIComponent(i)}">#${esc(i)}</a>`).join(' ')}${ids.length > 5 ? ` và ${uiNumber(ids.length - 5)} sự cố khác` : ''}</span>` : '');
 
+/* Minutes a system may be down in the period (same denominator as availability() in events/sla.py): over only when the level says so, both are rounded. */
+function slaBudget(r, d) {
+  const allowed = (Date.parse(d.end) - Date.parse(d.start)) / 60000 * (100 - r.target) / 100;
+  return { allowed, over: r.availability < r.target ? Math.max(0, r.downtimeMinutes - allowed) : 0 };
+}
+function slaDownCell(r, d) {
+  if (d.noRecord) return uiNumber(r.downtimeMinutes);      // nothing recorded: an empty bar would read as proof
+  const b = slaBudget(r, d);
+  return `<div class="meter-cell"><span>${uiNumber(r.downtimeMinutes)} / ${uiNumber(b.allowed, b.allowed < 100 ? 1 : 0)}${b.over ? `<span class="muted-sub">vượt ${uiNumber(b.over, b.over < 100 ? 1 : 0)}</span>` : ''}</span>${uiMeter(r.downtimeMinutes, [b.allowed], Math.max(r.downtimeMinutes, b.allowed))}</div>`;
+}
+
 const slaState = { month: '' };
 async function renderSlaView() {
   const mount = $('#slaMount');
@@ -287,7 +298,7 @@ async function renderSlaView() {
   const short = d.dataDays < d.periodDays, have = `${uiNumber(d.dataDays)}/${uiNumber(d.periodDays)} ngày`;
   const rows = sorted.map(r => `<tr><td><b>${uiSystemLink(r.systemId, r.code)}</b> ${esc(r.name)}${slaIncLinks(r.incidentIds)}</td><td data-label="Mức quan trọng">${esc(r.criticality ? `${r.criticality} — ${SLA_CRIT[r.criticality] || ''}` : '—')}</td>
       <td class="num" data-label="Khả dụng" data-fold-keep>${esc(uiNumber(r.availability, 3))}\u00a0%</td><td class="num" data-label="Mục tiêu">${esc(uiNumber(r.target, 2))}\u00a0%</td><td data-label="Trạng thái" data-fold-keep>${uiLevelPill(r.level)}</td><td class="num" data-label="Có dữ liệu">${esc(have)}</td>
-      <td class="num" data-label="Gián đoạn (phút)">${esc(uiNumber(r.downtimeMinutes))}</td><td class="num" data-label="Bảo trì (phút)">${esc(uiNumber(r.maintenanceMinutes))}</td></tr>`).join('');
+      <td class="num" data-label="Gián đoạn / cho phép (phút)" data-fold-keep>${slaDownCell(r, d)}</td><td class="num" data-label="Bảo trì (phút)">${esc(uiNumber(r.maintenanceMinutes))}</td></tr>`).join('');
   const now = new Date(Date.now() + 7 * 3600e3);
   const months = Array.from({ length: 12 }, (_, i) => { const t = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1)); return t.toISOString().slice(0, 7); });
   const breach = d.summary.breach, loose = (slaState.month || months[0]) === months[0] ? d.summary.outside : 0;      // "open now" says nothing about a past month
@@ -297,11 +308,11 @@ async function renderSlaView() {
     d.noRecord && !d.noData ? ['ICO chưa ghi nhận sự kiện nào: 100\u00a0% là chưa có dữ liệu gián đoạn, chưa phải bằng chứng'] : d.recordedFrom ? [`ICO ghi nhận sự kiện đầu tiên ngày ${uiDateTime(d.recordedFrom, 'short')}; phần tháng trước đó tính là không gián đoạn vì chưa có dữ liệu`] : [], 'Kết luận SLA',
     loose ? `<a class="inline-link" href="#/incidents?level=crit">Xem mọi sự cố VƯỢT NGƯỠNG đang mở</a>${navItemVisible('systems-unowned') ? ` · ${navLink('systems-unowned', 'inline-link', 'Gán hệ thống')}` : ''}` : '');
   mount.innerHTML = `${d.ownerScope ? uiNote(d.ownerScope) : ''}${verdict}
-    <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">SLA hệ thống — tháng ${esc(d.month)} ${uiInfo(`Gián đoạn = sự cố VƯỢT NGƯỠNG trên VM của hệ thống hoặc host / máy chủ / datastore bên dưới, trừ cửa sổ bảo trì. Sự cố mức thấp hơn không trừ, nên một hệ thống có thể còn 100 % dù có sự cố khác. Mục tiêu theo mức quan trọng: ${Object.entries(d.targets).map(([k, v]) => `mức ${k} ${uiNumber(v, 2)}\u00a0%`).join(' · ')}.`, 'Cách tính SLA')}</div></div>
+    <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">SLA hệ thống — tháng ${esc(d.month)} ${uiInfo(`Gián đoạn = sự cố VƯỢT NGƯỠNG trên VM của hệ thống hoặc host / máy chủ / datastore bên dưới, trừ cửa sổ bảo trì. Phút cho phép = độ dài tháng (tháng này tính đến hiện tại) × (100 % − mục tiêu). Sự cố mức thấp hơn không trừ, nên một hệ thống có thể còn 100 % dù có sự cố khác. Mục tiêu theo mức quan trọng: ${Object.entries(d.targets).map(([k, v]) => `mức ${k} ${uiNumber(v, 2)}\u00a0%`).join(' · ')}.`, 'Cách tính SLA')}</div></div>
       <div class="panel-toolbar"><select data-commit id="slaMonth" aria-label="Tháng">${(slaState.month && !months.includes(slaState.month) ? [slaState.month, ...months] : months).map(m => `<option value="${m}"${m === (slaState.month || months[0]) ? ' selected' : ''}>${m.slice(5)}/${m.slice(0, 4)}</option>`).join('')}</select>
         ${uiXlsxButton('data-sla-xlsx', d.items.length)}</div></div>
       <div class="table-scroll" role="region" tabindex="0" aria-label="SLA hệ thống"><table class="data-table table-stack" data-fold="1" id="slaTable">
-        <thead><tr><th data-key="name">Hệ thống</th><th data-key="criticality">Mức quan trọng</th><th class="num" data-key="availability">Khả dụng</th><th class="num" data-key="target">Mục tiêu</th><th>Trạng thái</th><th class="num">Có dữ liệu</th><th class="num" data-key="downtimeMinutes">Gián đoạn (phút)</th><th class="num" data-key="maintenanceMinutes">Bảo trì (phút)</th></tr></thead>
+        <thead><tr><th data-key="name">Hệ thống</th><th data-key="criticality">Mức quan trọng</th><th class="num" data-key="availability">Khả dụng</th><th class="num" data-key="target">Mục tiêu</th><th>Trạng thái</th><th class="num">Có dữ liệu</th><th class="num" data-key="downtimeMinutes">Gián đoạn / cho phép (phút)</th><th class="num" data-key="maintenanceMinutes">Bảo trì (phút)</th></tr></thead>
         <tbody>${rows || uiEmptyRow(8, d.noData ? 'Chưa có dữ liệu của tháng này.' : 'Chưa có hệ thống nào.')}</tbody></table></div></section>`;
   refreshIcons();
   bindSortableHeaders('slaTable', 'sla', renderSlaView);
@@ -335,6 +346,14 @@ const KPI_INFO = { backupCoveragePct: 'VM đang bật có ít nhất một clien
   xcheckOpen: 'Phát hiện đối soát chưa đóng, không tính mức thông tin.', incidentsOpen: 'Sự cố chưa đóng, gồm cả sự cố đã có người nhận.',
   reclaimSaving: 'Tiền một tháng có thể bớt nếu làm hết đề xuất dọn rác. Trống khi chưa khai đơn giá showback.' };
 
+/* What a tile draws of one figure (pure): the 12 months with an unrecorded head left out (zeroUnknown: 0 before the first incident is "not recorded"), and
+   their lowest / highest; null under 2 recorded months. */
+function kpiLine(vals, zeroUnknown) {
+  const first = zeroUnknown ? vals.findIndex(Boolean) : 0;
+  const shown = vals.map((v, i) => (v == null || first < 0 || i < first ? null : v)), xs = shown.filter(v => v != null);
+  return xs.length < 2 ? null : { shown, lo: Math.min(...xs), hi: Math.max(...xs) };
+}
+
 async function renderKpiView() {
   const mount = $('#kpiMount');
   if (!mount) return;
@@ -358,6 +377,7 @@ async function renderKpiView() {
     { label: 'Thời gian nhận việc (phút)', page: 'incidents', info: 'MTTA: trung bình từ lúc sự cố mở đến lúc có người nhận.', unit: '', vals: d.mttaMin, now: d.mttaMin[d.mttaMin.length - 1], better: false },
     { label: 'Thời gian xử lý (phút)', page: 'incidents', info: 'MTTR: trung bình từ lúc sự cố mở đến lúc đóng.', unit: '', vals: d.mttrMin, now: d.mttrMin[d.mttrMin.length - 1], better: false },
   ];
+  rows.forEach(r => { r.line = kpiLine(r.vals, r.zeroUnknown); });
   rows.forEach(r => { r.at ??= r.now == null ? '' : `tháng ${mlabel(d.months[d.months.length - 1])}, tính lúc mở trang`; });
   const have = Math.max(0, ...Object.values(d.series).map(v => v.filter(x => x != null).length));    // months with a recorded KPI (SLA / incident rows are rebuilt from the incident store)
   const name = (r) => `${r.page && navItemVisible(r.page) ? navLink(r.page, 'link-btn kpi-name', r.label) : esc(r.label)}${r.info ? uiInfo(r.info, r.label) : ''}`;
@@ -389,12 +409,19 @@ async function renderKpiView() {
   const table = (rows) => have <= 1 ? `<table class="data-table kpi-now" data-ui-sort><thead><tr><th>Chỉ số</th><th class="num">Hiện tại</th></tr></thead>
       <tbody>${rows.map(r => `<tr><td>${name(r)}${worseTag(r)}</td><td class="num"${num(r.now)}>${now(r)}</td></tr>`).join('')}</tbody></table>` : `<div class="table-scroll" role="region" tabindex="0" aria-label="KPI 12 tháng"><table class="data-table kpi-table kpi-now" data-ui-sort>
       <thead><tr><th>Chỉ số</th><th class="num">Hiện tại</th><th class="kpi-m" data-nosort>Xu hướng</th>${d.months.map(m => `<th class="num kpi-m">${esc(mlabel(m))}</th>`).join('')}</tr></thead>
-      <tbody>${rows.map(r => `<tr><td>${name(r)}${worseTag(r)}</td><td class="num"${num(r.now)}>${now(r)}</td><td class="kpi-m">${uiSpark(r.vals, { label: r.label, unit: r.unit })} ${trend(r.vals, r.better)}</td>
+      <tbody>${rows.map(r => `<tr><td>${name(r)}${worseTag(r)}</td><td class="num"${num(r.now)}>${now(r)}</td><td class="kpi-m">${uiSpark(r.line?.shown, { label: r.label, unit: r.unit })} ${r.line ? trend(r.line.shown, r.better) : ''}</td>
         ${r.vals.map(v => `<td class="num kpi-m"${num(v)}>${esc(kpiFmt(v, r.unit))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  const tile = (r) => {
+    const l = r.line;
+    return `<li class="kpi-tile"><div class="kpi-tile-h">${name(r)}${worseTag(r)}</div><div class="kpi-tile-v">${now(r)}</div>
+      ${l ? `${uiSpark(l.shown, { label: r.label, unit: r.unit, w: 240, h: 48 })}<span class="muted-sub">${l.lo === l.hi ? `không đổi ${esc(kpiFmt(l.lo, r.unit))}` : `thấp nhất ${esc(kpiFmt(l.lo, r.unit))} · cao nhất ${esc(kpiFmt(l.hi, r.unit))}`}</span>`
+        : '<span class="muted-sub">Chưa đủ 2 tháng có số để vẽ.</span>'}</li>`;
+  };
   const body = ['Tỷ lệ', 'Số lượng', 'Tiền', 'Thời gian'].map(u => [u, rows.filter(r => unitOf(r) === u)]).filter(([, list]) => list.length)
-    .map(([u, list]) => `<h3 class="sp-h">${u}</h3>${table(list)}`).join('');
+    .map(([u, list]) => `<h3 class="sp-h">${u}</h3>${have <= 1 ? table(list)
+      : `<ul class="kpi-tiles">${list.map(tile).join('')}</ul><details class="chart-table"><summary>Xem bảng<span class="sr-only"> ${u}</span></summary>${table(list)}</details>`}`).join('');
   mount.innerHTML = `${verdict}<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">KPI hạ tầng 12 tháng</div>
-      ${have <= 1 ? `<p class="panel-sub">Xu hướng cần ít nhất 2 tháng số ghi mỗi ngày; hiện có ${have}.</p>` : ''}</div></div>
+      ${have <= 1 ? `<p class="panel-sub">Xu hướng cần ít nhất 2 tháng số ghi mỗi ngày; hiện có ${have}.</p>` : `<p class="panel-sub">Đường: ${esc(mlabel(d.months[0]))} đến ${esc(mlabel(d.months[d.months.length - 1]))}. Trục của mỗi ô tự co theo số của ô đó.</p>`}</div></div>
     ${body}
     <p class="muted-sub">Tỷ lệ là số của chính tính năng đó, ghi mỗi ngày một lần từ khi bật; MTTA / MTTR / SLA tính lại từ kho sự cố (giữ 13 tháng).</p></section>`;
 }

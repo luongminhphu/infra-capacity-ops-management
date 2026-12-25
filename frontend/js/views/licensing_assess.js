@@ -29,27 +29,33 @@ function licGapHtml(o, demandMax, short, shortMax, entitled) {
   return `${uiLevelPill('ok')} <span>${spare > 0 ? `Dư ${szNum(spare)}` : 'Đủ'}</span>`;
 }
 
+/* Owned (bar) against needed (tick; two ticks when VMs of unknown OS make it a range). Nothing drawn without a declared figure or a need. */
+function licMeter(o, have, need, needMax) {
+  const top = Math.max(have || 0, needMax ?? need ?? 0);
+  return licNoEnt(o) || !top ? '' : uiMeter(have || 0, needMax != null && needMax !== need ? [need, needMax] : [need], top);
+}
+
 function licProductTable(a, st) {
   const ws = a.windowsServer, vm = a.vmware;
   const have = (o, units, none) => none && !(units > 0) ? 'Chưa có (đã xác nhận)' : licNoEnt(o) ? LIC_NOT_DECLARED : szNum(units);
   const rows = [
     ['VMware per-core', 'Core cần license = tổng theo host của max(core vật lý, số core tối thiểu mỗi CPU × socket) theo quy tắc đang áp dụng.',
-      `${szNum(vm.demandCores)} core`, have(vm, vm.entitledCores, vm.declaredNone), licGapHtml(vm, vm.demandCores, vm.shortfallCores, vm.shortfallCores, vm.entitledCores)],
+      `${szNum(vm.demandCores)} core`, have(vm, vm.entitledCores, vm.declaredNone), licGapHtml(vm, vm.demandCores, vm.shortfallCores, vm.shortfallCores, vm.entitledCores), licMeter(vm, vm.entitledCores, vm.demandCores)],
     ...[['Standard', ws.standard, 'Mỗi host: core tính license × số bộ license; mỗi bộ cho một số VM Windows Server (mặc định 2). Hai số khi có VM chưa rõ HĐH: chưa tính và tính cả chúng.'],
       ['Datacenter', ws.datacenter, 'Mỗi host chỉ cần đủ core tính license một lần, không giới hạn số VM Windows Server trên host.']].map(([n, o, tip]) => [`Windows Server ${n}`, tip,
-      `${licRange(o.demandCores, o.demandCoresMax)} core`, have(o, o.entitledCores, o.entitlement?.declaredNone), licGapHtml(o, o.demandCoresMax ?? o.demandCores, o.shortfallCores, o.shortfallCoresMax, o.entitledCores)]),
+      `${licRange(o.demandCores, o.demandCoresMax)} core`, have(o, o.entitledCores, o.entitlement?.declaredNone), licGapHtml(o, o.demandCoresMax ?? o.demandCores, o.shortfallCores, o.shortfallCoresMax, o.entitledCores), licMeter(o, o.entitledCores, o.demandCores, o.demandCoresMax)]),
     ...(vm.legacy ? [['VMware per-CPU (perpetual)', 'License CPU cũ, chưa quy đổi sang core.', `${szNum(vm.legacy.demandCpuLicenses)} CPU`,
-      have(vm.legacy, vm.legacy.entitled), licGapHtml(vm.legacy, vm.legacy.demandCpuLicenses, vm.legacy.shortfall, vm.legacy.shortfall, vm.legacy.entitled)]] : []),
+      have(vm.legacy, vm.legacy.entitled), licGapHtml(vm.legacy, vm.legacy.demandCpuLicenses, vm.legacy.shortfall, vm.legacy.shortfall, vm.legacy.entitled), licMeter(vm.legacy, vm.legacy.entitled, vm.legacy.demandCpuLicenses)]] : []),
   ];
   const snap = st.viewingSnapshot || !uiCanEdit('license') ? '' : '<button class="btn btn-secondary btn-sm" data-lic-action="snap-save" type="button">Lưu ảnh chụp</button>';
   return `<section class="table-card lic-products">
-    <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Thiếu / dư theo sản phẩm</div></div>
+    <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Thiếu / dư theo sản phẩm</div>${rows.some(r => r[5]) ? '<p class="panel-sub">Thanh: đang có. Vạch đứng: số cần.</p>' : ''}</div>
       <div class="panel-toolbar">${snap}${uiMoreMenu([
         { attr: 'data-lic-action="export-pdf"', label: 'PDF tóm tắt' }, { attr: 'data-lic-action="export-assess"', label: 'Excel' },
       ], 'Xuất đánh giá license', { text: 'Xuất báo cáo', icon: 'download' })}</div></div>
     <div class="table-scroll"><table class="data-table table-stack table-stack-inline lic-table">
       <thead><tr><th>Sản phẩm</th><th class="num">Cần</th><th class="num">Đang có</th><th>Thiếu / dư</th></tr></thead>
-      <tbody>${rows.map(([n, tip, need, has, gap]) => `<tr><td><b>${n}</b> ${uiInfo(tip)}</td><td class="num" data-label="Cần">${need}</td><td class="num" data-label="Đang có">${has}</td><td data-label="Thiếu / dư"><span>${gap}</span></td></tr>`).join('')}</tbody>
+      <tbody>${rows.map(([n, tip, need, has, gap, meter]) => `<tr><td><b>${n}</b> ${uiInfo(tip)}</td><td class="num" data-label="Cần">${need}</td><td class="num" data-label="Đang có">${has}</td><td data-label="Thiếu / dư"><div class="meter-cell"><span>${gap}</span>${meter}</div></td></tr>`).join('')}</tbody>
     </table></div>
   </section>`;
 }

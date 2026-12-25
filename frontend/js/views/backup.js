@@ -391,9 +391,9 @@ function bkPoolTitle(all, top) {
   return [all.length > blind && `${fmtInt(all.length - blind)} disk pool an toàn`, blind && `${fmtInt(blind)} disk pool chưa có số đo`].filter(Boolean).join(', ');
 }
 function bkPoolCard(s) {
-  const all = s.storage || [], rows = bkPoolRows(all), top = rows[0], at = (v) => Math.max(0, Math.min(100, Number(v) || 0));
+  const all = s.storage || [], rows = bkPoolRows(all), top = rows[0];
   const bar = (p) => `<li><div class="bk-meter-head"><b>${esc(p.name)}</b><span><b class="num">${bkPct(p.usedPct, 0)}</b>${bkHwmPct(p) && ` / ngưỡng${bkHwmPct(p)}`}</span></div>
-      <div class="bar bk-meter" aria-hidden="true"><span style="width:${at(p.usedPct)}%"></span>${p.highWaterPct == null ? '' : `<i style="left:${at(p.highWaterPct)}%"></i>`}</div>
+      ${uiMeter(p.usedPct, [p.highWaterPct])}
       <div class="bk-meter-note">${bkPoolBlind(p) ? '' : uiLevelPill(p.status)}<span class="muted-sub">${esc(p.text)}</span></div></li>`;
   return `<article class="card chart-card">
         <div class="panel-head panel-head-tight"><div><div class="panel-title" role="heading" aria-level="2">${esc(bkPoolTitle(all, top))}</div>

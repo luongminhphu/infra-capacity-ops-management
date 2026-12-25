@@ -264,6 +264,18 @@ function ctnHmDraw(body, d) {
   });
 }
 
+/* One chart of the trend pane (pure). series = {key: [[time, value]]}, keys = the lines of one unit, warn = {key: watch threshold}. Returns the lines with 2+
+   points on one time axis, and flat = [[key, lowest, highest]] when every one of them stays under its threshold and moves by at most a tenth of it (without a
+   threshold: only when all zero), and its latest reading in `now` agrees: averages may hide the peak the level is about; null when no line can be drawn. */
+function ctnTrend(series, keys, warn, now = {}) {
+  const lines = keys.filter(k => (series[k] || []).length > 1);
+  if (!lines.length) return null;
+  const range = lines.map(k => { const v = series[k].map(p => p[1]); return [k, Math.min(...v), Math.max(...v)]; });
+  const flat = range.every(([k, lo, hi]) => (warn[k] ? Math.max(hi, now[k] ?? 0) < warn[k] && hi - lo <= warn[k] / 10 : hi === 0 && !now[k]));
+  const times = [...new Set(lines.flatMap(k => series[k].map(p => p[0])))].sort();
+  return { times, lines: lines.map(k => { const at = new Map(series[k]); return { key: k, data: times.map(t => at.get(t) ?? null) }; }), flat: flat ? range : null };
+}
+
 /* Select a VM / host row (key = kind|vcenter|name): mark it, keep the deep link, load the trend into the pane (phones: a sheet). */
 async function ctnSelect(key, open, focus) {
   ctnState.sel = key;
@@ -302,20 +314,24 @@ async function ctnSelect(key, open, focus) {
   try { h = await api.contention.history({ query: { kind, name, vc, days } }); }
   catch (err) { if (ctnState.sel === key) show(uiError(err.message), 0); return; }
   if (ctnState.sel !== key || ctnState.days !== days) return;      // another row / range was picked meanwhile
-  const keys = Object.keys(h);
-  const n = keys.length ? h[keys[0]].length : 0;
+  const keys = Object.keys(h), n = Math.max(0, ...keys.map(k => h[k].length)), t = ctnState.data.thresholds;
   const label = { readyPct: 'CPU ready (%)', costopPct: 'Co-stop (%)', latencyMs: 'Độ trễ disk (ms)', balloonMB: 'Balloon (MB)' };
-  const groups = [['readyPct', 'costopPct'], ['latencyMs'], ['balloonMB']].map(g => g.filter(k => keys.includes(k))).filter(g => g.length);      // one unit, one axis
+  const warn = { readyPct: t.ready[0], costopPct: t.costop[0], latencyMs: t.latency[0] };
+  const groups = [['readyPct', 'costopPct'], ['latencyMs'], ['balloonMB']].map(g => ctnTrend(h, g, warn, r)).filter(Boolean);      // one unit, one axis
+  const none = keys.filter(k => h[k].length < 2);
+  const canvas = (g, i) => `<div class="infra-chart"><canvas data-ct-chart="${i}" aria-label="Xu hướng ${esc(g.lines.map(l => label[l.key]).join(', '))}"></canvas></div>`;
+  const flatText = (g) => g.flat.map(([k, lo, hi]) => { const a = uiNumber(lo, 2), b = uiNumber(hi, 2); return `${label[k]} ${a === b ? a : `${a}–${b}`}`; }).join(' · ');
   show(n < 2 ? uiNote(`Chưa đủ số đo để vẽ xu hướng: mới có ${n} lần đọc, cần ít nhất 2. Biểu đồ hiện sau lần đồng bộ vCenter kế tiếp.`)
-    : groups.map((g, i) => `<div class="infra-chart"><canvas data-ct-chart="${i}" aria-label="Xu hướng ${esc(g.map(k => label[k]).join(', '))}"></canvas></div>`).join(''), n);
+    : groups.map((g, i) => (g.flat ? `<details class="ct-flat"><summary>Gần như không đổi (trung bình theo mốc): ${esc(flatText(g))}</summary>${canvas(g, i)}</details>` : canvas(g, i))).join('')
+      + (none.length ? `<p class="muted-sub">Chưa đủ số đo: ${esc(none.map(k => label[k]).join(', '))}.</p>` : ''), n);
   refreshIcons();
   if (n < 2) return;
   ctnState.charts.forEach(c => c.destroy());
   const pal = chartPalette();
   ctnState.charts = groups.map((g, gi) => uiChart(box.querySelector(`[data-ct-chart="${gi}"]`), {
     type: 'line',
-    data: { labels: h[keys[0]].map(p => uiDateTime(p[0], 'short')),
-      datasets: g.map((k, i) => ({ label: label[k], data: h[k].map(p => p[1]), borderColor: chartSeriesColor(i), backgroundColor: chartSeriesColor(i), pointRadius: 0, tension: 0.2 })) },
+    data: { labels: g.times.map(x => uiDateTime(x, 'short')),
+      datasets: g.lines.map((l, i) => ({ label: label[l.key], data: l.data, spanGaps: true, borderColor: chartSeriesColor(i), backgroundColor: chartSeriesColor(i), pointRadius: 0, tension: 0.2 })) },
     options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
       scales: { y: { beginAtZero: true, ticks: { color: pal.axis }, grid: { color: pal.grid } }, x: { ticks: { color: pal.axis, maxTicksLimit: 8 }, grid: { display: false } } },
       plugins: { legend: { labels: { color: pal.text } }, tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${uiNumber(c.parsed.y, 2)}` } } } },

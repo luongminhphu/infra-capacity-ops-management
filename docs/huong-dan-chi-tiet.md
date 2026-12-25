@@ -642,7 +642,7 @@ team Infra cần đề xuất số lượng và cấu hình máy chủ vật lý
   - Tham số mới (cột trái, nhóm **Tư vấn & chi phí**): `optimize_for` (`hosts` = ít host nhất, `cost` = TCO
     thấp nhất), `annual_growth_pct`, `horizon_years`, `license_price_per_core`, `license_min_cores_per_socket`.
   Trên web, kết quả có thêm 9 biểu đồ Chart.js (phân bố VM, top nhóm VM, thác nước RAM, số host theo ràng
-  buộc, radar đa tiêu chí, phân bổ năng lực cluster, dự báo theo năm, độ nhạy chọn được, TCO), danh sách rủi ro
+  buộc, điểm đa tiêu chí (thanh ngang, 3 cấu hình đầu; *Xem bảng* có đủ), phân bổ năng lực cluster, dự báo theo năm, độ nhạy chọn được, TCO), danh sách rủi ro
   và lộ trình.
 - **Xuất Excel dạng dashboard** (`POST /api/sizing/export`, `backend/app/excel_sizing.py`): sheet **Dashboard**
   (dải tiêu đề kèm logo, mức sẵn sàng, 6 ô KPI, kết luận chính, 7 biểu đồ Excel gốc — số máy chủ theo phương án,
@@ -1552,7 +1552,7 @@ Thiết kế: `docs/design/ico-correlation.md` (nghiệp vụ) và `docs/design/
 
 ### Hồ sơ hệ thống, cửa sổ bảo trì, SLA, thu hồi tài nguyên, KPI 12 tháng
 
-KPI 12 tháng hiện sparkline từng chỉ số cạnh giá trị hiện tại.
+KPI 12 tháng: mỗi chỉ số một ô có số hiện tại, đường 12 tháng, thấp nhất và cao nhất (trục tự co theo ô); *Xem bảng* có số từng tháng. Mới có một tháng số ghi thì chỉ hiện bảng số hiện tại.
 
 - **Hồ sơ hệ thống** (`owners/profile.py`, `GET /api/systems/{id}/profile`): một chỗ gom mọi thứ về một hệ thống — VM + IP, nơi chạy
   (host → máy chủ vật lý, datastore), trạng thái theo mảng từ các sự kiện đang mở trên VM và hạ tầng bên dưới (capacity, backup, phần
@@ -1576,7 +1576,8 @@ KPI 12 tháng hiện sparkline từng chỉ số cạnh giá trị hiện tại.
     Chuỗi không sửa được: xoá các lần sắp tới rồi tạo lại.
 - **SLA hệ thống** (Sự cố & thay đổi → SLA hệ thống, theo bộ lọc Owner): độ khả dụng mỗi tháng = 1 − thời gian gián đoạn / thời gian
   tháng. Gián đoạn = các sự cố VƯỢT NGƯỠNG trên VM của hệ thống hoặc host / máy chủ / datastore bên dưới (gộp chồng thời gian), trừ cửa
-  sổ bảo trì. Mục tiêu theo mức quan trọng: mức 1 99,9 %, mức 2 99,5 %, mức 3 99 %, mức 4 98 %.
+  sổ bảo trì. Cột *Gián đoạn / cho phép* vẽ phút gián đoạn so với phút cho phép = độ dài tháng (tháng này tính đến hiện tại) × (100 % − mục tiêu).
+  Mục tiêu theo mức quan trọng: mức 1 99,9 %, mức 2 99,5 %, mức 3 99 %, mức 4 98 %.
 - **Dọn rác hệ thống** (Hệ thống & Owner → Dọn rác hệ thống, trước 14/12/2026 tên *Thu hồi tài nguyên*; Excel ở Trung tâm báo cáo): VM tắt lâu và VM không dùng (toàn bộ chi phí
   VM), **vCPU thừa** (từ 24/12/2026, theo CPU đo 30 ngày: vCPU sau = max(⌈vCPU ÷ 2⌉, ⌈vCPU × mức bận ÷ 70 %⌉, ⌈vCPU × đỉnh⌉), làm
   tròn lên số chẵn; mức bận = p90 qua các ngày của khung 30 phút bận nhất mỗi ngày, đỉnh = khung bận nhất cả 30 ngày; chỉ khi VM bật, từ
@@ -1779,6 +1780,8 @@ Chỉ ghép dữ liệu ICO đã có (Khôi phục & DR, Bảo vệ endpoint, Ag
   *Chưa đo được* (nguồn chưa khai, lỗi, dữ liệu cũ, ghép hụt — **không** chia lại, không bao giờ tính là đạt); *Đo được* với tỷ lệ đạt p.
 - **Điểm nhóm** = Σ trọng số × p / Σ trọng số của phần đo được. Nhóm còn thành phần *Chưa đo được*, hoặc phần đo được < 60 % trọng số nhóm,
   thì **không có điểm** và hiện thẻ “Chưa đủ dữ liệu” (trạng thái bình thường, không phải lỗi). Luôn có độ phủ “Đo được N / M” và danh sách thành phần chưa đo được kèm lý do (vd. “Chưa khai báo nguồn Sophos Central”).
+- **Bảng nhiệt hệ thống × thành phần** dưới danh sách: % đạt từng thành phần, ô càng nổi càng thiếu nhiều; *Chưa đo* viền đứt, không tô màu. Hệ thống
+  dưới AN TOÀN đứng trước, rồi hệ thống chưa đo đủ; hệ thống không có VM đang bật không nằm trong bảng.
 - **Mức chung = mức xấu hơn của hai nhóm** (≥ 85 AN TOÀN · ≥ 70 THEO DÕI · ≥ 50 CẢNH BÁO · thấp hơn VƯỢT NGƯỠNG), nên Sophos tốt không bù được cho thiếu backup.
   Hệ thống không có VM đang bật ghi “Không có VM đang bật”, không chấm.
 - **Trang**: dải số liệu, dòng nguồn chưa đo được, bảng mỗi hệ thống (điểm hai nhóm, điểm chung, độ phủ, lý do chính; bấm tiêu đề để sắp xếp). Bấm tên hệ thống → chi tiết `?id=N`:
@@ -2273,7 +2276,8 @@ Trang, PDF, Excel và dòng ngân sách dùng cùng một bộ số (`itsm/annua
 - **Xin → cấp → dùng thật**: VM tạo theo yêu cầu (khớp chắc, G7c). *Cấp* = cấu hình lúc VM xuất hiện; *dùng* = cấu hình × % sử dụng
   trung bình 7 ngày kể từ ngày 90 và ngày 180. Tỷ lệ dùng / xin theo phòng ban tính ở mốc dài nhất đã đo; **hệ số** = tỷ lệ, tối đa 100 %.
 
-**Kế hoạch năm sau** — nhu cầu ròng theo cluster:
+**Kế hoạch năm sau** — nhu cầu ròng theo cluster. Mỗi cluster một dòng: vòng rỗng = hiện tại, chấm đặc = sau 12 tháng, theo CPU hoặc RAM (chỉ số cao hơn
+sau 12 tháng), vạch đứng = *mục tiêu %*; cluster cần thêm host đứng trước. *Xem bảng* có đủ số:
 
 | Thành phần | Nguồn |
 |---|---|
@@ -2618,7 +2622,7 @@ mình dùng, **không** thu tiền.
 - Gom theo **hệ thống**, **phòng ban** (của hệ thống) và **cluster**; VM chưa thuộc hệ thống nằm ở dòng *Chưa gán hệ thống* — tổng các nhóm luôn
   bằng tổng mọi VM.
 - Khối **Dòng chi phí** (sankey): thành phần (CPU / RAM / Disk / Backup / License) → hệ thống → phòng ban, cộng từ chi phí từng VM của cùng báo cáo
-  nên tổng bằng tổng showback. Giữ 15 hệ thống đắt nhất, phần còn lại gộp *Khác (n hệ thống)*; VM chưa có hệ thống ở nút *Chưa gán hệ thống*.
+  nên tổng bằng tổng showback. 8 hệ thống đắt nhất luôn có tên; từ hệ thống thứ 9 đến 15 chỉ có tên khi chiếm từ 3 %, phần còn lại gộp *Khác (n hệ thống)*; VM chưa có hệ thống ở nút *Chưa gán hệ thống*.
   Rê chuột xem số tiền và % tổng, bấm hệ thống để mở khung chi tiết hệ thống. *Xem bảng* hiện cùng số liệu dạng bảng; màn hình ≤ 480 px mặc định hiện bảng.
 - Khung chi tiết hệ thống có khối chi phí; **cổng Owner** có cột *Chi phí hạ tầng / tháng* — owner chỉ thấy hệ thống của mình.
 

@@ -1066,6 +1066,31 @@ function uiSpark(values, { label = '', w = 90, h = 22, digits = 1, unit = '', mi
     <polyline points="${line}" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="${X(last[0]).toFixed(1)}" cy="${Y(last[1]).toFixed(1)}" r="2" fill="currentColor"/></svg>`;
 }
 
+/* Used bar (.bk-meter): `pct` of `max` filled, one tick per threshold in `marks`. null = no number: the empty rail, never 0 said as a value.
+   Decoration only: the figures and the level stand beside it. */
+function uiMeter(pct, marks = [], max = 100) {
+  const at = (v) => (max > 0 ? Math.max(0, Math.min(100, Number(v) / max * 100)) : 0);
+  return `<div class="bar bk-meter" aria-hidden="true">${pct == null ? '' : `<span style="width:${at(pct)}%"></span>`}${marks.filter(v => v != null).map(v => `<i style="left:${at(v)}%"></i>`).join('')}</div>`;
+}
+
+/* Track of one "today → later" strip row (.dp): ring = now, dot = later, over the 80–100 % and > 100 % bands of the overcommit threshold.
+   later null = single mark; NaN is not drawn, Infinity lands on the edge. extra = [[class, value]], line = the decision line. */
+function uiDpTrack(axisMax, now, later, { extra = [], line = 100 } = {}) {
+  const at = (v) => (Math.min(v, axisMax) / axisMax) * 100;
+  const mark = (cls, v) => (Number.isNaN(v) ? '' : `<i class="${cls}" style="left:${at(v)}%"></i>`);
+  const seg = later === null || Number.isNaN(now) || Number.isNaN(later) ? '' : `<b class="dp-seg" style="left:${at(Math.min(now, later))}%;width:${Math.abs(at(later) - at(now))}%"></b>`;
+  return `<div class="dp-tr" aria-hidden="true"><b class="dp-zone" style="left:${at(80)}%;right:${100 - at(100)}%"></b><b class="dp-zone over" style="left:${at(100)}%;right:0"></b><b class="dp-line" style="left:${at(line)}%"></b>${
+    extra.map(([c, v]) => mark(c, v)).join('')}${seg}${mark('dp-now', now)}${later === null ? '' : mark('dp-after', later)}</div>`;
+}
+/* End of that scale: every finite value up to 200 %, at least 110; beyond it a mark sits on the edge and the text keeps the real figure. */
+const uiDpMax = (vals) => Math.min(200, Math.max(110, Math.ceil(vals.filter(Number.isFinite).reduce((a, v) => Math.max(a, v), 0) / 10) * 10));
+/* The scale under the strip: 0, the given marks, and % on the last. */
+const uiDpAxis = (axisMax, marks) => `<div class="dp-axis" aria-hidden="true"><div>${[0, ...marks].map((v, i) => `<span style="left:${(v / axisMax) * 100}%">${uiNumber(v)}${i === marks.length ? '\u00a0%' : ''}</span>`).join('')}</div></div>`;
+
+/* Heat table (.hs-matrix): column heads with a short form for phones, and the 5-step key. */
+const uiHeatHead = (cols, short) => cols.map(c => `<th role="columnheader" scope="col"><span class="hs-full">${esc(c.label)}</span><span class="hs-short">${esc(short[c.key] || c.label)}</span></th>`).join('');
+const uiHeatKey = (from, to, extra = '') => `<p class="hs-key muted-sub">${from} ${[1, 2, 3, 4, 5].map(n => `<i class="hs-${n}" aria-hidden="true"></i>`).join('')} ${to}${extra}</p>`;
+
 /* Byte size in the largest unit that keeps the value below 1.024: "1,5 MB"; blank → dash. */
 function uiBytes(n) {
   if (uiBlank(n)) return UI_DASH;
@@ -2440,10 +2465,13 @@ const uiBarLabels = (texts, color) => ({
     const { ctx } = chart, metas = chart.getSortedVisibleDatasetMetas();
     if (metas.length < chart.data.datasets.length) return;      // a series switched off in the legend: the totals no longer fit
     ctx.save();
-    ctx.font = `600 12px ${Chart.defaults.font.family}`; ctx.fillStyle = color; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+    ctx.font = `600 12px ${Chart.defaults.font.family}`; ctx.fillStyle = color;
+    const flat = chart.options.indexAxis === 'y';
+    ctx.textAlign = flat ? 'left' : 'center'; ctx.textBaseline = flat ? 'middle' : 'bottom';
     texts.forEach((t, i) => {
       const bars = metas.map(m => m.data[i]).filter(Boolean);
-      if (t && bars.length) ctx.fillText(t, bars[0].x, Math.min(...bars.flatMap(b => [b.y, b.base])) - 4);
+      if (t && bars.length && flat) ctx.fillText(t, Math.max(...bars.flatMap(b => [b.x, b.base])) + 6, bars[0].y);
+      else if (t && bars.length) ctx.fillText(t, bars[0].x, Math.min(...bars.flatMap(b => [b.y, b.base])) - 4);
     });
     ctx.restore();
   },

@@ -79,15 +79,15 @@ async function renderHealthScores() {
       return `<tr role="row" class="infra-row" data-hs-open="${kind}|${i}"><th role="rowheader" scope="row" class="hs-name">${kind === 'cluster' ? uiEntityLink('cluster', x.name, x.vcenterKey, false) : `<b>${esc(x.code)}</b>`}<span class="muted-sub">${esc(kind === 'cluster' ? x.vcenterKey : x.name)} · ${uiNumber(x.vms)} VM</span></th>
         ${m.rows[n].map(cell).join('')}<td role="cell" class="hs-total" data-v="${x.score}"><button class="link-btn" type="button" data-hs-btn aria-label="${esc(`Xem điểm trừ của ${full}: ${uiNumber(x.score, 1)} trên 100`)}">${uiNumber(x.score, 1)}</button>${HS_LV(lv.lv)}${why ? `<span class="muted-sub">${esc(why)}</span>` : ''}</td></tr>`;
     };
-    const head = m.cols.map(c => `<th role="columnheader" scope="col"><span class="hs-full">${esc(c.label)}</span><span class="hs-short">${esc(HS_SHORT[c.key] || c.label)}</span></th>`).join('');
+    const head = uiHeatHead(m.cols, HS_SHORT);
     return `${rows.length ? `<div class="table-scroll"><table role="table" class="data-table hs-matrix" data-ui-sort><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col" class="hs-name">${noun}</th>${head}
       <th role="columnheader" scope="col" class="hs-total">Điểm / 100</th></tr></thead><tbody role="rowgroup">${rows.map(tr).join('')}</tbody></table></div>` : uiEmpty('Chưa có dữ liệu.')}
     ${all.length > rows.length ? `<div class="multi-row-add"><button class="btn btn-ghost btn-sm" type="button" data-hs-all>Xem thêm ${uiNumber(all.length - rows.length)} ${noun.toLowerCase()}</button></div>` : ''}`;
   };
-  const key = `<p class="hs-key muted-sub">Ít ${[1, 2, 3, 4, 5].map(n => `<i class="hs-${n}" aria-hidden="true"></i>`).join('')} Nhiều<span>0: không trừ điểm</span></p>`;
+  const key = uiHeatKey('Ít', 'Nhiều', '<span>0: không trừ điểm</span>');
   // clusters are open; systems stay folded, the summary keeping the count and the lowest score
   mount.innerHTML = `<div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">${esc(hsHeadline(clusters.map(([x]) => x)))}</div>
-      <p class="panel-sub">Điểm trừ theo sự kiện đang mở, không phải % overcommit. Ô càng đậm càng mất nhiều so với trọng số của mảng đó; bấm một dòng để xem nguyên nhân. Điểm không tính mất 1 host (N+1), mức chung thì có.${uiInfo('0–100 từ sự kiện và sự cố đang mở: Capacity & storage 20, Nghẽn 15, Cấu hình 10, Vòng đời 15, Backup & DR 20, Phần cứng 10, Sự cố 10. Từ 85: an toàn; từ 70: theo dõi; từ 50: cảnh báo.', 'Cách tính điểm')}</p></div></div>
+      <p class="panel-sub">Điểm trừ theo sự kiện đang mở, không phải % overcommit. Ô càng nổi càng mất nhiều so với trọng số của mảng đó; bấm một dòng để xem nguyên nhân. Điểm không tính mất 1 host (N+1), mức chung thì có.${uiInfo('0–100 từ sự kiện và sự cố đang mở: Capacity & storage 20, Nghẽn 15, Cấu hình 10, Vòng đời 15, Backup & DR 20, Phần cứng 10, Sự cố 10. Từ 85: an toàn; từ 70: theo dõi; từ 50: cảnh báo.', 'Cách tính điểm')}</p></div></div>
     ${table(clusters, 'cluster')}
     <details class="exec-more" data-hs-fold="system"${hsState.open.system ? ' open' : ''}><summary>Theo hệ thống (${uiNumber(systems.length)})${
       systems.length ? ` · thấp nhất ${uiNumber(Math.min(...d.systems.map(x => x.score)), 1)}` : ''}</summary>${table(systems, 'system')}</details>${key}`;

@@ -4,7 +4,7 @@
    Số liệu từ ransomware (ransomware/service.py) — cùng nguồn với PDF / Excel. Chỉ dùng dữ liệu ICO đã có.
    "Chưa đủ dữ liệu" là một trạng thái, không phải lỗi: thẻ trung tính, không dùng mức.
    ========================================================= */
-const rwState = { dseq: 0, data: null, error: null, key: '', at: 0, q: '', sel: '', link: '' };
+const rwState = { dseq: 0, data: null, error: null, key: '', at: 0, q: '', sel: '', link: '', all: false };
 const RW_REUSE_MS = 60000;      // the list is reused for the detail and for the way back, for this long and the same owner filter
 const RW_SOURCES = { backup: 'NetBackup', sophos: 'Sophos Central', pmp: 'Patch Manager Plus', baseline: 'Cấu hình host (vCenter)' };
 const RW_NO_DATA = 'Chưa đủ dữ liệu';
@@ -41,7 +41,7 @@ const rwCover = (s) => `Đo được ${uiNumber(s.coverage.measured)} / ${uiNumb
 function rwTopReason(s) {
   const weak = rwWeakest(s);
   if (!weak) return UI_DASH;
-  return s.unmeasured.length ? `${weak.label}: ${weak.reason || 'chưa đo được'}` : `${weak.label}: ${uiNumber(weak.p * 100, 0)}\u00a0% đạt`;
+  return s.unmeasured.length ? `${weak.label}: ${weak.reason || 'chưa đo được'}` : `${weak.label}: ${rwPct(weak.p)} đạt`;
 }
 
 
@@ -82,6 +82,33 @@ const rwFiltered = () => {
     .sort((a, b) => uiLevelCmp(rwLevel(a), rwLevel(b)) || (a.score ?? 101) - (b.score ?? 101) || a.name.localeCompare(b.name));
 };
 
+/* Rounded down: 99,6 % met is not "100 %". */
+const rwPct = (p) => `${uiNumber(Math.floor(p * 100 + 1e-6), 0)}\u00a0%`;
+/* Heat matrix, system × component (pure). A cell is {state, step, p}: step 1–5 = the share still missing, in fifths; 0 = met. "Chưa đo được" and "không áp dụng"
+   carry no step. Rows: below AN TOÀN, then not fully measured, then the rest; a system without a running VM is left out (nothing was looked at). */
+function rwMatrix(systems) {
+  const blind = (s) => s.components.some(c => c.state === 'unmeasured');
+  const rank = (s) => (s.level && s.level !== 'ok' ? 0 : blind(s) || s.score == null ? 1 : 2);
+  const rows = systems.filter(s => !s.noVms);
+  return { blind: rows.filter(blind).length, cols: (rows[0] || { components: [] }).components.map(c => ({ key: c.key, label: c.label })),
+    rows: rows.map((s, i) => [s, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([s]) => ({ s, cells: s.components.map(c => (c.state === 'measured'
+      ? { state: c.state, p: c.p, step: c.p >= 1 ? 0 : Math.max(1, Math.ceil((1 - c.p) * 5 - 1e-6)) } : { state: c.state })) })) };
+}
+const RW_SHORT = { worm: 'WORM', rpo: 'RPO', drill: 'Diễn tập', sophos: 'Sophos', patch: 'Agent vá', ssh: 'SSH' };
+function rwMatrixHtml(list) {
+  const m = rwMatrix(list), ROWS = 8, shown = rwState.all ? m.rows : m.rows.slice(0, ROWS);
+  if (!m.rows.length) return '';
+  const cell = (c) => (c.state === 'measured' ? `<td role="cell" class="hs-c hs-${c.step}" data-v="${c.p}">${rwPct(c.p)}</td>`
+    : `<td role="cell" class="hs-c hs-0${c.state === 'na' ? ' rw-na' : ' rw-blind'}" data-v="">${c.state === 'na' ? '<span aria-hidden="true">–</span><span class="sr-only">không áp dụng</span>' : 'Chưa đo'}</td>`);
+  return `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Đạt bao nhiêu ở từng thành phần</div>
+    <p class="panel-sub">Ô càng nổi càng thiếu nhiều.${m.blind ? ` ${uiNumber(m.blind)} / ${uiNumber(m.rows.length)} hệ thống có thành phần chưa đo được.` : ''} Bấm tên hệ thống để xem chi tiết.</p>
+    <div class="table-scroll"><table role="table" class="data-table hs-matrix rw-matrix"${m.rows.length > shown.length ? '' : ' data-ui-sort'}><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col" class="hs-name">Hệ thống</th>${uiHeatHead(m.cols, RW_SHORT)}</tr></thead>
+      <tbody role="rowgroup">${shown.map(r => `<tr role="row"><th role="rowheader" scope="row" class="hs-name"><button class="link-btn" type="button" data-rw-pick="${r.s.id}">${esc(r.s.name)}</button><span class="muted-sub">${esc(rwLevelWord(r.s))}</span></th>${
+        r.cells.map(cell).join('')}</tr>`).join('')}</tbody></table></div>
+    ${m.rows.length > shown.length ? `<div class="multi-row-add"><button class="btn btn-ghost btn-sm" type="button" data-rw-all>Xem thêm ${uiNumber(m.rows.length - shown.length)} hệ thống</button></div>` : ''}
+    ${uiHeatKey('Thiếu ít', 'Thiếu nhiều')}</section>`;
+}
+
 function rwExport(btn) {
   const sc = (s, k) => (rwGroup(s, k).score ?? '');
   return uiExportList({ btn, filename: 'ICO_San_sang_ransomware_he_thong', title: 'Sẵn sàng ransomware',
@@ -119,6 +146,7 @@ function rwRender(mount, how, keep = uiSheetKeep(mount)) {
         ${rows ? `<ul class="hm-rows" id="rwList" role="listbox" tabindex="0" aria-label="Hệ thống">${rows}</ul>` : d.systems.length ? uiNoMatch(d.systems.length, 'data-rw-clear', 'hệ thống') : uiEmpty('Chưa có hệ thống nào.', '<a class="btn btn-secondary btn-sm" href="#/owners" data-nav-link="systems">Mở Hệ thống & Owner</a>')}
         <p class="hm-hint"><span>${fmtInt(list.length)} / ${fmtInt(d.systems.length)} hệ thống</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>
         <div class="hm-detail" id="rwDetail" aria-live="polite">${uiEmpty('Chọn một hệ thống ở danh sách bên trái.')}</div></section>` })}
+    ${rwMatrixHtml(list)}
     ${uiKpiStrip([{ label: 'Sẵn sàng', value: uiNumber(m.ready), sub: 'mức AN TOÀN' }, { label: RW_NO_DATA, value: uiNumber(m.noData) }, { label: 'Không có VM đang bật', value: uiNumber(m.noVms) }])}
     ${rwSourcesHtml(d.sources)}
     <ul class="rw-list">${d.notes.map(n => `<li class="muted-sub">${esc(n)}</li>`).join('')}</ul>`;
@@ -147,7 +175,7 @@ async function rwOpen(key, open, focus) {
 
 /* ---------------- detail ---------------- */
 function rwStateHtml(c) {
-  if (c.state === 'measured') return `${uiNumber(c.p * 100, 0)}\u00a0% đạt`;
+  if (c.state === 'measured') return `${rwPct(c.p)} đạt`;
   return `${uiTag(c.state === 'na' ? 'Không áp dụng' : 'Chưa đo được')} <span class="muted-sub">${esc(c.reason || '')}</span>`;
 }
 
@@ -206,6 +234,15 @@ function rwBind(mount) {
       rwRender(mount, 'keep');
       return;
     }
+    if (e.target.closest('[data-rw-all]')) {      // focus goes to the first row that was hidden
+      const n = mount.querySelectorAll('[data-rw-pick]').length;
+      rwState.all = true;
+      rwRender(mount, 'keep');
+      mount.querySelectorAll('[data-rw-pick]')[n]?.focus();
+      return;
+    }
+    const pick = e.target.closest('[data-rw-pick]');
+    if (pick) { rwOpen(pick.dataset.rwPick, true, true); $('#rwDetail').closest('.hm-split').scrollIntoView({ block: 'nearest' }); return; }
     const row = e.target.closest('[data-rw-key]');
     if (row && !e.target.closest('a')) rwOpen(row.dataset.rwKey, true);
   });
