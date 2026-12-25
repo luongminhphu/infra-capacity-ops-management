@@ -108,7 +108,8 @@ def test_view_only_roles_reach_no_other_changing_route():
     reads = {*(f"/api/ai/{x}" for x in ("home-brief", "ask", "backup-analysis", "column-mapping", "os-classify", "vm-changes")),
              *(f"/api/bom/{x}" for x in ("export", "parse", "summary")), *(f"/api/sizing/{x}" for x in ("ai-narrative", "calc", "export", "import", "pdf")),
              "/api/export/xlsx", "/api/me/prefs", "/api/usage/nav", "/api/dr/simulate",
-             "/api/licensing/whatif", "/api/rollout/preview", "/api/assets/dc/aged-mail", "/api/assets/dc/aged-mail/preview", "/api/assets/dc/list.xlsx", "/api/import-mappings/lookup",
+             "/api/licensing/whatif", "/api/rollout/preview", "/api/assets/dc/aged-mail", "/api/assets/dc/aged-mail/preview", "/api/assets/dc/list.xlsx",
+             "/api/assets/dc/inventory-form.pdf", "/api/assets/dc/inventory-form.xlsx", "/api/import-mappings/lookup",
              "/api/backup/diagnose/{diag_id}/ai", "/api/incidents/{iid}/assist/ai",
              "/api/report-archive/{archive_id}",           # own copies only (checked in the route)
              "/api/correlation/findings/{code}",           # owner admin / Chi phí editor (checked in service.decide)

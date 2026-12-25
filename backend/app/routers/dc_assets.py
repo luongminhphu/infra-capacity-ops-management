@@ -24,6 +24,7 @@ POST   /api/assets/dc/{id}/apply-measured     — cập nhật SN / model / hãn
 POST   /api/assets/dc/aged-mail/preview · /aged-mail — nháp email trình cấp trên về các thiết bị đó (.eml, không gửi; mọi người dùng)
 GET    /api/assets/dc/aged-report.pdf · .xlsx   — báo cáo thiết bị dùng từ 5 năm + đề xuất (mọi người dùng; mã hợp đồng chỉ ở Excel cho người xem Chi phí)
 POST   /api/assets/dc/list.xlsx               — Excel các thiết bị đang lọc trên trang, gửi Audit (mọi người dùng; NCC chỉ cho người xem Chi phí)
+POST   /api/assets/dc/inventory-form.pdf · .xlsx — biên bản kiểm kê các thiết bị đang lọc, để điền tay và ký ba bên (mọi người dùng)
 GET    /api/assets/dc/catalog.pdf · .xlsx?site= — danh mục thiết bị và tủ rack, có bản vẽ mặt tủ (mọi người dùng; không có mã hợp đồng)
 File .xlsx tối đa 10 MB."""
 import datetime as dt
@@ -38,6 +39,7 @@ from sqlalchemy.orm import Session
 
 from .. import dc_assets, dc_lookup, dc_profile, dc_suggest, dcim_linkage, inbox, undo
 from ..access import can, require_operate
+from ..data_access import logo_data_url
 from ..config import get_settings
 from ..database import get_db
 from ..downloads import attachment, stamp
@@ -420,6 +422,42 @@ def list_xlsx(request: Request, data: Dict[str, Any] = Body(...), user: User = D
     _audit(request, db, user, "dc_assets.list.download", {"rows": len(d["items"]), "vendor": d["opexDetail"], "filters": d["filters"]})
     db.commit()
     return attachment(out, f"ICO_Danh_sach_thiet_bi_{stamp()}.xlsx")
+
+
+def _inventory_form(request: Request, db: Session, user: User, data: Dict[str, Any], fmt: str) -> Dict[str, Any]:
+    from ..report_dc_inventory import build
+    try:
+        ids = set(dc_assets.bulk_ids(data.get("ids"), MAX_LIST_ROWS))
+        date = dt.date.fromisoformat(str(data["date"])) if data.get("date") else None
+    except dc_assets.ImportError_ as exc:
+        raise HTTPException(400, str(exc))
+    except ValueError:
+        raise HTTPException(400, "Ngày kiểm kê không hợp lệ.")
+    reg = _listing(db, user)
+    if ids - {x["id"] for x in reg["items"]}:                  # the parties sign for this list: never drop a line in silence
+        raise HTTPException(409, "Danh sách thiết bị đã đổi, tải lại trang rồi xuất lại.")
+    text = lambda k, n: " ".join(str(data.get(k) or "").split())[:n]  # noqa: E731
+    d = build(reg, ids, text("filters", 500), text("period", 120), date, user.display_name or user.username)
+    if not d["rows"]:
+        raise HTTPException(400, "Không có thiết bị đang dùng nào để kiểm kê.")
+    _audit(request, db, user, "dc_assets.inventory_form.download", {"rows": d["rows"], "qty": d["qty"], "format": fmt, "filters": d["filters"]})
+    db.commit()
+    return d
+
+
+@router.post("/inventory-form.pdf", summary="Tải PDF biên bản kiểm kê tài sản Data Center")
+def inventory_form_pdf(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """`ids` = the devices shown on the page, `filters` = its filter in words, `period` / `date` = the inventory round. Lines are read again here."""
+    from ..report_dc_inventory import build_pdf
+    d = _inventory_form(request, db, user, data, "pdf")
+    return attachment(build_pdf(d, logo_data_url(db)), f"Bien_ban_kiem_ke_DC_{stamp()}.pdf")
+
+
+@router.post("/inventory-form.xlsx", summary="Tải Excel biên bản kiểm kê tài sản Data Center")
+def inventory_form_xlsx(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from ..excel_dc_inventory import build_xlsx
+    d = _inventory_form(request, db, user, data, "xlsx")
+    return attachment(workers.run(build_xlsx, d, logo_data_url(db)), f"Bien_ban_kiem_ke_DC_{stamp()}.xlsx")
 
 
 @router.get("/warranty-check", summary="Đối chiếu bảo hành Dell (OME) với Opex")
