@@ -45,7 +45,7 @@ function asVerdict(d) {
   const agents = miss.length ? `${fmtInt(miss.length)} VM máy chủ đang bật chưa có agent Sophos, ví dụ ${one.vm}${one.ip ? ` (${one.ip})` : ''}.` : '';
   const open = unknown ? `${fmtInt(unknown)} sản phẩm chưa đủ dữ liệu để biết thiếu hay đủ license.` : '';
   const action = miss.length ? '<button class="link-btn" type="button" data-as-open="missing">Xem VM thiếu agent</button>'
-    : unknown && featureOn('license') ? '<button class="link-btn" type="button" data-as-declare>Khai quyền sử dụng</button>' : '';
+    : unknown && featureOn('license') ? '<button class="link-btn" type="button" data-as-declare>Mở License để khai</button>' : '';
   const meta = 'Toàn tổ chức';
   if (short.length) return uiVerdict('crit', meta, `Thiếu ${asRange(short[0].shortfall, short[0].shortfallMax)} ${short[0].unit} ${short[0].label}.`, [agents, open].filter(Boolean), 'Kết luận tài sản & license', action);
   if (miss.length) return uiVerdict('bad', meta, agents, [open].filter(Boolean), 'Kết luận tài sản & license', action);
@@ -163,7 +163,7 @@ function asDraw(mount) {
       ${uiPhoneFold(`<div class="panel-toolbar infra-toolbar">
         <button class="btn btn-secondary btn-sm" type="button" data-as-dl="pdf"><i data-lucide="file-text"></i>Xuất PDF</button>
         <button class="btn btn-secondary btn-sm" type="button" data-as-dl="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button>
-        ${featureOn('license') ? '<button class="btn btn-secondary btn-sm" type="button" data-as-declare>Khai quyền sử dụng</button>' : ''}</div>`, { label: 'Xuất, khai quyền' })}</div>
+        ${featureOn('license') ? '<button class="btn btn-secondary btn-sm" type="button" data-as-declare>Mở License để khai</button>' : ''}</div>`, { label: 'Thao tác' })}</div>
       ${asLicenseTable(d.licenses, showEnt)}</section>
     ${kpis}
     <div class="as-grid">

@@ -127,27 +127,37 @@ function xcBulkSync(list, note = '') {
   if (!bar) return;
   $$('[data-xc-pick]').forEach(c => { c.checked = xcState.sel.has(c.dataset.xcPick); });
   $('#xcPickAll').checked = first.length > 0 && first.every(f => xcState.sel.has(f.code));
-  bar.innerHTML = n ? `<span><b>${fmtInt(n)}</b> phát hiện đã chọn</span> <button class="btn btn-primary btn-sm" type="button" data-xc-bulk>Bỏ qua…</button>
+  const crit = list.filter(f => xcState.sel.has(f.code) && f.level === 'crit').length;
+  bar.innerHTML = n ? `<span><b>${fmtInt(n)}</b> phát hiện đã chọn${crit ? `, ${fmtInt(crit)} VƯỢT NGƯỠNG` : ''}</span> <button class="btn btn-secondary btn-sm" type="button" data-xc-bulk="resolve">Đã xử lý</button>
+      <button class="btn btn-secondary btn-sm" type="button" data-xc-bulk="ignore">Bỏ qua…</button>
       <button class="btn btn-ghost btn-sm" type="button" data-xc-unpick>Bỏ chọn</button>${note ? ` <span class="muted-sub">${esc(note)}</span>` : ''}` : '';
   bar.classList.toggle('active', n > 0);
 }
 
-/* One reason for all picked findings; a failure does not stop the rest, the toast counts them by message. No bulk undo. */
-function xcBulkIgnore() {
-  const codes = [...xcState.sel];
-  xcIgnoreDialog(`${fmtInt(codes.length)} phát hiện`, async (reason) => {
-    let done = 0;
-    const failed = new Map();
+/* One reason (ignore) or one confirmation (resolve) for all picked findings; a failure does not stop the rest, the toast counts them.
+   Undo reopens what was done. */
+async function xcBulkDecide(action, list) {
+  const codes = [...xcState.sel], crit = list.filter(f => xcState.sel.has(f.code) && f.level === 'crit').length;
+  const n = `${fmtInt(codes.length)} phát hiện`, warn = crit ? `Trong đó ${fmtInt(crit)} phát hiện VƯỢT NGƯỠNG. ` : '';
+  const run = async (reason) => {
+    const done = [], failed = new Map();
     for (const code of codes) {
-      try { await api.correlation.decide(code, { body: { action: 'ignore', reason } }); done++; }
-      catch (err) { if (!done && !failed.size && err.field) throw err; failed.set(err.message, (failed.get(err.message) || 0) + 1); }
+      try { await api.correlation.decide(code, { body: { action, reason } }); done.push(code); }
+      catch (err) { if (!done.length && !failed.size && err.field) throw err; failed.set(err.message, (failed.get(err.message) || 0) + 1); }
     }
-    uiMarkClean(); $('#spDialog').close();
-    xcState.sel.clear(); xcState.cur = null; xcState.dev = null;
-    await renderXcheckView('findings');
-    $('#xcList')?.focus();
-    uiToast([`Đã bỏ qua ${fmtInt(done)} phát hiện.`, ...[...failed].map(([m, n]) => `${fmtInt(n)} lỗi: ${m}`)].join(' '));
-  });
+    if (reason !== null) { uiMarkClean(); $('#spDialog').close(); }
+    const redraw = async () => { xcState.sel.clear(); xcState.cur = null; xcState.dev = null; await renderXcheckView('findings'); $('#xcList')?.focus(); };
+    await redraw();
+    uiToast([`${action === 'ignore' ? 'Đã bỏ qua' : 'Đã đánh dấu xử lý'} ${fmtInt(done.length)} phát hiện.`, ...[...failed].map(([m, k]) => `${fmtInt(k)} lỗi: ${m}`)].join(' '),
+      done.length ? { undoLabel: 'Mở lại', undo: async () => {
+        for (const code of done) await api.correlation.decide(code, { body: { action: 'reopen', reason: null } });
+        await redraw();
+      } } : {});
+  };
+  if (action === 'ignore') return xcIgnoreDialog(n, run, warn);
+  if (await uiConfirm(`${warn}Đánh dấu ${n} đã xử lý? Vòng đồng bộ sau vẫn thấy thì phát hiện tự mở lại cùng mã.`, { danger: false, okLabel: 'Đánh dấu đã xử lý' })) {
+    try { await run(null); } catch (err) { uiFail('Chưa cập nhật được phát hiện', err); }
+  }
 }
 
 /* Detail of one finding: evidence + reconciliation code; the decision buttons live here. */
@@ -175,7 +185,7 @@ function xcSelect(code, open, focus) {
     const split = box.closest('.hm-split');
     if (split.classList.contains('hm-open')) uiSheet(split, false);
     xcState.dev = null;      // the verdict, KPI and tab counts change with the decision
-    return renderXcheckView('findings');
+    return renderXcheckView('findings').then(() => $('#xcList')?.focus({ preventScroll: true }));
   });
   refreshIcons();
 }
@@ -203,8 +213,8 @@ function xcBindActions(root, onDone) {
 }
 
 /* The reason stays in the box when it is refused (too short, or by the server). */
-function xcIgnoreDialog(what, save) {
-  uiPanelDialog(`Bỏ qua ${esc(what)}`, `<form id="xcIgnForm" novalidate><p class="muted-sub">Ẩn 90 ngày, tự mở lại khi hết hạn.</p>
+function xcIgnoreDialog(what, save, warn = '') {
+  uiPanelDialog(`Bỏ qua ${esc(what)}`, `<form id="xcIgnForm" novalidate><p class="muted-sub">${esc(warn)}Ẩn 90 ngày, tự mở lại khi hết hạn.</p>
       <label class="field"><span>Lý do (ít nhất 5 ký tự)</span><textarea id="xcIgnReason" data-field="reason" rows="3" required maxlength="500"></textarea></label></form>`,
   `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
    <button class="btn btn-primary btn-sm" type="submit" form="xcIgnForm" id="xcIgnGo">Bỏ qua</button>`);
@@ -271,11 +281,11 @@ function xcDeviceHtml(x) {
 }
 
 /* ---------- Kiểm kê → Đối soát (#/assets/xcheck) ---------- */
-const xcState = { tab: 'devices', q: '', level: '', rule: '', missing: '', state: 'open', issues: false, rules: [], cur: null, sel: new Set(), seq: 0, t: 0 };
+const xcState = { tab: 'findings', q: '', level: '', rule: '', missing: '', state: 'open', issues: false, rules: [], cur: null, sel: new Set(), seq: 0, t: 0 };
 const XC_CELL = { yes: ['ok', '●', 'Có'], no: ['na', '—', 'Không có'], diff: ['warn', '≠', 'Có nhưng lệch model'] };
 
 const XC_URL = ['tab', 'q', 'level', 'rule', 'missing', 'state', 'issues'];
-const XC_DEFAULT = { state: 'open' };
+const XC_DEFAULT = { tab: 'findings', state: 'open' };
 const xcSyncUrl = () => uiSetHashParams(Object.fromEntries(XC_URL.map(k => [k, k === 'issues' ? (xcState.issues ? '1' : '') : xcState[k] === (XC_DEFAULT[k] || '') ? '' : xcState[k]])));
 
 function xcQuery(extra = {}) {
@@ -292,7 +302,7 @@ async function renderXcheckView(only) {
   if (!only) {
     const q = uiHashParams();      // filters live in the URL: ?tab= ?q= ?level= ?rule= ?missing= ?state=
     for (const k of XC_URL) if (q.has(k)) xcState[k] = k === 'issues' ? q.get(k) !== '0' : q.get(k);
-    if (!q.has('tab') && (q.has('rule') || q.has('q') || q.has('code'))) xcState.tab = 'findings';      // deep link from the inbox
+    if (!q.has('tab') && (q.has('rule') || q.has('q') || q.has('code'))) xcState.tab = 'findings';      // deep link from the inbox wins over the last tab
     if (q.has('code')) { xcState.cur = q.get('code'); xcState.deep = true; }
   }
   if (!only || !xcState.dev) mount.innerHTML = uiLoading();
@@ -312,12 +322,12 @@ function xcVerdict(k, ownerScope) {
   if (!k.devices) return uiNote('Chưa có nguồn để đối soát — khai nguồn ở Cài đặt → Nguồn dữ liệu.');
   const lv = k.findingsCrit ? 'crit' : k.findingsBad ? 'bad' : k.findingsWarn ? 'warn' : 'ok';
   const info = k.findingsOpen - k.findingsCrit - k.findingsBad - k.findingsWarn;
-  const meta = `${fmtInt(k.devices)} thiết bị · ${fmtInt(k.findingsOpen - info)} cần xử lý / ${fmtInt(k.findingsOpen)} đang mở`;
+  const meta = `${fmtInt(k.devices)} thiết bị · ${fmtInt(k.findingsOpen - info)} phát hiện cần xử lý`;
   const infoPt = info ? [`${fmtInt(info)} mục thông tin.`] : [], ownPt = ownerScope ? ['Số trong khối này là toàn tổ chức, không theo bộ lọc Owner.'] : [];
   if (lv === 'ok') return uiVerdict('ok', meta, 'Các nguồn khớp nhau, không có phát hiện đối soát nào ở mức theo dõi trở lên.', [...infoPt, ...ownPt], 'Kết luận đối soát');
   const w = k.worst, more = k.findingsCrit + k.findingsBad + k.findingsWarn - 1;
-  return uiVerdict(lv, meta, `${w.title.split(' — ')[0].replace(/ \([^()]*\)$/, '')}.${more > 0 ? ` Còn ${fmtInt(more)} phát hiện khác cần xử lý.` : ''}`, [...(w.rule === 'P01' ? ['Mức xét riêng từng VM thiếu agent: VM của hệ thống mức 1–2 là VƯỢT NGƯỠNG.'] : []), ...ownPt], 'Kết luận đối soát',
-    `${ownerScope ? '' : `<a class="link-btn" href="${esc(xcHref({ code: w.code }))}">Mở phát hiện ${esc(w.code)}</a> · `}quy tắc ${xcRuleLink(w.rule)}`);
+  return uiVerdict(lv, meta, `${w.title.split(' — ')[0].replace(/ \([^()]*\)$/, '')}.${more > 0 ? ` Còn ${fmtInt(more)} phát hiện khác cần xử lý.` : ''}`, ownPt, 'Kết luận đối soát',
+    `${ownerScope ? '' : `<a class="btn btn-primary btn-sm" href="${esc(xcHref({ code: w.code }))}">Mở phát hiện ${esc(w.code)}</a> `}quy tắc ${xcRuleLink(w.rule)}`);
 }
 
 /* Findings tab as filtered on screen. The server Excel (matrix + open findings) follows q / level / rule / missing but not the state select or "chỉ mục cần xử lý". */
@@ -346,19 +356,20 @@ function xcDraw(mount, dev, fnd) {
       <td class="wrap" data-v="${r.findings.length}" data-label="Phát hiện"><span>${r.findings.length ? xcDevFinding(r) : '—'}</span></td></tr>`).join('');
   const filtered = !!(xcState.q || xcState.level || xcState.rule);
   const count = (n, all) => (filtered && all != null ? `${fmtInt(n)} / ${fmtInt(all)}` : fmtInt(n));      // a filtered zero shows what it was taken from
-  const tabs = [['devices', `Thiết bị (${count(dev.total, k.devices)})`], ['findings', `Phát hiện (${count(fnd.total, xcState.state === 'open' ? k.findingsOpen : null)})`]];
+  const tabs = [['findings', `Phát hiện (${count(fnd.total, xcState.state === 'open' ? k.findingsOpen : null)})`], ['devices', `Thiết bị (${count(dev.total, k.devices)})`]];
   const sel = (id, label, options) => uiSelectField(id, label, options, 'hw-filter');
-  const report = uiMoreMenu([{ attr: 'data-xc-dl="pdf"', label: 'Xuất PDF' }, { attr: 'data-xc-dl="xlsx"', label: 'Xuất Excel' }], 'Báo cáo đối soát', { text: 'Xuất báo cáo', icon: 'file-text' });
+  const report = uiMoreMenu([{ attr: 'data-xc-dl="pdf"', label: 'Xuất PDF' }, { attr: 'data-xc-dl="xlsx"', label: 'Xuất Excel' },
+    xcState.tab === 'findings' && shown.length && { attr: 'data-xc-xlsx', label: `Danh sách đang lọc (Excel, ${fmtInt(shown.length)})` }], 'Báo cáo đối soát', { text: 'Xuất báo cáo', icon: 'file-text' });
   const filtersOn = [xcState.level, xcState.rule, xcState.tab === 'devices' ? xcState.missing : xcState.state !== 'open', xcState.tab === 'findings' && xcState.issues].filter(Boolean).length;
   const tabbar = `<div class="sim-tabbar" role="tablist" aria-label="Đối soát">${tabs.map(([key, t]) => `<button class="sim-tab${key === xcState.tab ? ' active' : ''}" type="button" role="tab"
         aria-selected="${key === xcState.tab}" data-xc-tab="${key}">${esc(t)}</button>`).join('')}</div>`;
   const bar = `${uiPhone() ? tabbar : ''}
     ${uiListBar({ qAttr: 'id="xcQ"', q: xcState.q, placeholder: 'Serial, mã, tên…',
-      extra: uiPhoneFold(`${xcState.tab === 'findings' ? `<label class="infra-check"><input type="checkbox" data-xc-issues${xcState.issues ? ' checked' : ''}> Chỉ mục cần xử lý</label>` : ''}${sel('xcLevel', 'Mức', `${uiOption('', 'Mọi mức', xcState.level)}${['crit', 'bad', 'warn', 'info'].map(l => uiOption(l, uiLevelText(l), xcState.level)).join('')}`)}
+      extra: uiPhoneFold(`${sel('xcLevel', 'Mức', `${uiOption('', 'Mọi mức', xcState.level)}${['crit', 'bad', 'warn', 'info'].map(l => uiOption(l, uiLevelText(l), xcState.level)).join('')}`)}
         ${sel('xcRule', 'Quy tắc', `${uiOption('', 'Mọi quy tắc', xcState.rule)}${xcState.rules.map(r => uiOption(r.rule, `${r.rule} · ${r.label}`, xcState.rule)).join('')}`)}
         ${xcState.tab === 'devices' ? sel('xcMissing', 'Thiếu ở nguồn', `${uiOption('', 'Mọi nguồn', xcState.missing)}${dev.families.map(f => uiOption(f, `Thiếu ở ${dev.familyLabels[f]}`, xcState.missing)).join('')}`)
           : sel('xcStateSel', 'Trạng thái', Object.entries(XC_STATE).map(([v, t]) => uiOption(v, t, xcState.state)).join(''))}
-        ${xcState.tab === 'findings' ? uiXlsxButton('data-xc-xlsx', shown.length) : ''}${uiPhone() ? report : ''}`, { label: 'Bộ lọc và xuất', active: filtersOn }) })}`;
+        ${xcState.tab === 'findings' ? `<label class="infra-check"><input type="checkbox" data-xc-issues${xcState.issues ? ' checked' : ''}> Chỉ mục cần xử lý</label>` : ''}${uiPhone() ? report : ''}`, { active: filtersOn }) })}`;
   const split = xcState.tab === 'devices'
     ? `<div class="table-scroll" role="region" tabindex="0" aria-label="Thiết bị × nguồn"><table class="data-table infra-table table-stack table-stack-inline" id="xcTable">
             <caption class="sr-only">Thiết bị theo serial và nguồn đang thấy</caption>
@@ -378,6 +389,11 @@ function xcDraw(mount, dev, fnd) {
         status: k.findingsCrit ? { cls: 'crit', text: 'VƯỢT NGƯỠNG' } : undefined },
       { label: 'IP trùng', value: uiNumber(k.ipConflicts), subHtml: `quy tắc ${xcRuleLink('I01')}`, status: k.ipConflicts ? { cls: 'bad', text: 'CẢNH BÁO' } : undefined },
     ])}`;
+  // findings and the menu badge ("32 việc") are two units: say how they join
+  homeInboxOpen().then((d) => {
+    const n = (homeCounts(d.items || [])['tab:assets-xcheck'] || {}).n, meta = $('.verdict-meta span:last-child', mount);
+    if (n && meta && !meta.dataset.jobs) { meta.dataset.jobs = '1'; meta.textContent += `, gộp trong ${fmtInt(n)} việc ở Inbox`; }
+  }).catch(() => { /* optional words */ });
   mount.querySelectorAll('[data-xc-tab]').forEach(b => { b.onclick = () => { xcState.tab = b.dataset.xcTab; xcSyncUrl(); xcDraw(mount, dev, fnd); }; });
   const reload = () => { xcSyncUrl(); renderXcheckView(); };
   mount.querySelectorAll('[data-xc-clear]').forEach(b => { b.onclick = () => { Object.assign(xcState, { q: '', level: '', rule: '', missing: '', issues: false }); reload(); }; });
@@ -424,7 +440,8 @@ function xcDraw(mount, dev, fnd) {
     xcBulkSync(shown);
     mount.onclick = (e) => {
       if (e.target.matches('.hm-pick')) return;
-      if (e.target.closest('[data-xc-bulk]')) { xcBulkIgnore(); return; }
+      const bulk = e.target.closest('[data-xc-bulk]');
+      if (bulk) { xcBulkDecide(bulk.dataset.xcBulk, shown); return; }
       if (e.target.closest('[data-xc-unpick]')) { xcState.sel.clear(); xcBulkSync(shown); return; }
       if (e.target.closest('[data-xc-back]')) { uiSheet(e.target.closest('.hm-split'), false); return; }
       const row = e.target.closest('[data-xc-open]');
@@ -438,6 +455,7 @@ function xcDraw(mount, dev, fnd) {
     keep();
     if (xcState.cur && fnd.items.some(f => f.code === xcState.cur)) xcSelect(xcState.cur, xcState.deep);
     else xcState.cur = null;
+    uiPhoneRows($('#xcList'), 20);      // 169 findings are not one scroll on a phone
   }
   xcState.deep = false;      // a deep link counts once, on whichever tab it landed
   refreshIcons();
@@ -476,7 +494,7 @@ const xcRecentIps = () => { try { return JSON.parse(localStorage.getItem('ico.re
 function xcDrawRecent() {
   const box = $('#ipRecent'), list = xcRecentIps();
   if (!box) return;
-  box.innerHTML = list.length ? `<p class="xc-recent"><span class="muted-sub">Vừa tra:</span>${list.map(ip => `<button class="btn btn-ghost btn-sm mono" type="button" data-ip-recent="${esc(ip)}">${esc(ip)}</button>`).join('')}</p>` : '';
+  box.innerHTML = list.length ? `<p class="xc-recent"><span class="muted-sub">Vừa tra:</span>${list.map(ip => `<button class="btn btn-secondary btn-sm mono" type="button" data-ip-recent="${esc(ip)}">${esc(ip)}</button>`).join('')}</p>` : '';
   box.onclick = (e) => { const b = e.target.closest('[data-ip-recent]'); if (b) { $('#ipIn').value = b.dataset.ipRecent; ipLookup(); } };
 }
 

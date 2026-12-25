@@ -83,7 +83,7 @@ function dcVerdict(s, d, w) {
   const need = war ? `${fmtInt(war.n)} máy chủ cần đối chiếu bảo hành Dell` : '';
   return uiVerdict(top, `${fmtInt(total)} thiết bị đang dùng`, [raised ? `${need} (mức ${uiLevelWord(war.worst)}).` : '', text, noDate].filter(Boolean).join(' '),
     war && !raised ? [`${need}.`] : [], 'Kết luận thiết bị Data Center',
-    war ? '<button class="link-btn" type="button" data-scroll-to="dcWarranty">Xem đối chiếu bảo hành</button>' : '');
+    `${unk && uiIsAdmin() ? `<button class="btn btn-primary btn-sm" type="button" data-dc-fill-date>Điền ngày cho ${fmtInt(unk)} thiết bị</button> ` : ''}${war ? '<button class="link-btn" type="button" data-scroll-to="dcWarranty">Xem đối chiếu bảo hành</button>' : ''}`);
 }
 
 function dcCov(c, d) {
@@ -188,7 +188,7 @@ function dcRender(openSheet) {
           { attr: 'data-dc-report="agedXlsx"', label: `Thiết bị từ ${limitY} năm (Excel)`, title: 'Đánh giá và đề xuất thay thế' },
           { attr: 'data-dc-xlsx', label: `Danh sách đang lọc (Excel)` }], 'Xuất báo cáo', { text: 'Xuất báo cáo', icon: 'download' })}
         ${uiMoreMenu([admin && { attr: 'data-dc-kinds', label: 'Loại & mã tài sản' }, admin && { attr: 'data-dc-suggest', label: 'Đề xuất điền dữ liệu' },
-          d.summary.ge5 && { attr: 'data-dc-mail', label: 'Soạn email trình', title: `Hiện trạng, đề xuất và thiết bị dùng từ ${limitY} năm` }, { attr: 'data-dc-reload', label: 'Tải lại' }])}`, { label: 'Thêm, nhập và xuất' }), bar, split })}
+          d.summary.ge5 && { attr: 'data-dc-mail', label: 'Soạn email trình', title: `Hiện trạng, đề xuất và thiết bị dùng từ ${limitY} năm` }, { attr: 'data-dc-reload', label: 'Tải lại' }])}`, { label: 'Thao tác' }), bar, split })}
     ${dcKpis(d.summary, d)}
     ${dcWarrantyHtml(dcState.warranty)}`;
   uiPhoneRows(mount.querySelector('.dc-wtable'), 5);
@@ -249,7 +249,7 @@ function dcBulkWarnings(w) {
     .filter(([c]) => c > 0).map(([c, t]) => uiNote(`${fmtInt(c)} thiết bị ${t}`, 'warn')).join('');
 }
 
-function dcBulkEdit() {
+function dcBulkEdit(first) {
   const ids = [...dcState.sel];
   if (!ids.length) return;
   const all = dcState.data.items, items = all.filter(a => dcState.sel.has(a.id));
@@ -286,6 +286,7 @@ function dcBulkEdit() {
    <span id="dcbAct2" class="hidden"><button class="btn btn-ghost btn-sm" type="button" id="dcbBack">Quay lại</button>
      <button class="btn btn-primary btn-sm" type="button" id="dcbApply">Áp dụng</button></span>`);
   const msg = $('#spDialogMsg'), form = $('#dcbForm'), prev = $('#dcbPrev');
+  if (first) queueMicrotask(() => { $(`[data-be-on="${first}"]`, form).click(); $(`#dcb_${first}`).closest('.field').scrollIntoView({ block: 'center' }); });
   $$('[data-be-on]', form).forEach(c => {
     c.onchange = () => {
       const k = c.dataset.beOn;
@@ -353,7 +354,7 @@ function dcSelect(id, open, focus) {
     ${uiDetailHead(esc(a.deviceId || a.serial || 'Thiết bị'), esc([a.categoryLabel, [a.brand, a.model].filter(Boolean).join(' '), a.serial].filter(Boolean).join(' · ')),
       `${a.removed || a.component ? uiTag(a.levelText) : a.noData ? uiTag('Chưa đủ dữ liệu') : uiPill(a.level, a.levelText)}${a.reasons.length ? ` <span class="muted-sub">${esc(a.reasons.join(' · '))}</span>` : ''}`)}
     ${uiDetailActions(`${dcCanDecide() ? '<button class="btn btn-secondary btn-sm" type="button" id="dcDecide">Quyết định</button>' : ''}
-      ${uiIsAdmin() ? '<button class="btn btn-primary btn-sm" type="button" id="dcEdit"><i data-lucide="pencil"></i>Sửa</button><button class="btn btn-secondary btn-sm" type="button" id="dcClone"><i data-lucide="copy"></i>Nhân bản</button>' + (a.assetTagPrev ? '<button class="btn btn-secondary btn-sm" type="button" id="dcClearPrev">Xoá mã cũ</button>' : '') + '<button class="btn btn-ghost btn-sm btn-danger" type="button" id="dcDel">Xoá thiết bị</button>' : ''}`)}
+      ${uiIsAdmin() ? `<button class="btn btn-${d.summary.noData ? 'secondary' : 'primary'} btn-sm" type="button" id="dcEdit"><i data-lucide="pencil"></i>Sửa</button><button class="btn btn-secondary btn-sm" type="button" id="dcClone"><i data-lucide="copy"></i>Nhân bản</button>` + (a.assetTagPrev ? '<button class="btn btn-secondary btn-sm" type="button" id="dcClearPrev">Xoá mã cũ</button>' : '') + '<button class="btn btn-ghost btn-sm btn-danger" type="button" id="dcDel">Xoá thiết bị</button>' : ''}`)}
     ${uiDl([['Loại thiết bị', dcKindText(a)], ['Nhóm · chức năng', esc([a.categoryLabel, a.business, a.env, a.bizType].filter(Boolean).join(' · '))], ['Hãng · model', esc([a.brand, a.model].filter(Boolean).join(' '))],
       ['SN · asset tag', esc([a.serial, a.assetTag, a.assetTagPrev ? `mã cũ ${a.assetTagPrev}` : ''].filter(Boolean).join(' · '))], ['Ghi chú vị trí', esc(a.location)], ['Vị trí trong tủ', dcRackText(a)], ['Địa điểm (Site)', a.siteCode ? esc(a.siteCode + ({ rack: ' (theo tủ rack)', location: ' (theo vị trí)' }[a.siteFrom] || '')) : ''],
       ['Đưa vào dùng', esc([a.acquiredOn ? dcDate(a.acquiredOn) : '', a.ageText, a.limitDate ? `đủ ${Math.round(d.limitMonths / 12)} năm ${dcDate(a.limitDate)}` : ''].filter(Boolean).join(' · '))],
@@ -1198,6 +1199,10 @@ function dcBind() {
     if (e.target.closest('[data-dc-suggest]')) { location.hash = '#/dcim/suggestions'; return; }
     if (e.target.closest('[data-dc-bulk]')) { dcBulkDecision(); return; }
     if (e.target.closest('[data-dc-edit]')) { dcBulkEdit(); return; }
+    if (e.target.closest('[data-dc-fill-date]')) {      // the verdict's next step: pick exactly the devices it counts
+      dcState.sel = new Set(dcState.data.items.filter(a => a.noData && !a.removed && !a.component).map(a => a.id));
+      dcRender(); dcBulkEdit('acquiredOn'); return;
+    }
     if (e.target.closest('[data-dc-clear]')) { dcState.sel.clear(); $$('[data-dc-sel]').forEach(c => { c.checked = false; }); dcBulkBar(); return; }
     if (e.target.closest('[data-dc-back]')) { uiSheet(e.target.closest('.hm-split'), false); return; }
     const row = e.target.closest('[data-dc-id]');

@@ -133,6 +133,7 @@ async function dcimRedraw(sel, render, rowSel) {
   render(mount);
   const row = rowSel && mount.querySelector(rowSel);
   if (row) { row.classList.add('is-new'); row.tabIndex = -1; row.focus(); row.scrollIntoView({ block: 'center' }); }
+  else mount.querySelector('[data-dcim-hold-add], [data-dcim-partner-add]')?.focus({ preventScroll: true });      // the deleted row took the focus with it
 }
 const dcimPartnerSaved = (res) => dcimRedraw('#dcimPartnersMount', dcimPartners, res.id && `[data-partner="${res.id}"]`);
 

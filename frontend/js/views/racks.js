@@ -177,7 +177,7 @@ function rkFloorHtml(d, admin) {
   if (!d.cages.length && !admin) return '';
   const c = d.cages.find(x => x.id === rkState.cage);
   const pick = d.cages.length ? uiSelectField('rkCage', 'Khu vực', rkOpts(d.cages.map(x => [x.id, rkCageName(x)]), rkState.cage)) : '';
-  const head = `<div class="rk-floor-head"><div class="panel-title" role="heading" aria-level="2">Sơ đồ khu vực</div>${pick}
+  const head = `<div class="rk-floor-head">${pick}
       ${admin ? (c ? uiMoreMenu([{ attr: 'data-rk-cage-add', label: 'Thêm khu vực' }, { attr: 'data-rk-cage-edit', label: 'Sửa khu vực' }, { attr: 'data-rk-cage-del', label: 'Xoá khu vực', danger: true }], 'Thao tác khu vực', { text: 'Khu vực' })
         : '<button class="btn btn-secondary btn-sm" type="button" data-rk-cage-add><i data-lucide="plus"></i>Thêm khu vực</button>') : ''}</div>`;
   if (!c) return `<section class="rk-floor" aria-label="Sơ đồ khu vực">${head}${uiEmpty('Chưa có khu vực. Thêm khu vực để vẽ lưới hàng × cột và gán tủ vào ô.')}</section>`;
@@ -216,7 +216,7 @@ function rkVerdict(d, racks) {
   if (!top) return uiVerdict(d.worst, meta, 'Mọi tủ rack còn trong ngưỡng U và công suất.', [], 'Kết luận tủ rack và điện');
   const points = [k.high > 1 && `Còn ${fmtInt(k.high - 1)} tủ khác ở mức theo dõi trở lên.`,
     k.high && gaps.length && `${fmtInt(gaps.length)} tủ chưa đủ dữ liệu để đánh giá.`, !k.high && gaps.length > 1 && `Còn ${fmtInt(gaps.length - 1)} tủ khác cũng thiếu dữ liệu.`].filter(Boolean);
-  const link = `<a class="btn btn-secondary btn-sm" href="${uiRackHref(top.id)}" data-rk-go="${top.id}">Mở tủ ${esc(top.name)}</a>`;
+  const link = `<a class="btn btn-primary btn-sm" href="${uiRackHref(top.id)}" data-rk-go="${top.id}">Mở tủ ${esc(top.name)}</a>`;
   if (k.high) return uiVerdict(d.worst, meta, `${top.name} ${uiLevelWord(top.level)}: ${top.why}.`, points, 'Kết luận tủ rack và điện', link);
   return uiVerdictBand('na', `${uiPill('na', top.levelText)}<span>${esc(meta)}</span>`, esc(`${top.name} chưa đủ dữ liệu: ${top.why}.`),
     `${uiVerdictPoints(points)}<div class="verdict-decision">${link}</div>`, 'Kết luận tủ rack và điện');
@@ -240,21 +240,21 @@ function rkRender(deep) {
         <span class="rk-line"><span>Điện ${r.pctPower === null ? '' : rkPct(r.pctPower)}</span>${rkBar(r.pctPower, 'Công suất')}${rkPowerBadge(r)}</span>${rkHwCount(r)}</span></li>`).join('');
   const verdict = racks.length ? rkVerdict(d, racks) : '';
   mount.innerHTML = `${uiListPage({ verdict, title: 'Sơ đồ &amp; tủ', sub: 'Vị trí và công suất khai tay do quản trị viên nhập; số đo công suất đọc qua Dell OME. Mức: U dùng, công suất so với kW dùng được.',
-      bar: uiPhoneFold(rkSiteBar(d, admin), { label: 'Site', active: rkState.site ? 1 : 0 }),
-      actions: `${admin ? '<button class="btn btn-secondary btn-sm" type="button" data-rk-add><i data-lucide="plus"></i>Thêm tủ rack</button>' : ''}
+      bar: uiPhoneFold(rkSiteBar(d, admin), { label: 'Bộ lọc', active: rkState.site ? 1 : 0 }),
+      actions: uiPhoneFold(`${admin ? '<button class="btn btn-secondary btn-sm" type="button" data-rk-add><i data-lucide="plus"></i>Thêm tủ rack</button>' : ''}
         ${uiMoreMenu([{ attr: 'data-rk-dl="reportPdf"', label: 'Rack & điện: U trống, công suất (PDF)' }, { attr: 'data-rk-dl="reportXlsx"', label: 'Rack & điện: U trống, công suất (Excel)' },
           { attr: 'data-rk-dl="elevationPdf"', label: 'Bản vẽ mặt tủ: mỗi tủ một trang (PDF)' },
           { attr: 'data-rk-dl="catalogPdf"', label: 'Danh mục thiết bị: tuổi, bảo hành (PDF)' }, { attr: 'data-rk-dl="catalogXlsx"', label: 'Danh mục thiết bị: tuổi, bảo hành (Excel)' }], 'Xuất báo cáo', { text: 'Xuất báo cáo', icon: 'download' })}
         ${uiMoreMenu([admin && { attr: 'data-rk-types', label: 'Mẫu thiết bị theo model' }, admin && { attr: 'data-rk-import', label: 'Nhập vị trí thiết bị từ Excel' },
-          { attr: 'data-rk-reload', label: 'Tải lại' }])}`,
+          { attr: 'data-rk-reload', label: 'Tải lại' }])}`, { label: 'Thao tác' }),
       split: `<section class="hm-split hm-sheet cp-split rk-split" data-sel-param="id" aria-label="Danh sách tủ rack">
       <div class="hm-list">${rows ? `<ul class="hm-rows" id="rkList" role="listbox" tabindex="0" aria-label="Tủ rack">${rows}</ul>`
         : uiEmpty(admin ? 'Chưa có tủ rack. Bấm “Thêm tủ rack” để khai tủ đầu tiên.' : 'Chưa có tủ rack. Quản trị viên khai tủ trước.')}
         <p class="hm-hint"><span>${fmtInt(racks.length)} tủ</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>
       <div class="hm-detail" id="rkDetail" aria-live="polite">${rows ? uiEmpty('Chọn một tủ rack ở danh sách bên trái.') : ''}</div>
-    </section>${uiPhoneFold(rkFloorHtml(d, admin), { label: `Sơ đồ khu vực (${fmtInt(racks.length)} tủ)` })}` })}
+    </section>` })}
     ${rkKpis(d)}
-    ${rkFitHtml()}${rkCut(d) ? uiNote('Thiết bị chưa đặt vào tủ rack và máy OME thiếu không thuộc site nào — chọn Tất cả site để xem.') : rkOmeHtml(d, admin)}`;
+    ${d.cages.length || admin ? rkFold('floor', 'Sơ đồ khu vực', `${fmtInt(d.cages.length)} khu vực`, rkFloorHtml(d, admin)) : ''}${rkFitHtml()}${rkCut(d) ? uiNote('Thiết bị chưa đặt vào tủ rack và máy OME thiếu không thuộc site nào — chọn Tất cả site để xem.') : rkOmeHtml(d, admin)}`;
   refreshIcons();
   const fs = mount.querySelector('.rk-floor-scroll');
   if (fs) fs.scrollLeft = floorX;
@@ -296,16 +296,16 @@ function rkDetail(open) {
     ${r.hw.faults.length ? uiNote(`Lỗi phần cứng (Dell OME): ${r.hw.faults.map(f => `${f.name} ${f.uText}${f.reasons.length ? ` — ${f.reasons[0]}` : ''}`).join('; ')}.`, 'warn') : ''}
     ${r.errors.length ? `<div class="rk-errors" role="alert"><b>Lỗi vị trí</b><ul>${r.errors.map(e => { const id = (e.deviceIds || [e.deviceId])[0], onPic = r.devices.some(x => x.uid === id && x.uStart && x.uHeight > 0); const fix = admin ? (e.deviceIds || [e.deviceId]).map(uid => r.devices.find(x => x.uid === uid)).filter(Boolean).map(x => `<button class="btn btn-secondary btn-sm" type="button" data-rk-edit="${esc(x.uid)}">Sửa vị trí ${esc(x.name)}</button>`).join('') : '';
       return `<li>${onPic ? `<button class="link-btn" type="button" data-rk-find="${esc(id)}">${esc(e.text)}</button>` : esc(e.text)}${fix ? `<span class="rk-fix">${fix}</span>` : ''}</li>`; }).join('')}</ul></div>` : ''}
+    <div class="rk-body"><div id="rkDiagramBox">${rkDiagram(r, admin)}</div>
+      <div class="table-scroll"><table class="data-table rk-table"><thead><tr><th>Thiết bị</th><th>Loại</th><th>Mặt</th><th class="num">U</th><th class="num">Cao (U)</th><th class="num">Công suất (W)</th>
+        <th class="num">Hiện tại / TB / đỉnh (W)</th><th>Phần cứng (OME)</th>${admin ? '<th><span class="sr-only">Sửa</span></th>' : ''}</tr></thead>
+        <tbody>${trs || uiEmptyRow(admin ? 9 : 8, 'Chưa đặt thiết bị.')}</tbody></table></div></div>
     ${uiKpiStrip([
       { label: 'U đã dùng', valueHtml: `${fmtInt(r.usedU)}<small>/ ${fmtInt(r.uCount)} U</small>`, subHtml: `${rkPct(r.pctU)} · còn ${fmtInt(r.uCount - r.usedU)} U · Trước ${fmtInt(r.usedUFront)} U · Sau ${fmtInt(r.usedURear)} U`, status: r.uLevel !== 'ok' && !r.errors.length ? { cls: r.uLevel, text: UI_LEVELS[r.uLevel][1] } : null },
       { label: 'Khối trống lớn nhất', tip: 'U trống ở cả mặt trước và mặt sau. U chỉ có thiết bị thụ động một mặt không tính là trống. Tấm che không chiếm U.', valueHtml: `${fmtInt(r.largestFree)}<small>U liền</small>`, subHtml: `Khối trống: ${free}` },
       { label: 'Công suất', tip: 'Tổng công suất từng thiết bị: số khai tay nếu có, không thì số đo qua OME (đỉnh nếu cửa sổ đo ≤ 35 ngày, ngoài ra trung bình).', ...power },
       r.ratedSum > 0 && { label: 'Trần định mức PSU', tip: 'Cộng định mức nguồn của các máy. Chỉ để tham khảo: không dùng để chấm mức.', valueHtml: `${fmtInt(r.ratedSum)}<small>W</small>`, subHtml: 'Chỉ tham khảo' },
     ].filter(Boolean))}
-    <div class="rk-body"><div id="rkDiagramBox">${rkDiagram(r, admin)}</div>
-      <div class="table-scroll"><table class="data-table rk-table"><thead><tr><th>Thiết bị</th><th>Loại</th><th>Mặt</th><th class="num">U</th><th class="num">Cao (U)</th><th class="num">Công suất (W)</th>
-        <th class="num">Hiện tại / TB / đỉnh (W)</th><th>Phần cứng (OME)</th>${admin ? '<th><span class="sr-only">Sửa</span></th>' : ''}</tr></thead>
-        <tbody>${trs || uiEmptyRow(admin ? 9 : 8, 'Chưa đặt thiết bị.')}</tbody></table></div></div>
     ${rkFeedsHtml(r)}
     ${uiKpiStrip([
       { label: 'Điện còn dùng được', tip: 'Công suất một thiết bị A+B nữa còn thêm được dưới 90 %, tính theo nhánh chặt nhất và đã trừ chỗ giữ còn hạn.', valueHtml: r.freeW === null ? '—' : `${r.freeW < 0 ? 'Vượt ' : ''}${fmtInt(Math.abs(r.freeW))}<small>W</small>`,
@@ -652,27 +652,28 @@ function rkPlaceable(items, site, withUnknown) {
 function rkClashCheck(ids, rackId, self) {
   const r = rkRacks().find(x => x.id === rackId()), note = $(ids.note), save = $(ids.save), start = $(ids.start);
   const s = Number(start.value), h = Number($(ids.h).value), face = $(ids.face).value;
-  let overW = false;
+  let overW = false, overKg = false;
   start.setCustomValidity('');
   start.required = h > 0;
   const end = s + h - 1, on = (x) => s >= 1 && h > 0 && x.uStart && x.uHeight > 0 && x.uStart <= end && x.uStart + x.uHeight - 1 >= s
     && (face === 'full' || (x.face || 'full') === 'full' || face === (x.face || 'full'));
-  const hit = r ? r.devices.filter(x => x.uid !== self() && on(x)) : [];
+  const at = r ? r.devices.filter(x => x.uid !== self() && on(x)) : [], hit = at.filter(x => x.kind !== 'blank'), blanks = at.filter(x => x.kind === 'blank');      // a blank plate comes out when the machine goes in
   const held = r ? r.reservations.find(x => x.active && `r${x.id}` !== self() && on(x)) : null;
   if (held && ids.hold) start.setCustomValidity(`Chồng U với chỗ giữ của dự án ${held.project} (${held.uText}).`);
   if (r && s >= 1 && h > 0 && end > r.uCount) start.setCustomValidity(`Vượt tủ ${r.name} (${r.uCount} U): U cuối là ${end}.`);
   const own = r && self() ? r.reservations.find(x => x.active && `r${x.id}` === self()) || r.devices.find(x => x.uid === self()) : null;      // editing: its own watts are already counted
   if (r && r.freeW != null) overW = Number($(ids.w).value) > r.freeW + Number(own?.powerW || 0);
+  if (r && r.maxKg && ids.kg) overKg = Number($(ids.kg).value) > r.maxKg - r.weightKg + Number(own?.weightKg || 0);
   if (start.getAttribute('aria-invalid')) { uiFieldCheck(start); uiFormSum($('#spDialogBody')); }
   const blocks = r && h > 0 ? r.freeBlocksAfter.filter(b => b.size >= h) : [];
-  const chips = blocks.map(b => `<button class="btn btn-ghost btn-sm" type="button" data-rk-u="${b.from}">${b.size > 1 ? `U${b.from}–${b.to}` : `U${b.from}`}</button>`).join('');
+  const chips = blocks.map(b => `<button class="btn btn-secondary btn-sm" type="button" data-rk-u="${b.from}">${b.size > 1 ? `U${b.from}–${b.to}` : `U${b.from}`}</button>`).join('');
   const room = !r ? '' : [r.freeW == null ? (Number($(ids.w).value) ? 'Tủ chưa khai đủ điện nên chưa kiểm được công suất.' : '') : `Điện còn dùng được ${fmtInt(r.freeW)} W.`,
-    ids.hold && r.maxKg ? `Tải sàn còn ${fmtNum(r.maxKg - r.weightKg, 1)} kg.` : ''].filter(Boolean).join(' ');
-  const html = `${overW ? `<p>${uiTag('Vượt điện')} Công suất lớn hơn phần điện còn dùng được của tủ.</p>` : ''}${hit.length ? `<p>${uiTag('Chồng U')} Trùng chỗ với ${hit.map(x => `<b>${esc(x.name)}</b> (${esc(x.uText)})`).join(', ')}.</p>` : ''}${held && !ids.hold ? `<p>${uiTag('Đang giữ chỗ')} ${esc(held.uText)} đang giữ cho dự án <b>${esc(held.project)}</b>.</p>` : ''}
+    ids.kg && r.maxKg ? `Tải sàn còn ${fmtNum(r.maxKg - r.weightKg, 1)} kg.` : ''].filter(Boolean).join(' ');
+  const html = `${overW ? `<p>${uiTag('Vượt điện')} Công suất lớn hơn phần điện còn dùng được của tủ.</p>` : ''}${overKg ? `<p>${uiTag('Vượt tải sàn')} Khối lượng lớn hơn phần tải sàn còn lại của tủ.</p>` : ''}${blanks.length ? `<p>Có tấm che ${esc(blanks.map(x => x.uText).join(', '))} ở chỗ này: tháo ra khi lắp máy.</p>` : ''}${hit.length ? `<p>${uiTag('Chồng U')} Trùng chỗ với ${hit.map(x => `<b>${esc(x.name)}</b> (${esc(x.uText)})`).join(', ')}.</p>` : ''}${held && !ids.hold ? `<p>${uiTag('Đang giữ chỗ')} ${esc(held.uText)} đang giữ cho dự án <b>${esc(held.project)}</b>.</p>` : ''}
     ${h > 0 && r ? `<p class="rk-free">Khối trống đủ chỗ: ${chips || 'không còn khối đủ cao.'}</p>` : ''}${room ? `<p>${esc(room)}</p>` : ''}`;
   if (note.rkHtml !== html) { note.innerHTML = html; note.rkHtml = html; }      // unchanged: keep the buttons, a click on one also blurs (and changes) the box before it
-  save.textContent = hit.length ? 'Vẫn lưu (chồng U)' : held && !ids.hold ? 'Vẫn lưu (đang giữ chỗ)' : overW ? 'Vẫn lưu (vượt điện)' : 'Lưu';
-  const plain = !hit.length && !overW && !(held && !ids.hold);
+  save.textContent = hit.length ? 'Vẫn lưu (chồng U)' : held && !ids.hold ? 'Vẫn lưu (đang giữ chỗ)' : overW ? 'Vẫn lưu (vượt điện)' : overKg ? 'Vẫn lưu (vượt tải sàn)' : 'Lưu';
+  const plain = !hit.length && !overW && !overKg && !(held && !ids.hold);
   save.classList.toggle('btn-primary', plain);
   save.classList.toggle('btn-secondary', !plain);
 }
@@ -802,7 +803,7 @@ function rkItemForm(rackId, it, kind = it ? it.kind : 'patch_panel', onSaved = n
   hint();
   $('#rkiH').addEventListener('input', hint);
   $('#rkiKind').onchange = () => { if (!it) $('#rkiFace').value = RK_DEFAULT_FACE[$('#rkiKind').value]; hint(); };
-  rkClashWire({ note: '#rkiClash', save: '#rkiSave', start: '#rkiStart', h: '#rkiH', face: '#rkiFace', w: '#rkiW' }, () => rackId || Number($('#rkiRack').value), () => (it ? `i${it.itemId}` : ''));
+  rkClashWire({ note: '#rkiClash', save: '#rkiSave', start: '#rkiStart', h: '#rkiH', face: '#rkiFace', w: '#rkiW', kg: '#rkiKg' }, () => rackId || Number($('#rkiRack').value), () => (it ? `i${it.itemId}` : ''));
   $('#rkiSave').onclick = async () => {
     if (!uiFormValid($('#spDialogBody'))) return;
     const g = (id) => $(id).value.trim();
@@ -815,12 +816,16 @@ function rkItemForm(rackId, it, kind = it ? it.kind : 'patch_panel', onSaved = n
       rkState.sel = rack;
       rkState.warn = res.warnings || [];
     }, null, onSaved ? async () => { $('#spDialog').close(); await onSaved(res); } : rkDone);
-    if (res && !$('#spDialog').open) uiToast([`Đã ${it ? 'lưu' : 'thêm'} ${what} ${body.partner && body.kind === 'partner' ? body.partner : body.label || RK_KIND[body.kind]}.`, ...(onSaved ? res.warnings || [] : [])].join(' '));
+    if (res && !$('#spDialog').open) uiToast([`Đã ${it ? 'lưu' : 'thêm'} ${what} ${body.partner && body.kind === 'partner' ? body.partner : body.label || RK_KIND[body.kind]}.`, ...(onSaved ? res.warnings || [] : [])].join(' '),
+      it ? {} : { undo: async () => { await api.racks.deleteItem(res.id); rkState.warn = []; if (onSaved) await onSaved({}); else await rkReload(); } });
     if (!rackId && !onSaved && uiSheetMode() && !$('#spDialog').open) rkRender(true);      // phone: open the rack sheet, the overlap warning is there
   };
   if (it) $('#rkiDel').onclick = async () => {
     if (!await uiConfirm(`Xoá ${what} ${it.name}?`, { okLabel: 'Xoá thiết bị' })) return;
-    rkTry(() => api.racks.deleteItem(it.itemId), null, onSaved ? async () => { $('#spDialog').close(); await onSaved({}); } : rkDone);
+    await rkTry(() => api.racks.deleteItem(it.itemId), null, onSaved ? async () => { $('#spDialog').close(); await onSaved({}); } : rkDone);
+    if ($('#spDialog').open) return;
+    const back = { kind: it.kind, partner: it.partner || '', label: it.label || '', uStart: it.uStart, uHeight: it.uHeight, face: it.face || 'full', notes: it.notes || '', powerW: it.declaredW ?? '', feed: it.feed || null, weightKg: it.weightKg ?? '' };
+    uiToast(`Đã xoá ${what} ${it.name}.`, { undo: async () => { await api.racks.createItem(rackId, { body: back }); if (onSaved) await onSaved({}); else await rkReload(); } });
   };
 }
 
@@ -846,7 +851,7 @@ function rkResForm(rackId, h, { prefill = {}, onSaved = null } = {}) {      // r
   `${h ? '<button class="btn btn-ghost btn-sm" type="button" id="rkvDel"><i data-lucide="trash-2"></i>Xoá</button>' : ''}<span class="src-spacer"></span>
    <button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button><button class="btn btn-primary btn-sm" type="button" id="rkvSave">Lưu</button>`);
   const holdRack = () => (h ? h.rackId : rackId || Number($('#rkvRack').value));
-  rkClashWire({ hold: true, note: '#rkvClash', save: '#rkvSave', start: '#rkvStart', h: '#rkvH', face: '#rkvFace', w: '#rkvW' }, holdRack, () => (h ? `r${h.id}` : ''));
+  rkClashWire({ hold: true, note: '#rkvClash', save: '#rkvSave', start: '#rkvStart', h: '#rkvH', face: '#rkvFace', w: '#rkvW', kg: '#rkvKg' }, holdRack, () => (h ? `r${h.id}` : ''));
   $('#rkvSave').onclick = async () => {
     if (!uiFormValid($('#spDialogBody'))) return;
     const target = rackId || (h && h.rackId) || Number($('#rkvRack').value);
@@ -865,7 +870,9 @@ function rkResForm(rackId, h, { prefill = {}, onSaved = null } = {}) {      // r
   if (h) $('#rkvDel').onclick = async () => {
     if (!await uiConfirm(`Xoá chỗ giữ của dự án ${h.project}?`, { okLabel: 'Xoá chỗ giữ' })) return;
     await rkTry(() => api.racks.deleteReservation(h.id), null, done);
-    if (!$('#spDialog').open) uiToast(`Đã xoá chỗ giữ ${h.project}.`);
+    if ($('#spDialog').open) return;
+    const back = { project: h.project, holder: h.holder || '', uStart: h.uStart ?? '', uHeight: h.uHeight, face: h.face, powerW: h.powerW ?? '', weightKg: h.weightKg ?? '', until: String(h.until).slice(0, 10), notes: h.notes || '' };
+    uiToast(`Đã xoá chỗ giữ ${h.project}.`, h.active ? { undo: async () => { await api.racks.createReservation(h.rackId, { body: back }); if (onSaved) await onSaved(); else await rkReload(); } } : {});      // an expired hold cannot be created again
   };
 }
 
