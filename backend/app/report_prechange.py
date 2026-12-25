@@ -3,7 +3,7 @@ returns it); the Excel file (excel_prechange.py) reads the same dict."""
 from typing import Any, Dict, List
 
 from .report_pdf import status_pill
-from .pdf_kit import data_table as _table, esc, html_to_pdf_bytes, level_pill, now_str, report_page, vn as _vn
+from .pdf_kit import COLORS, data_table as _table, esc, html_to_pdf_bytes, level_pill, now_str, report_page, vn as _vn
 from .shared.levels import LEVEL_TEXT
 from .timeutil import parse_iso_to_vn_str
 
@@ -71,8 +71,6 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     nr = d["noRecipient"]
     cap = f'<div class="section"><div class="section-title">Sức chứa</div><div>{esc(_cap_line(d["capacity"]))}</div></div>' if d.get("capacity") else ""
     bk_note = f'<div class="small-note">{esc(d["backup"]["note"])}</div>' if d["backup"].get("note") else ""
-    sign = "".join(f'<td style="width:50%;height:60px;vertical-align:bottom;border:1px solid #CBD5E1;padding:6px;">{esc(x)}<br><span class="small-note">Họ tên, chữ ký, ngày</span></td>'
-                   for x in ("Người kiểm tra", "Người duyệt (CAB)"))
     return report_page("prechange", "Biên bản kiểm tra trước thay đổi",
                        f"""<span>Mục tiêu: <b>{esc(target_text(d))}</b></span><span>Khung giờ: <b>{esc(window_text(d))}</b></span><span>Người lập: <b>{esc(username)}</b></span>""", f"""  <div class="exec-brief {lv}" style="padding:8px 10px;">
     <div class="exec-brief-head">{status_pill({"text": d['verdict']['text'], "cls": lv})}<span class="exec-brief-title">Kết luận</span></div>
@@ -86,7 +84,9 @@ def render_html(d: Dict[str, Any], username: str) -> str:
   <div class="section"><div class="section-title">Cửa sổ bảo trì trùng khung giờ</div>{wins}</div>
   <div class="section"><div class="section-title">Người nhận thông báo</div>{rec}
     {f'<div class="small-note">{esc(_vn(nr["vms"]))} VM / {esc(_vn(nr["systems"]))} hệ thống không có người nhận.</div>' if nr['vms'] or nr['systems'] else ''}</div>
-  <div class="section" style="break-inside:avoid;"><div class="section-title">Xác nhận</div><table style="width:100%;border-collapse:collapse;"><tr>{sign}</tr></table></div>""", generated, """.pc-notes{margin:4px 0 0 14px;padding:0;font-size:9px} .pc-reasons{margin:4px 0 0 0;padding:0;list-style:none;font-size:10px}""")
+  <div class="section" style="break-inside:avoid;"><div class="section-title">Ý kiến phê duyệt</div><p class="pc-ask"><i></i>Đồng ý<i></i>Đồng ý có điều kiện<i></i>Không đồng ý</p>
+    <div class="pc-line"></div><div class="pc-line"></div></div>""", generated, """.pc-ask{font-size:10px;margin:0} .pc-ask i{display:inline-block;width:3mm;height:3mm;border:0.8px solid """ + COLORS["ink"] + """;margin:0 1.5mm 0 8mm;vertical-align:-0.5mm}
+.pc-ask i:first-child{margin-left:0} .pc-line{border-bottom:0.6px dotted #8A97A8;height:7mm} .pc-notes{margin:4px 0 0 14px;padding:0;font-size:9px} .pc-reasons{margin:4px 0 0 0;padding:0;list-style:none;font-size:10px}""")
 
 
 def build_pdf(d: Dict[str, Any], username: str) -> bytes:

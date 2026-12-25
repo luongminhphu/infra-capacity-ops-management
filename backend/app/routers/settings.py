@@ -95,16 +95,16 @@ def delete_logo(db: Session = Depends(get_db), user: User = Depends(require_admi
     return {"ok": True}
 
 
-@router.get("/documents", summary="Mã tài liệu, phiên bản, phân loại của báo cáo")
+@router.get("/documents", summary="Mã tài liệu, phiên bản, phân loại, ô ký của báo cáo")
 def list_documents(db: Session = Depends(get_db), user: User = Depends(require_admin)):
     return {"items": documents.listing(db), "kinds": doc_registry.KINDS, "areas": doc_registry.AREAS,
             "classifications": doc_registry.CLASSIFICATIONS}
 
 
-@router.put("/documents/{key}", summary="Sửa mã, phiên bản, phân loại của một báo cáo")
+@router.put("/documents/{key}", summary="Sửa mã, phiên bản, phân loại, ô ký của một báo cáo")
 def update_document(key: str, payload: DocumentUpdate, request: Request, db: Session = Depends(get_db), user: User = Depends(require_admin)):
     try:
-        out = documents.save(db, key, payload.code, payload.version, payload.classification, user.username)
+        out = documents.save(db, key, payload.code, payload.version, payload.classification, user.username, payload.signers)
     except KeyError:
         raise HTTPException(404, "Không có báo cáo này trong danh mục.")
     except documents.CodeTaken as e:

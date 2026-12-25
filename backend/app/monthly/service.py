@@ -16,14 +16,14 @@ import re
 from collections import Counter
 from typing import Any, Callable, Dict, List, Optional
 
-from sqlalchemy import update
+from sqlalchemy import func, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..shared import blobstore, mailer
 from ..shared.mail_frame import button, p, page
-from ..timeutil import to_vn_str
+from ..timeutil import add_months, to_vn_str
 from .models import MonthlyReportConfig, MonthlyReportNotice, MonthlyReportRun
 
 logger = logging.getLogger(__name__)
@@ -32,6 +32,13 @@ MAX_ATTEMPTS = 3
 ARCHIVE_USER = "ICO (báo cáo tháng tự động)"
 PDF_PATH = "/api/monthly-report/report.pdf"
 ITEM_SOURCES = ("capacity", "backup", "dr", "hardware", "flex", "lifecycle", "config", "contention", "datastore", "storage")
+CHART_MONTHS, TOP_ITEMS = 6, 2
+# What management is asked for when a source has items at CẢNH BÁO / VƯỢT NGƯỠNG
+ASK = {"capacity": "Duyệt bổ sung tài nguyên hoặc thu hồi VM không dùng", "backup": "Chốt hạn xử lý job lỗi và VM chưa có backup",
+       "dr": "Chốt lịch diễn tập khôi phục, bản backup chống sửa xoá, backup vCenter", "hardware": "Duyệt thay linh kiện hoặc mở phiếu bảo hành",
+       "flex": "Duyệt xử lý phần cứng hoặc dung lượng Flex Appliance", "lifecycle": "Duyệt lịch vá, nâng cấp hoặc gia hạn",
+       "config": "Duyệt lịch sửa cấu hình hoặc ngoại lệ có thời hạn", "contention": "Chọn đổi cấu hình VM, chuyển host hoặc bổ sung tài nguyên",
+       "datastore": "Duyệt dọn, chuyển VM hoặc mở rộng datastore", "storage": "Duyệt dọn hoặc mở rộng dung lượng mảng"}
 _MONTH = re.compile(r"^(20\d\d)-(0[1-9]|1[0-2])$")
 
 
@@ -117,15 +124,18 @@ def build(db: Session, month: str, today: Optional[dt.date] = None) -> Dict[str,
         rep = service.report(db)
         cl = rep["clusters"]
         return {"clusters": len(cl), "avg": round(sum(c["score"] for c in cl) / len(cl), 1) if cl else None,
-                "worstClusters": cl[:8], "worstSystems": rep["systems"][:8],
+                "worstClusters": cl[:5], "worstSystems": rep["systems"][:5],
                 "levels": Counter(c["level"] for c in cl + rep["systems"])}
 
     def incidents():
         from ..events import service
-        st = service.stats(db, months=2, now=last)
+        st = service.stats(db, months=CHART_MONTHS, now=last)
         by = {r["key"]: r for r in st["byMonth"]}
-        prev = (dt.date(int(month[:4]), int(month[5:]), 1) - dt.timedelta(days=1)).strftime("%Y-%m")
-        return {"month": by.get(month), "prev": by.get(prev)}
+        keys = [add_months(dt.date.fromisoformat(f"{month}-01"), -i).strftime("%Y-%m") for i in range(CHART_MONTHS)]
+        oldest = db.query(func.min(service.OpsIncident.opened_at)).scalar()
+        first = to_vn_str(oldest, "%Y-%m") if oldest else month       # months before the first recorded incident are unknown, not 0
+        return {"month": by.get(month), "prev": by.get(keys[1]),
+                "trend": [{"label": label(k), "incidents": (by.get(k) or {}).get("incidents", 0)} for k in reversed(keys) if k >= first]}
 
     def changes():
         from ..events.changes import count_by_kind
@@ -137,11 +147,11 @@ def build(db: Session, month: str, today: Optional[dt.date] = None) -> Dict[str,
         rank = {"crit": 0, "bad": 1, "warn": 2}
         out = {}
         for src in ITEM_SOURCES:
-            rows = sorted((it for it in got if it["source"] == src and it["level"] in rank
+            rows = sorted((it for it in got if it["source"] == src and it["level"] in rank and not it["role"]      # what only some roles may see is not mailed
                            and not (it.get("feature") and not on(it["feature"]))), key=lambda it: (rank[it["level"]], it["title"]))
             out[src] = {"label": inbox.SOURCE_LABELS.get(src, src), "error": src in errors,
                         "counts": {lv: sum(1 for it in rows if it["level"] == lv) for lv in rank},
-                        "top": [{"level": it["level"], "title": it["title"]} for it in rows[:6]]}
+                        "top": list({it["title"]: {"level": it["level"], "title": it["title"]} for it in reversed(rows)}.values())[::-1][:TOP_ITEMS]}
         return out
 
     def dr():
@@ -164,8 +174,16 @@ def build(db: Session, month: str, today: Optional[dt.date] = None) -> Dict[str,
     d = {"month": month, "label": label(month), "health": _section(health), "incidents": _section(incidents),
          "changes": _section(changes), "items": _section(items), "dr": _section(dr), "lifecycle": _section(lifecycle),
          "demand": _section(demand), "cleaned": _section(cleaned)}
+    d["decisions"] = None if d["items"] is None else decisions(d["items"])
     d["headline"] = headline(d)
     return d
+
+
+def decisions(items: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """One line per source with open items at CẢNH BÁO / VƯỢT NGƯỠNG, worst first: the worst item, how many more, what is asked."""
+    out = [{"level": s["top"][0]["level"], "source": s["label"], "title": s["top"][0]["title"], "more": s["counts"]["crit"] + s["counts"]["bad"] - 1, "ask": ASK[src]}
+           for src, s in items.items() if s["counts"]["crit"] + s["counts"]["bad"]]
+    return sorted(out, key=lambda r: (r["level"] != "crit", -r["more"]))
 
 
 def headline(d: Dict[str, Any]) -> str:

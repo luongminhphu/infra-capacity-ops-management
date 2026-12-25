@@ -40,7 +40,7 @@ def test_pdf_and_excel_carry_vm_ip_and_escape():
     d = _report()
     text = _text(report_prechange.build_pdf(d, "Tester"))
     assert "Biên bản kiểm tra trước thay đổi" in text and "vm<1>" in text and "10.1.2.3" in text and "Alarm <b>x</b>" in text
-    assert "Cần xem lại" in text and "Người duyệt (CAB)" in text and "Quá RPO" in text
+    assert "Cần xem lại" in text and "Đại diện CAB" in text and "Quá RPO" in text
     wb = load_workbook(io.BytesIO(build_xlsx(d)))
     assert wb.sheetnames == ["Tóm tắt", "VM", "Sự cố", "Người nhận"]
     rows = list(wb["VM"].iter_rows(values_only=True))

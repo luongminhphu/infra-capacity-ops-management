@@ -68,8 +68,18 @@ def _page_css() -> str:
 .section {{ margin-top:5mm; }} .section-title {{ margin-bottom:1.8mm; }} .section-sub {{ margin:-1mm 0 2mm; }}
 table.data-table {{ font-size:9.4px; }} .data-table th {{ font-size:8.6px; color:{c['ink']}; padding:1.4mm 1.6mm; border-bottom:1px solid #8A97A8; }} .data-table td {{ padding:1.2mm 1.6mm; }}
 .data-table .num {{ text-align:right; font-variant-numeric:tabular-nums; }}
+.sign-block {{ break-inside:avoid; break-before:avoid; }} .sign-block table {{ width:100%; table-layout:fixed; border-collapse:collapse; font-size:9.4px; }}
+.sign-block td {{ border:0.8px solid #8A97A8; padding:1.8mm 2.2mm; vertical-align:top; line-height:1.7; }} .sign-room {{ height:15mm; }}
 .exec-brief-headline {{ font-size:14.5px; }} .stat-label {{ font-size:8.4px; font-weight:500; }} .stat-value {{ font-size:15.5px; }} .stat-sub {{ font-size:8.2px; }}
 """
+
+
+def _sign_block(roles) -> str:
+    """One box per role, to sign by hand on the printed report; never split over two pages."""
+    if not roles:
+        return ""
+    td = "".join(f'<td><b>{esc(r)}</b><div class="sign-room"></div>Họ tên:<br>Ngày ký:</td>' for r in roles)
+    return f'<div class="section sign-block"><div class="section-title">Xác nhận</div><table><tr>{td}</tr></table></div>\n'
 
 
 def report_page(key: str, title: str, meta: str, body: str, generated: str, css: str = "") -> str:
@@ -80,7 +90,7 @@ def report_page(key: str, title: str, meta: str, body: str, generated: str, css:
 {report_head(doc, title)}
 <div class="doc-meta">{meta}<span>Lập lúc: <b>{esc(generated)}</b></span><span>Phân loại thông tin: <b>{esc(doc['classification'])}</b></span></div>
 {body}
-</body></html>"""
+{_sign_block(doc["signers"])}</body></html>"""
 
 
 def name_ip_cell(name, ip=None) -> str:

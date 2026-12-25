@@ -378,9 +378,10 @@ async function renderDocumentSettings() {
   const find = $('#docFind')?.value || '';
   mount.innerHTML = `<label class="field set-find"><span class="sr-only">Tìm tài liệu</span><input type="search" id="docFind" placeholder="Tìm tài liệu (tên hoặc mã)" autocomplete="off" value="${esc(find)}"></label>
     <p class="muted-sub" data-set-none hidden>Không có tài liệu nào khớp.</p>
-    <div class="table-scroll"><table class="data-table table-stack" id="docTable" data-ui-sort><thead><tr><th>Báo cáo</th><th>Mã tài liệu</th><th>Phiên bản</th><th>Phân loại</th><th data-nosort><span class="sr-only">Thao tác</span></th></tr></thead><tbody>
+    <div class="table-scroll"><table class="data-table table-stack" id="docTable" data-ui-sort><thead><tr><th>Báo cáo</th><th>Mã tài liệu</th><th>Phiên bản</th><th>Phân loại</th><th>Ô ký</th><th data-nosort><span class="sr-only">Thao tác</span></th></tr></thead><tbody>
     ${out.items.filter(d => d.reportKey).map(d => `<tr><td><b>${esc(d.title)}</b></td><td data-label="Mã tài liệu"><span class="mono">${esc(d.code || '—')}</span></td><td data-label="Phiên bản">${esc(d.version)}</td>
       <td data-label="Phân loại">${esc(out.classifications[d.classification])}</td>
+      <td data-label="Ô ký">${esc((d.signers || []).join(' · ') || '—')}</td>
       <td class="stack-actions"><button class="btn btn-ghost btn-sm" type="button" data-doc-edit="${esc(d.reportKey)}" aria-label="Sửa ${esc(d.title)}">Sửa</button></td></tr>`).join('')}
     </tbody></table></div>`;
   setRowFind($('#docFind'), $('#docTable'));
@@ -395,6 +396,8 @@ function documentDialog(d, reg) {
     <p class="muted-sub" id="docCodeHint">Quy tắc của ICO: ITD-Loại-Lĩnh vực-Số. ${esc(legend(reg.kinds))}. ${esc(legend(reg.areas))}. Để trống thì báo cáo in dòng chấm để điền tay.</p>
     <label class="field"><span>Phiên bản</span><input name="version" required maxlength="11" value="${esc(d.version)}" placeholder="1.0"></label>
     <label class="field"><span>Phân loại</span><select name="classification">${Object.entries(reg.classifications).map(([k, v]) => uiOption(k, v, d.classification)).join('')}</select></label>
+    ${d.signers ? `<label class="field"><span>Ô ký ở cuối PDF</span><textarea name="signers" rows="4" aria-describedby="docSignHint">${esc(d.signers.join('\n'))}</textarea></label>
+    <p class="muted-sub" id="docSignHint">Mỗi dòng một vai trò, tối đa 4. Để trống thì không in ô ký.</p>` : ''}
     <p class="muted-sub" id="docErr" role="alert"></p>
     <div class="src-dialog-actions"><button class="btn btn-ghost btn-sm" type="button" data-doc-close>Huỷ</button><span class="src-spacer"></span>
       <button class="btn btn-primary btn-sm" type="submit">Lưu</button></div></form>`;
@@ -409,9 +412,10 @@ function documentDialog(d, reg) {
     btn.disabled = true;
     uiSetStatus('#docErr', '');
     try {
-      await save(Object.fromEntries(new FormData(form)));
+      const v = Object.fromEntries(new FormData(form));
+      await save(d.signers ? { ...v, signers: v.signers.split('\n') } : v);
       dlg.close();
-      uiToast(`Đã lưu ${d.title}`, { undo: () => save({ code: d.code, version: d.version, classification: d.classification }) });
+      uiToast(`Đã lưu ${d.title}`, { undo: () => save({ code: d.code, version: d.version, classification: d.classification, signers: d.signers }) });
       $(`[data-doc-edit="${CSS.escape(d.reportKey)}"]`)?.focus({ preventScroll: true });
     } catch (err) { btn.disabled = false; uiSetStatus('#docErr', err.message, 'error'); }
   };

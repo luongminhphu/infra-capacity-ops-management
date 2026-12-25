@@ -456,6 +456,10 @@ Mọi file xuất của app ở một chỗ, chia theo nhóm. Ngoài các báo c
   - Bốn mức: CÔNG KHAI, NỘI BỘ, HẠN CHẾ (mặc định), BẢO MẬT. Mức phân loại chỉ là nhãn trên tài liệu, không đổi ai được tải báo cáo.
   - ICO điền sẵn mã và phiên bản 0.1 (bản nháp, chưa ban hành). Admin sửa ở **Cài đặt → Truy cập → Thương hiệu → Mã tài liệu và phân loại**; để
     trống mã thì báo cáo in dòng chấm để điền tay. Mỗi lần sửa ghi nhật ký `documents.update`; các pod khác nhận sau tối đa 60 giây.
+  - **Ô ký** ở cuối PDF, sửa cùng chỗ (mỗi dòng một vai trò, tối đa 4, để trống thì không in). Mặc định: báo cáo tháng, tổng kết năm = Kỹ sư Hạ tầng · Trưởng phòng Hạ tầng ·
+    Giám đốc IT; kiểm tra trước thay đổi, kế hoạch nâng cấp = Người thực hiện · Người kiểm tra · Đại diện CAB; quyền quản trị vCenter, rà soát owner = Kỹ sư Hạ tầng · Trưởng phòng
+    An toàn thông tin · Giám đốc IT; thiết bị từ 5 năm, hồ sơ dự án, so sánh phương án = Người đề xuất · Giám đốc IT, FAD · Cấp có thẩm quyền. Báo cáo khác không có ô ký.
+    Biên bản kiểm kê và đề xuất Sizing giữ ô ký riêng.
 - Sức khoẻ hạ tầng theo thêm vCenter / cluster / host ở khung *Phạm vi báo cáo Capacity*.
 - Danh mục mọi file xuất (`GET /api/exports`, `backend/app/exports.py`) có thêm `infra-pdf` / `infra-xlsx` / `ci-xlsx` và so
   sánh / đánh giá báo giá.
@@ -1689,7 +1693,7 @@ KPI 12 tháng: mỗi chỉ số một ô có số hiện tại, đường 12 th�
 - **Giúp giảm nghẽn** (bộ lọc ở ô *Loại đề xuất*, cột trong Excel): việc vừa bớt tiền vừa bớt chờ, tức là VM đó đang chậm và việc này xử lý nguyên nhân,
   hoặc giảm vCPU trên host có VM khác đang chờ CPU, giảm RAM / thu hồi VM không dùng trên host có VM đang balloon / swap.
 - VM đã đề xuất thu hồi cả VM thì snapshot của nó vẫn hiện nhưng tiền là 0 (đã tính trong thu hồi VM), nên tổng tiền không cộng trùng.
-- **Đã dọn** (từ 23/12/2026, khối trên trang Dọn rác hệ thống, sheet *Đã dọn* trong Excel, mục 7 của Báo cáo vận hành tháng): ICO không dọn thay ai, chỉ
+- **Đã dọn** (từ 23/12/2026, khối trên trang Dọn rác hệ thống, sheet *Đã dọn* trong Excel, mục 8 của Báo cáo vận hành tháng): ICO không dọn thay ai, chỉ
   so các đề xuất với hạ tầng mỗi ngày một lần (job `reclaim` ở pod leader) để biết việc nào đã làm thật và bớt được bao nhiêu.
   - **Hai con số luôn tách riêng.** *Đã xác nhận* là phần có căn cứ; *Chưa kiểm được* là phần ICO không chắc. Cả hai là **mức mỗi tháng** theo đơn giá
     showback lúc đo, không phải tiền mặt, không cộng dồn theo tháng. Số 12 tháng là tổng mức của các việc kết luận trong 12 tháng.
@@ -1734,7 +1738,7 @@ nút cùng tên trên thẻ host / cluster / datastore mở thẳng trang này).
 - **Người nhận / nháp email**: owner, Cc (phó owner + email hỗ trợ), hệ thống, số VM; VM / hệ thống không có người nhận được đếm riêng. Tải nháp .eml (một owner) hoặc .zip (mọi owner) — chỉ nháp, ICO không gửi; cần admin hoặc quản trị Hệ thống & Owner.
 - **Mở cửa sổ bảo trì** (cùng quyền): tạo cửa sổ phạm vi một đối tượng cho mục tiêu. Cửa sổ trên cluster giờ phủ cả host và VM của cluster và giữ im cảnh báo của chúng;
   quy tắc này áp cả cửa sổ cluster tạo trước đây, nên SLA xem trực tiếp có thể khác PDF tháng đã lưu.
-- **Biên bản cho CAB**: nút PDF / Excel trên dải kết luận và thẻ ở Trung tâm báo cáo (Sức khoẻ & cấu hình hạ tầng) tải cùng số liệu với trang: kết luận + lý do, sức chứa, bảng VM (kèm IP), sự cố, cửa sổ trùng, người nhận và ô ký “Người kiểm tra / Người duyệt (CAB)”.
+- **Biên bản cho CAB**: nút PDF / Excel trên dải kết luận và thẻ ở Trung tâm báo cáo (Sức khoẻ & cấu hình hạ tầng) tải cùng số liệu với trang: kết luận + lý do, sức chứa, bảng VM (kèm IP), sự cố, cửa sổ trùng, người nhận, ý kiến phê duyệt (đồng ý / có điều kiện / không) và ô ký *Người thực hiện · Người kiểm tra · Đại diện CAB*.
 
 **Làm một đợt bảo trì** (thứ tự nên theo):
 
@@ -2782,6 +2786,9 @@ Chỉ đọc dữ liệu đã đồng bộ (vCenter, backup, showback), không t
 
 ### Báo cáo vận hành tháng (Cài đặt → Cảnh báo → Báo cáo tháng, admin)
 
+- Báo cáo mở đầu bằng **Việc cần quyết định**: mỗi nguồn đang có mục CẢNH BÁO / VƯỢT NGƯỠNG một dòng (nặng nhất trước, tối đa 6), gồm vấn đề nặng nhất, số mục còn lại, đề nghị và ô trống để
+  ghi quyết định, hạn khi họp. Nguồn không đọc được được nêu tên. Mục chỉ dành cho một số vai trò (như khoá kết nối nguồn) không vào báo cáo.
+- Mục Sự cố có biểu đồ 6 tháng gần nhất, bắt đầu từ tháng đầu tiên ICO ghi nhận sự cố. Danh sách chỉ giữ 5 cluster / hệ thống điểm thấp nhất và 2 mục nặng nhất mỗi nguồn.
 - **Nội dung** (PDF A4, `GET /api/monthly-report/report.pdf?month=YYYY-MM`, mặc định tháng trước; có ở Trung tâm báo cáo nhóm
   *Sức khoẻ & cấu hình hạ tầng*): điểm sức khoẻ cluster / hệ thống thấp nhất, sự cố + MTTA / MTTR (so với tháng trước), thay đổi vCenter theo
   loại, việc đang mở theo nguồn (capacity, backup, DR, phần cứng, vòng đời, cấu hình, nghẽn, datastore, storage), tóm tắt DR và vòng
