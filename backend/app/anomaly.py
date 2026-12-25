@@ -90,7 +90,9 @@ def growth_hits(used: Dict[dt.date, float], cap: Dict[dt.date, float], growth: D
     """Abnormal days among `days` (oldest first). Abnormal days in a row are one run: they do not teach the habit the next day
     is compared with, and share `since`, so an ongoing run stays one alert."""
     out, run = [], []
-    running = max(used, default=dt.date.min) - DAY
+    if not used:
+        return out
+    running = max(used) - DAY
     for d in _days_back(days[-1], len(days) + RUN_MAX):
         g = growth.get(d)
         if len(run) == RUN_MAX:

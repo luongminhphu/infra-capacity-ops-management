@@ -2631,4 +2631,13 @@ details.lic-editor[open] > summary{margin-bottom:var(--space-3);}
 /* end UI10-8 */
 
 /* UI10-9 */
+/* "Thêm nguồn": every kind in sight, two columns instead of a clipped scroll box. */
+.src-add-panel{display:block;max-height:none;min-width:340px;columns:2;column-gap:var(--space-2);}
+.src-add-panel>.src-add-h{display:block;break-after:avoid;}
+.src-add-panel>.src-add-item{display:flex;break-inside:avoid;}
+/* Phone: a retention row is its name and "Giữ"; the delete preview comes back on the row being changed. */
+@media (max-width:639px){
+  .ret-table.table-stack td[data-label="Số dòng"],.ret-table.table-stack td[data-label="Dung lượng"],.ret-table.table-stack td[data-label="Cũ nhất"],
+  .ret-table.table-stack td[data-label="Dọn gần nhất"],.ret-table.table-stack tr:not([data-changed])>td[data-ret-will],.ret-table td:first-child .muted-sub{display:none;}
+}
 /* end UI10-9 */

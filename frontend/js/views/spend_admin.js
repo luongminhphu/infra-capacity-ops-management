@@ -67,7 +67,7 @@ async function spRenderSettings() {
       <td><label class="switch"><input type="checkbox" role="switch" data-k="active" ${c.active ? 'checked' : ''} ${dis} aria-label="Đang dùng ${esc(c.name)}"><span class="slider"></span></label></td></tr>`).join('');
   const groups = SP_SET_GROUPS.filter(([key]) => admin || key === 'fiscal');
   const was = [...mount.querySelectorAll('details.set-group[open]')].map(d => d.id);
-  const open = (key) => (was.includes(`spg-${key}`) || window.spOpenGroup === key || (!was.length && key === 'fiscal') ? ' open' : '');
+  const open = (key) => (was.includes(`spg-${key}`) || window.spOpenGroup === key || (!was.length && key === 'fiscal' && !window.spOpenGroup && window.innerWidth >= 640) ? ' open' : '');
   const head = (key) => `<details class="set-group" id="spg-${key}"${open(key)}><summary>${SP_SET_GROUPS.find(g => g[0] === key)[1]}</summary>`;
   const ccs = m.costCenters.map(c => `<li><b>${esc(c.code)}</b> — ${esc(c.name)}${c.active ? '' : ' ' + uiPill('na', 'Không dùng')}</li>`).join('') || '<li class="muted-sub">Chưa có cost center.</li>';
   mount.innerHTML = `
@@ -213,6 +213,8 @@ async function spRenderAdmin() {
   }).join('');
   mount.innerHTML = `
         <h3 class="sp-h">Kênh gửi (nhắc hạn &amp; cảnh báo) <span class="badge-admin">Admin</span></h3>
+        ${window.spFromAlerts ? `${uiNote('Để kênh nhận cảnh báo vận hành: thêm hoặc sửa kênh rồi tích “Nhận cả cảnh báo vận hành”.', 'warn')}
+        <p><a class="btn btn-secondary btn-sm" href="#/settings/alerts" data-nav-link="set-alerts"><i data-lucide="arrow-left"></i>Quay lại Cảnh báo</a></p>` : ''}
         <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Kênh</th><th>Gửi tới</th><th>Thử gần nhất</th><th>Bật</th><th></th></tr></thead>
           <tbody>${chRows || uiEmptyRow(5, 'Chưa có kênh — thêm email, Discord, Teams, Slack hoặc Telegram để bắt đầu nhắc hạn.')}</tbody></table></div>
         <div class="sim-actions"><button class="btn btn-secondary btn-sm" type="button" data-ch-add="email"><i data-lucide="plus"></i>Email</button>
@@ -304,7 +306,7 @@ const SP_CH_LEVEL = { warn: 'THEO DÕI', bad: 'CẢNH BÁO', crit: 'VƯỢT NGƯ
 
 function spOpenChannel(kind, c) {
   kind = c ? c.kind : kind;
-  const v = c || { name: '', enabled: true, recipients: '', includeOwner: false, opsAlerts: !!window.spFromAlerts };      // came from Cài đặt → Cảnh báo
+  const v = c || { name: '', enabled: true, recipients: '', includeOwner: false, opsAlerts: false };
   const hooks = {
     discord: ['Discord #ha-tang', 'https://discord.com/api/webhooks/…', 'Discord → Cài đặt kênh → Tích hợp → Webhook → Sao chép URL.'],
     slack: ['Slack #ha-tang', 'https://hooks.slack.com/services/…', 'Slack → Apps → Incoming Webhooks → Add New Webhook to Workspace → chọn kênh → sao chép URL.'],
@@ -312,6 +314,7 @@ function spOpenChannel(kind, c) {
   };
   const srcs = (v.opsSources || []).map(s => esc(s.label)).join(', ');
   const ops = `<label class="finding-filter-item"><input type="checkbox" id="spChOps" ${v.opsAlerts ? 'checked' : ''}><span>Nhận cả cảnh báo vận hành (theo Cài đặt → Cảnh báo; gửi một lần, báo lại khi hết)</span></label>
+       ${window.spFromAlerts && !v.opsAlerts ? '<p class="panel-sub" id="spChOpsNote"><b>Chưa tích ô này thì kênh không nhận cảnh báo vận hành.</b></p>' : ''}
        ${c ? `<p class="panel-sub">Nguồn đang gửi tới kênh này: ${v.opsAlerts ? (srcs || 'chưa có') : 'chưa bật cảnh báo vận hành'}. Chọn nguồn ở <a href="#/settings/alerts" data-nav-link="set-alerts">Cài đặt → Cảnh báo</a>.</p>` : ''}
        <div class="src-grid"><label class="field"><span>Cảnh báo từ mức</span><select id="spChMin"><option value="">Theo quy tắc nguồn</option>${Object.entries(SP_CH_LEVEL).map(([k, t]) => `<option value="${k}"${v.opsMinLevel === k ? ' selected' : ''}>${t}</option>`).join('')}</select></label></div>`;
   const h = hooks[kind];

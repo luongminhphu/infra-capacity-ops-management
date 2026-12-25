@@ -729,6 +729,7 @@ async function renderXcheckRules() {
   let out;
   try { out = await api.correlation.rulesGet(); } catch (err) { mount.innerHTML = uiError(err.message); return; }
   const draw = () => {
+    const open = new Set([...mount.querySelectorAll('details[data-set-group][open]')].map(d => d.dataset.name));
     const row = (r) => `<li class="xc-rule" data-rule="${esc(r.rule)}" data-set-item>
       <span class="xc-rule-on"><label class="switch"><input type="checkbox" role="switch" data-on data-set-on aria-label="Bật quy tắc ${esc(r.rule)}" ${r.on ? 'checked' : ''}><span class="slider"></span></label><span class="mono">${esc(r.rule)}</span></span>
       <span class="xc-rule-name">${esc(r.label)}${r.spend ? ' ' + uiTag('Opex') : ''}<span class="muted-sub">${esc(r.when)}</span></span>
@@ -738,7 +739,7 @@ async function renderXcheckRules() {
     const groups = [...new Set(out.items.map(r => r.groupLabel))];
     mount.innerHTML = `${setFind('Lọc quy tắc (mã hoặc tên)')}${groups.map(g => {
       const list = out.items.filter(r => r.groupLabel === g);
-      return `<details class="set-group" data-set-group${window.innerWidth < 640 ? '' : ' open'}><summary>${esc(g)} <span class="muted-sub">${list.filter(r => r.on).length} / ${list.length} đang bật</span></summary>
+      return `<details class="set-group" data-set-group data-name="${esc(g)}"${open.has(g) ? ' open' : ''}><summary>${esc(g)} <span class="muted-sub">${list.filter(r => r.on).length} / ${list.length} đang bật</span></summary>
         ${setGroupButtons(g)}<ul class="xc-rules">${list.map(row).join('')}</ul></details>`;
     }).join('')}${setSaveBar('xcSave', 'Lưu quy tắc', 'xcMsg')}`;
     setListWire(mount);
@@ -811,6 +812,9 @@ async function renderAlertSettings() {
     </div>
     ${setSaveBar('btnAlertSave', 'Lưu quy tắc', 'alertMsg', '', `<span class="muted-sub">${cfg.quiet.activeNow ? 'Đang trong giờ im lặng.' : ''}</span>`)}`;
   setListWire(mount);
+  const quiet = () => ['#alQuietStart', '#alQuietEnd'].forEach(id => { $(id).disabled = !$('#alQuietOn').checked; });
+  $('#alQuietOn').onchange = quiet;
+  quiet();
   const chanBtn = $('#alertVerdict [data-nav-link]');
   if (chanBtn) chanBtn.onclick = () => { window.spOpenGroup = 'channels'; window.spFromAlerts = true; };      // Cài đặt → Chi phí opens and focuses that block
   $('#btnAlertSave').onclick = async () => {
