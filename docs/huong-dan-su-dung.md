@@ -92,6 +92,7 @@ Một trang cho datastore, snapshot VM, alarm vCenter, mảng lưu trữ và c�
 
 - *Datastore*: (1) đọc kết luận; (2) chọn dòng để xem lý do và xu hướng; (3) *Kiểm tra trước thay đổi*.
 - *Snapshot VM*: (1) bấm tên VM xem các snapshot; (2) xác nhận với owner; (3) xoá trên vCenter.
+- *Ổ đĩa trong HĐH* (cần Zabbix): (1) xem ổ đầy nhất và ngày dự kiến đầy; (2) *Nhận việc* (`N`); (3) báo owner dọn hoặc mở rộng ổ.
 - *Alarm vCenter*: (1) chọn alarm; (2) *Mở datastore* / thẻ host đúng vCenter; (3) xác nhận trên vSphere Client.
 - *Mảng lưu trữ*: (1) xem mảng báo lỗi; (2) tìm volume đầy nhất và datastore dùng nó; (3) *Đồng bộ storage* sau khi sửa.
 - *Cảm biến host*: (1) xem loại lỗi (hỏng nguồn, lỗi quạt…); (2) bấm tên host; (3) *Kiểm tra trước thay đổi* rồi mới bảo trì.

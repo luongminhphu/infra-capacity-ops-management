@@ -1873,6 +1873,7 @@ ICO tự giới hạn theo tên phương thức).
   - Mức phân vùng (ngưỡng của ICO, độc lập trigger Zabbix): ≥ 95 % VƯỢT NGƯỠNG, ≥ 90 % CẢNH BÁO, ≥ 85 % hoặc đầy trong ≤ 30 ngày theo
     xu hướng (cần ≥ 7 ngày trend) THEO DÕI; phân vùng còn trống ≥ 50 GB không lên mức trừ khi sắp đầy; số đo cũ hơn 24 giờ không lên
     mức (thẻ VM ghi *số đo cũ*).
+  - Sức khoẻ hạ tầng → tab **Ổ đĩa trong HĐH**: mọi phân vùng từ THEO DÕI của mọi VM (kèm IP), dòng nào đã có việc ở Inbox thì ghi rõ.
   - Inbox nguồn **Ổ đĩa trong HĐH**: một mục / VM khi có phân vùng từ CẢNH BÁO hoặc sắp đầy (THEO DÕI tĩnh chỉ hiện ở thẻ VM); có sự kiện /
     sự cố như nguồn hạ tầng khác nhưng **tối đa CẢNH BÁO** (ổ đầy là tình trạng kéo dài, không tính là gián đoạn trong SLA; VƯỢT NGƯỠNG
     chỉ hiện ở thẻ VM); host Zabbix ghép chỉ theo IP thì mục ghi rõ để kiểm tra đúng máy; gửi cảnh báo ra kênh **mặc định tắt**
