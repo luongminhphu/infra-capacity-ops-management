@@ -38,6 +38,8 @@ const PAGES = [
       desc: 'Alarm đỏ / vàng đang kích hoạt trên vCenter.', scope: ['vcenter', 'owner'] },
     { id: 'infra-storage', area: 'capacity', view: 'infra', sub: 'storage', icon: 'database', label: 'Mảng lưu trữ', title: 'Sức khoẻ hạ tầng — mảng lưu trữ',
       desc: 'Mảng Pure FlashArray / NetApp ONTAP: dung lượng, hiệu năng, linh kiện, alert; volume ↔ datastore ↔ VM.', scope: [] },
+    { id: 'infra-path', area: 'capacity', view: 'storagepath', icon: 'git-branch', label: 'Đường đi storage', title: 'Sức khoẻ hạ tầng — đường đi storage',
+      desc: 'VM nào chậm vì disk, chậm ở đoạn nào từ host tới mảng, hệ thống nào bị ảnh hưởng.', scope: ['vcenter', 'owner'] },
     { id: 'infra-health', area: 'capacity', view: 'infra', sub: 'hosts', icon: 'heart-pulse', label: 'Cảm biến host', title: 'Sức khoẻ hạ tầng — cảm biến host',
       desc: 'Cảm biến phần cứng host (nguồn, quạt, nhiệt độ, bộ nhớ) và trạng thái kết nối.', scope: ['vcenter'] },
     { id: 'infra-guest', area: 'capacity', view: 'infra', sub: 'guest', icon: 'hard-drive', label: 'Ổ đĩa trong HĐH', title: 'Sức khoẻ hạ tầng — ổ đĩa trong HĐH',
@@ -231,7 +233,7 @@ const MENU = [
     { key: 'capacity', label: 'Capacity', icon: 'gauge', tabs: [
       ['dashboard', '', 'Tổng quan'], ['compliance', 'compliance', 'Phát hiện'], ['history', 'trends', 'Xu hướng & biến động'], ['cap-contention', 'contention', 'Hiệu suất VM']] },
     { key: 'health', label: 'Sức khoẻ hạ tầng', icon: 'activity', tabs: [
-      ['infra-ds', '', 'Datastore'], ['infra-snap', 'snapshots', 'Snapshot VM'], ['infra-alarm', 'alarms', 'Alarm vCenter'], ['infra-storage', 'storage', 'Mảng lưu trữ'],
+      ['infra-ds', '', 'Datastore'], ['infra-snap', 'snapshots', 'Snapshot VM'], ['infra-alarm', 'alarms', 'Alarm vCenter'], ['infra-storage', 'storage', 'Mảng lưu trữ'], ['infra-path', 'path', 'Đường đi storage'],
       ['infra-health', 'hosts', 'Cảm biến host'], ['infra-guest', 'guest-disks', 'Ổ đĩa trong HĐH']] },
     { key: 'backup', label: 'Backup', icon: 'database-backup', tabs: [
       ['bk-overview', '', 'Tổng quan'], ['bk-clients', 'clients', 'Client & RPO'], ['bk-jobs', 'jobs', 'Job backup'], ['bk-diagnose', 'diagnose', 'Chẩn đoán lỗi'], ['bk-schedule', 'schedule', 'Tuân thủ lịch'],
@@ -303,6 +305,7 @@ const MODULES = {
   spend: ['spend', 'spend_admin', 'spend_capex', 'spend_report', 'spend_contract', 'spend_proposal', 'spend_payment', 'spend_quote', 'spend_renovation', 'spend_docs', 'spend_workspace', 'spend_plan', 'spend_import', 'payments'],
   bom: ['bom', 'solution'],
   infra: ['infra'],
+  storagepath: ['storage_path'],
   reports: ['reports'],
   archive: ['archive'],
   assetsummary: ['licensing_summary'],
@@ -376,6 +379,7 @@ const VIEWS = {
   ransomware: { section: '#viewRansomware', render: () => callIf('renderRansomwareView') },
   conform: { section: '#viewConform', render: () => callIf('renderConformView') },
   lifecycle: { module: 'lifecycle', section: '#viewLifecycle', render: () => callIf('renderLifecycleView') },
+  storagepath: { section: '#viewStoragePath', module: 'storagepath', render: () => callIf('renderStoragePathView') },
   contention: { section: '#viewContention', render: () => callIf('renderContentionView') },
   dr: { section: '#viewDr', render: () => callIf('renderDrView') },
   showback: { section: '#viewShowback', render: () => callIf('renderShowbackView') },

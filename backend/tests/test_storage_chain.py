@@ -92,3 +92,122 @@ def test_source_without_usage_keeps_its_one_datastore(db, world):  # noqa: F811
     assert [(h["datastore"], h["usedGB"]) for h in chain.hops(db, world)[("vc1", "u-app")]] == [("DS2", None)]
     got = chain.affected(db, "na1")
     assert [r["vm"] for r in got["vms"]] == ["app", "web"] and got["unnamed"] == 9 + 9 - 2            # DS2 + NFS1 count 9 each
+
+
+# ---- LK-2: the diagram ----
+
+def _row(out, vm, ds):
+    return next(r for r in out["rows"] if (r["vm"], r["datastore"]) == (vm, ds))
+
+
+def test_map_draws_slow_vms_with_the_hops_that_may_explain_them(db, world):  # noqa: F811
+    got = chain.path_map(db, world, world, now=NOW)
+    assert [(r["vm"], r["datastore"], r["at"], r["hot"]) for r in got["rows"]] == [("app", "DS1", "array", ["array"])]       # DS2 answers fast: not drawn
+    r = got["rows"][0]
+    assert (r["queueMs"], r["deviceMs"], r["arrayMs"], r["vmCount"], r["ip"], r["volume"]["name"]) == (0.3, 31.5, 26.0, 9, "10.1.0.1", "prod-01")
+    assert r["action"] == "Chậm tại mảng: kiểm tra tải của volume và của mảng."
+    assert (got["slow"], got["vms"], got["measured"], got["level"], got["counts"], got["stale"], got["hidden"]) == (1, 1, 1, "warn", {"array": 1}, 0, 0)
+    assert [(a["name"], a["slow"]) for a in got["arrays"]] == [("FA-01", 1), ("NA-01", 0)]
+    # one VM opened from its card: every datastore, on both arrays
+    whole = chain.path_map(db, world[:1], world, everything=True, now=NOW)
+    assert {(r["datastore"], r["volume"]["array"], tuple(r["hot"])) for r in whole["rows"]} == {("DS1", "FA-01", ("array",)), ("DS2", "NA-01", ())}
+
+
+def test_map_of_an_array_counts_what_its_vm_list_counts(db, world):  # noqa: F811
+    db.add(ContentionState(vcenter_key="vc1", kind="vm", name="web", latency_ms=60.0, captured_at=NOW))
+    db.commit()
+    for key in ("fa1", "na1"):
+        got = chain.path_map(db, world, world, array=key, now=NOW)
+        assert {r["vm"] for r in got["rows"]} == {v["vm"] for v in chain.affected(db, key)["vms"] if v["slow"]}
+        assert got["slow"] == chain.affected(db, key)["slow"] == next(a["slow"] for a in chain.path_map(db, world, world, now=NOW)["arrays"] if a["key"] == key)
+    assert chain.path_map(db, world, world, array="na1", now=NOW)["rows"][0]["at"] == "unmeasured"       # web on NFS; its DS2 is not blamed
+    assert chain.path_map(db, world, world, array="nope") is None
+
+
+def test_map_marks_nothing_when_every_lun_answers_fast(db, world):  # noqa: F811
+    host = db.query(ContentionState).filter_by(kind="host").one()
+    host.luns = json.dumps({"624a9370aa": [3.0, 0.3], "600a0980cc": [2.0, 0.1]})
+    db.commit()
+    got = chain.path_map(db, world, world, now=NOW + dt.timedelta(hours=7))
+    assert [(r["at"], r["hot"]) for r in got["rows"]] == [("clear", []), ("clear", [])]            # still drawn: the VM is slow
+    assert (got["counts"], got["stale"]) == ({"clear": 1}, 1)
+
+
+def test_map_marks_the_queue_and_the_array_together_and_keeps_vcenters_apart(db, world):  # noqa: F811
+    db.query(ContentionState).filter_by(kind="host").one().luns = json.dumps({"624a9370aa": [31.5, 4.0]})
+    other = {**world[0], "vcenterKey": "vc2"}
+    ds = _ds("d1", "DS1", [PURE])
+    ds.vcenter_key = "vc2"
+    db.add_all([ds, VmDatastoreState(vcenter_key="vc2", vm="app", instance_uuid="u-app", ds_key="d1", used_gb=1),
+                ContentionState(vcenter_key="vc2", kind="vm", name="app", latency_ms=25.0, captured_at=NOW)])
+    db.commit()
+    got = chain.path_map(db, [*world, other], [*world, other], array="fa1", now=NOW)
+    assert [(r["vcenterKey"], r["dsKey"], r["at"], r["hot"]) for r in got["rows"]] == [("vc1", "d1", "array", ["host", "array"]), ("vc2", "d1", "unmeasured", [])]
+
+
+def test_vms_of_one_name_have_no_figure_whatever_the_filter(db, world):  # noqa: F811
+    twin = {**world[0], "instanceUuid": "u-app2"}
+    world.append(twin)                                            # the inventory list itself
+    for only in (world, [twin], world[:1]):
+        assert chain.path_map(db, only, world, now=NOW)["slow"] == 0
+    assert chain.affected(db, "fa1")["slow"] == chain.path_map(db, world, world, array="fa1", now=NOW)["slow"] == 0
+
+
+def test_map_shows_the_qos_wait_and_never_another_extents_figure(db, world):  # noqa: F811
+    vol = db.query(StorageVolumeState).filter_by(name="prod-01").one()
+    vol.latency_ms, vol.qos_ms = 1.0, 30.0
+    db.query(StorageVolumeState).filter_by(name="prod-02").one().latency_ms = 0.5
+    db.query(ContentionState).filter_by(kind="host").one().luns = json.dumps({"624a9370aa": [31.5, 0.3], "6000c500cc": [44.0, 0.1]})
+    db.query(DatastoreState).filter_by(ds_key="d3").one().backing = json.dumps({"naa": [PURE2, "naa.6000c500cc"]})
+    db.add(ContentionState(vcenter_key="vc1", kind="vm", name="big", latency_ms=44.0, captured_at=NOW))
+    db.commit()
+    got = chain.path_map(db, world, world, now=NOW)
+    assert (_row(got, "app", "DS1")["at"], _row(got, "app", "DS1")["qosMs"]) == ("qos", 30.0)
+    big = _row(got, "big", "DS3")                                 # the slow extent is on no array: prod-02's 0,5 ms is not its figure
+    assert (big["at"], big["deviceMs"], big["arrayMs"], big["volume"]["name"]) == ("unclear", 44.0, None, "prod-02")
+
+
+def test_path_route_scope_and_owner_rights(db, world, monkeypatch):  # noqa: F811
+    from fastapi import HTTPException
+
+    from app.routers.infra import storage_path
+    from app.scope import OwnerScope
+    monkeypatch.setattr(chain, "STALE_H", 10 ** 6)
+    rights = {"owners": True}
+    monkeypatch.setattr("app.access.can_open", lambda user, area: rights.get(area, False))
+    nobody = OwnerScope(systems=["999999"])
+    call = lambda osc=None, **kw: storage_path(**{"vcenter": "all", "array": None, "vm": None, "vc": None, "system": None, **kw}, osc=osc or OwnerScope(), user=None, db=db)  # noqa: E731
+    assert call()["vms"] == 1 and call(vcenter="vc9")["vms"] == 0
+    assert call(nobody)["vms"] == 0
+    assert call(nobody, array="fa1")["vms"] == call(nobody, vm="app", vc="vc1")["vms"] == 1                                 # shared: whole, whatever the filter
+    assert call(vm="app", vc="vc2")["vms"] == 0
+    with pytest.raises(HTTPException) as e:
+        call(array="nope")
+    assert e.value.status_code == 404
+    from app.cmdb.models import Ci
+    from app.owners.models import System, SystemMember
+    db.add_all([Ci(id=70, type="vm", source_kind="vcenter", source_key="vc1:u-web", name="web", attrs='{"vcenterKey": "vc1"}', status="active"),
+                System(id=7, code="S7", name="Web", name_norm="web")])
+    db.flush()
+    db.add(SystemMember(system_id=7, ci_id=70, source="manual"))
+    db.commit()
+    got = call(nobody, system=7, vcenter="vc9")                     # the whole system, slow or not, whatever the page filters
+    assert {(r["vm"], r["datastore"]) for r in got["rows"]} == {("web", "DS2"), ("web", "NFS1")} and got["slow"] == 0
+    rights["owners"] = False
+    got = call()
+    assert got["systems"] is False and got["rows"][0]["system"] is None
+    with pytest.raises(HTTPException) as e:
+        call(system=1)
+    assert e.value.status_code == 403
+
+
+@pytest.mark.parametrize("hop,words", [
+    (None, "Kiểm tra tải của mảng"),
+    ({"at": "esxi", "deviceMs": 6.0, "queueMs": 24.5, "arrayMs": 0.5}, "queue depth"),
+    ({"at": "path", "deviceMs": 40.0, "queueMs": 0.1, "arrayMs": 1.0}, "mảng xử lý không chậm"),
+    ({"at": "unclear", "deviceMs": 40.0, "queueMs": 0.1, "arrayMs": None}, "Mảng hoặc đường SAN"),
+    ({"at": "clear", "deviceMs": 6.0, "queueMs": 0.1, "arrayMs": 1.0}, "chưa tách được đoạn chậm"),
+])
+def test_storage_actions(hop, words):
+    from app.contention.diagnose import storage_actions
+    assert words in storage_actions(hop) and storage_actions(hop).endswith(".") and ".." not in storage_actions(hop)

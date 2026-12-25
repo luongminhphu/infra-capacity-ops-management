@@ -606,7 +606,8 @@ function osBlocks(id, seq) {
   api.owners.getProfile(id).then(p => {
     put('status', osStatusHtml(p));
     const x = osProfileParts(p, { host: n => uiEntityLink('host', n, '', false), datastore: uiDsLink, server: enServerLink });
-    put('profile', osMore(`Vấn đề đang mở (${fmtInt(p.facets.length)}) và SLA`, x.sla + x.counts + x.facets) + osMore('Máy chủ, host, datastore', x.place));
+    put('profile', osMore(`Vấn đề đang mở (${fmtInt(p.facets.length)}) và SLA`, x.sla + x.counts + x.facets) + osMore('Máy chủ, host, datastore', x.place
+      + (uiCan('capacity') ? `<p><a class="entity-link" href="#/health/path?system=${encodeURIComponent(id)}">Xem đường đi storage của các VM</a></p>` : '')));
   }).catch(() => put('status', uiNote('Chưa đọc được tình trạng hệ thống. Chọn lại hệ thống để thử.', 'warn')));
   const fill = (name, title, html) => html.then((h) => put(name, h && osFold(h, title))).catch(() => {});      // optional block
   if (featureOn('backup') && uiCan('backup')) fill('dr', 'Khôi phục & DR', osReport('dr').then(d => drSystemHtml(d, id)));

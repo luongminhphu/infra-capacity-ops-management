@@ -425,6 +425,7 @@
     'infraReportXlsx': _apiFn('GET', '/infra/report.xlsx', [], 'infra.infraReportXlsx'),
     'snapshots': _apiFn('GET', '/infra/snapshots', [], 'infra.snapshots'),
     'storage': _apiFn('GET', '/infra/storage', [], 'infra.storage'),
+    'storagePath': _apiFn('GET', '/infra/storage/path', [], 'infra.storagePath'),
     'storageSync': _apiFn('POST', '/infra/storage/sync', [], 'infra.storageSync'),
     'storageHistory': _apiFn('GET', '/infra/storage/{source_key}/history', ['source_key'], 'infra.storageHistory'),
     'storageVms': _apiFn('GET', '/infra/storage/{source_key}/vms', ['source_key'], 'infra.storageVms'),

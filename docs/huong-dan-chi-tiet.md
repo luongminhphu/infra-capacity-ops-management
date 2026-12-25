@@ -23,7 +23,7 @@ hợp đồng), cùng nhóm **Hệ thống** (báo cáo, cài đặt). Tính nă
 |---|---|---|
 | — | **Trang chủ** | Hôm nay (Inbox chung) · Điều hành (tóm tắt, KPI, xu hướng, quyết định) · Lịch hạn (mọi mốc có ngày) |
 | Vận hành | **Capacity** | Tổng quan · Phát hiện (vi phạm ngưỡng, VM idle / tắt lâu / thừa cấu hình) · Xu hướng & biến động · Hiệu suất VM |
-| | **Sức khoẻ hạ tầng** | Datastore · Snapshot VM · Alarm vCenter · Mảng lưu trữ (Pure / NetApp) · Cảm biến host |
+| | **Sức khoẻ hạ tầng** | Datastore · Snapshot VM · Alarm vCenter · Mảng lưu trữ (Pure / NetApp) · Đường đi storage · Cảm biến host |
 | | **Backup** | Tổng quan · Client & RPO · Job backup · Chẩn đoán lỗi · Tuân thủ lịch · Độ phủ VM |
 | | **Kho backup & DR** | Lưu trữ backup (disk pool & policy) · Dung lượng · Flex Appliance · Giả định (chuyển policy ra NAS) · Khôi phục & DR |
 | | **Sự cố & thay đổi** | Sự cố · Nhật ký thay đổi · Kiểm tra trước thay đổi · Cửa sổ bảo trì · SLA hệ thống · Kế hoạch nâng cấp |
@@ -1492,6 +1492,13 @@ volume dùng chung. Đĩa RDM, vVol và ổ mount thẳng trong hệ điều hà
 
 Kết luận nói **đoạn nào chậm ở lần đo gần nhất**, chưa phải nguyên nhân gốc. Số của ESXi là trung bình 15 phút, số của mảng là lúc đọc. ICO không đọc SAN switch, nên
 với NetApp đoạn giữa host và mảng chỉ dừng ở *Chưa kết luận*. Volume có dưới 1 IOPS không hiện độ trễ.
+
+**Sơ đồ** (Sức khoẻ hạ tầng → **Đường đi storage**) đặt mọi VM có disk chậm (từ 20 ms) trên cùng một hình: Hệ thống → VM và host → Datastore → Volume / LUN → Mảng, giữa hai ô là số đo của đoạn đó.
+
+- Đoạn đang chậm là nét đậm có dấu ▲ và tên đoạn; nét đứt là chưa đo hoặc chưa kết luận. Nhiều VM chung một datastore, volume hoặc mảng thì ô đó chỉ vẽ một lần, nơi có nhiều VM chậm nhất đứng đầu.
+- Bộ lọc theo đoạn chậm và theo mảng. Bấm tên VM để xem **Căn cứ · Ảnh hưởng · Việc nên làm** (cùng nội dung với *Vì sao VM chậm* trên thẻ VM). Màn hình hẹp hiện từng đường đi theo chiều dọc.
+- Lối vào khác: thẻ VM → *Đường đi storage* → **Xem sơ đồ**; *VM trên mảng này* → **Xem sơ đồ đường đi**; hộp chi tiết hệ thống → *Máy chủ, host, datastore*. Mở theo VM hoặc hệ thống thì hiện cả datastore không chậm.
+- Trang theo bộ lọc vCenter và Owner; mở theo một mảng hoặc một VM thì không theo bộ lọc Owner vì mảng dùng chung. Vẽ tối đa 40 VM chậm nhất, số trên bộ lọc tính cả phần còn lại. Số đo cũ hơn 6 giờ có báo trên trang. Không có quyền Hệ thống & Owner thì không có cột Hệ thống.
 
 ### IPAM — nguồn GestióIP
 

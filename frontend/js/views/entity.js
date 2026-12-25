@@ -439,7 +439,7 @@ function enStorageArea(hops, d) {
   const names = hops.map(h => `${h.datastore}${h.volumes.length ? ` → ${[...new Set(h.volumes.map(v => v.array))].join(', ')}` : ''}`).join(' · ');
   return { key: 'storage', tag: `${fmtInt(hops.length)} datastore`, text: esc(slow.length ? slow.map(h => `${h.datastore}: ${h.label.toLowerCase()}. ${h.text}`).join(' ') : names || 'Chưa có datastore trong dữ liệu mới nhất')
       + uiInfo('Độ trễ thiết bị và hàng đợi do ESXi đo, trung bình 15 phút của mọi VM trên host. Độ trễ volume do mảng tự đo lúc đọc. ICO không đọc SAN switch.', 'Số đo từng chặng'),
-    action: enNavBtn('infra-storage', 'Mở Mảng lưu trữ'), body: hops.length ? enPanel('', hops.map(path).join('')) : '' };
+    action: enNavA('infra-path', `vm=${encodeURIComponent(d.name)}&vc=${encodeURIComponent(d.vcenterKey || '')}`, 'Xem sơ đồ'), body: hops.length ? enPanel('', hops.map(path).join('')) : '' };
 }
 
 const EN_AREAS = { events: 'Sự kiện & thay đổi', backup: 'Backup', storage: 'Đường đi storage', agents: 'Agent tiêu chuẩn', sophos: 'Sophos', contention: 'Hiệu suất',

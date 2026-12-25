@@ -5,7 +5,7 @@ over 15 minutes and over every VM of the host) next to what the array measured o
 other one, gives no verdict. SAN switches are not read: "path" needs the array's own measure of the transfer time (Pure)."""
 import datetime as dt
 import json
-from collections import defaultdict
+from collections import Counter, defaultdict
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from sqlalchemy import or_
@@ -25,8 +25,8 @@ SLOW_MS = LATENCY[0]
 SHARE = 0.5                       # of the device time seen by the host: that hop explains it
 FEW = 500                         # VMs up to which the state tables are read by name, not whole
 MAX_GAP_MIN = 15                  # the host's window: an array sample further away speaks of another moment
-LABELS = {"esxi": "Hàng đợi ESXi", "qos": "Mảng giới hạn QoS", "array": "Tại mảng", "path": "Giữa host và mảng", "unclear": "Chưa kết luận",
-          "clear": "LUN không chậm", "unmeasured": "Chưa đủ số đo"}
+LABELS = {"esxi": "Hàng đợi ESXi", "path": "Giữa host và mảng", "qos": "Mảng giới hạn QoS", "array": "Tại mảng", "unclear": "Chưa kết luận",
+          "unmeasured": "Chưa đủ số đo", "clear": "LUN không chậm"}
 Key = Tuple[str, str]             # (vCenter, vm_key)
 
 
@@ -62,8 +62,8 @@ def locate(lun: Optional[List[float]], vol: Optional[Dict[str, Any]], gap_min: O
 
 
 def _volume(v: StorageVolumeState, arrays: Dict[str, Any]) -> Dict[str, Any]:
-    return {"array": arrays[v.source_key].name, "name": v.name, "kind": v.kind, "parent": parent_name(v.name) if v.kind == "lun" else None,
-            "latencyReadMs": v.latency_read_ms, "latencyWriteMs": v.latency_write_ms, "sanMs": v.san_ms, "iops": v.iops, "readAt": iso_z(v.captured_at)}
+    return {"array": arrays[v.source_key].name, "sourceKey": v.source_key, "container": v.container, "name": v.name, "kind": v.kind, "parent": parent_name(v.name) if v.kind == "lun" else None,
+            "latencyMs": v.latency_ms, "latencyReadMs": v.latency_read_ms, "latencyWriteMs": v.latency_write_ms, "sanMs": v.san_ms, "iops": v.iops, "readAt": iso_z(v.captured_at)}
 
 
 def _hop(ds: DatastoreState, luns: Dict[str, List[float]], measured: Optional[dt.datetime], corr) -> Dict[str, Any]:
@@ -75,9 +75,11 @@ def _hop(ds: DatastoreState, luns: Dict[str, List[float]], measured: Optional[dt
     vol = max(by_naa.get(naa, ()), key=lambda v: v.latency_ms or 0, default=None) if naa else None          # stretched: the slower copy
     gap = abs((vol.captured_at - measured).total_seconds()) / 60 if vol is not None and measured else None
     figures = {"latencyMs": vol.latency_ms, "sanMs": vol.san_ms, "qosMs": vol.qos_ms} if vol is not None else None
-    return {"dsKey": ds.ds_key, "datastore": ds.name, "volumes": [_volume(v, arrays) for v in vols], "unmatched": unmatched,
+    return {"dsKey": ds.ds_key, "datastore": ds.name, "vmCount": ds.vm_count or 0, "unmatched": unmatched,
+            "volumes": [{**_volume(v, arrays), "judged": vol is not None and v.id == vol.id} for v in vols],
             "deviceMs": lun[0] if lun else None, "queueMs": lun[1] if lun else None, "measuredAt": iso_z(measured) if lun else None,
             "arrayMs": vol.latency_ms if vol is not None else None, "arrayName": arrays[vol.source_key].name if vol is not None else None,
+            "qosMs": figures and figures["qosMs"],
             **locate(lun, figures, gap)}
 
 
@@ -118,7 +120,33 @@ def hops(db: Session, vms: Iterable[Dict[str, Any]], corr=None) -> Dict[Key, Lis
     return out
 
 
-def affected(db: Session, source_key: str, container: Optional[str] = None, volume: Optional[str] = None) -> Optional[Dict[str, Any]]:
+def _latency(db: Session, vms: List[Dict[str, Any]], inventory: List[Dict[str, Any]]) -> Dict[Key, Tuple[Optional[float], Optional[dt.datetime]]]:
+    """(vCenter, vm_key) → (disk latency, read at). Kept by name at the source: two VMs of one name in a vCenter have no
+    figure, also when only one of them is in the list given."""
+    twice = Counter((v.get("vcenterKey") or "", v["vm"]) for v in inventory)
+    lat = {(vc, name): (ms, at) for vc, name, ms, at in db.query(ContentionState.vcenter_key, ContentionState.name, ContentionState.latency_ms, ContentionState.captured_at).filter(
+        ContentionState.kind == "vm", ContentionState.vcenter_key.in_({v.get("vcenterKey") or "" for v in vms} or {""}))}
+    return {(vc, vm_key(v)): lat.get((vc, v["vm"]), (None, None)) if twice[(vc, v["vm"])] <= 1 else (None, None) for v in vms for vc in [v.get("vcenterKey") or ""]}
+
+
+def _vm_facts(v: Dict[str, Any], ms: Optional[float], system: Dict[str, Any]) -> Dict[str, Any]:
+    return {"ip": v.get("ipAddress"), "host": v.get("host"), "powerOn": bool(v.get("isPoweredOn")), "latencyMs": ms, "systemId": system.get("id"),
+            "system": system.get("name"), "criticality": system.get("criticality"), "criticalityLabel": system.get("criticalityLabel")}
+
+
+def _suspects(ms: Optional[float], hops_: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The hops that may explain a VM's slow disk: every one the host does not measure as fast."""
+    return [h for h in hops_ if h["at"] != "clear"] if (ms or 0) >= SLOW_MS else []
+
+
+def hot(hop: Dict[str, Any]) -> List[str]:
+    """The segments of the diagram to mark: host (VM → datastore), path (datastore → volume), array (volume → array)."""
+    seg = {"path": "path", "array": "array", "qos": "array"}.get(hop["at"])
+    return (["host"] if (hop["queueMs"] or 0) >= QUEUE_MS else []) + ([seg] if seg else [])
+
+
+def affected(db: Session, source_key: str, container: Optional[str] = None, volume: Optional[str] = None,
+             with_systems: bool = True) -> Optional[Dict[str, Any]]:
     """The VMs whose data is on one array, or on one of its volumes (a FlexVol: also on the LUNs inside it), slowest first. None = no such array /
     volume. Not filtered by owner: a volume is shared. slow = VMs with a slow disk that this array may explain: their datastore here is not one
     the host measures as fast. unnamed = VMs counted on these datastores by a source that does not say which ones (Proxmox)."""
@@ -138,22 +166,80 @@ def affected(db: Session, source_key: str, container: Optional[str] = None, volu
         VmDatastoreState.ds_key.in_({k for _, k in ds} or {""})) if (r.vcenter_key, r.ds_key) in ds}
     known = {vc for (vc,) in db.query(VmDatastoreState.vcenter_key).distinct()}
     names = {(vc, d.name): d.vm_count or 0 for (vc, _), d in ds.items() if vc not in known}
-    vms = [v for v in data_access.get_latest_combined(db, None)[1] if ((vc := v.get("vcenterKey") or ""), vm_key(v)) in on or (vc, v.get("datastore")) in names]
+    inventory = data_access.get_latest_combined(db, None)[1]
+    vms = [v for v in inventory if ((vc := v.get("vcenterKey") or ""), vm_key(v)) in on or (vc, v.get("datastore")) in names]
     path = hops(db, vms, corr)
-    lat = {(s.vcenter_key, s.name): s.latency_ms for s in db.query(ContentionState.vcenter_key, ContentionState.name, ContentionState.latency_ms).filter(
-        ContentionState.kind == "vm", ContentionState.vcenter_key.in_({vc for vc, _ in path} or {""}))}
-    twice = defaultdict(int)
-    for v in vms:
-        twice[(v.get("vcenterKey") or "", v["vm"])] += 1
+    lat = _latency(db, vms, inventory)
     rows = [{"vm": v["vm"], "vcenterKey": v.get("vcenterKey") or ""} for v in vms]
-    for r, v, (_cis, s) in zip(rows, vms, systems_of_rows(db, rows)):
+    owners = [s for _, s in systems_of_rows(db, rows)] if with_systems else [{}] * len(rows)
+    for r, v, s in zip(rows, vms, owners):
         vc = r["vcenterKey"]
         mine = [h for h in path[(vc, vm_key(v))] if (vc, h["dsKey"]) in ds]
-        ms = lat.get((vc, v["vm"])) if twice[(vc, v["vm"])] == 1 else None
-        r.update(ip=v.get("ipAddress"), host=v.get("host"), powerOn=bool(v.get("isPoweredOn")), latencyMs=ms,
-                 slow=(ms or 0) >= SLOW_MS and any(h["at"] != "clear" for h in mine),
-                 datastores=[{k: h[k] for k in ("datastore", "usedGB", "label")} for h in mine],
-                 systemId=s.get("id"), system=s.get("name"), criticality=s.get("criticality"), criticalityLabel=s.get("criticalityLabel"))
+        ms = lat[(vc, vm_key(v))][0]
+        r.update(_vm_facts(v, ms, s), slow=bool(_suspects(ms, mine)), datastores=[{k: h[k] for k in ("datastore", "usedGB", "label")} for h in mine])
     rows.sort(key=lambda r: (not r["slow"], -(r["latencyMs"] or 0), r["vm"]))
     return {"array": arrays[source_key].name, "vms": rows, "unnamed": max(0, sum(names.values()) - sum(((v.get("vcenterKey") or ""), v.get("datastore")) in names for v in vms)),
-            "systems": len({r["systemId"] for r in rows if r["systemId"]}), "slow": sum(r["slow"] for r in rows)}
+            "systems": len({r["systemId"] for r in rows if r["systemId"]}) if with_systems else None, "slow": sum(r["slow"] for r in rows)}
+
+
+MAX_VMS = 40                      # drawn at once, slowest first; the counts cover all
+STALE_H = 6
+
+
+def path_map(db: Session, vms: List[Dict[str, Any]], inventory: List[Dict[str, Any]], array: Optional[str] = None, everything: bool = False, with_systems: bool = True,
+             now: Optional[dt.datetime] = None) -> Optional[Dict[str, Any]]:
+    """The diagram system → VM → datastore → volume → array: one row per (VM, datastore) of vms, rows of the whole inventory. Default: the VMs with a slow
+    disk, with the hops that may explain it (all of them when the host measures every one as fast). array: only the VMs `affected` counts as
+    slow there; None = no such array. everything: also the VMs and hops that answer fast (one VM, one system)."""
+    from ..contention.diagnose import storage_actions
+    from ..owners.service import systems_of_rows
+    now = now or dt.datetime.utcnow()
+    corr = infra._correlation(db)
+    if array is not None and array not in corr[3]:
+        return None
+    lat = _latency(db, vms, inventory)
+    read = [ms for ms, _ in lat.values() if ms is not None]
+    slow = [v for v in vms if (lat[(v.get("vcenterKey") or "", vm_key(v))][0] or 0) >= SLOW_MS]
+    shown = vms if everything else slow
+    path = hops(db, shown, corr)
+    picked = []
+    counts: Counter = Counter()
+    on: Counter = Counter()                                     # array → slow VMs it may explain, as `affected` counts them
+    for v in shown:
+        key = (v.get("vcenterKey") or "", vm_key(v))
+        ms, at = lat[key]
+        may = _suspects(ms, path[key])
+        if array is not None:
+            may = [h for h in may if any(x["sourceKey"] == array for x in h["volumes"])]
+            if not may:
+                continue
+        mine = path[key] if everything else may or path[key]
+        picked.append((v, ms, at, mine))
+        on.update({x["sourceKey"] for h in may for x in h["volumes"]})
+        counts.update({h["at"] for h in mine})
+    picked.sort(key=lambda x: (-(x[1] or 0), x[0]["vm"]))
+    names = [{"vm": v["vm"], "vcenterKey": v.get("vcenterKey") or ""} for v, *_ in picked[:MAX_VMS]]
+    owners = [s for _, s in systems_of_rows(db, names)] if with_systems else [{}] * len(names)
+    rows = []
+    for (v, ms, _at, mine), r, s in zip(picked, names, owners):
+        r.update(_vm_facts(v, ms, s), vmKey=vm_key(v), slow=(ms or 0) >= SLOW_MS)
+        for h in mine:
+            vol = next((x for x in h["volumes"] if x["judged"]), None) or next((x for x in h["volumes"] if x["sourceKey"] == array), None) or next(iter(h["volumes"]), None)
+            rows.append({**r, **{k: h[k] for k in ("dsKey", "datastore", "vmCount", "at", "text", "queueMs", "deviceMs", "arrayMs", "qosMs", "measuredAt")},
+                         "arrayMs": h["arrayMs"] if h["deviceMs"] is not None or vol is None else vol["latencyMs"],       # the host may not say which LUN; the array still does
+                         "volume": vol, "moreVolumes": max(0, len(h["volumes"]) - 1), "hot": hot(h), "action": storage_actions(h)})
+    # one array, then one volume, is one block of the diagram: the block with the most slow VMs first
+    keys = [lambda r: (r["volume"] or {}).get("sourceKey") or "", lambda r: tuple((r["volume"] or {}).get(k) or "" for k in ("sourceKey", "container", "name")),
+            lambda r: (r["vcenterKey"], r["dsKey"])]
+    size: List[Dict[Any, int]] = [defaultdict(int) for _ in keys]
+    for r in rows:
+        for n, k in zip(size, keys):
+            n[k(r)] += r["slow"]
+    rows.sort(key=lambda r: (*(x for n, k in zip(size, keys) for x in (-n[k(r)], k(r))), r["criticality"] or 9, r["systemId"] or 0, -(r["latencyMs"] or 0), r["vm"]))
+    arrays = infra.storage_arrays(db, now, corr[3])
+    old = now - dt.timedelta(hours=STALE_H)
+    worst = max((ms for _, ms, _, _ in picked if ms), default=0)
+    return {"rows": rows, "total": len(vms), "measured": len(read), "level": "bad" if worst >= LATENCY[1] else "warn" if worst >= SLOW_MS else "ok",
+            "slow": sum((ms or 0) >= SLOW_MS for _, ms, _, _ in picked), "vms": len(picked), "hidden": max(0, len(picked) - MAX_VMS), "counts": dict(counts), "labels": LABELS,
+            "stale": sum(at is not None and at < old for _, _, at, _ in picked), "systems": with_systems, "noPath": sum(not mine for *_, mine in picked),
+            "arrays": [{"key": a["sourceKey"], "name": a["name"], "slow": on[a["sourceKey"]], "level": a["level"], "reasons": a["reasons"]} for a in arrays]}
