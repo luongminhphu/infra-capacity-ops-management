@@ -160,7 +160,7 @@ def test_bulk_vendor(world, admin):
     ids = [a.id, b.id]
     assert admin.post(url, json={"ids": ids, "fields": {"vendorId": 999999}, "dryRun": True}).status_code == 400
     r = admin.post(url, json={"ids": ids, "fields": {"vendorId": v["Dell VN"].id}, "dryRun": False})
-    assert r.json() == {"updated": 2, "unchanged": 0, "missing": 0}
+    assert [c["changes"]["vendorId"][0] for c in r.json()["changes"]] == [None, v["Lic Co"].id] and r.json()["updated"] == 2
     db.expire_all()
     assert {db.get(DcAsset, i).vendor_id for i in ids} == {v["Dell VN"].id}
     r = admin.post(url, json={"ids": ids, "fields": {"vendorId": ""}, "dryRun": False})
