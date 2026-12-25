@@ -78,7 +78,7 @@ def test_rack_excel_new_sheets_and_pdf_sections(app_, admin, clean):
     assert by["DC · CAGE-A"][1:4] == (1, 3, 42) and by["Chưa xếp khu vực"][1] == 1
     assert any("RK-ONE" in str(c) for r in wb["Sơ đồ mặt sàn"].iter_rows(values_only=True) for c in r)
     head = [r for r in wb["Rack"].iter_rows(values_only=True) if r[0] == "Rack"][0]
-    assert head[12:] == ("Nhánh điện (% tải)", "Dự phòng A/B", "BTU/h", "kg")
+    assert head[12:] == ("Nhánh điện (% tải)", "Dự phòng A/B", "BTU/h", "kg", "Lý do")
     assert "Chỗ giữ" in wb.sheetnames
     text = "\n".join(_pages(admin.get("/api/racks/report.pdf").content))
     assert "Sơ đồ mặt sàn" in text and "Tổng hợp theo khu vực" in text and "Chưa xếp khu vực" in text
