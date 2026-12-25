@@ -243,15 +243,17 @@ def test_maintenance_window_and_static_source(w):
     w.chg(host, "host_maintenance_enter", T - 90 * M, name="tl-h")
     _, got = _causes(w, w.inc(host, "health", "Host tl-h: phần cứng"))
     assert got[0] == ("maint", "high", "Trong cửa sổ bảo trì “Vá ESXi”") and ("event", "high", "Máy chủ hỏng") in got
-    _, got = _causes(w, w.inc(host, "config", "Host tl-h: chưa đạt “NTP”"))
-    assert got == [("maint", "high", "Trong cửa sổ bảo trì “Vá ESXi”"), ("change", "medium", "Host vào bảo trì: tl-h")]
+    r, got = _causes(w, w.inc(host, "config", "Host tl-h: chưa đạt “NTP”"))      # an audit finding is not caused by the window
+    assert got == [("change", "medium", "Host vào bảo trì: tl-h")]
+    assert [c["title"] for c in r["context"]] == ["Trong cửa sổ bảo trì “Vá ESXi”"] and r["context"][0]["endsAt"]
 
 
-def test_a_window_over_everything_is_a_weak_cause(w):
+def test_a_window_over_everything_is_context_not_a_cause(w):
     host = w.ci("hypervisor_host", "tl-h")
     w.db.add(MaintWindow(title="Bảo trì đêm", scope="all", starts_at=T - H, ends_at=T + H))
-    _, got = _causes(w, w.inc(host, "health", "Host tl-h: phần cứng"))
-    assert ("maint", "low", "Trong cửa sổ bảo trì “Bảo trì đêm”") in got
+    r, got = _causes(w, w.inc(host, "health", "Host tl-h: phần cứng"))
+    assert not [c for c in got if c[0] == "maint"]
+    assert [c["title"] for c in r["context"]] == ["Trong cửa sổ bảo trì “Bảo trì đêm”"]
 
 
 def test_nothing_found_says_what_is_missing(w):

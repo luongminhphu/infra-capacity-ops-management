@@ -55,7 +55,7 @@ function licProductTable(a, st) {
 }
 
 /* A block that starts folded (D2); what the user opened stays open over a redraw. */
-const licFold = (key, title, body, extra = '') => `<details class="table-card lic-fold" data-lic-fold="${key}"${licState().folds[key] ? ' open' : ''}>
+const licFold = (key, title, body, extra = '', open = false) => `<details class="table-card lic-fold" data-lic-fold="${key}"${licState().folds[key] ?? open ? ' open' : ''}>
   <summary><span class="panel-title" role="heading" aria-level="2">${title}</span>${extra}</summary>${body}</details>`;
 
 function renderLicAssess() {
@@ -106,7 +106,7 @@ function renderLicAssess() {
   const ov = LIC_STATUS[a.overallStatus] || { cls: 'na', label: a.overallStatus };
   return `${snapBanner}
     ${uiVerdictBand(ov.cls, `${licPill(a.overallStatus)}<span>${esc(a.totals.hosts)} host · ${szNum(a.totals.physicalCores)} core vật lý · ${esc(a.totals.vms)} VM · ${esc(a.totals.windowsServerVms)} Windows Server${a.totals.unknownVms ? ` · ${esc(a.totals.unknownVms)} chưa rõ HĐH` : ''}</span>`,
-      esc(licVerdictText(a, ov)), licVerdictAction(a, st), 'Kết luận license')}
+      esc(licVerdictText(a, ov)), (st.viewingSnapshot ? '' : licVsphereUrgent(st.vsphere)) + licVerdictAction(a, st), 'Kết luận license')}
     ${scopeBanner}
     ${licProductTable(a, st)}
     ${ruleWarn.length ? `<p class="note-line">${uiLevelPill('warn')} Quy tắc chưa xác minh: ${ruleWarn.map(r => `${esc(r.name)} v${esc(r.version)}`).join('; ')}. Kết quả để tham khảo cho tới khi quy tắc được đối chiếu tài liệu nguồn (mục Quản trị quy tắc ở cuối trang).</p>` : ''}
@@ -118,7 +118,7 @@ function renderLicAssess() {
         <tbody>${clusterRows || uiEmptyRow(8, 'Không có cluster.')}</tbody>
       </table></div>`)}
 
-    <details class="chart-table lic-how" data-lic-fold="detail"${st.folds.detail ? ' open' : ''}><summary>Chi tiết theo sản phẩm (pack, đơn giá, chi phí)</summary>
+    ${licFold('detail', 'Chi tiết theo sản phẩm (pack, đơn giá, chi phí)', `<p class="note-line">So sánh edition Windows Server: ${recText}</p>
     <div class="lic-3col">
       ${wsCard(ws.standard, 'Windows Server Standard')}
       ${wsCard(ws.datacenter, 'Windows Server Datacenter')}
@@ -133,19 +133,16 @@ function renderLicAssess() {
           <tr><td>Chi phí bù thiếu hụt</td><td class="num">${licNoEnt(vm) ? LIC_NOT_DECLARED : `<b>${licMoney(vmwCost.shortfallCost, vmwCost.currency)}</b>`}</td></tr>` : '<tr><td>Chi phí</td><td class="num muted-sub">Chưa có đơn giá</td></tr>'}
           ${legacy ? `<tr><td colspan="2" class="lic-sep">Per-CPU perpetual (legacy)</td></tr><tr><td>Số license CPU cần</td><td class="num">${szNum(legacy.demandCpuLicenses)}</td></tr><tr><td>Có / thiếu</td><td class="num">${licNoEnt(legacy) ? LIC_NOT_DECLARED : `${szNum(legacy.entitled)} / <b>${szNum(legacy.shortfall)}</b> ${licPill(legacy.status)}`}</td></tr>` : ''}
         </table></div>
-    </div>
-    </details>
+    </div>`)}
 
     ${st.viewingSnapshot ? '' : renderLicVsphere(st.vsphere)}
 
-    <div class="insight-box"><strong>So sánh edition Windows Server:</strong> ${recText}</div>
-
     ${gaps.length ? licFold('gaps', `Thiếu dữ liệu / cần xác nhận (${szNum(gaps.length)})`, `${list(gaps)}${a.totals.unknownVms ? '<a class="btn btn-secondary btn-sm" href="#/assets/os" data-nav-link="lic-os">Xác nhận HĐH của VM chưa rõ</a>' : ''}`) : ''}
-    <details class="chart-table lic-how" data-lic-fold="how"${st.folds.how ? ' open' : ''}><summary>Cách tính (công thức và giả định)</summary>
+    ${licFold('how', 'Cách tính (công thức và giả định)', `
       <div class="lic-3col">
         <div class="sim-card"><h3 class="lic-h4">Công thức — Windows Server</h3>${list(ws.formula)}<h3 class="lic-h4">Giả định</h3>${list(ws.assumptions)}</div>
         <div class="sim-card"><h3 class="lic-h4">Công thức — VMware</h3>${list(vm.formula)}<h3 class="lic-h4">Giả định</h3>${list(vm.assumptions)}</div>
-      </div></details>
+      </div>`)}
 
     ${st.viewingSnapshot ? '' : renderLicEntitlements() + renderLicRules()}`;
 }
@@ -155,6 +152,15 @@ const licVsKey = (k) => (k.eval ? 'Dùng thử' : `…${k.keyTail || '—'}`);
 const licVsTotal = (k) => (k.total > 0 ? szNum(k.total) : 'không giới hạn');
 const licVsLeft = (k) => (k.free === null || k.free === undefined ? '—' : szNum(k.free));
 const licVsExpiry = (k) => (k.expiresAt ? uiDateTime(k.expiresAt, 'date') : '—');
+
+/* What cannot wait behind the fold, said next to the verdict: keys that are not AN TOÀN and hosts without a paid licence. */
+function licVsphereUrgent(d) {
+  if (!d) return '';
+  const bad = d.keys.filter(k => k.level && k.level !== 'ok');
+  const items = [...bad.slice(0, 1).map(k => `Key ${licVsKey(k)}: ${k.reason || uiLevelText(k.level).toLowerCase()}${bad.length > 1 ? ` (và ${szNum(bad.length - 1)} key khác)` : ''}`),
+    ...(d.unlicensed.hosts.length ? [`${szNum(d.unlicensed.hosts.length)} host chưa có license chính thức`] : [])];
+  return items.length ? `${uiVerdictPoints(items)}<button class="link-btn" type="button" data-lic-action="goto-vsphere">Xem license vSphere</button>` : '';
+}
 
 function renderLicVsphere(d) {
   const title = 'License vSphere trên vCenter';
@@ -176,6 +182,7 @@ function renderLicVsphere(d) {
   const recRow = (label, g) => `<tr><td>${label}</td><td class="num">${szNum(g.vcenterUnits)}</td><td class="num">${g.declared === null ? '—' : szNum(g.declared)}</td>
     <td class="num">${g.diff === null ? '—' : szNum(g.diff)}</td><td>${g.level ? uiLevelPill(g.level) : ''}<span class="muted-sub">${esc(g.reason)}</span></td></tr>`;
   const recShown = [['Per-core', rec.core], ['Per-CPU', rec.cpuPackage]].filter(([, g]) => g.vcenterUnits > 0 || g.declared !== null);
+  const urgent = d.level !== 'ok';
   return licFold('vsphere', `${title} (${szNum(d.keys.length)} key)`, `
     <div class="panel-head"><p class="panel-sub">${szNum(unl.hosts.length)} host chưa có license chính thức${rec.notCompared.length ? ` · ${szNum(rec.notCompared.length)} key không đối chiếu (đơn vị khác)` : ''}.</p>
       <div class="panel-toolbar">${uiXlsxButton('data-lic-action="export-vs-keys"')}</div></div>
@@ -192,7 +199,7 @@ function renderLicVsphere(d) {
       <p class="panel-sub">Chỉ key ESXi chính thức; tổng số trên vCenter so với tổng đã khai tay.</p></div></div>
       <div class="table-scroll" role="region" tabindex="0" aria-label="Đối chiếu license vSphere"><table class="data-table lic-table">
         <thead><tr><th>Nhóm</th><th class="num">Trên vCenter</th><th class="num">Đã khai</th><th class="num">Lệch</th><th>Mức</th></tr></thead>
-        <tbody>${recShown.map(([l, g]) => recRow(l, g)).join('')}</tbody></table></div>` : ''}`, uiLevelPill(d.level));
+        <tbody>${recShown.map(([l, g]) => recRow(l, g)).join('')}</tbody></table></div>` : ''}`, uiLevelPill(d.level), urgent);
 }
 
 function licExportVsphere(btn, which) {

@@ -67,11 +67,13 @@ function deltaBadge(before, after, higherIsWorse = true) {
   return `<span class="delta-badge ${worse ? 'delta-up' : 'delta-down'}">${delta >= 0 ? '+' : ''}${fmtNum(shown, 1)}</span>`;
 }
 
+const wiUnit = (v, unit) => unit === '%' ? fmtPct(v) : `${fmtNum(v, 1)}${unit === 'x' ? '×' : unit}`;
+
 function renderCompareBlock(label, before, after, unit, higherIsWorse = true) {
   return `
     <div class="metric-row">
       <span>${esc(label)}</span>
-      <span class="mono">${fmtNum(before,1)}${unit} → ${fmtNum(after,1)}${unit} ${deltaBadge(before, after, higherIsWorse)}</span>
+      <span class="mono">${wiUnit(before, unit)} → ${wiUnit(after, unit)} ${deltaBadge(before, after, higherIsWorse)}</span>
     </div>`;
 }
 
@@ -79,8 +81,14 @@ function renderSingleBlock(label, value, unit) {
   return `
     <div class="metric-row">
       <span>${esc(label)}</span>
-      <span class="mono">${fmtNum(value,1)}${unit}</span>
+      <span class="mono">${wiUnit(value, unit)}</span>
     </div>`;
+}
+
+/* "Mất 1 host" is its own question: the cluster after the loss, one sentence. */
+function lossInsight(clusterName, after) {
+  const s = cpuRamStatus(after.cpuPct, after.ramPct).cls;
+  return `Cluster ${clusterName} mất host lớn nhất: RAM ${fmtPct(after.ramPct)}, CPU ${fmtPct(after.cpuPct)} ngưỡng${s === 'ok' ? ', vẫn chạy được.' : s === 'crit' ? ', không đủ chỗ cho mọi VM.' : ', sát ngưỡng.'}`;
 }
 
 function buildInsight(clusterName, before, after, n1) {
@@ -89,7 +97,9 @@ function buildInsight(clusterName, before, after, n1) {
   const better = was.cls !== worstAfter.cls && uiWorst(was.cls, worstAfter.cls) === was.cls;
   let msg = `Cluster ${clusterName}: `;
   if (n1 && !n1.ok) return msg + (n1.host ? `không chịu được mất 1 host (mất ${n1.host}: RAM ${fmtPct(n1.ramPct)}, CPU ${fmtPct(n1.cpuPct)} ngưỡng). Cần thêm host trước khi triển khai.` : 'chỉ có 1 host, mất host này là mất toàn bộ. Cần thêm host trước khi triển khai.');
-  if (better) msg += `sau thay đổi từ ${uiLevelWord(was.cls)} về ${uiLevelWord(worstAfter.cls)}${worstAfter.cls === 'ok' ? ', còn dư năng lực.' : '; vẫn cần theo dõi tiếp.'}`;
+  const n1Soft = n1 && uiN1Status(n1).cls !== 'ok';
+  if (worstAfter.cls === 'ok' && n1Soft) msg += `sau thay đổi AN TOÀN, nhưng mất 1 host thì RAM ${fmtPct(n1.ramPct)}, CPU ${fmtPct(n1.cpuPct)} ngưỡng.`;
+  else if (better) msg += `sau thay đổi từ ${uiLevelWord(was.cls)} về ${uiLevelWord(worstAfter.cls)}${worstAfter.cls === 'ok' ? ', còn dư năng lực.' : '; vẫn cần theo dõi tiếp.'}`;
   else if (worstAfter.cls === 'crit') msg += 'sau thay đổi sẽ VƯỢT NGƯỠNG năng lực — cần bổ sung tài nguyên trước khi triển khai.';
   else if (worstAfter.cls === 'bad') msg += 'sau thay đổi bước vào vùng CẢNH BÁO — nên có kế hoạch mở rộng trong ngắn hạn.';
   else if (worstAfter.cls === 'warn') msg += 'sau thay đổi ở mức THEO DÕI (từ 80 % ngưỡng), cần giám sát sát.';
@@ -102,6 +112,22 @@ function buildInsight(clusterName, before, after, n1) {
 /* History lives in this browser tab: a reload keeps it, a row opens its result again. */
 const SIM_HISTORY_KEY = 'ico.simHistory';
 try { appState.simHistory = JSON.parse(sessionStorage.getItem(SIM_HISTORY_KEY) || '[]'); } catch (e) { appState.simHistory = []; }
+
+const SIM_FORM_KEY = 'ico.simForm';
+function wiSaveForm() {
+  const w = appState.whatif, d = w.drafts;
+  try { sessionStorage.setItem(SIM_FORM_KEY, JSON.stringify({ tab: w.tab, cluster: w.cluster, vc: w.vc, drafts: d }, (k, v) => v instanceof Set ? [...v] : v)); } catch (e) { /* private mode / full */ }
+}
+function wiRestoreForm() {
+  try {
+    const s = JSON.parse(sessionStorage.getItem(SIM_FORM_KEY) || 'null');
+    if (!s) return;
+    if (s.drafts.upgrade && s.drafts.upgrade.selected) s.drafts.upgrade.selected = new Set(s.drafts.upgrade.selected);
+    Object.assign(appState.whatif.drafts, s.drafts);
+    Object.assign(appState.whatif, { tab: s.tab, cluster: s.cluster, vc: s.vc });
+  } catch (e) { /* stale shape: defaults */ }
+}
+['input', 'change', 'click'].forEach(k => document.addEventListener(k, (e) => { if (e.target.closest && e.target.closest('#viewWhatif')) setTimeout(wiSaveForm); }, true));
 
 /* A shown result belongs to the cluster and boxes it was computed from (a template ignores the boxes; a history entry is never "stale"). */
 let wiSig = null;
@@ -135,8 +161,9 @@ function renderSimResult(clusterName, before, after, extraRows, title, template,
   const n1Row = (n) => n ? `<div class="metric-row"><span>Khi mất 1 host (N+1)</span><span>${uiN1Pill(n)}</span></div>
         <div class="metric-row"><span>CPU / RAM khi đó</span><span class="mono">${fmtPct(n.cpuPct)} / ${fmtPct(n.ramPct)}</span></div>` : '';
   const html = `
-    <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">${esc(title)}</div><p class="panel-sub">So sánh trước và sau thay đổi của cluster ${esc(clusterName)}.</p></div></div>
-    ${uiVerdict(n1a && !n1a.ok ? uiWorst(now, uiN1Status(n1a).cls) : now, 'Sau thay đổi', buildInsight(clusterName, before, after, n1a), [], 'Kết luận mô phỏng')}
+    <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">${esc(title)}</div><p class="panel-sub">So sánh trước và sau thay đổi của cluster ${esc(clusterName)}.${template ? ' Kịch bản mẫu, không dùng ô nhập phía trên.' : ''}</p></div>
+      ${template ? '<div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-wi-close>Bỏ kịch bản</button></div>' : ''}</div>
+    ${uiVerdict(n1a && !n1a.ok ? uiWorst(now, uiN1Status(n1a).cls) : now, 'Sau thay đổi', lossScenario ? lossInsight(clusterName, after) : buildInsight(clusterName, before, after, n1a), [], 'Kết luận mô phỏng')}
     <div class="compare-grid">
       <div class="compare-col">
         <h5>Trước</h5>
@@ -167,6 +194,21 @@ function renderSimResult(clusterName, before, after, extraRows, title, template,
   renderSimHistory();
 }
 
+document.addEventListener('click', (e) => {
+  if (!e.target.closest || !e.target.closest('[data-wi-close]')) return;
+  $('#simResultArea').classList.add('hidden'); wiSig = null;
+  $('#simTabs [aria-pressed="true"]')?.focus();
+});
+
+/* The two newest runs side by side (history is newest first). */
+function compareLastSims() {
+  const [b, a] = appState.simHistory;
+  const rows = [['CPU % ngưỡng', (m) => fmtPct(m.cpuPct)], ['RAM % ngưỡng', (m) => fmtPct(m.ramPct)], ['CPU overcommit', (m) => wiUnit(m.cpuOvercommit, 'x')], ['RAM overcommit', (m) => wiUnit(m.ramOvercommit, 'x')]];
+  showSimResult(`<div class="panel-title" role="heading" aria-level="2">So sánh 2 lần gần nhất</div>
+    <div class="table-scroll"><table class="data-table"><thead><tr><th>Sau thay đổi</th><th>${esc(a.title)} · ${esc(a.cluster)}</th><th>${esc(b.title)} · ${esc(b.cluster)}</th></tr></thead>
+    <tbody>${rows.map(([l, f]) => `<tr><th scope="row">${l}</th><td class="num">${f(a.after)}</td><td class="num">${f(b.after)}</td></tr>`).join('')}</tbody></table></div>`);
+}
+
 function renderSimHistory() {
   const list = $('#simHistoryList'), clear = $('#btnClearSimHistory');
   if (clear) clear.hidden = !appState.simHistory.length;      // nothing to clear
@@ -178,7 +220,8 @@ function renderSimHistory() {
       CPU ${fmtPct(h.before.cpuPct)} → ${fmtPct(h.after.cpuPct)} · RAM ${fmtPct(h.before.ramPct)} → ${fmtPct(h.after.ramPct)}
       <span class="wi-time">${formatReportTime(h.time)}</span>
     </button>
-  `).join('');
+  `).join('') + (appState.simHistory.length > 1 ? '<button class="btn btn-secondary btn-sm btn-block" type="button" id="wiCompare">So sánh 2 lần gần nhất</button>' : '');
+  if ($('#wiCompare')) $('#wiCompare').onclick = compareLastSims;
   $$('#simHistoryList [data-sim-log]').forEach(b => b.onclick = () => {
     const h = appState.simHistory[Number(b.dataset.simLog)];
     showSimResult(`<p class="panel-sub">Kết quả đã chạy lúc ${esc(formatReportTime(h.time))}, không tính lại theo dữ liệu hiện tại.</p>${h.html}`);
@@ -393,7 +436,7 @@ function buildUpgradeExtra(cluster, hosts, upgradeHosts, addHosts) {
   return `
     <div class="table-wrap wi-scroll">
       <table class="data-table">
-        <thead><tr><th>Host</th><th>CPU cores</th><th>RAM</th><th>Δ cores</th><th>Δ RAM</th></tr></thead>
+        <thead><tr><th>Host</th><th>CPU cores</th><th>RAM</th><th>Thêm cores</th><th>Thêm RAM</th></tr></thead>
         <tbody>${rows}${addRows}</tbody>
       </table>
     </div>
@@ -665,7 +708,9 @@ function renderWhatifClusterSelect() {
   sel.value = val(cur);
 }
 
+let wiRestored = false;
 function renderWhatifView() {
+  if (!wiRestored) { wiRestored = true; wiRestoreForm(); }
   renderScenarioTemplates();
   renderWhatifClusterSelect();
   renderSimForm();

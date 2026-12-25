@@ -25,6 +25,16 @@ def reason(level: str, text: str, kind: str) -> Dict[str, str]:
     return {"level": level, "text": text, "kind": kind}
 
 
+def _about(it: Dict[str, Any]) -> Dict[str, Any]:
+    """What the page links and quotes for a reason that stands for one open incident / event: its own level (which may differ from
+    the reason's level = the effect on the decision), title and incident id."""
+    out = {"own": it["level"], "title": it["title"]}
+    iid = it.get("incidentId") or it.get("id")      # events carry incidentId, incidents their id
+    if iid:
+        out["incidentId"] = iid
+    return out
+
+
 def target_hosts(target: Dict[str, Any], hosts) -> List[Dict[str, Any]]:
     name, ty = target["name"], target["type"]
     if ty == "host":
@@ -152,17 +162,18 @@ def event_reasons(items: List[Dict[str, Any]], blocking_cis: Set[int], rest_name
            and not (it["level"] == "crit" and it["source"] in BLOCKING and {it.get("ciId"), it.get("rootCiId")} & blocking_cis)]
     top = min(own, key=lambda it: LEVEL_RANK[it["level"]], default=None)
     if top:
-        out.append(reason("bad" if top["level"] == "crit" else top["level"],
-                          f"Đang mở trên chính mục tiêu, mức {LEVEL_TEXT[top['level']]}{' (không chặn thay đổi)' if top['level'] == 'crit' else ''}: {top['title']}.", "target"))
+        out.append({**reason("bad" if top["level"] == "crit" else top["level"],
+                             f"Đang mở trên chính mục tiêu, mức {LEVEL_TEXT[top['level']]}{' (không chặn thay đổi)' if top['level'] == 'crit' else ''}: {top['title']}.", "target"),
+                    **_about(top)})
     for it in items:
         if it is top:
             continue
         ids = {it.get("ciId"), it.get("rootCiId")}
         host = next((rest_names[i] for i in ids if i in rest_names), None)
         if it["level"] == "crit" and it["source"] in BLOCKING and ids & blocking_cis:
-            out.append(reason("crit", f"Sự cố đang mở: {it['title']}.", "incident"))
+            out.append({**reason("crit", f"Sự cố đang mở: {it['title']}.", "incident"), **_about(it)})
         elif it["level"] == "crit" and host and not ids & blocking_cis:
-            out.append(reason("bad", f"Host nhận VM {host} đang có sự cố: {it['title']}.", "incident"))
+            out.append({**reason("bad", f"Host nhận VM {host} đang có sự cố: {it['title']}.", "incident"), **_about(it)})
         elif it["level"] in ("bad", "crit"):
             bad += 1
         elif it["level"] == "warn":

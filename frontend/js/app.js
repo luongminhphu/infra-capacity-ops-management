@@ -102,21 +102,22 @@ function renderPin() {
 /* A page kept with its filters (pref savedViews = [{name, hash}]): the address already holds the filters, so a saved view is a named link. */
 const SAVED_VIEWS_MAX = 8;      // = routers/home.py SAVED_VIEWS_MAX
 const savedViews = () => uiPrefList('savedViews').filter(v => v && v.hash && navItemVisible(PATH_PAGE[v.hash.slice(2).split('?')[0]]));
+function putViews(list) { uiSetPref('savedViews', JSON.stringify(list)); redrawPins(); }
 async function saveView() {
   const all = uiPrefList('savedViews'), hash = location.hash;
   if (!hash.includes('?')) { uiToast('Chưa có bộ lọc nào để lưu: chọn bộ lọc hoặc phạm vi trước. Muốn giữ cả trang thì bấm Ghim.'); return; }
+  if (hash.length > 260 || hash.length - hash.indexOf('?') > 201) { uiToast('Bộ lọc này quá dài để lưu: bớt điều kiện hoặc bỏ mục đang mở.'); return; }      // same limit as _VIEW_HASH on the server
   if (all.length >= SAVED_VIEWS_MAX) { uiToast(`Chỉ lưu được ${SAVED_VIEWS_MAX} bộ lọc. Xoá một bộ lọc trước.`); return; }
   const name = await uiPrompt('Tên bộ lọc', `${pageName(activeNavId)}`.slice(0, 60), { title: 'Lưu bộ lọc của trang này', okLabel: 'Lưu', maxLength: 60, note: 'Bộ lọc và phạm vi đang chọn hiện ở đầu menu và trong Ctrl K. Bộ lọc owner không đi kèm.' });
   if (!name || !name.trim()) return;
-  const save = (list) => { uiSetPref('savedViews', JSON.stringify(list)); redrawPins(); };
-  save([...all, { name: name.trim(), hash }]);
-  uiToast(`Đã lưu bộ lọc “${name.trim()}”.`, { undo: () => save(all) });
+  putViews([...all, { name: name.trim(), hash }]);
+  uiToast(`Đã lưu bộ lọc “${name.trim()}”.`, { undo: () => putViews(all) });
 }
 function dropView(hash) {
-  const all = uiPrefList('savedViews'), v = all.find(x => x.hash === hash), save = (list) => { uiSetPref('savedViews', JSON.stringify(list)); redrawPins(); };
+  const all = uiPrefList('savedViews'), v = all.find(x => x.hash === hash);
   if (!v) return;
-  save(all.filter(x => x !== v));
-  uiToast(`Đã xoá bộ lọc “${v.name}”.`, { undo: () => save(all) });
+  putViews(all.filter(x => x !== v));
+  uiToast(`Đã xoá bộ lọc “${v.name}”.`, { undo: () => putViews(all) });
 }
 const savedHtml = () => (savedViews().length ? `<div class="nav-pins" role="group" aria-label="Bộ lọc đã lưu"><span class="nav-sub-label" aria-hidden="true">Bộ lọc đã lưu</span>${savedViews().map(v =>
   `<span class="nav-saved"><a class="nav-item nav-pin" href="${esc(v.hash)}"><i data-lucide="filter"></i><span>${esc(v.name)}</span></a><button class="btn btn-ghost btn-sm" type="button" data-view-drop="${esc(v.hash)}" aria-label="Xoá bộ lọc ${esc(v.name)}"><i data-lucide="x"></i></button></span>`).join('')}</div>` : '');
@@ -346,9 +347,10 @@ document.addEventListener('click', async (e) => {
   await new Promise(r => setTimeout(r, 0));      // the page's own handler starts first
   if (!apiBusyCount) return;
   b.disabled = true; b.setAttribute('aria-busy', 'true');
-  while (apiBusyCount) await new Promise(r => setTimeout(r, 100));
+  const until = Date.now() + 30000;      // a long unrelated call (AI) must not keep the button
+  while (apiBusyCount && Date.now() < until) await new Promise(r => setTimeout(r, 100));
   b.disabled = false; b.removeAttribute('aria-busy');
-  if (page === location.hash.split('?')[0] && fails === apiFailCount) uiToast(`Đã đọc lại lúc ${new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}.`);
+  if (!apiBusyCount && page === location.hash.split('?')[0] && fails === apiFailCount) uiToast(`Đã đọc lại lúc ${new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}.`);
 }, true);
 async function showGuide() {
   uiPanelDialog('Hướng dẫn sử dụng', uiLoading(), '<button class="btn btn-secondary btn-sm" type="button" data-sp-close>Đóng</button>');
@@ -375,7 +377,9 @@ function updateScopeControls(item) {
   const bar = $('#topbarScope');
   if (bar) bar.classList.toggle('hidden', scope.size === 0);
   const lbl = bar && bar.querySelector('.scope-label');        // "Phạm vi" next to an Owner button alone read as a broken filter
-  if (lbl) lbl.classList.toggle('hidden', ![...bar.querySelectorAll('select[data-scope]')].some(el => !el.classList.contains('hidden')));
+  const slim = !!bar && ![...bar.querySelectorAll('select[data-scope]')].some(el => !el.classList.contains('hidden'));
+  if (lbl) lbl.classList.toggle('hidden', slim);
+  if (bar) bar.classList.toggle('is-slim', slim);      // the Owner button alone shares the tabs' row
   if (typeof ownerScopeRenderControls === 'function') queueMicrotask(ownerScopeRenderControls);      // the Owner line follows the page
 }
 

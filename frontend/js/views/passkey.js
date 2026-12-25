@@ -124,7 +124,7 @@ async function pkWithReauth(fn, hasPasskeys) {
 /* ---------- Passkey của tôi (every local user) ---------- */
 async function pkMyDialog() {
   let d;
-  try { d = await api.auth.myPasskeys(); } catch (err) { uiConfirm(err.message, { okLabel: 'Đóng', danger: false }); return; }
+  try { d = await api.auth.myPasskeys(); } catch (err) { uiFail('Chưa mở được Passkey của tôi', err, pkMyDialog); return; }
   const rows = d.items.map(p => `<tr><td><b>${esc(p.name)}</b>${p.synced ? ' ' + uiTag('Đồng bộ') : ''}</td>
       <td>${esc(spTimeSafe(p.createdAt))}</td><td>${esc(p.lastUsedAt ? spTimeSafe(p.lastUsedAt) : '—')}</td>
       <td><button class="btn btn-ghost btn-sm btn-danger" type="button" data-pk-del="${esc(p.id)}" aria-label="Xoá ${esc(p.name)}"><i data-lucide="trash-2"></i></button></td></tr>`).join('');
@@ -162,7 +162,7 @@ async function pkMyDialog() {
 
 const AUTH_MODE_TEXT = { local: 'Chỉ tài khoản cục bộ', entra: 'Chỉ Microsoft Entra ID', both: 'Cục bộ và Microsoft Entra ID' };
 const AUTH_METHOD_TEXT = { passkey: 'Chỉ passkey', password: 'Chỉ mật khẩu', both: 'Passkey hoặc mật khẩu' };
-const authText = (map, v) => esc(map[v] ? `${map[v]} (${v})` : v);
+const authText = (map, v) => esc(map[v] || v);
 
 /* ---------- Cài đặt → Đăng nhập & bảo mật (admin) ---------- */
 let authSettingsAt = 0;
@@ -173,6 +173,7 @@ async function renderAuthSettings(force) {
   panel.classList.remove('hidden');
   if (!force && Date.now() - authSettingsAt < 15000 && mount.childElementCount) return;
   authSettingsAt = Date.now();
+  if (!mount.childElementCount) mount.innerHTML = uiLoading();
   let st;
   try { st = await api.adminUsers.authStatus(); }
   catch (err) { mount.innerHTML = `${uiError(err.message)}`; return; }
@@ -205,7 +206,7 @@ function usersRoleCell(u, roles) {
   if (u.isAdmin) return uiTag('Quản trị — toàn quyền');
   const locked = u.spendRoleSource === 'entra';
   const opts = roles.map(r => `<option value="${esc(r.value)}" ${r.value === u.spendRole ? 'selected' : ''}>${esc(r.label)}</option>`).join('');
-  return `<select class="select-sm" data-au-role="${esc(u.id)}" ${locked ? 'disabled' : ''} aria-label="Vai trò Chi phí của ${esc(u.username)}">${opts}</select>${locked ? '<span class="muted-sub">Từ app role Entra</span>' : ''}`;
+  return `<select class="select-sm" data-commit data-au-role="${esc(u.id)}" ${locked ? 'disabled' : ''} aria-label="Vai trò Chi phí của ${esc(u.username)}">${opts}</select>${locked ? '<span class="muted-sub">Từ app role Entra</span>' : ''}`;
 }
 
 /* Cài đặt → Người dùng & quyền (admin): every account, how it signs in, its passkeys and module roles. */
@@ -216,6 +217,7 @@ async function renderUsersSettings(force) {
   panel.classList.remove('hidden');
   if (!force && Date.now() - usersSettingsAt < 15000 && mount.childElementCount) return;
   usersSettingsAt = Date.now();
+  if (!mount.childElementCount) mount.innerHTML = uiLoading();
   let users;
   try { users = await api.adminUsers.listUsers(); }
   catch (err) { mount.innerHTML = `${uiError(err.message)}`; return; }
@@ -232,12 +234,12 @@ async function renderUsersSettings(force) {
     <div id="auInvite"></div>
     <label class="field set-find"><span class="sr-only">Tìm tài khoản</span><input type="search" id="auFind" placeholder="Tìm tài khoản (tên, họ tên, nguồn)" autocomplete="off" value="${esc($('#auFind')?.value || '')}"></label>
     <p class="muted-sub" data-set-none hidden>Không có tài khoản khớp.</p>
-    <div class="table-scroll"><table class="data-table table-stack" id="auTable"><thead><tr><th>Tài khoản</th><th>Nguồn</th><th>Mật khẩu</th><th class="num">Passkey</th>${spendCol ? '<th>Chi phí &amp; HĐ</th>' : ''}<th>Hệ thống &amp; Owner</th><th>Đăng nhập gần nhất</th><th><span class="sr-only">Thao tác</span></th></tr></thead><tbody>
+    <div class="table-scroll"><table class="data-table table-stack" id="auTable" data-ui-sort><thead><tr><th>Tài khoản</th><th>Nguồn</th><th>Mật khẩu</th><th class="num">Passkey</th>${spendCol ? '<th data-nosort>Chi phí &amp; HĐ</th>' : ''}<th data-nosort>Hệ thống &amp; Owner</th><th>Đăng nhập gần nhất</th><th data-nosort><span class="sr-only">Thao tác</span></th></tr></thead><tbody>
       ${users.items.map(u => `<tr><td><b>${esc(u.username)}</b>${u.displayName ? `<span class="muted-sub">${esc(u.displayName)}</span>` : ''}${u.isAdmin ? ' <span class="badge-admin">Admin</span>' : ''}</td>
         <td data-label="Nguồn">${esc(src[u.source] || u.source)}</td><td data-label="Mật khẩu">${u.source === 'local' ? (u.hasPassword ? 'Có' : 'Không') : '—'}</td>
-        <td class="num" data-label="Passkey">${u.source === 'local' ? esc(u.passkeys) : '—'}${u.inviteExpiresAt ? `<span class="muted-sub">link mời hạn ${esc(spTimeSafe(u.inviteExpiresAt))}</span>` : ''}</td>
+        <td class="num" data-label="Passkey" data-v="${u.source === 'local' ? Number(u.passkeys) || 0 : -1}">${u.source === 'local' ? esc(u.passkeys) : '—'}${u.inviteExpiresAt ? `<span class="muted-sub">link mời hạn ${esc(spTimeSafe(u.inviteExpiresAt))}</span>` : ''}</td>
         ${spendCol ? `<td data-label="Chi phí &amp; HĐ">${usersRoleCell(u, users.spend.roles)}</td>` : ''}<td data-label="Hệ thống &amp; Owner">${ownerCell(u)}</td>
-        <td data-label="Đăng nhập gần nhất">${esc(u.lastLoginAt ? spTimeSafe(u.lastLoginAt) : '—')}</td>
+        <td data-label="Đăng nhập gần nhất" data-v="${esc(u.lastLoginAt || '')}">${esc(u.lastLoginAt ? spTimeSafe(u.lastLoginAt) : '—')}</td>
         <td class="stack-actions">${u.source === 'local' ? `<button class="btn btn-ghost btn-sm" type="button" data-au-invite="${esc(u.id)}">Link mời passkey</button>
           ${u.passkeys ? `<button class="btn btn-ghost btn-sm" type="button" data-au-keys="${esc(u.id)}" data-au-name="${esc(u.username)}">Passkey…</button>` : ''}` : ''}</td></tr>`).join('')}
     </tbody></table></div>

@@ -308,11 +308,11 @@ async function renderSolCasesView() {
         <div class="sc-new-act"><button class="btn btn-primary btn-sm" type="submit"><i data-lucide="plus"></i>Tạo hồ sơ</button></div></form>` : ''}
       <p class="criteria-status" id="scMsg" role="status"></p>
       ${items.length > 1 ? solSearchHtml('scQ', 'Tên hồ sơ hoặc khách hàng', null, 'data-sc-xlsx') : ''}
-      ${items.length ? `<div class="table-scroll"><table class="data-table sol-list"><thead><tr><th>Hồ sơ</th><th>Khách hàng / dự án</th>
+      ${items.length ? `<div class="table-scroll"><table class="data-table sol-list table-stack"><thead><tr><th>Hồ sơ</th><th>Khách hàng / dự án</th>
         <th class="num">Số VM</th><th class="num">Phương án</th><th>Cập nhật</th></tr></thead><tbody>
         ${items.map(c => `<tr data-sc-open="${c.id}" tabindex="0" role="link" aria-label="Mở hồ sơ ${esc(c.name)}"><td><b>${esc(c.name)}</b><div class="muted-sub">${esc(c.createdBy || '')}</div></td>
-          <td>${esc(c.customer || '—')}</td><td class="num">${uiNumber(c.vmCount)}</td><td class="num">${uiNumber(c.options)}</td>
-          <td>${esc(uiDateTime(c.updatedAt))}</td></tr>`).join('')}</tbody></table></div>` : uiEmpty(`Chưa có hồ sơ giải pháp nào. Nhập tên hồ sơ rồi bấm “Tạo hồ sơ”. ${quoteCount ? `Đang có ${uiNumber(quoteCount)} báo giá hãng để gắn vào phương án.` : 'Cần ít nhất một báo giá hãng để gắn vào phương án.'}`,
+          <td data-label="Khách hàng / dự án">${esc(c.customer || '—')}</td><td class="num" data-label="Số VM">${uiNumber(c.vmCount)}</td><td class="num" data-label="Phương án">${uiNumber(c.options)}</td>
+          <td data-label="Cập nhật">${esc(uiDateTime(c.updatedAt))}</td></tr>`).join('')}</tbody></table></div>` : uiEmpty(`Chưa có hồ sơ giải pháp nào. Nhập tên hồ sơ rồi bấm “Tạo hồ sơ”. ${quoteCount ? `Đang có ${uiNumber(quoteCount)} báo giá hãng để gắn vào phương án.` : 'Cần ít nhất một báo giá hãng để gắn vào phương án.'}`,
         quoteCount ? '' : `<a class="inline-link" href="${SOL_QUOTES}">Tải báo giá hãng</a>`)}
     </section>`;
   refreshIcons();
@@ -357,14 +357,14 @@ function scRenderDetail() {
         title: esc(c.name), sub: esc([c.customer, `${uiNumber(c.demand.vmCount)} VM`, `${years} năm`].filter(Boolean).join(' · ')),
         more: [{ attr: 'data-sc-dl="report.pdf"', label: 'Xuất PDF so sánh &amp; TCO' }, { attr: 'data-sc-dl="report.xlsx"', label: 'Xuất Excel' }, !ro && { attr: 'id="scDelete"', label: 'Xoá hồ sơ', danger: true }] })}
       ${uiVerdictBand(tone, `${tone === 'info' ? uiTag('Chưa đánh giá') : uiPill(tone, SC_LEVEL[tone])}<span>${uiNumber(cmp.able)} / ${uiNumber(cmp.total)} phương án đủ cả ${uiNumber(years)} năm</span>`, esc(headline),
-        `${cmp.detail ? `<p class="verdict-decision">${esc(cmp.detail)}</p>` : ''}${c.options.length ? `<ul class="verdict-points">${c.options.map(o => `<li><b>${esc(o.label)}${o.name ? ` · ${esc(o.name)}` : ''}</b>: ${esc(o.verdict)}</li>`).join('')}</ul>` : ''}`,
+        `${cmp.detail ? `<p class="verdict-decision">${esc(cmp.detail)}</p>` : ''}${!c.options.length && !ro ? '<p class="verdict-decision">Bước 1: nhập nhu cầu VM. Bước 2: thêm phương án. Bước 3: bấm Lưu &amp; tính lại.</p><div class="verdict-decision"><button class="btn btn-primary btn-sm" type="button" id="scOptAdd"><i data-lucide="plus"></i>Thêm phương án</button></div>' : ''}${c.options.length ? `<ul class="verdict-points">${c.options.map(o => `<li><b>${esc(o.label)}${o.name ? ` · ${esc(o.name)}` : ''}</b>: ${esc(o.verdict)}</li>`).join('')}</ul>` : ''}`,
         'Kết luận hồ sơ')}
       ${c.options.length ? scCompare(c) : ''}
     </section>
     <div id="scOpts">${c.options.map(o => scOptionCard(o, c, ro)).join('')}</div>
-    ${!ro && c.options.length < 4 ? '<button class="btn btn-ghost btn-sm sc-add" type="button" id="scOptAdd"><i data-lucide="plus"></i>Thêm phương án</button>' : ''}
+    ${!ro && c.options.length && c.options.length < 4 ? '<button class="btn btn-secondary btn-sm sc-add" type="button" id="scOptAdd"><i data-lucide="plus"></i>Thêm phương án</button>' : ''}
     ${scDemand(c, ro)}
-    ${solBar('scBar', ro ? '' : `<button class="btn btn-primary btn-sm" type="button" id="scSave">Lưu &amp; tính lại</button>`, 'scMsg')}`;
+    ${solBar('scBar', ro ? '' : `<button class="btn ${c.options.length ? 'btn-primary' : 'btn-secondary'} btn-sm" type="button" id="scSave">Lưu &amp; tính lại</button>`, 'scMsg')}`;
   refreshIcons();
   scBind();
 }

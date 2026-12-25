@@ -76,8 +76,8 @@ function bkSizeTables(s) {
       <td class="num">${r.largestJob ? `${bkSize(r.largestJob.gb)}<span class="muted-sub">${esc(r.largestJob.schedule || '—')} · ${bkDate(r.largestJob.startTime)}</span>` : '—'}</td></tr>`).join('');
   return `
     <section class="table-card">
-      <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2" id="bkSizeT1">Máy chủ có dung lượng lớn nhất</div>
-        <p class="panel-sub">Dung lượng = bản Full thành công gần nhất trong kỳ (ước tính dữ liệu cần backup của máy chủ). Chưa có Full trong kỳ thì lấy job thành công lớn nhất. Cột đĩa VM lấy từ vCenter khi khớp tên / IP.</p></div></div>
+      <div class="panel-head panel-head-tight"><div><div class="panel-title" role="heading" aria-level="2" id="bkSizeT1">Máy chủ có dung lượng lớn nhất${uiInfo('Dung lượng = bản Full thành công gần nhất trong kỳ (ước tính dữ liệu cần backup của máy chủ); chưa có Full thì lấy job thành công lớn nhất. Cột đĩa VM lấy từ vCenter khi khớp tên / IP. Bấm tiêu đề cột để sắp xếp; cột # giữ thứ hạng gốc.', 'Cách tính dung lượng')}</div></div>
+        <div class="panel-toolbar"><select data-bk-sizetop aria-label="Số máy chủ hiển thị">${BK_SIZE_TOPS.map(n => `<option value="${n}"${bkSizeState().top === n ? ' selected' : ''}>Top ${n}</option>`).join('')}</select></div></div>
       <div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-labelledby="bkSizeT1"><table class="data-table table-stack table-stack-inline" id="bkSizeTable">
         <caption class="sr-only">Top ${sizeRows.length} máy chủ theo dung lượng</caption>
         <thead>${bkSizeHead('size')}</thead><tbody>${bkCells(sizeBody, BK_SIZE_COLS.size.map(c => c[1])) || uiEmptyRow(7, 'Chưa có job backup thành công trong kỳ.')}</tbody></table></div>
@@ -94,29 +94,25 @@ function bkSizeTables(s) {
 function bkSizePage(s) {
   const z = s.sizeStats || { bySize: [], byTotal: [], clients: 0, totalGB: 0 };
   const ss = bkSizeState();
+  const top = Number(uiHashParams().get('top'));
+  if (BK_SIZE_TOPS.includes(top)) ss.top = top;
   const biggest = (z.bySize || [])[0], most = (z.byTotal || [])[0];
   const full = (s.storage || []).filter(p => p.status !== 'ok' && p.status !== 'na').sort((a, b) => uiLevelCmp(a.status, b.status))[0];
   const verdict = uiVerdict(full ? full.status : biggest ? 'info' : 'na', s.period ? `${s.period.days} ngày qua` : '',
     !biggest ? 'Chưa đủ dữ liệu: chưa có job backup thành công trong kỳ.'
       : `${full ? `Disk pool ${full.name}: ${full.levelReason || `đã dùng ${bkPct(full.usedPct)}`}; ` : ''}máy chủ lớn nhất là ${biggest.client} (${bkSize(biggest.sizeGB)}).`, [], 'Kết luận dung lượng backup');
+  // the lists come before the numbers; the biggest server is already named in the verdict
   return `
     ${verdict}
+    <div id="bkSizeMount">${bkSizeTables(s)}</div>
     ${uiKpiStrip([
       { label: 'Máy chủ có backup thành công', value: bkNum(z.clients), sub: `trong ${bkNum(s.period ? s.period.days : bkState().days)} ngày` },
       { label: 'Tổng dữ liệu đã backup', value: bkSize(z.totalGB), sub: `Top 10 chiếm ${bkPct(z.top10SharePct)}` },
-      { label: 'Máy chủ lớn nhất', value: biggest ? bkSize(biggest.sizeGB) : '—', sub: biggest ? biggest.client : 'Chưa có dữ liệu' },
       { label: 'Backup nhiều nhất', value: most ? bkSize(most.totalGB) : '—', sub: most ? `${most.client} · ${bkNum(most.jobs)} job` : 'Chưa có dữ liệu' },
-    ])}
-    <div class="panel-toolbar bk-size-toolbar">
-      <label class="field field-inline"><span>Hiển thị</span>
-        <select data-bk-sizetop aria-label="Số máy chủ hiển thị">${BK_SIZE_TOPS.map(n => `<option value="${n}"${ss.top === n ? ' selected' : ''}>Top ${n}</option>`).join('')}</select></label>
-      <span class="muted-sub bk-hint-wide">Bấm tiêu đề cột để sắp xếp; cột # giữ thứ hạng gốc.</span>
-    </div>
-    <div id="bkSizeMount">${bkSizeTables(s)}</div>`;
+    ])}`;
 }
 
 function bkSizeBind(s) {
-  const body = $('#bkBody') || document;
   const mount = $('#bkSizeMount');
   if (!mount) return;
   const rerender = () => { mount.innerHTML = bkSizeTables(s); refreshIcons(); };
@@ -130,8 +126,14 @@ function bkSizeBind(s) {
     const again = mount.querySelector(`[data-bk-sizesort="${table}:${key}"]`);
     if (again) again.focus();
   };
-  const sel = body.querySelector('[data-bk-sizetop]');
-  if (sel) sel.onchange = () => { bkSizeState().top = Number(sel.value) || 10; rerender(); };
+  mount.onchange = (e) => {
+    if (!e.target.matches('[data-bk-sizetop]')) return;
+    bkSizeState().top = Number(e.target.value) || 10;
+    uiSetHashParams({ top: bkSizeState().top === 10 ? '' : String(bkSizeState().top) });
+    bkState().lastQuery = uiPageHash();
+    rerender();
+    mount.querySelector('[data-bk-sizetop]').focus();
+  };
 }
 
 /* Tổng quan backup: one summary line with a link to the full tab (the two rankings live there). */

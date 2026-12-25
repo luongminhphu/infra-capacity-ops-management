@@ -57,14 +57,11 @@ function ppRender() {
   const importBtn = spCan('approver') ? '<button class="btn btn-secondary btn-sm" type="button" data-pp-import title="Nhập tờ trình đã duyệt từ bản PDF đã ký"><i data-lucide="upload"></i>Nhập tờ trình đã duyệt</button>' : '';
   $('#spendMount').innerHTML = `
     ${ppVerdict(list)}
-    <div class="panel-head">
-      <div><div class="panel-title" role="heading" aria-level="2">Tờ trình</div><p class="panel-sub">Soạn tờ trình từ mẫu .docx của công ty cho một dự án Capex hoặc một / nhiều khoản Opex. ${ppState.ai.enabled ? 'AI đang bật: nội dung từng mục được soạn sẵn để bạn chỉnh tiếp.' : 'AI đang tắt: file chỉ điền các trường dữ liệu và bảng chi phí.'}</p></div>
-    </div>
     ${noTpl ? `<div class="insight-box">Chưa có mẫu tờ trình. ${spCan('admin') ? `Tải Mẫu A / Mẫu B (.docx) ở ${navLink('set-spend', 'inline-link', 'Cài đặt → Chi phí &amp; nhắc hạn')}, mục Tờ trình &amp; AI.` : 'Quản trị viên tải Mẫu A / Mẫu B (.docx) trong Cài đặt.'}</div>` : ''}
     <h2 class="sr-only">Danh sách tờ trình</h2>
     <section class="hm-split panel sp-split" aria-label="Danh sách tờ trình">
       <div class="hm-list">
-        ${spToolbar('', importBtn + newBtn)}
+        ${spToolbar('', uiInfo(`Tờ trình soạn từ mẫu .docx của công ty cho một dự án Capex hoặc một / nhiều khoản Opex. ${ppState.ai.enabled ? 'AI đang bật: nội dung từng mục được soạn sẵn để bạn chỉnh tiếp.' : 'AI đang tắt: file chỉ điền các trường dữ liệu và bảng chi phí.'}`, 'Tờ trình') + importBtn + newBtn)}
         ${spSearchRow('ppQ', 'data-pp-q-input placeholder="Mã, tiêu đề, mã khoản…"', uiXlsxButton('data-pp-xlsx'))}
         ${groups ? `<ul class="hm-rows" id="ppList" role="listbox" tabindex="0" aria-label="Tờ trình, nhóm theo trạng thái">${groups}</ul>`
           : uiEmpty('Chưa có tờ trình. Tờ trình soạn từ một dự án Capex, khoản Opex hoặc gói so sánh báo giá.',
@@ -81,8 +78,8 @@ function ppVerdict(list) {
   const wait = list.filter(p => p.status === 'submitted'), drafts = list.filter(p => p.status === 'draft'), label = 'Kết luận tờ trình';
   const meta = `${list.length} tờ trình`, more = (n) => n ? [`${n} bản nháp chưa trình.`] : [];
   const named = (p) => `${spRecLink('procure/proposals', p.code)} ${esc(p.subject)}`;
-  if (wait.length) return spLinkVerdict('warn', meta, `${esc(wait.length)} tờ trình chờ duyệt: ${named(wait[0])}.`, more(drafts.length), label);
-  if (drafts.length) return spLinkVerdict('warn', meta, `${esc(drafts.length)} tờ trình nháp chưa trình: ${named(drafts[0])}.`, [], label);
+  if (wait.length) return spLinkVerdict('warn', meta, `Duyệt ${esc(wait.length)} tờ trình đang chờ: ${named(wait[0])}.`, more(drafts.length), label, '', 'Chờ duyệt');
+  if (drafts.length) return spLinkVerdict('warn', meta, `Trình ${esc(drafts.length)} tờ trình còn nháp: ${named(drafts[0])}.`, [], label, '', 'Chưa trình');
   return list.length ? uiVerdict('ok', meta, 'Không tờ trình nào chờ xử lý.', [], label) : uiVerdict('info', meta, 'Chưa có tờ trình.', [], label);
 }
 
@@ -332,7 +329,7 @@ async function ppRenderAdmin(mount) {
   } catch (err) { mount.innerHTML = `${uiError(err.message)}`; return; }
   const tplRows = templates.map(t => `<tr>
       <td><b>${esc(t.name)}</b><span class="muted-sub">${esc(t.kindLabel)}</span></td>
-      <td class="wrap">${t.outline.sections.map(s => `${spPill(...(PP_SECTION_KIND[s.kind] || ['na', s.kind]))} ${esc(s.heading)}`).join('<br>')}</td>
+      <td class="wrap">${t.outline.sections.map(s => `${spFinTag(...(PP_SECTION_KIND[s.kind] || ['na', s.kind]))} ${esc(s.heading)}`).join('<br>')}</td>
       <td><a href="${esc(api.spend.downloadFile.url(t.fileId))}" download>Tải mẫu</a><span class="muted-sub">${esc(t.uploadedBy)} · ${esc(spTime(t.uploadedAt))}</span></td>
       <td><label class="switch" title="Dùng mẫu này"><input type="checkbox" role="switch" data-tpl-active="${esc(t.id)}" ${t.active ? 'checked' : ''} aria-label="Dùng ${esc(t.name)}"><span class="slider"></span></label></td>
       <td>${t.usedBy ? `<span class="muted-sub">${esc(t.usedBy)} tờ trình</span>` : `<button class="btn btn-ghost btn-sm btn-danger" type="button" data-tpl-del="${esc(t.id)}">Xoá</button>`}</td></tr>`).join('');

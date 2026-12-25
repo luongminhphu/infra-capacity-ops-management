@@ -178,6 +178,7 @@ async function renderReportsView() {
   let group = first ? first.dataset.rptGroup : 'all';
   try { group = localStorage.getItem(RPT_GROUP_PREF) || group; } catch { /* ignore */ }
   rptApplyGroup(group);
+  rptIsoPeriods();
   rptApplyOpts();
   rptPlanSync(false);
   if (typeof bkState === 'function' && !bkState().servers && typeof bkLoadServers === 'function') await bkLoadServers();
@@ -232,11 +233,19 @@ function rptScopeQuery() {
   return p;
 }
 
-/* Gói bằng chứng ISO 27001: the period typed (YYYY / YYYY-Qn), else the previous quarter. */
+/* The ISO period is picked, not typed: the last 8 quarters and 3 years ('' = the previous quarter). */
+function rptIsoPeriods() {
+  const sel = document.querySelector('#viewReports [data-opt="iso.period"]');
+  if (!sel || sel.options.length > 1) return;
+  const now = new Date(), y = now.getFullYear(), q = y * 4 + Math.floor(now.getMonth() / 3);
+  for (let i = 0; i < 8; i++) sel.add(new Option(`Quý ${((q - i) % 4) + 1}/${Math.floor((q - i) / 4)}`, `${Math.floor((q - i) / 4)}-Q${((q - i) % 4) + 1}`));
+  for (let i = 0; i < 3; i++) sel.add(new Option(`Cả năm ${y - i}`, String(y - i)));
+}
+
+/* Gói bằng chứng ISO 27001: the period picked, else the previous quarter. */
 function rptIso(fmt) {
-  if (!uiFormValid(document.querySelector('#viewReports [data-opt="iso.period"]').closest('.report-card'))) return null;      // said under the Kỳ box
   const now = new Date(), q = Math.floor(now.getMonth() / 3);
-  const period = (rptOpt('iso.period', '') || '').trim().toUpperCase() || (q ? `${now.getFullYear()}-Q${q}` : `${now.getFullYear() - 1}-Q4`);
+  const period = rptOpt('iso.period', '') || (q ? `${now.getFullYear()}-Q${q}` : `${now.getFullYear() - 1}-Q4`);
   return ({ zip: api.evidence.evidenceZip, pdf: api.evidence.evidencePdf })[fmt].download({ query: { period } }, `ICO_Bang_chung_ISO27001_${period}.${fmt}`);
 }
 
@@ -472,6 +481,7 @@ function rptRenderBatch() {
     b.classList.toggle('rpt-picked', on);
     if (rptState.batch) b.setAttribute('aria-pressed', String(on)); else b.removeAttribute('aria-pressed');
   });
+  $('#rptBatchHint')?.classList.toggle('hidden', !rptState.batch);
   const c = $('#rptBatchCount');
   if (c) c.textContent = `Đã chọn ${rptState.picked.size}`;
   const run = bar.querySelector('[data-rpt-batch="run"]'), n = rptState.picked.size;
@@ -534,11 +544,10 @@ function bindReportsView() {
     rptSetStatus('');
     rptCardError(btn, '');
     try {
-      const name = await rptRun(btn);
-      if (typeof name === 'string') uiToast(`Đã tải ${name}`);
+      await rptRun(btn);
     } catch (err) { rptCardError(btn, `Không xuất được ${RPT_ACTIONS[btn.dataset.report]?.label || 'báo cáo'}: ${err.message || err}`); }
     rptRenderState();
-    if (document.activeElement === document.body && !btn.disabled) btn.focus({ preventScroll: true });      // disabling it dropped the focus
+    uiRefocus(btn);      // disabling it dropped the focus
   });
   const remember = e => {
     const el = e.target.closest('[data-opt]');

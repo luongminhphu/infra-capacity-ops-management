@@ -81,6 +81,7 @@ function homeJump(x) {
 
 const HOME_EVENT_TEXT = { crit: 'VƯỢT NGƯỠNG', bad: 'CẢNH BÁO', warn: 'THEO DÕI', ok: 'AN TOÀN', na: 'Thông tin' };
 
+const HOME_POWER = { on: 'Đang bật', off: 'Đang tắt', unknown: 'Không rõ' };
 /* Deep dive of one item: key facts, the concrete events behind it (alerts, failed jobs, sensors, parts), jumps. */
 function homeDrillHtml(i) {
   const facts = (i.facts || []).filter(f => f && f.value !== null && f.value !== undefined && f.value !== '');
@@ -89,7 +90,7 @@ function homeDrillHtml(i) {
   const ciLink = (id) => ({ label: 'Thẻ đối tượng', page: 'entity', query: `type=ci&id=${encodeURIComponent(id)}` });
   const links = (i.links || []).concat(i.ciId ? [ciLink(i.ciId)] : []).filter(l => (ext(l) || homeJump(l)) && !(i.incident && l.page === 'incidents'));
   const factHtml = facts.length ? `<div class="hm-d-sec"><h4>Chi tiết</h4><dl class="bk-facts hm-facts">${facts.map(f => `<div><dt>${esc(f.label)}</dt><dd>${
-    f.kind === 'datetime' ? uiDateTime(f.value) : typeof f.value === 'number' ? esc(fmtNum(f.value, 0)) : esc(String(f.value))}</dd></div>`).join('')}</dl></div>` : '';
+    f.kind === 'datetime' ? uiDateTime(f.value) : typeof f.value === 'number' ? esc(fmtNum(f.value, 0)) : esc(HOME_POWER[f.label === 'Bật / tắt' && f.value] || String(f.value))}</dd></div>`).join('')}</dl></div>` : '';
   const evItem = (e) => {
     const href = homeJump(e), lv = HOME_EVENT_TEXT[e.level] ? e.level : 'na';
     const body = `<span class="hm-lv lv-${esc(lv)}" aria-hidden="true"></span><span class="sr-only">${esc(HOME_EVENT_TEXT[lv])}: </span>
@@ -213,7 +214,6 @@ function homeVisibleItems(v = homeVerdict(homeState.open)) {
 }
 const homeInView = (i, me) => (homeState.view !== 'mine' || homeMine(i, me)) && (homeState.view !== 'unassigned' || !homeHandler(i));
 
-const homeFirstWhy = (i) => [homeRank(i).why, i.sourceLabel, i.fresh ? 'mới trong 24 giờ' : '', (i.objects || 0) > 1 ? `${fmtInt(i.objects)} đối tượng` : '', i.due ? `hạn ${uiDate(i.due)}` : ''].filter(Boolean).join(' · ');
 /* One line above the list, from the counts (rules, not AI): what is new (opened or worse in the last 24 h) at its worst
    level, else what remains. `sub` = the standing backlog, so a calm new day never hides an old VƯỢT NGƯỠNG. */
 function homeVerdict(d) {
@@ -279,8 +279,9 @@ function homeRender() {
   homeState.picked = new Set([...homeState.picked].filter(k => bulk.some(i => i.key === k)));
   const picked = [...homeState.picked];
   const sizes = new Map();
-  items.forEach(i => { const k = homeGroupKey(i); if (k) sizes.set(k, (sizes.get(k) || 0) + 1); });
-  const folded = (i) => sizes.get(homeGroupKey(i)) >= HOME_GROUP_MIN;
+  const lead = homeState.view === 'done' ? [] : v.first.map(i => i.key);      // "Làm trước" rows are never folded into a group
+  items.forEach(i => { const k = homeGroupKey(i); if (k && !lead.includes(i.key)) sizes.set(k, (sizes.get(k) || 0) + 1); });
+  const folded = (i) => !lead.includes(i.key) && sizes.get(homeGroupKey(i)) >= HOME_GROUP_MIN;
   const want = new URLSearchParams(location.hash.split('?')[1] || '').get('item');   // a shared link opens that item
   const deep = !!want && !homeState.selected && items.some(i => i.key === want);      // opens the sheet on a phone, once
   if (deep) homeState.selected = want;
@@ -292,12 +293,13 @@ function homeRender() {
   const shown = [];
   const rowHtml = (i, inGroup) => {
       const sd = homeSplitDetail(i.detail);
+      const first = lead.indexOf(i.key);
       if (!i.ack) shown.push(i.key);
       return `<li class="hm-row${i.ack ? ' is-done' : ' has-pick'}${inGroup ? ' is-member' : ''}" role="option" id="hm-${esc(btoa(unescape(encodeURIComponent(i.key))).replace(/[^a-zA-Z0-9]/g, ''))}" data-key="${esc(i.key)}" aria-selected="${i.key === homeState.selected}">
         <span class="hm-lv lv-${esc(HOME_LEVEL_TONE[i.level])}" aria-hidden="true"></span>${i.ack ? '' : `<input type="checkbox" class="hm-pick" data-home-pick="${esc(i.key)}" aria-label="Chọn việc: ${esc(homeCleanTitle(i.title))}"${homeState.picked.has(i.key) ? ' checked' : ''}>`}
         <span class="hm-t">${esc(homeCleanTitle(i.title))}</span>
         <span class="hm-r">${(h => h ? `<b>${esc(h.name)}</b>` : '')(homeHandler(i))}${i.ack && i.ack.until ? `<b>tới ${esc(uiDate(i.ack.until))}</b>` : ''}${esc(i.sourceLabel)}</span>
-        <span class="hm-m">${esc(i.due ? `Hạn ${uiDate(i.due)} · ` : '')}${esc(homeRowBrief(i, sd.context))}</span>
+        <span class="hm-m">${first < 0 ? '' : `<b class="hm-lead">Làm trước ${first + 1}: ${esc([homeRank(i).why, i.fresh ? 'mới' : ''].filter(Boolean).join(', ') || i.sourceLabel)}.</b> `}${i.ip ? `<span class="mono">${esc(i.ip)}</span> · ` : ''}${esc(i.due ? `Hạn ${uiDate(i.due)} · ` : '')}${esc(homeRowBrief(i, sd.context))}</span>
         <span class="sr-only">Mức ${esc(i.levelLabel)}</span></li>`;
   };
   const groupHtml = (key, members) => {
@@ -322,8 +324,7 @@ function homeRender() {
     const mine = entries.find(e => e.items.some(i => i.key === homeState.selected));
     if (mine && !g.includes(mine)) g.push(mine);
     const rest = entries.slice(g.length).length && entries.filter(e => !g.includes(e)).reduce((sum, e) => sum + e.items.length, 0);
-    const objects = all.reduce((sum, i) => sum + (i.objects || 1), 0);      // same units as "Làm trước": việc, đối tượng
-    return `<li class="hm-group" role="presentation"><span>${esc(label)}</span><span>${esc(fmtInt(all.length))} việc${objects > all.length ? ` · ${esc(fmtInt(objects))} đối tượng` : ''}</span></li>` + g.map(e => (e.key ? groupHtml(e.key, e.items) : rowHtml(e.items[0]))).join('')
+    return `<li class="hm-group" role="presentation"><span>${esc(label)}</span><span>${esc(fmtInt(all.length))} việc</span></li>` +g.map(e => (e.key ? groupHtml(e.key, e.items) : rowHtml(e.items[0]))).join('')
       + (rest ? `<li class="hm-more" role="presentation"><button class="link-btn" type="button" data-home-more="${esc(lvl)}">Xem thêm ${esc(fmtInt(rest))} việc ${esc(label.toLowerCase())}</button></li>` : '');
   }).join('');
   homeState.shown = shown;
@@ -342,8 +343,6 @@ function homeRender() {
       ${o.hiddenIncidents && o.hiddenIncidents.count ? `<p class="hm-now-inc">${uiPill(HOME_LEVEL_TONE[o.hiddenIncidents.worst], HOME_LEVEL_TEXT[o.hiddenIncidents.worst])}
         <span>${esc(fmtInt(o.hiddenIncidents.count))} sự cố còn mở sau việc bạn đã ẩn hoặc đánh dấu xong. <a class="inline-link" href="#/incidents">Xem sự cố</a></span></p>` : ''}
       ${homeState.aiOn ? '<button class="btn btn-ghost btn-sm" type="button" data-home-ai><i data-lucide="sparkles"></i>AI tóm tắt hôm nay</button>' : ''}</section>
-    ${v.first.length ? `<section class="hm-first" aria-labelledby="hmFirstH"><h3 id="hmFirstH">Làm trước</h3><ol>${v.first.map(i => `<li><button class="link-btn" type="button" data-home-first="${esc(i.key)}">${
-        esc(homeCleanTitle(i.title))}</button> <span class="muted-sub">${esc(homeFirstWhy(i))}</span></li>`).join('')}</ol></section>` : ''}
     <div id="homeAiBrief"></div>
         ${d.unavailable.length ? `<p class="criteria-status">Tạm thời không đọc được: ${esc(d.unavailable.map(k => d.sources[k].label).join(', '))}.</p>` : ''}
     <section class="hm-split hm-sheet panel${groups ? '' : ' hm-empty'}" aria-label="Inbox" data-sel-param="item">
@@ -388,17 +387,19 @@ function homeRenderDetail() {
   const i = homeState.data.items.find(x => x.key === homeState.selected);
   if (!i) { box.innerHTML = homeState.data.error ? '' : uiEmpty('Chọn một việc ở danh sách bên trái.'); return; }
   const sd = homeSplitDetail(i.detail);
-  const assignBtn = `<button class="btn btn-secondary btn-sm" type="button" data-home-load-people><i data-lucide="user-plus"></i>${i.assignee ? 'Đổi người xử lý' : 'Giao việc'}</button>`;
   const list = homeListParts(sd.context);
-  // one "Nhận" for the item and its open incident; taking or opening leads while nobody has it
+  // taking: the item alone by default; its open incident too when no other unclaimed item hangs on it, else the choice is explicit
   const me = currentUser ? currentUser.username : '', unowned = !homeHandler(i), inc = i.incident && i.incident.status === 'open' ? i.incident : null;
-  const takeBtn = me && !i.ack && (!homeMine(i, me) || inc) ? `<button class="btn btn-${unowned ? 'primary' : 'secondary'} btn-sm" type="button" data-home-take data-key="${esc(i.key)}"><i data-lucide="user-plus"></i>Nhận việc${
-    inc ? ` (và ${inc.openIds.length > 1 ? `${esc(fmtInt(inc.openIds.length))} sự cố` : `sự cố #${esc(String(inc.id))}`}${homeMates(i) ? `, ${esc(fmtInt(homeMates(i)))} việc liên quan` : ''})` : ''} <kbd>N</kbd></button>` : '';
-  const openBtn = i.page ? `<a class="btn btn-secondary btn-sm" href="${esc(homeLink(i.page, i.query))}"><i data-lucide="arrow-up-right"></i>${esc(i.pageLabel && i.pageLabel !== 'Mở trang' ? i.pageLabel : `Mở ${NAV_ITEMS[i.page] ? NAV_ITEMS[i.page].label : i.sourceLabel}`)}</a>` : '';
+  const mates = inc ? homeMates(i) : 0;
+  const incName = inc && (inc.openIds.length > 1 ? `${fmtInt(inc.openIds.length)} sự cố` : `sự cố #${inc.id}`);
+  const takeBtn = me && !i.ack && (!homeMine(i, me) || inc) ? `<button class="btn btn-${unowned ? 'primary' : 'secondary'} btn-sm" type="button" data-home-take data-key="${esc(i.key)}"><i data-lucide="user-plus"></i>${
+    mates ? 'Nhận việc này' : `Nhận việc${inc ? ` (và ${esc(incName)})` : ''}`} <kbd>N</kbd></button>${
+    mates ? `<button class="btn btn-secondary btn-sm" type="button" data-home-take-inc data-key="${esc(i.key)}"><i data-lucide="users"></i>Nhận cả ${esc(incName)} (gồm ${esc(fmtInt(mates + 1))} việc)</button>` : ''}` : '';
+  const openBtn = i.page ?`<a class="btn btn-secondary btn-sm" href="${esc(homeLink(i.page, i.query))}"><i data-lucide="arrow-up-right"></i>${esc(i.pageLabel && i.pageLabel !== 'Mở trang' ? i.pageLabel : `Mở ${NAV_ITEMS[i.page] ? NAV_ITEMS[i.page].label : i.sourceLabel}`)}</a>` : '';
   box.innerHTML = `
     ${uiSheetBar('data-home-back', 'Về danh sách việc')}
     <div class="hm-d-top">${uiPill(HOME_LEVEL_TONE[i.level], i.levelLabel)}<h3>${esc(homeCleanTitle(i.title))}</h3></div>
-    <div class="hm-d-meta"><span>${esc(i.sourceLabel)}</span>${i.due ? `<span>Hạn ${esc(uiDate(i.due))}</span>` : ''}
+    <div class="hm-d-meta"><span>${esc(i.sourceLabel)}</span>${i.ip ? `<span class="mono">${esc(i.ip)}</span>` : ''}${i.due ? `<span>Hạn ${esc(uiDate(i.due))}</span>` : ''}
       ${i.assignee ? `<span>Ai xử lý: <b>${esc(i.assignee.displayName)}</b> (giao bởi ${esc(i.assignee.assignedBy)})</span>` : (i.incident && i.incident.status !== 'resolved' ? '' : '<span>Chưa ai nhận</span>')}
       ${i.ack ? `<span>${i.ack.state === 'done' ? 'Đã đánh dấu xong' : `Đang ẩn tới ${esc(uiDate(i.ack.until))}`}</span>` : ''}</div>
     ${i.incident ? `<p class="hm-inc"><a href="#/incidents?id=${esc(String(i.incident.id))}">Sự cố #${esc(String(i.incident.id))}</a>
@@ -408,11 +409,11 @@ function homeRenderDetail() {
         i.incident.count > 1 ? ` · ${esc(fmtInt(i.incident.count))} sự cố trong việc gộp này` : ''}
       ${i.incident.status !== 'resolved' ? '<span class="muted-sub">Đánh dấu xong sẽ hỏi có đóng cả sự cố này không.</span>' : ''}</p>` : ''}
     <div class="hm-d-actions">
-      ${i.ack ? `<button class="btn btn-secondary btn-sm" type="button" data-home-ack="undo" data-key="${esc(i.key)}">Hiện lại</button>` : `${takeBtn}${openBtn}
-           <button class="btn btn-${unowned ? 'secondary' : 'primary'} btn-sm" type="button" data-home-ack="done" data-key="${esc(i.key)}"><i data-lucide="check"></i>Đánh dấu xong <kbd>E</kbd></button>
-           ${uiSheetMode() ? '' : `<button class="btn btn-secondary btn-sm" type="button" data-home-ack="snooze" data-key="${esc(i.key)}"><i data-lucide="clock"></i>Ẩn 7 ngày <kbd>H</kbd></button>`}
-           ${uiMoreMenu((uiSheetMode() ? [1, 7, 30] : [1, 30]).map(n => ({ attr: `data-home-ack="snooze" data-days="${n}" data-key="${esc(i.key)}"`, label: `Ẩn ${n} ngày` })), 'Thời gian ẩn', { text: uiSheetMode() ? 'Ẩn…' : 'Ẩn khác', icon: 'clock' })}`}
-      ${i.ack ? openBtn : ''}${assignBtn}
+      ${i.ack ? `<button class="btn btn-secondary btn-sm" type="button" data-home-ack="undo" data-key="${esc(i.key)}">Hiện lại</button>${openBtn}` : `${takeBtn || `<button class="btn btn-primary btn-sm" type="button" data-home-ack="done" data-key="${esc(i.key)}"><i data-lucide="check"></i>Đánh dấu xong <kbd>E</kbd></button>`}${openBtn}`}
+      ${uiMoreMenu([
+        ...(!i.ack && takeBtn ? [{ attr: `data-home-ack="done" data-key="${esc(i.key)}"`, label: 'Đánh dấu xong (E)' }] : []),
+        ...(i.ack ? [] : [1, 7, 30].map(n => ({ attr: `data-home-ack="snooze" data-days="${n}" data-key="${esc(i.key)}"`, label: `Ẩn ${n} ngày${n === 7 ? ' (H)' : ''}` }))),
+        { attr: 'data-home-load-people', label: i.assignee ? 'Đổi người xử lý…' : 'Giao việc…' }], 'Thao tác khác', { text: 'Khác', icon: 'ellipsis' })}
     </div>
     <div class="hm-d-sec"><h4>Nên làm gì</h4><p>${esc(sd.action || HOME_NEXT[i.source] || 'Mở trang để xem chi tiết và xử lý.')}</p></div>
     ${!sd.context || ((i.objects || 0) > 1 && (i.events || []).length) ? '' : list ? `<details class="hm-d-sec hm-objs"><summary>${homeListCut(sd.context, i.title) ? `${esc(fmtInt(list.length))} đối tượng đầu danh sách` : `${esc(fmtInt(list.length))} đối tượng`}</summary><p>${esc(sd.context)}</p></details>`
@@ -453,7 +454,7 @@ async function homeAck(key, action, days = 7) {
     // primary (and Enter) = only mark done; uiPrompt returns false for the other button, so read the note from its input
     const r = await uiPrompt('Nguyên nhân / cách xử lý', '',
       { title: many ? `Việc này gộp ${incs} còn mở` : `Sự cố #${inc.id} của việc này còn mở`,
-        note: `${many ? `${ids.slice(0, 5).map(x => `#${x}`).join(', ')}${ids.length > 5 ? ` và ${fmtInt(ids.length - 5)} sự cố khác` : ''}. ` : ''}Chỉ đánh dấu xong, hay đóng cả ${incs} cho mọi người? Ghi chú có thể để trống và chỉ lưu khi đóng sự cố.`,
+        note: `${many ? `${ids.slice(0, 5).map(x => `#${x}`).join(', ')}${ids.length > 5 ? ` và ${fmtInt(ids.length - 5)} sự cố khác` : ''}. ` : ''}${many ? 'Các sự cố này' : 'Sự cố này'} gồm ${fmtInt(homeState.data.items.filter(x => x.incident && x.incident.openIds.some(id => ids.includes(id))).length)} việc trong Inbox. Chỉ đánh dấu xong,hay đóng cả ${incs} cho mọi người? Ghi chú có thể để trống và chỉ lưu khi đóng sự cố.`,
         okLabel: 'Chỉ đánh dấu xong', altLabel: many ? `Đóng cả ${incs}` : 'Đóng cả sự cố', maxLength: 2000, multiline: true });
     if (r === null) return;                         // Huỷ: nothing changes
     if (r === false) note = $('#uiPromptInput').value;
@@ -461,7 +462,7 @@ async function homeAck(key, action, days = 7) {
   await api.home.ackItem({ body: { key, action, days } });
   if (note !== null) {
     try { for (const id of ids) { await api.incidents.incidentAction(id, 'resolve', { body: { note } }); closed.push(id); } }
-    catch (err) { uiAlert(`Đã đánh dấu xong, nhưng mới đóng được ${fmtInt(closed.length)} / ${fmtInt(ids.length)} sự cố: ${err.message}`); }
+    catch (err) { uiFail(`Đã đánh dấu xong, nhưng mới đóng được ${fmtInt(closed.length)} / ${fmtInt(ids.length)} sự cố`, err); }
   }
   homeInboxInvalidate();   // the shared copy predates both changes
   const idx = shown.indexOf(key);
@@ -478,6 +479,9 @@ async function homeAck(key, action, days = 7) {
     } });
   }
 }
+
+const HOME_ACK_FAIL = { done: 'Chưa đánh dấu xong được việc này', snooze: 'Chưa ẩn được việc này', undo: 'Chưa hiện lại được việc này' };
+const homeTryAck = (key, action, days) => homeAck(key, action, days).catch(err => uiFail(HOME_ACK_FAIL[action], err, () => homeTryAck(key, action, days)));
 
 async function homeAckMany(keys, action, still = '') {
   homeState.pin = null;
@@ -498,7 +502,8 @@ const homeMates = (i, ids = i.incident.openIds) => homeState.data.items.filter(x
 
 /* Give items to people ([[key, username | null]], one call each). The rows stay put and keep the focus; the toast
    hands them back to who had them. */
-async function homeAssign(pairs, { undoing = false, bulk = false, unack = [] } = {}) {
+async function homeAssign(pairs, opts = {}) {
+  const { undoing = false, bulk = false, unack = [], whole } = opts;
   const rows = homeVisibleItems().map(i => i.key);
   if (!homeState.pin) homeState.pin = new Map(rows.map((k, n) => [k, n]));
   homeState.hold = new Set(rows);      // a row just given away stays on screen until the list is redrawn for something else
@@ -515,9 +520,13 @@ async function homeAssign(pairs, { undoing = false, bulk = false, unack = [] } =
       was.push([key, old]); who = it.assignee ? it.assignee.displayName : ''; title = homeCleanTitle(it.title);
     } catch (err) { failed.push(err.message); }
   }
-  // taking one item yourself takes its open incident too: one owner, not two
-  const mineInc = pairs.length === 1 && !undoing && was.length && currentUser && pairs[0][1] === currentUser.username
-    ? homeState.data.items.find(x => x.key === pairs[0][0]).incident : null;
+  // taking one item yourself takes its open incident too (one owner, not two) — unless other unclaimed items hang on it,
+  // then only "Nhận cả sự cố" (whole) does
+  const own = pairs.length === 1 && !undoing && was.length && currentUser && pairs[0][1] === currentUser.username
+    ? homeState.data.items.find(x => x.key === pairs[0][0]) : null;
+  const incOpen = own && own.incident && own.incident.status === 'open' ? own.incident : null;
+  const others = incOpen ? homeMates(own) : 0;
+  const mineInc = incOpen && (whole ?? !others) ? incOpen : null;
   for (const id of (mineInc && mineInc.openIds) || []) {
     try { await api.incidents.incidentAction(id, 'ack'); took.push(id); } catch (err) { if (err.status !== 409) failed.push(err.message); }      // 409: someone has it
   }
@@ -525,13 +534,17 @@ async function homeAssign(pairs, { undoing = false, bulk = false, unack = [] } =
   homeInboxInvalidate();
   if (bulk) { homeState.picked.clear(); }
   if (took.length || unack.length) await renderHomeView(); else homeRender();
-  $($('#homeMount .hm-split.hm-open') ? '#homeDetail [data-home-ack]' : '#homeMount .hm-rows')?.focus({ preventScroll: true });
+  $($('#homeMount .hm-split.hm-open') ? '#homeDetail .hm-d-actions .btn' : '#homeMount .hm-rows')?.focus({ preventScroll: true });
   homeShowSelected();
-  const miss = failed.length ? ` ${fmtInt(failed.length)} việc chưa giao được: ${failed[0]}` : '';
-  if (!was.length) { uiToast(miss.trim() || 'Việc này không còn trong danh sách.'); return; }
+  const verb = currentUser && pairs[0][1] === currentUser.username ? 'nhận' : 'giao';
+  const miss = failed.length ? ` ${fmtInt(failed.length)} việc chưa ${verb} được: ${failed[0]}` : '';
+  if (!was.length) {
+    if (failed.length) return uiFail(`Chưa ${verb} được việc`, new Error(failed[0]), () => homeAssign(pairs, opts));
+    uiToast('Việc này không còn trong danh sách.'); return;
+  }
   if (undoing) { uiToast(`Đã trả lại người xử lý cũ.${miss}`); return; }
   const what = pairs.length > 1 ? `${fmtInt(was.length)} việc` : title;
-  uiToast(`${who ? `Đã giao cho ${who}` : 'Đã bỏ giao'}: ${what}.${took.length ? ` Đã nhận cả ${took.length > 1 ? `${fmtInt(took.length)} sự cố` : `sự cố #${took[0]}`}${mates ? `, nên ${fmtInt(mates)} việc khác cùng sự cố cũng tính là đã có người nhận` : ''}.` : ''}${miss}`, { undo: () => homeAssign(was, { undoing: true, unack: took }) });
+  uiToast(`${who ? `Đã giao cho ${who}` : 'Đã bỏ giao'}: ${what}.${took.length ? ` Đã nhận cả ${took.length > 1 ? `${fmtInt(took.length)} sự cố` : `sự cố #${took[0]}`}${mates ? `, nên ${fmtInt(mates)} việc khác cùng sự cố cũng tính là đã có người nhận` : ''}.` : incOpen && others ? ` Chỉ nhận việc này; sự cố #${incOpen.id} và ${fmtInt(others)} việc còn lại vẫn chưa ai nhận.` : ''}${miss}`,{ undo: () => homeAssign(was, { undoing: true, unack: took }) });
 }
 
 /* The one count of open items, shared by the menu badges, the "Cần xử lý" tab and the domain filter: per menu
@@ -579,14 +592,25 @@ function homeNavBadges(d) {
   // its own unit: incidents nobody picked up (a queue of its own), not the inbox items again
   if (inc && inc.count) per.incidents = { n: inc.count, c: inc.crit || 0, b: inc.bad || 0, unit: 'sự cố', tip: 'sự cố chưa ai nhận (các việc Inbox gom theo đối tượng)' };
   homeBadgePer = per;
+  homeBadgeFailed = false;
   homeApplyBadges();
 }
 
 /* Counts on the open group's sub-menu entries and, summed, on every rail group (icon badge). */
-let homeBadgePer = null;
+let homeBadgePer = null, homeBadgeFailed = false;
 function homeApplyBadges() {
   const per = homeBadgePer;
-  if (!per || typeof MENU === 'undefined') return;
+  if (typeof MENU === 'undefined') return;
+  if (!per) {      // never read: "unknown" must not look like "nothing to do" (a later read replaces these)
+    if (!homeBadgeFailed) return;
+    $$('#mainNav .nav-item, #rail .rail-item[data-group]').forEach(b => {
+      const c = b.querySelector('.nav-count') || b.appendChild(document.createElement('span'));
+      c.className = `nav-count is-unknown${b.matches('.rail-item') ? ' rail-count' : ''}`;
+      c.innerHTML = '<span class="sr-only">: chưa đọc được số việc</span><span class="nav-count-v" aria-hidden="true">?</span>';
+      c.title = 'Chưa đọc được số việc';
+    });
+    return;
+  }
   const sum = (entries) => entries.reduce((a, en) => {
     const p = per[en.key];
     return p && !p.unit ? { n: a.n + p.n, c: a.c + p.c, b: a.b + p.b } : a;   // incidents are their own queue, not "việc"
@@ -638,10 +662,11 @@ let homeInvalidateTimer = null;
 /* A run of writes (paying 20 instalments) reads the inbox once, after the last one. */
 function homeInboxInvalidate() { homeInboxShared = null; clearTimeout(homeInvalidateTimer); homeInvalidateTimer = setTimeout(homeRefreshBadges, 1000); }
 function homeRefreshBadges() {
-  const run = () => homeInboxOpen().then(homeNavBadges).catch(() => { /* the last counts stay */ });
+  const run = () => homeInboxOpen().then(homeNavBadges).catch(() => { homeBadgeFailed = true; homeApplyBadges(); });      // the last counts stay; none yet = "?"
   run();
   if (!homeBadgeTimer) homeBadgeTimer = setInterval(run, 5 * 60 * 1000);
 }
+window.addEventListener('ico:navigated', () => { if (homeBadgeFailed) homeRefreshBadges(); });      // a failed read is retried on the next page
 
 
 function homeBind() {
@@ -652,7 +677,7 @@ function homeBind() {
     const t = (s) => e.target.closest(s);
     let b;
     if (t('[data-home-refresh]')) { homeState.pin = null; return renderHomeView(true); }
-    if ((b = t('[data-home-take]'))) { b.disabled = true; return homeAssign([[b.dataset.key, currentUser.username]]); }
+    if ((b = t('[data-home-take], [data-home-take-inc]'))) { b.disabled = true; return homeAssign([[b.dataset.key, currentUser.username]], { whole: b.matches('[data-home-take-inc]') || undefined }); }
     if ((b = t('[data-home-take-bulk]'))) { b.disabled = true; return homeAssign([...homeState.picked].slice(0, HOME_BULK_MAX).map(k => [k, currentUser.username]), { bulk: true }); }
     if (t('[data-home-bulk-people]')) {
       const keys = [...homeState.picked].slice(0, HOME_BULK_MAX), n = `${fmtInt(keys.length)} việc`;
@@ -667,7 +692,8 @@ function homeBind() {
       const rest = homeState.picked.size - keys.length;
       if (!keys.length || !(await uiConfirm(`Bạn muốn ${what} ${fmtInt(keys.length)} việc${rest > 0 ? ` đầu trong ${fmtInt(homeState.picked.size)} việc đã chọn (${fmtInt(rest)} việc còn lại giữ nguyên)` : ' đã chọn'}?${still} Có thể hoàn tác ngay sau đó.`, { danger: false, okLabel: `${what[0].toUpperCase()}${what.slice(1)} ${fmtInt(keys.length)} việc` }))) return;
       b.disabled = true;
-      try { await homeAckMany(keys, b.dataset.homeBulk, still); } catch (err) { uiAlert(err.message); b.disabled = false; }
+      const act = b.dataset.homeBulk, run = () => homeAckMany(keys, act, still).catch(err => { b.disabled = false; return uiFail(`Chưa ${what} được ${fmtInt(keys.length)} việc`, err, run); });
+      await run();
       return;
     }
     if (t('[data-home-pick]') || t('[data-home-pickall]') || t('[data-home-pickgrp]')) return;   // handled on change; do not select the row
@@ -681,16 +707,6 @@ function homeBind() {
     if (t('[data-home-picktotal]')) { homeState.picked = new Set(homeVisibleItems().filter(i => !i.ack).map(i => i.key)); return homeRender(); }
     if ((b = t('[data-home-more]'))) { homeState.more[b.dataset.homeMore] = true; return homeRender(); }
     if (t('[data-home-back]')) return homeOpenDetail(false);
-    if ((b = t('[data-home-first]'))) {      // the row may be filtered out or folded under "Xem thêm": show it, then select it
-      const key = b.dataset.homeFirst;
-      if (homeState.show === 'done') { homeState.view = 'open'; await renderHomeView(); }
-      const it = homeState.data.items.find(i => i.key === key);
-      if (!it) return;
-      if (!homeVisibleItems().includes(it)) { homeState.level = ''; homeState.entry = ''; homeState.source = ''; homeState.q = ''; homeState.view = 'open'; }
-      homeState.more[it.level] = true; homeState.selected = it.key;
-      homeRender();
-      return homeSelect(it.key, !uiSheetMode());
-    }
     if ((b = t('[data-home-ai]'))) return homeAiBrief(b);
     if ((b = t('[data-home-view]'))) {
       const was = homeState.view; homeState.view = b.dataset.homeView; homeState.pin = null;
@@ -705,8 +721,8 @@ function homeBind() {
     }
     if ((b = t('[data-home-ack]'))) {
       b.disabled = true;
-      try { await homeAck(b.dataset.key, b.dataset.homeAck, Number(b.dataset.days) || 7); }
-      catch (err) { uiAlert(err.message); b.disabled = false; }
+      await homeTryAck(b.dataset.key, b.dataset.homeAck, Number(b.dataset.days) || 7);
+      b.disabled = false;
     }
   });
   mount.addEventListener('change', async (e) => {
@@ -720,8 +736,8 @@ function homeBind() {
     if (all) { homeState.picked = new Set(all.checked ? homeState.shown : []); homeRender(); return $('[data-home-pickall]')?.focus(); }
     const grp = e.target.closest('[data-home-pickgrp]');
     if (grp) {
-      const key = grp.dataset.homePickgrp;
-      homeVisibleItems().filter(i => !i.ack && homeGroupKey(i) === key).forEach(i => homeState.picked[grp.checked ? 'add' : 'delete'](i.key));
+      const key = grp.dataset.homePickgrp, lead = homeVerdict(homeState.open).first.map(i => i.key);      // those rows stand alone, outside the group
+      homeVisibleItems().filter(i => !i.ack && homeGroupKey(i) === key && !lead.includes(i.key)).forEach(i => homeState.picked[grp.checked ? 'add' : 'delete'](i.key));
       homeRender();
       return $$('#homeMount [data-home-pickgrp]').find(x => x.dataset.homePickgrp === key)?.focus();
     }
@@ -751,8 +767,7 @@ function homeBind() {
     }
     else if ((k === 'e' || k === 'h') && homeState.selected && homeState.view !== 'done') {
       e.preventDefault();
-      try { await homeAck(homeState.selected, k === 'e' ? 'done' : 'snooze'); }
-      catch (err) { uiAlert(err.message); }
+      await homeTryAck(homeState.selected, k === 'e' ? 'done' : 'snooze');
     }
   });
 }
@@ -793,18 +808,20 @@ function agRender() {
     g.items.push(i);
   });
   // the verdict reads what is on screen and says which kind; other kinds that are late stay in the sentence, so a filter is never AN TOÀN (R4)
-  const name = agState.kind ? AG_KIND[agState.kind] : '', late = items.filter(i => i.daysLeft < 0), soon = items.filter(i => i.daysLeft >= 0 && ['crit', 'bad'].includes(i.tone));
+  const name = agState.kind ? AG_KIND[agState.kind] : '', word = (i) => (i.daysLeft < 0 || i.tone === 'crit' ? 'Quá hạn' : ['bad', 'warn'].includes(i.tone) ? 'Sắp đến hạn' : 'Còn xa'), late = items.filter(i => i.daysLeft < 0), soon = items.filter(i => i.daysLeft >= 0 && ['crit', 'bad'].includes(i.tone));
   const other = d.items.filter(i => agState.kind && i.kind !== agState.kind && i.daysLeft < 0);
   const lead = late.length ? late : soon.length ? soon : items, first = [...lead].sort((a, b) => uiLevelCmp(a.tone, b.tone) || a.daysLeft - b.daysLeft)[0];
   const elsewhere = other.length ? ` Loại khác còn ${fmtInt(other.length)} mốc quá hạn.` : '';
   const meta = `${d.days} ngày tới${name ? ` · ${name}` : ''}`, clear = name ? '<button class="btn btn-secondary btn-sm" type="button" data-ag-clear>Bỏ lọc loại mốc</button>' : '';
-  const verdict = !first ? uiVerdict(other.length ? uiWorst(...other.map(i => i.tone)) : 'ok', meta, `Không có mốc ${name ? `“${name}”` : 'hạn'} nào trong khoảng này.${elsewhere}`, [], 'Kết luận lịch hạn', clear)
-    : uiVerdict(uiWorst(...lead.map(i => i.tone), ...other.map(i => i.tone)), meta,
-      `${late.length ? `${fmtInt(late.length)} mốc đã quá hạn, lâu nhất` : soon.length ? `${fmtInt(soon.length)} mốc sắp đến hạn, gần nhất` : 'Chưa mốc nào gấp, gần nhất'}: ${first.title} (${
-        first.daysLeft < 0 ? `quá ${-first.daysLeft} ngày` : first.daysLeft ? `còn ${first.daysLeft} ngày` : 'hôm nay'}).${elsewhere}`, [], 'Kết luận lịch hạn', clear);
+  // an empty filter is neutral: the late milestones of other types are a note, not this view's level
+  const worst = first && uiWorst(...lead.map(i => i.tone), ...other.map(i => i.tone));
+  const verdict = !first ? uiVerdict(name ? 'info' : 'ok', meta, `Không có mốc ${name ? `“${name}”` : 'hạn'} nào trong khoảng này.`, elsewhere ? [elsewhere.trim()] : [], 'Kết luận lịch hạn', clear)
+    : uiVerdictBand(worst, `${uiPill(worst, late.length || first.tone === 'crit' ? 'Quá hạn' : ['bad', 'warn'].includes(worst) ? 'Sắp đến hạn' : 'Còn xa')}<span>${esc(meta)}</span>`,
+      esc(`${late.length ? `${fmtInt(late.length)} mốc đã quá hạn, lâu nhất` : soon.length ? `${fmtInt(soon.length)} mốc sắp đến hạn, gần nhất` : 'Chưa mốc nào gấp, gần nhất'}: ${first.title} (${
+        first.daysLeft < 0 ? `quá ${-first.daysLeft} ngày` : first.daysLeft ? `còn ${first.daysLeft} ngày` : 'hôm nay'}).${elsewhere}`), clear ? `<div class="verdict-decision">${clear}</div>` : '', 'Kết luận lịch hạn');
   const when = (i) => (i.daysLeft < 0 ? `Quá ${-i.daysLeft} ngày` : i.daysLeft ? `Còn ${i.daysLeft} ngày` : 'Hôm nay');
   // one line per milestone: level, date, title, kind and detail
-  const row = (i) => `<li class="ag-row">${uiLevelPill(i.tone)}<span class="ag-when"><b>${esc(when(i))}</b> ${esc(uiDate(i.date))}</span>
+  const row = (i) => `<li class="ag-row">${uiPill(i.tone, word(i))}<span class="ag-when"><b>${esc(when(i))}</b> ${esc(uiDate(i.date))}</span>
     <a class="inline-link ag-title" href="${esc(homeLink(i.page, i.query))}">${esc(homePct(i.title))}</a><span class="muted-sub ag-detail">${esc([AG_KIND[i.kind] || i.kind, homePct(i.detail)].filter(Boolean).join(' · '))}</span></li>`;
   $('#agendaMount').innerHTML = `${verdict}<section class="panel">
     <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Lịch hạn${uiInfo('Mọi mốc có ngày: Opex hết hạn, đợt thanh toán, license hết hạn, báo giá hết hiệu lực — kể cả mốc đã quá hạn trong 90 ngày.', 'Lịch hạn gồm gì')}</div></div>

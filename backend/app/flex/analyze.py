@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Optional
 
 from ..backup import status_codes as sc
 from ..backup.analysis import DEFAULT_HWM_PCT, fill_label
-from ..backup.diagnose import FLEX_MAX, _cause, _scope, flex_type_matches, group_level
+from ..backup.diagnose import FLEX_MAX, _cause, _scope, component_label, flex_type_matches, group_level
 from ..shared.codes import fnv_code
 from ..shared.levels import LEVEL_RANK
 from ..shared.text import vn_num
@@ -39,10 +39,6 @@ def component_action(type_: str) -> str:
     return next((v for name, v in ACTIONS.items() if name.lower() in t), COMPONENT_DEFAULT)
 
 
-def component_label(type_: str, comp_id: str) -> str:
-    return comp_id if comp_id.lower().startswith(type_.lower()) else f"{type_} {comp_id}".strip()
-
-
 def hw_error_action(code: str, since: Optional[str] = None) -> str:
     """One wording for "Flex cannot read its hardware health" (recommendation of the analysis and action of the issue deep dive)."""
     return (f"Báo đội vận hành Flex / hãng (mã {code}{f', từ {since}' if since else ''}); trong lúc này theo dõi quạt / nguồn / ổ đĩa bằng cách khác "
@@ -65,7 +61,7 @@ def _pool_flags(p: Dict[str, Any]) -> Dict[str, bool]:
 def _trend_text(t: Dict[str, Any]) -> str:
     if not t["direction"]:
         return f"Chưa đủ dữ liệu: thiếu {vn_num(len(t['missingDays']))} ngày đồng bộ trong 14 ngày."
-    return f"7 ngày qua {vn_num(t['last7'])} job lỗi so với {vn_num(t['prev7'])} của 7 ngày trước — {DIR[t['direction']]}."
+    return f"7 ngày gần nhất {vn_num(t['last7'])} job lỗi, 7 ngày liền trước {vn_num(t['prev7'])}: {DIR[t['direction']].lower()}."
 
 
 def _pool_text(p: Dict[str, Any]) -> str:
@@ -90,7 +86,7 @@ def _group(n: Dict[str, Any], group: str, scope: str, jobs: List[Dict[str, Any]]
         ev.append({"kind": "pool", "text": _pool_text(pool), "confidence": "current_only"})
     for c in n["components"]:
         if flex_type_matches(group, c["type"]) and len(ev) < FLEX_MAX:
-            ev.append({"kind": "flex", "confidence": "current_only", "text": f"Node {n['node']}: {c['type']} {c['id']} {c['state']}"
+            ev.append({"kind": "flex", "confidence": "current_only", "text": f"Node {n['node']}: {component_label(c['type'], c['id'])} {c['state']}"
                        " — bằng chứng hiện tại, không phải nguyên nhân đã chứng minh"})
     h = n.get("hwError")
     if h:
@@ -119,7 +115,7 @@ def _recommendations(n: Dict[str, Any], groups: List[Dict[str, Any]], trend: Dic
                 f"{g['jobs7']} job lỗi 7 ngày ở {g['scope']}; " + next(e["text"] for e in g["evidence"] if e["kind"] == "pool"))
         if g["group"] == "window" and g["jobs7"] and trend["direction"] is not None and direction(g["jobs7"], g["jobsPrev7"]) == "up":
             add("warn", f"Gợi ý xem xét lịch / cửa sổ backup các policy của {g['scope']}", sc.GROUP_ACTION["window"],
-                f"Mã 196 / huỷ job: {g['jobs7']} job 7 ngày qua so với {g['jobsPrev7']} 7 ngày trước.")
+                f"Mã 196 / huỷ job: {g['jobs7']} job trong 7 ngày gần nhất, 7 ngày liền trước {g['jobsPrev7']}.")
     for p in n["pools"]:
         if p["name"] in covered or p["status"] == "ok":      # level = the admin's thresholds (storage_table), even without failed jobs here
             continue
@@ -137,9 +133,9 @@ def _recommendations(n: Dict[str, Any], groups: List[Dict[str, Any]], trend: Dic
             f"Node {n['node']} trả mã {h['code']}; lỗi phần cứng có thể không được báo.")
     if trend["direction"] == "up":
         add("warn", "Số job lỗi trên node tăng", "Xem nhóm lỗi nhiều nhất ở trên và mở Chẩn đoán lỗi vào ngày đỉnh.",
-            f"{trend['last7']} job lỗi 7 ngày qua so với {trend['prev7']} 7 ngày trước.")
+            f"{trend['last7']} job lỗi trong 7 ngày gần nhất, 7 ngày liền trước {trend['prev7']}.")
     if n["instancesBad"]:
-        add("warn", "Instance không ONLINE", "Kiểm tra trạng thái instance trên Flex Console; báo đội vận hành Flex nếu không tự về ONLINE.",
+        add("warn", "Instance không chạy", "Kiểm tra trạng thái instance trên Flex Console; báo đội vận hành Flex nếu không tự về ONLINE.",
             "Instance: " + ", ".join(n["instancesBad"]) + ".")
     return sorted(out, key=lambda r: LEVEL_RANK[r["level"]])
 

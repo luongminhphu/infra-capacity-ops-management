@@ -16,7 +16,7 @@ from .models import (
 
 CHUNK = 5000
 _INFO, _PROPOSAL, _QUOTE, _APPROVE = ("info", "Thông tin"), ("proposal", "Tờ trình"), ("quote", "Báo giá"), ("approve", "Duyệt dự án")
-_TAIL = (("contract", "Hợp đồng"), ("schedule", "Đợt thanh toán"), ("payment", "Thanh toán"), ("docs", "Hồ sơ"), ("done", "Hoàn tất"))
+_TAIL = (("contract", "Hợp đồng"), ("schedule", "Đợt thanh toán"), ("payment", "Hồ sơ & thanh toán"), ("docs", "Lưu chứng từ"), ("done", "Hoàn tất"))
 STEPS = {"opex": (_INFO, _PROPOSAL) + _TAIL, "capex": (_INFO, _QUOTE, _PROPOSAL, _APPROVE) + _TAIL}
 REQUIRED = {"approve", "contract", "schedule", "payment", "done"}
 TERMINAL = {"opex": {"stopped": "Đã ngừng", "renewed": "Đã gia hạn"}, "capex": {"closed": "Đã đóng"}}

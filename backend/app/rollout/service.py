@@ -271,7 +271,8 @@ def _build(db: Session, scope: str, params: Dict[str, Any], now: dt.datetime) ->
                       "capacity": [{"group": k, "startsAt": at, "hosts": [h["host"] for h in cells[(k, at)]], "reasons": cap[(k, at)]} for k, at in sorted(wave_cells[w])],
                       "notes": [f"Đêm này trùng cửa sổ bảo trì toàn bộ: {x.title}." for x in all_wins if x.starts_at < hi and x.ends_at > lo]})
     conflicts = [{"vcenterKey": f["vcenterKey"], "host": f["host"], "planId": taken[(f["vcenterKey"], f["host"])]} for f in flat if (f["vcenterKey"], f["host"]) in taken]
-    return {"scope": scope, "params": params, "groups": groups, "waves": waves, "excluded": excluded, "skippedTaken": sum(1 for k in needs if k in taken) if params["skipTaken"] else 0, "flat": flat, "conflicts": conflicts,
+    held = [taken[k] for k in needs if k in taken] if params["skipTaken"] else []
+    return {"scope": scope, "params": params, "groups": groups, "waves": waves, "excluded": excluded, "skippedTaken": len(held), "takenPlans": sorted(set(held)), "flat": flat, "conflicts": conflicts,
             "totals": {"hosts": len(flat), "groups": len(groups), "waves": len(waves)}, "keys": inp.keys, "vlcmStale": stale}
 
 

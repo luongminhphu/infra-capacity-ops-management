@@ -176,13 +176,14 @@ def _cause(kind: str, confidence: str, title: str, detail: str = "", at: Optiona
 
 
 def _maintenance(db: Session, t: dt.datetime, lag: dt.timedelta, ids: Set[int]) -> List[Dict[str, Any]]:
+    """Windows open at the onset over this object. `every` = over the whole infrastructure."""
     from . import sla
     out = []
     for w in sla.windows(db, t - lag, t + dt.timedelta(seconds=1)):
         every, cis = sla.covered_cis(db, [w])
         if every or cis & ids:
             # a window over the whole infrastructure covers everything: being inside it says little about this object
-            out.append(_cause("maint", "low" if every else "high", f"Trong cửa sổ bảo trì “{w.title}”", w.note or "", w.starts_at))
+            out.append(_cause("maint", "high", f"Trong cửa sổ bảo trì “{w.title}”", w.note or "", w.starts_at, every=every, endsAt=w.ends_at))
     return out
 
 
@@ -428,17 +429,24 @@ def assist(db: Session, iid: int) -> Dict[str, Any]:
         if not static:                                           # last: only a CI nothing else points at
             reported = {c["ci"] for c in causes}
             causes += [c for c in _shared_cause(db, deps, ev, base.type, t, poll / 2 if lag else MARGIN) if c["ci"] not in reported]
-    causes += _maintenance(db, t, lag, own)
+    # A window is context, not a cause, unless it names this object and the event is something maintenance can break (an audit
+    # finding such as an expiring certificate is not).
+    context = _maintenance(db, t, lag, own)
+    causes += [c for c in context if not (c["every"] or static)]
+    context = [{"title": c["title"], "startsAt": _iso(c["at"]), "endsAt": _iso(c["endsAt"])} for c in context if c["every"] or static]
     causes.sort(key=lambda c: (CONF_RANK[c["confidence"]], c["kind"] != "maint", abs((c["at"] or t) - t)))
     standing.sort(key=lambda c: c["at"], reverse=True)
     causes, standing = causes[:MAX_CAUSES], standing[:MAX_STANDING]
+    for c in causes:
+        c.pop("every", None)
+        c.pop("endsAt", None)
     names = service._ci_names(db, [c["ci"] for c in causes + standing])
     for c in causes + standing:
         c["ci"], c["at"] = names.get(c["ci"]), _iso(c["at"])
         if c.get("vms"):
             vm_ip.attach(db, c["vms"])                           # rule 9
     return {"event": {"title": ev.title, "at": _iso(t), "source": ev.source, "sourceLabel": service.SOURCE_NAMES.get(ev.source, ev.source)},
-            "lagMinutes": int(lag.total_seconds() // 60), "causes": causes, "standing": standing, "checked": len(up),
+            "lagMinutes": int(lag.total_seconds() // 60), "causes": causes, "standing": standing, "context": context, "checked": len(up),
             "gaps": _gaps(db, base, vc, t - poll - MARGIN), "similar": _similar(db, inc, ev, base, hidden)}
 
 

@@ -136,7 +136,7 @@ def health(db: Session, only: Optional[tuple] = None, devs: Optional[List[HwDevi
     for h in scoped(db.query(HwComponentHealth), HwComponentHealth).filter(HwComponentHealth.status != "ok"):
         issues[(h.source_key, h.device_id)].append((h.status, f"{SUBSYSTEM_TEXT.get(h.subsystem, h.subsystem)}: {h.detail or LEVEL_TEXT[h.status].lower()}"))
     for p in scoped(db.query(HwPartState), HwPartState).filter(HwPartState.status.in_(("bad", "crit"))):
-        issues[(p.source_key, p.device_id)].append((p.status, f"{PART_KIND.get(p.kind, p.kind)} {p.name} lỗi"))
+        issues[(p.source_key, p.device_id)].append((p.status, f"{PART_KIND.get(p.kind, p.kind)} {p.name.removesuffix(' Status')} lỗi"))
     predictive: Dict[tuple, int] = defaultdict(int)
     for x in scoped(db.query(HwDiskState), HwDiskState).filter(HwDiskState.predictive_failure.is_(True)):
         predictive[(x.source_key, x.device_id)] += 1
@@ -154,8 +154,6 @@ def health(db: Session, only: Optional[tuple] = None, devs: Optional[List[HwDevi
         k = (d.source_key, d.device_id)
         reasons = []
         level = d.status
-        if d.status != "ok":
-            reasons.append(d.status_reason and f"OME: {d.status_reason}" or f"Trạng thái OME {LEVEL_TEXT[d.status]}")
         for lv, txt in issues.get(k, []):
             level = worst(level, lv) if lv in LEVEL_RANK else level
             reasons.append(txt)
@@ -165,6 +163,8 @@ def health(db: Session, only: Optional[tuple] = None, devs: Optional[List[HwDevi
         if fw_behind.get(k):
             level = worst(level, "warn")
             reasons.append(f"{fw_behind[k]} firmware lệch baseline")
+        if d.status != "ok":      # OME's own rollup last: the parts above name the fault
+            reasons.append(d.status_reason and f"OME: {d.status_reason}" or f"Trạng thái OME {LEVEL_TEXT[d.status]}")
         out[k] = {"serviceTag": d.service_tag, "level": level, "reasons": list(dict.fromkeys(reasons)), "disksPredictive": predictive.get(k, 0),
                   "fwBehind": fw_behind.get(k, 0), "fwChecked": fw_total.get(k, 0), "baselineConfigured": baseline.get(d.source_key)}
     return out

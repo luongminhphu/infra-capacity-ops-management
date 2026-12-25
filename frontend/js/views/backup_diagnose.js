@@ -14,14 +14,16 @@ function bkdState() {
 const bkdJobsTable = (rows, withSchedule) => {
   const head = ['Client', 'IP', 'Policy', ...(withSchedule ? ['Schedule'] : []), 'Mã', 'Kết thúc (giờ VN)'];
   const body = (rows || []).map(s => `<tr><td>${bkClientLink(s.client)}</td><td class="mono">${esc(s.ip || '—')}</td><td>${esc(s.policy || '—')}</td>${withSchedule ? `<td>${esc(s.schedule || '—')}</td>` : ''}
-    <td class="num">${esc(String(s.status ?? '—'))}</td><td>${bkDate(s.endTime)}</td></tr>`).join('');
-  return `<div class="table-scroll table-scroll-flat"><table class="data-table table-stack"><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead>
+    <td class="num">${esc(String(s.status ?? '—'))}</td><td data-v="${esc(s.endTime || '')}">${bkDate(s.endTime)}</td></tr>`).join('');
+  return `<div class="table-scroll table-scroll-flat"><table class="data-table table-stack" data-ui-sort><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead>
     <tbody>${bkCells(body, head) || uiEmptyRow(head.length, 'Không có job mẫu.')}</tbody></table></div>`;
 };
 
-function bkdEvidence(e) {
+function bkdEvidence(e, lastAt) {
   const body = e.kind === 'trylog' ? `<pre class="bkd-log">${esc(e.text)}</pre>` : `<div>${esc(e.text)}</div>`;
-  return `<li><div><b>${esc(BKD_KIND[e.kind] || e.kind)}</b> · ${e.measuredAt ? bkDate(e.measuredAt) : 'không có giờ đo'} · ${esc(BKD_CONF[e.confidence] || '')}</div>${body}</li>`;
+  // measured after the last failed job: say by how much, "đúng lúc lỗi" alone overstates it
+  const after = e.measuredAt && lastAt ? Math.round((Date.parse(e.measuredAt) - Date.parse(lastAt)) / 6e4) : 0;
+  return `<li><div><b>${esc(BKD_KIND[e.kind] || e.kind)}</b> · ${e.measuredAt ? bkDate(e.measuredAt) : 'không có giờ đo'} · ${esc(BKD_CONF[e.confidence] || '')}${after > 0 ? `, đo sau lỗi cuối ${uiDuration(after * 6e4)}` : ''}</div>${body}</li>`;
 }
 
 /* Timeline of one cluster: first / last failed job (lane "Job lỗi") + measurements that match the failure time (lane "Bằng chứng").
@@ -48,7 +50,7 @@ function bkdTlDraw(det) {
 function bkdDeep(d) {
   return `<div class="bkd-deep">
     <div class="sp-h">Việc cần làm</div><p>${esc(d.action)}</p>
-    <div class="sp-h">Bằng chứng</div><ul class="bkd-list">${d.evidence.map(bkdEvidence).join('')}</ul>
+    <div class="sp-h">Bằng chứng</div><ul class="bkd-list">${d.evidence.map(e => bkdEvidence(e, d.lastAt)).join('')}</ul>
     <div class="sp-h">Dòng thời gian</div>${bkdTimeline(d)}
     <div class="sp-h">Mã lỗi</div><ul class="bkd-list">${d.codes.map(c => `<li><b>${esc(String(c.code))}</b> — ${esc(c.desc)} · ${uiNumber(c.jobs)} job</li>`).join('')}</ul>
     <div class="sp-h">Job mẫu${d.ownerJobs ? ` (${uiNumber(d.ownerJobs)} của owner đang lọc)` : ''}</div>${bkdJobsTable(d.sampleJobs, true)}
@@ -65,14 +67,14 @@ function bkdItem(d, open) {
 
 /* Failed jobs per Vietnam day, the baseline window + the viewed day (highlighted). */
 function bkdHistory(d) {
-  const h = d.history || [], max = Math.max(1, ...h.map(x => x.failed));
+  const all = d.history || [], h = all.filter(x => x.failed || x.day === d.day), max = Math.max(1, ...h.map(x => x.failed)), quiet = all.length - h.length;
   const cols = h.map(x => {
     const cur = x.day === d.day, top = x.topGroup;
     return `<li class="bkd-day${cur ? ' is-current' : ''}" title="${esc(`${uiDateTime(x.day, 'date')}: ${x.failed} / ${x.leafJobs} job lỗi · ${x.failedClients} client${top ? ' · ' + top : ''}`)}"${cur ? ' aria-current="date"' : ''}>
       <span class="bkd-day-plot"><span class="bkd-day-n">${uiNumber(x.failed)}</span><span class="bkd-day-bar" style="height:${Math.round(x.failed * 100 / max)}%"></span></span><span class="bkd-day-l">${esc(x.day.slice(8))}/${esc(x.day.slice(5, 7))}</span></li>`;
   }).join('');
   return `<section class="table-card"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">14 ngày gần nhất</div>
-    <p class="panel-sub">Số job lỗi mỗi ngày; ngày đang xem tô đậm.</p></div></div><ol class="bkd-days">${cols}</ol></section>`;
+    <p class="panel-sub">Số job lỗi mỗi ngày; ngày đang xem tô đậm.${quiet ? ` ${uiNumber(quiet)} ngày không có job lỗi được ẩn.` : ''}</p></div></div><ol class="bkd-days">${cols}</ol></section>`;
 }
 
 /* Failed jobs per client × day (d.heatmap, same units as the 14-day bars). ≤ 480 px: table only. A click opens that day. */
@@ -85,7 +87,7 @@ function bkdHeatmap(d) {
   const rows = shown.rows.map(r => `<tr${r.client === bkdState().client ? ' aria-current="true"' : ''}><td>${bkClientLink(r.client)}${r.new ? ` ${uiTag('mới lỗi')}` : ''}${multi ? `<span class="muted-sub">${esc(r.nbuKey)}</span>` : ''}</td><td class="mono">${esc(r.ip || '—')}</td>
     <td class="num">${uiNumber(r.today)}</td><td class="num">${uiNumber(r.total)}</td></tr>`).join('');
   return head(`${h.todayClients ? `<p class="muted-sub">Ngày đang xem: ${uiNumber(h.todayClients)} client lỗi, ${uiNumber(h.newToday)} client mới lỗi (không lỗi ngày nào khác trong 14 ngày). Client lỗi ngày này xếp đầu.</p>` : ''}${h.scopeNote ? uiNote(h.scopeNote) : ''}${narrow ? '' : '<div class="chart-box" data-bkd-hm role="group" aria-label="Bản đồ nhiệt lỗi backup theo client và ngày"></div>'}
-    <details class="chart-table"${narrow ? ' open' : ''}><summary>Xem bảng</summary><div class="table-scroll"><table class="data-table table-stack"><thead><tr><th>Client</th><th>IP</th>
+    <details class="chart-table"${narrow ? ' open' : ''}><summary>Xem bảng</summary><div class="table-scroll"><table class="data-table table-stack" data-ui-sort><thead><tr><th>Client</th><th>IP</th>
       <th class="num">Lỗi ngày đang xem</th><th class="num">Tổng 14 ngày</th></tr></thead><tbody>${bkCells(rows, ['Client', 'IP', 'Lỗi ngày đang xem', 'Tổng 14 ngày'])}</tbody></table></div></details>
     ${rest ? `<div class="multi-row-add"><button class="btn btn-ghost btn-sm" type="button" data-bkd-hm-all>Xem thêm ${uiNumber(rest)} client</button></div>` : ''}
     ${h.otherFailed ? `<p class="muted-sub">Còn ${uiNumber(h.clientsTotal - h.rows.length)} client khác với ${uiNumber(h.otherFailed)} lần lỗi không hiện.</p>` : ''}`);
@@ -139,8 +141,6 @@ function bkdHeatDraw() {
 
 function bkdBody(d) {
   const t = d.totals, sc = d.scattered;
-  const kpis = uiKpiStrip([{ label: 'Job thật (không tính job cha)', value: uiNumber(t.leafJobs) }, { label: 'Job lỗi', valueHtml: `<span class="${t.failed ? 'tone-crit' : ''}">${uiNumber(t.failed)}</span>` },
-    { label: 'Client lỗi', value: uiNumber(t.failedClients) }]);
   const who = bkdState().client, mine = (x) => !!who && x.sampleJobs.some(j => j.client === who);
   const hit = who && d.heatmap && d.heatmap.rows.find(r => r.client === who), cluster = d.diagnoses.find(mine);
   const note = who ? uiNote(`Đang xem cho client ${who}: ${hit && hit.today ? `${uiNumber(hit.today)} job lỗi ngày này` : 'không có job lỗi trong ngày này (hoặc ngoài nhóm client lỗi nhiều nhất)'}${cluster ? `, thuộc cụm “${cluster.cause}” (đã mở bên dưới)` : ''}.`) : '';
@@ -148,12 +148,11 @@ function bkdBody(d) {
     : (t.failed ? uiNote('Không có cụm lỗi bất thường — xem mục lỗi rải rác bên dưới.') : uiEmpty(t.leafJobs ? 'Không có job lỗi trong ngày' : 'Không có dữ liệu job trong ngày này. Chọn ngày khác, hoặc kiểm nguồn NetBackup đã đồng bộ chưa.'));
   const scat = sc.jobs ? `<p class="muted-sub">${uiNumber(sc.jobs)} job · ${uiNumber(sc.clients)} client — ${sc.byGroup.map(g => `${esc(g.label)} ${uiNumber(g.jobs)}`).join(' · ')}</p>
     <details class="bkd-item"><summary><span class="bkd-head"><b>Job mẫu lỗi rải rác</b></span></summary><div class="bkd-deep">${bkdJobsTable(sc.sampleJobs, false)}</div></details>` : uiNote('Không có lỗi rải rác.');
-  const counts = `<div class="kpi-strip-wrap">${kpis}</div>`;
-  const list = `<section class="table-card"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Chẩn đoán</div>
-      <p class="panel-sub">Cụm lỗi nhiều hơn hẳn mức thường ngày (trung bình ${uiNumber(14)} ngày trước) hoặc nhiều client lỗi cùng lúc. Bấm một dòng để xem bằng chứng và job mẫu.</p></div></div>${diag}</section>`;
+  const list = `<section class="table-card"><div class="panel-head panel-head-tight"><div><div class="panel-title" role="heading" aria-level="2">Chẩn đoán${uiInfo('Cụm lỗi: nhiều hơn hẳn mức thường ngày (trung bình 14 ngày trước) hoặc nhiều client lỗi cùng lúc. Bấm một dòng để xem bằng chứng và job mẫu. Job cha không tính.', 'Cách tìm cụm lỗi')}</div>
+      <p class="panel-sub">${uiNumber(t.failed)} / ${uiNumber(t.leafJobs)} job lỗi · ${uiNumber(t.failedClients)} client lỗi</p></div>${bkdToolbar(bkdState())}</div>${diag}</section>`;
   return `${d.ownerScope ? uiNote(`${d.ownerScope}${d.scopeNote ? ` · ${d.scopeNote}` : ''}`) : ''}
-    ${bkdToolbar(bkdState())}${note}
-    ${uiPhone() ? list + counts : counts + list}
+    ${note}
+    ${list}
     ${bkdHistory(d)}
     ${bkdHeatmap(d)}
     <section class="table-card"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Lỗi rải rác</div>
@@ -165,8 +164,11 @@ function bkdVerdict(d) {
   if (!d) return '';
   const t = d.totals, top = d.diagnoses[0];
   const sentence = top ? `${top.cause}: ${uiNumber(top.jobs)} job của ${uiNumber(top.clients)} client lỗi (tổng ${uiNumber(t.failed)} / ${uiNumber(t.leafJobs)} job lỗi)` : d.headline.split(': ')[0];
+  // no data: not good news; offer the nearest day that has jobs
+  const other = !t.leafJobs && ([...(d.history || [])].reverse().find(x => x.leafJobs)?.day || (d.firstDay > d.day ? d.firstDay : ''));
   return uiVerdict(!t.leafJobs ? 'info' : !t.failed ? 'ok' : uiWorst(d.diagnoses.length || d.scattered.jobs ? 'warn' : 'ok', ...d.diagnoses.map(x => x.level)), '', `${sentence}.`,
-    d.diagnoses.slice(1).map(x => `${x.cause}: ${uiNumber(x.jobs)} job${x.kind === 'persistent' ? `, kéo dài ${uiNumber(x.persistDays)} ngày` : ''}`), 'Kết luận chẩn đoán');
+    d.diagnoses.slice(1).map(x => `${x.cause}: ${uiNumber(x.jobs)} job${x.kind === 'persistent' ? `, kéo dài ${uiNumber(x.persistDays)} ngày` : ''}`), 'Kết luận chẩn đoán',
+    other && other >= uiTodayVn(-BKD_MAX_DAYS) ? `<button class="btn btn-secondary btn-sm" type="button" data-bkd-day="${esc(other)}">Xem ngày ${uiDate(other)} (có dữ liệu job)</button>` : '');
 }
 
 function bkdToolbar(g) {
@@ -242,6 +244,8 @@ function bindBackupDiagnose() {
       $('#bkdOut .chart-table > summary')?.focus();
       return null;
     }
+    const to = e.target.closest('[data-bkd-day]');
+    if (to) return bkdSetDay(to.dataset.bkdDay);
     if (e.target.closest('[data-bkd-retry]')) { bkdReset(); return renderBackupBody(); }
     if (!dl) return;
     const g = bkdState(), st = bkState(), pdf = dl.dataset.bkdDl === 'pdf', fn = pdf ? api.backup.diagnosePdf : api.backup.diagnoseXlsx;

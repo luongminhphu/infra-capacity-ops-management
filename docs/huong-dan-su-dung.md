@@ -35,7 +35,7 @@ Tài liệu ngắn cho người dùng: mỗi mục là một trang trên menu, v
 
 **Xử lý việc buổi sáng.**
 
-1. Mở *Trang chủ → Hôm nay*. Dòng đầu nói mức cao nhất và số việc mới (hoặc nặng hơn) trong 24 giờ; hộp *Làm trước* nêu tối đa 3 việc nên làm ngay.
+1. Mở *Trang chủ → Hôm nay*. Dòng đầu nói mức cao nhất và số việc mới (hoặc nặng hơn) trong 24 giờ; ba dòng đầu danh sách mang nhãn *Làm trước* kèm lý do.
 2. Inbox gom mọi việc cần làm của các trang (capacity, sức khoẻ, backup, cấu hình, chi phí…), nhóm theo mức. Ô *Mọi miền* và *Mọi mức* lọc danh sách theo mục menu, nguồn hoặc mức.
 3. Chọn một việc (`J` / `K`): khung bên phải nói chuyện gì xảy ra, nên làm gì, và nút sang trang chi tiết.
 4. Xong thì bấm *Đánh dấu xong* (`E`). Chưa xử lý được ngay thì *Ẩn 7 ngày* (`H`). Thông báo dưới màn hình có nút *Hoàn tác*. Việc gộp nhiều sự cố còn mở thì hộp thoại nêu số sự cố; *Đóng cả N sự cố* đóng hết, *Hoàn tác* mở lại hết.
@@ -74,7 +74,7 @@ Tài liệu ngắn cho người dùng: mỗi mục là một trang trên menu, v
 **Việc chính trên từng trang.**
 
 - *Tổng quan*: (1) đọc câu kết luận; (2) ở *Phân bổ theo cluster*, cluster nặng nhất đứng đầu, ghi “khi mất 1 host” nếu mức đó chỉ xảy ra khi hỏng một host; (3) chọn một host ở *Phạm vi* để xem riêng; (4) bấm số ở *Thu hồi được*.
-- *Phát hiện*: (1) chọn mức hoặc loại; (2) mở dòng nặng nhất, *Nên làm gì* ghi số GB / vCPU phải dời; (3) *Kiểm tra trước thay đổi*; (4) *Xuất Excel*.
+- *Phát hiện*: (1) chọn mức hoặc loại; (2) mở dòng nặng nhất, *Nên làm gì* ghi số GB / vCPU phải dời; (3) *Kiểm tra trước thay đổi*; (4) *Xuất danh sách*.
 - *Xu hướng & biến động*: (1) chọn khoảng thời gian; (2) đọc kết luận; (3) xem cluster tăng nhanh ở bảng; (4) rà danh sách VM thêm / bớt.
 
 Host vượt ngưỡng và cluster không chịu được mất 1 host có việc riêng trong Inbox (*Capacity vượt ngưỡng*, một việc mỗi cluster).

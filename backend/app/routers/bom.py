@@ -42,6 +42,8 @@ async def parse_upload(request: Request, file: UploadFile) -> Dict[str, Any]:
     try:
         kind = files.detect_type(bytes(data), allowed=(files.XLSX, files.PDF))
     except files.FileRejected:
+        if (file.filename or "").lower().endswith((".xlsx", ".pdf")):      # right extension, wrong content: a damaged file
+            raise HTTPException(415, "File bị hỏng hoặc không đúng định dạng: mở lại rồi lưu thành .xlsx (hoặc PDF) mới và tải lại.") from None
         raise HTTPException(415, "Chỉ nhận file Excel .xlsx hoặc PDF có lớp chữ (lưu lại file .xls / .csv thành .xlsx trước).") from None
     try:
         out = await run_in_threadpool(bom.parse_pdf if kind == files.PDF else bom.parse, bytes(data))      # CPU-bound: keep the event loop free

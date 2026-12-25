@@ -45,7 +45,7 @@
       <button class="btn btn-primary btn-sso" type="button" id="btnInviteRegister"><i data-lucide="fingerprint"></i><span>Tạo passkey và đăng nhập</span></button>
       <p class="login-hint">Mở link này trên iPhone của bạn (Safari) để lưu passkey vào iCloud Keychain — dùng được trên mọi thiết bị Apple của bạn.</p>
     </div>
-    <button class="login-alt hidden" type="button" id="btnShowLocalLogin">Tài khoản khẩn cấp (break-glass)</button>
+    <button class="login-alt hidden" type="button" id="btnShowLocalLogin">Tài khoản khẩn cấp</button>
     <div class="login-divider hidden" id="loginDivider"><span>hoặc</span></div>
     <div id="localLoginFields">
     <div class="login-field">
@@ -250,7 +250,7 @@
 
         <section class="panel">
           <div class="panel-head">
-            <div><div class="panel-title" role="heading" aria-level="2">Phân bổ theo cluster</div><p class="panel-sub" id="clusterTableSub">Chi tiết capacity, usage và overcommit từng cluster.</p></div>
+            <div><div class="panel-title" role="heading" aria-level="2" data-tip="CPU / RAM theo % ngưỡng overcommit. Vạch mảnh = 80 % (bắt đầu THEO DÕI), vạch đậm = 100 % (ngưỡng).">Phân bổ theo cluster</div></div>
             <div class="panel-toolbar">
               <button class="btn btn-secondary btn-sm" type="button" data-nav-link="history"><i data-lucide="trending-up"></i>Xem xu hướng</button>
             </div>
@@ -299,7 +299,7 @@
 
         <section class="panel">
           <div class="panel-head">
-            <div><div class="panel-title" role="heading" aria-level="2" data-tip="Phát hiện tính theo ngưỡng cấu hình. Số cạnh “Capacity” ở menu đếm việc đang mở trong Inbox (ví dụ VM nghẽn), nên hai số khác nhau.">Phát hiện tuân thủ</div><p class="panel-sub">Host CPU / RAM vượt ngưỡng, overcommit cluster, VM idle / tắt lâu / cấp dư vCPU. Mỗi phát hiện có mã đối soát dùng chung với báo cáo PDF.</p></div>
+            <div><div class="panel-title" role="heading" aria-level="2" data-tip="Phát hiện tính theo ngưỡng cấu hình. Số cạnh “Capacity” ở menu đếm việc đang mở trong Inbox (ví dụ VM nghẽn), nên hai số khác nhau. Mỗi phát hiện có mã đối soát dùng chung với báo cáo PDF.">Phát hiện tuân thủ</div></div>
             <div class="panel-toolbar">
               <label class="field"><span>Tìm</span><input type="search" id="complianceSearch" maxlength="120" placeholder="Mã, tên, cluster, IP"></label>
               <select id="complianceSeverityFilter" aria-label="Lọc theo mức độ">
@@ -320,7 +320,8 @@
                 <option value="vm_overprovision">VM cấp dư vCPU</option>
                 <option value="reclaim">VM thu hồi được (tắt, idle, cấp dư)</option>
               </select>
-              <button class="btn btn-secondary btn-sm" id="btnExportComplianceXlsx" type="button" title="Tải các dòng đang lọc"><i data-lucide="sheet"></i>Xuất Excel</button>
+              <button class="btn btn-secondary btn-sm" id="btnExportComplianceXlsx" type="button" title="Tải các dòng đang lọc"><i data-lucide="sheet"></i>Xuất danh sách</button>
+              <button class="btn btn-ghost btn-sm" id="btnCopyCompliance" type="button" title="Chép tên và IP các dòng đang lọc"><i data-lucide="copy"></i>Chép danh sách</button>
               <button class="btn btn-secondary btn-sm" type="button" data-nav-link="settings" title="Ngưỡng đánh giá nằm trong Cài đặt"><i data-lucide="settings-2"></i>Ngưỡng</button>
             </div>
           </div>
@@ -439,17 +440,7 @@
       <section id="viewSizing" class="view-section hidden">
         <section class="table-card">
           <div class="panel-head">
-            <div><div class="panel-title" role="heading" aria-level="2">Kịch bản đã lưu</div><p class="panel-sub" id="szSavedInfo">Bản nháp đang nằm trong trình duyệt này. Lưu lên máy chủ để mở lại ở máy khác hoặc chia sẻ cho người dùng khác.</p></div>
-            <div class="panel-toolbar">
-              <button class="btn btn-secondary btn-sm" id="btnSzSave" type="button"><i data-lucide="save"></i>Lưu kịch bản</button>
-              <button class="btn btn-secondary btn-sm" id="btnSzOpen" type="button"><i data-lucide="folder-open"></i>Mở kịch bản</button>
-              <button class="btn btn-secondary btn-sm hidden" id="btnSzToCase" type="button"><i data-lucide="file-plus"></i>Tạo hồ sơ giải pháp</button>
-            </div>
-          </div>
-        </section>
-        <section class="table-card">
-          <div class="panel-head">
-            <div><div class="panel-title" role="heading" aria-level="2">Danh sách VM yêu cầu</div><p class="panel-sub">Team Dev cung cấp danh sách máy chủ ảo cho dự án mới (số lượng, vCPU, RAM, Disk). Nhập trực tiếp vào bảng hoặc nhập file Excel/CSV theo mẫu; từ tổng nhu cầu này hệ thống tính số host vật lý cần mua.</p></div>
+            <div><div class="panel-title" role="heading" aria-level="2">Danh sách VM yêu cầu</div><p class="panel-sub">Nhập máy ảo team Dev yêu cầu, hệ thống tính số host cần mua. <span id="szSavedInfo">Bản nháp đang nằm trong trình duyệt này.</span></p></div>
             <div class="panel-toolbar">
               <input type="file" id="sizingFile" accept=".xlsx,.xlsm,.csv,.txt" hidden>
               <button class="btn btn-secondary btn-sm" id="btnSizingImport" type="button" title="Đọc file .xlsx hoặc .csv: cột Tên VM, Số lượng, vCPU, RAM (GB), Disk (GB), Ghi chú"><i data-lucide="upload"></i>Nhập Excel/CSV</button>
@@ -457,6 +448,9 @@
               <button class="btn btn-secondary btn-sm" id="btnSizingSample" type="button">Nạp ví dụ</button>
               <button class="btn btn-secondary btn-sm" id="btnSizingAddRow" type="button"><i data-lucide="plus"></i>Thêm dòng</button>
               <button class="btn btn-secondary btn-sm btn-danger" id="btnSizingClear" type="button">Xoá danh sách</button>
+              <button class="btn btn-secondary btn-sm" id="btnSzSave" type="button"><i data-lucide="save"></i>Lưu kịch bản</button>
+              <button class="btn btn-secondary btn-sm" id="btnSzOpen" type="button"><i data-lucide="folder-open"></i>Mở kịch bản</button>
+              <button class="btn btn-secondary btn-sm hidden" id="btnSzToCase" type="button"><i data-lucide="file-plus"></i>Tạo hồ sơ giải pháp</button>
             </div>
           </div>
           <div class="table-scroll">
@@ -665,34 +659,12 @@
       <section id="viewReports" class="view-section hidden">
         <div class="reports-layout">
           <div class="reports-main">
-            <div id="rptVerdict"></div>
             <section class="panel rpt-intro">
-              <div class="panel-head panel-head-tight">
-                <div><div class="panel-title" role="heading" aria-level="2">Nhóm báo cáo</div><p class="panel-sub">Mở “Tuỳ chọn” trên từng báo cáo để tinh chỉnh (được ghi nhớ); bật “Chọn nhiều” để xuất nhiều báo cáo một lần.</p></div>
-                <div class="panel-toolbar rpt-batch" id="rptBatch">
-                  <button class="btn btn-secondary btn-sm" type="button" data-rpt-batch="toggle"><i data-lucide="list-checks"></i>Chọn nhiều</button>
-                  <span class="rpt-batch-on muted" id="rptBatchCount">Đã chọn 0</span>
-                  <button class="btn btn-ghost btn-sm rpt-batch-on" type="button" data-rpt-batch="clear">Bỏ chọn</button>
-                  <button class="btn btn-primary btn-sm rpt-batch-on" type="button" data-rpt-batch="run"><i data-lucide="download"></i>Xuất các báo cáo đã chọn</button>
-                </div>
-              </div>
-              <div class="rpt-find"><input type="search" id="rptFind" placeholder="Tìm báo cáo theo tên hoặc nội dung" aria-label="Tìm báo cáo"></div>
-              <p class="rpt-state" id="rptFindMsg" role="status"></p>
-              <div class="rpt-filter" id="rptFilter" role="tablist" aria-label="Lọc nhóm báo cáo">
-                <button type="button" class="rpt-chip" data-rpt-group="all">Tất cả</button>
-                <button type="button" class="rpt-chip" data-rpt-group="capacity"><i data-lucide="layout-dashboard"></i>Capacity</button>
-                <button type="button" class="rpt-chip" data-rpt-group="infra"><i data-lucide="server-cog"></i>Sức khoẻ &amp; cấu hình hạ tầng</button>
-                <button type="button" class="rpt-chip" data-rpt-group="owners"><i data-lucide="users"></i>Hệ thống &amp; Owner</button>
-                <button type="button" class="rpt-chip" data-rpt-group="planning"><i data-lucide="chart-spline"></i>Quy hoạch</button>
-                <button type="button" class="rpt-chip" data-rpt-group="license"><i data-lucide="badge-check"></i>License &amp; kiểm kê</button>
-                <button type="button" class="rpt-chip" data-rpt-group="backup"><i data-lucide="database-backup"></i>Backup &amp; DR</button>
-                <button type="button" class="rpt-chip" data-rpt-group="spend"><i data-lucide="wallet"></i>Tài chính</button>
-                <button type="button" class="rpt-chip" data-rpt-group="compliance"><i data-lucide="shield-check"></i>Bằng chứng ISO 27001</button>
-              </div>
-            </section>
-
-            <details class="panel rpt-opts rpt-side-opts rpt-scope">
-              <summary><i data-lucide="sliders-horizontal"></i>Phạm vi chung: cluster, host, loại phát hiện</summary>
+              <h2 class="sr-only">Nhóm báo cáo</h2>
+              <div class="rpt-head">
+                <div class="rpt-find"><input type="search" id="rptFind" placeholder="Tìm báo cáo theo tên hoặc nội dung" aria-label="Tìm báo cáo"></div>
+                <details class="rpt-opts rpt-side-opts rpt-scope">
+              <summary><i data-lucide="sliders-horizontal"></i>Phạm vi chung</summary>
             <section class="rpt-side-sec">
               <h2>Cluster &amp; host (báo cáo Capacity)</h2>
               <p class="side-hint" id="scopeFilterSummary">Toàn bộ cluster</p>
@@ -729,6 +701,28 @@
               <label class="finding-filter-item"><input type="checkbox" class="pdfFindingTypeCb" value="vm_overprovision" checked><span>VM over-provision</span></label>
             </section>
             </details>
+                <div class="panel-toolbar rpt-batch" id="rptBatch">
+                  <button class="btn btn-secondary btn-sm" type="button" data-rpt-batch="toggle"><i data-lucide="list-checks"></i>Chọn nhiều</button>
+                  <span class="rpt-batch-on muted" id="rptBatchCount">Đã chọn 0</span>
+                  <button class="btn btn-ghost btn-sm rpt-batch-on" type="button" data-rpt-batch="clear">Bỏ chọn</button>
+                  <button class="btn btn-primary btn-sm rpt-batch-on" type="button" data-rpt-batch="run"><i data-lucide="download"></i>Xuất các báo cáo đã chọn</button>
+                </div>
+              </div>
+              <p class="side-hint hidden" id="rptBatchHint">Đang chọn nhiều: bấm PDF / Excel / CSV để đánh dấu, chưa tải về. Sau đó bấm Xuất.</p>
+              <p class="rpt-state" id="rptFindMsg" role="status"></p>
+              <div class="rpt-filter" id="rptFilter" role="tablist" aria-label="Lọc nhóm báo cáo">
+                <button type="button" class="rpt-chip" data-rpt-group="all">Tất cả</button>
+                <button type="button" class="rpt-chip" data-rpt-group="capacity"><i data-lucide="layout-dashboard"></i>Capacity</button>
+                <button type="button" class="rpt-chip" data-rpt-group="infra"><i data-lucide="server-cog"></i>Sức khoẻ &amp; cấu hình hạ tầng</button>
+                <button type="button" class="rpt-chip" data-rpt-group="owners"><i data-lucide="users"></i>Hệ thống &amp; Owner</button>
+                <button type="button" class="rpt-chip" data-rpt-group="planning"><i data-lucide="chart-spline"></i>Quy hoạch</button>
+                <button type="button" class="rpt-chip" data-rpt-group="license"><i data-lucide="badge-check"></i>License &amp; kiểm kê</button>
+                <button type="button" class="rpt-chip" data-rpt-group="backup"><i data-lucide="database-backup"></i>Backup &amp; DR</button>
+                <button type="button" class="rpt-chip" data-rpt-group="spend"><i data-lucide="wallet"></i>Tài chính</button>
+                <button type="button" class="rpt-chip" data-rpt-group="compliance"><i data-lucide="shield-check"></i>Bằng chứng ISO 27001</button>
+              </div>
+            
+            </section>
 
             <!-- Capacity & vận hành -->
             <section class="panel rpt-group" data-rpt-group="capacity">
@@ -1256,8 +1250,7 @@
                   <div class="report-card-body"><div class="report-card-title">Gói bằng chứng ISO 27001</div>
                     <p class="report-card-desc">Một file .zip cho một kỳ: PDF tổng hợp, PDF / Excel theo control A.5.30, A.8.2, A.8.6, A.8.8, A.8.9, A.8.13, A.8.32 (+ rà soát owner A.5.9 / A.5.18) và manifest SHA-256.</p>
                     <details class="rpt-opts" open><summary><i data-lucide="sliders-horizontal"></i>Tuỳ chọn</summary>
-                      <label class="field"><span>Kỳ</span><input data-opt="iso.period" maxlength="7" placeholder="2026-Q3 hoặc 2026" pattern="\s*20\d\d(-[Qq][1-4])?\s*" data-pattern-msg="Kỳ theo dạng 2026 (năm) hoặc 2026-Q3 (quý)."></label>
-                      <p class="rpt-opt-note">Để trống: quý trước.</p>
+                      <label class="field"><span>Kỳ</span><select data-opt="iso.period"><option value="">Quý trước</option></select></label>
                     </details></div>
                   <div class="report-card-actions">
                     <button class="btn btn-secondary btn-sm" type="button" data-report="iso-zip"><i data-lucide="file-archive"></i>Gói .zip</button>
@@ -1314,6 +1307,7 @@
             <section class="side-card side-card-static">
               <h2>Kho báo cáo</h2>
               <label class="finding-filter-item"><input type="checkbox" id="rptArchive"><span>Lưu vào <a href="#/docs/archive">Kho báo cáo</a></span></label>
+              <div id="rptVerdict"></div>
               <p class="side-hint">Mỗi PDF xuất ra được lưu một bản (mỗi người tối đa 100 bản, 400 ngày). Báo cáo chi phí chỉ người có vai trò Chi phí xem được.</p>
             </section>
             <p class="side-hint">Logo trang bìa: <a href="#/settings/brand" data-nav-link="set-brand">Cài đặt → Thương hiệu</a>. Tổng kết bằng AI: <a href="#/settings/ai" data-nav-link="set-ai">Cài đặt → AI &amp; MCP</a>.</p>
@@ -1365,8 +1359,8 @@
             </div>
             <div class="sp-inline set-save">
               <span class="src-spacer"></span>
-              <button class="btn btn-ghost btn-sm" id="btnResetThresholds" type="button">Hoàn về ngưỡng đã lưu</button>
-              <button class="btn btn-primary btn-sm" id="btnSaveThresholds" type="button">Lưu ngưỡng</button>
+              <button class="btn btn-ghost btn-sm" id="btnResetThresholds" type="button" disabled>Bỏ thay đổi</button>
+              <button class="btn btn-primary btn-sm" id="btnSaveThresholds" type="button" disabled>Lưu ngưỡng</button>
             </div>
             <p class="criteria-status" id="thresholdStatus" role="status"></p>
           </section>
@@ -1455,8 +1449,8 @@
             </div>
             <div class="insight-box src-warning hidden" id="srcKeyWarning"></div>
             <div class="table-scroll table-scroll-flat">
-              <table class="data-table table-stack" id="srcTable">
-                <thead><tr><th>Nguồn</th><th>Địa chỉ</th><th>Xác thực</th><th>Cấu hình từ</th><th>Trạng thái kết nối</th><th>Bật</th><th></th></tr></thead>
+              <table class="data-table table-stack" id="srcTable" data-ui-sort>
+                <thead><tr><th>Nguồn</th><th>Địa chỉ</th><th data-nosort>Xác thực</th><th>Cấu hình từ</th><th>Trạng thái kết nối</th><th data-nosort>Bật</th><th data-nosort></th></tr></thead>
                 <tbody></tbody>
               </table>
             </div>
@@ -1497,6 +1491,7 @@
             <form method="dialog" id="srcForm" novalidate>
               <div class="src-dialog-head"><div class="panel-title" role="heading" aria-level="2" id="srcDialogTitle">Thêm vCenter</div>
                 <button class="btn btn-ghost btn-sm" type="button" data-src-close aria-label="Đóng"><i data-lucide="x"></i></button></div>
+              <div class="sp-dialog-body"></div>
               <div class="src-grid">
                 <div class="field"><label for="srcName">Tên hiển thị</label><input id="srcName" data-field="name" required maxlength="128" placeholder="Tên dễ nhận biết, vd vCenter HCM DC1"></div>
                 <div class="field"><label for="srcKey">Mã nguồn</label><input id="srcKey" data-field="key" required maxlength="41" placeholder="chữ thường, số, gạch ngang, vd vc-hcm-01" pattern="[a-z0-9][a-z0-9\-]+"><span class="field-help">Chữ thường, số, gạch ngang. Không đổi được sau khi lưu.</span></div>
@@ -1543,7 +1538,7 @@
               <div><div class="panel-title" role="heading" aria-level="2">Chi phí &amp; nhắc hạn</div>
               <p class="panel-sub">Năm tài chính, mốc nhắc hạn, loại chi phí, kênh gửi nhắc (email / Discord / Teams / Slack / Telegram) và vai trò người dùng của module Chi phí &amp; Hợp đồng IT.</p></div>
             </div>
-            <div id="spendSettingsMount"></div>
+            <div id="spendSettingsMount"><div class="ui-loading" role="status" aria-busy="true"><span class="sr-only">Đang tải…</span><span class="sk" aria-hidden="true"></span><span class="sk" aria-hidden="true"></span><span class="sk" aria-hidden="true"></span></div></div>
           </section>
 
           <section class="panel panel-wide hidden" id="usersPanel" data-set-tab="users">
@@ -1555,13 +1550,13 @@
           <section class="panel panel-wide" id="ownerSettingsPanel" data-set-tab="owners">
             <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Gán owner tự động</div>
               <p class="panel-sub">Thứ tự ưu tiên: gán tay → thuộc tính vCenter → quy tắc → ServiceDesk. Chạy sau mỗi vòng đồng bộ; gán tay không bao giờ bị đổi.</p></div></div>
-            <div id="ownerSettingsMount"></div>
+            <div id="ownerSettingsMount"><div class="ui-loading" role="status" aria-busy="true"><span class="sr-only">Đang tải…</span><span class="sk" aria-hidden="true"></span><span class="sk" aria-hidden="true"></span><span class="sk" aria-hidden="true"></span></div></div>
           </section>
 
           <section class="panel panel-wide" id="reviewSettingsPanel" data-set-tab="reviews">
             <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Rà soát owner</div>
               <p class="panel-sub">Mỗi kỳ (6 tháng) ICO lập danh sách VM theo owner, gợi ý VM nên rà và gửi mỗi owner một email. Kỳ đầu luôn chạy thử: chỉ lưu email để xem trước.</p></div></div>
-            <div id="reviewSettingsMount"></div>
+            <div id="reviewSettingsMount"><div class="ui-loading" role="status" aria-busy="true"><span class="sr-only">Đang tải…</span><span class="sk" aria-hidden="true"></span><span class="sk" aria-hidden="true"></span><span class="sk" aria-hidden="true"></span></div></div>
           </section>
 
           <section class="panel panel-wide" id="retentionPanel" data-guard data-set-tab="retention">
@@ -1584,8 +1579,7 @@
 
           <div id="alertVerdict" data-set-tab="alerts"></div>
           <section class="panel" id="alertRulesPanel" data-guard data-set-tab="alerts">
-            <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Cảnh báo vận hành <span class="badge-admin">Admin</span></div>
-              <p class="panel-sub">Chọn nguồn nào gửi cảnh báo, từ mức nào và tới kênh nào (Discord / Teams / Slack / Telegram / email). Mục cần xử lý luôn hiện ở Inbox Trang chủ, kể cả khi không gửi.</p></div></div>
+            <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2" data-tip="Chọn nguồn nào gửi cảnh báo, từ mức nào và tới kênh nào (Discord / Teams / Slack / Telegram / email). Mục cần xử lý luôn hiện ở Inbox Trang chủ, kể cả khi không gửi.">Cảnh báo vận hành <span class="badge-admin">Admin</span></div></div></div>
             <div id="alertRulesMount"></div>
           </section>
           <section class="panel" id="anomalyPanel" data-guard data-set-tab="alerts">
@@ -1608,16 +1602,16 @@
               <p class="panel-sub">Khai site (nhóm vCenter), site dự phòng và vị trí storage unit NetBackup để mô phỏng khôi phục đúng nơi.</p></div></div>
             <div id="outageConfigMount"></div>
           </section>
-            <section class="panel" id="rptAiCard" data-set-tab="ai">
-              <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Tổng kết bằng AI trong PDF</div><p class="panel-sub">Tuỳ chọn của riêng bạn.</p></div></div>
-              <label class="finding-filter-item"><input type="checkbox" id="rptAi"><span>Thêm hộp “Tổng kết (AI soạn)” vào PDF Vận hành / Kỹ thuật, Backup và Kế hoạch ngân sách</span></label>
-              <p class="side-hint">AI chỉ viết từ số liệu đã tính, tên host / IP / VM được che. Cần bật tác vụ “Tổng kết báo cáo PDF” ở Cài đặt → AI &amp; MCP; nếu AI tắt hoặc hết hạn mức, PDF vẫn xuất với phần tổng kết theo luật.</p>
-            </section>
-          <section class="panel hidden" id="aiPanel" data-guard data-set-tab="ai">
+            <section class="panel hidden" id="aiPanel" data-guard data-set-tab="ai">
             <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">AI dùng chung <span class="badge-admin">Admin</span></div>
               <p class="panel-sub">Một cấu hình cho mọi tính năng AI: soạn tờ trình, đọc báo giá PDF, tóm tắt khác biệt báo giá, bản tin trang chủ, tổng kết báo cáo PDF. Số liệu luôn do hệ thống tính; AI chỉ viết / tóm tắt và mọi lượt gọi được ghi lại.</p></div></div>
             <div id="aiSettingsMount"></div>
           </section>
+          <section class="panel" id="rptAiCard" data-set-tab="ai">
+              <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Tổng kết bằng AI trong PDF</div><p class="panel-sub">Tuỳ chọn của riêng bạn.</p></div></div>
+              <label class="finding-filter-item"><input type="checkbox" id="rptAi"><span>Thêm hộp “Tổng kết (AI soạn)” vào PDF Vận hành / Kỹ thuật, Backup và Kế hoạch ngân sách</span></label>
+              <p class="side-hint">AI chỉ viết từ số liệu đã tính, tên host / IP / VM được che. Quản trị viên cần bật tác vụ “Tổng kết báo cáo PDF” ở khối AI dùng chung; nếu AI tắt hoặc hết hạn mức, PDF vẫn xuất với phần tổng kết theo luật.</p>
+            </section>
           <section class="panel hidden" id="mcpPanel" data-set-tab="ai">
             <div class="panel-head">
               <div><div class="panel-title" role="heading" aria-level="2">AI / MCP server <span class="badge-admin">Admin</span></div>
@@ -1641,7 +1635,7 @@
                 <label class="field"><span>Giới hạn yêu cầu / phút</span><input type="number" id="mcpCfgRate" min="10" max="1000" inputmode="numeric"><span class="field-help" data-mcp-def="ratePerMinute"></span></label>
                 <label class="field"><span>Trang web được gọi (Origin)</span><input type="text" id="mcpCfgOrigins" maxlength="255" placeholder="Trống = chỉ client ngoài trình duyệt"><span class="field-help" data-mcp-def="allowedOrigins"></span></label>
               </div>
-              <p class="side-hint">ConfigMap là file cấu hình lúc triển khai (ico-config). Giá trị lưu ở đây thắng ConfigMap. Origin là địa chỉ gốc của trang web, vd https://chat.congty.vn.</p>
+              <p class="side-hint">Giá trị lưu ở đây thắng mặc định lúc triển khai (ConfigMap ico-config). “Trang web được gọi” là địa chỉ gốc (Origin), vd https://chat.congty.vn.</p>
               <span class="mcp-state" id="mcpCfgSource"></span>
               <div class="sp-inline set-save mcp-config-actions"><span class="src-spacer"></span><span class="src-result" id="mcpCfgMsg" role="status"></span>
                 <button type="button" class="btn btn-ghost btn-sm" id="btnMcpCfgReset">Về mặc định khi triển khai</button>
@@ -1649,6 +1643,7 @@
               </div>
             </form>
             <p class="mcp-state" id="mcpState"></p>
+            <details class="rpt-opts" id="mcpMore"><summary>Token và nhật ký truy cập</summary>
             <div class="mcp-create" id="mcpCreate">
               <input type="text" id="mcpTokenName" placeholder="Tên token, vd claude-code-laptop" maxlength="100">
               <select id="mcpTokenDays"><option value="30">30 ngày</option><option value="90" selected>90 ngày</option><option value="180">180 ngày</option></select>
@@ -1669,6 +1664,7 @@
               <div class="table-wrap"><table class="data-table" id="mcpAuditTable">
                 <thead><tr><th>Thời gian (UTC)</th><th>Người dùng</th><th>Hành động</th><th>Chi tiết</th></tr></thead><tbody></tbody>
               </table></div>
+            </details>
             </details>
           </section>
         </div>

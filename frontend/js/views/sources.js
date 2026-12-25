@@ -71,6 +71,8 @@ function srcRow(it) {
 }
 
 async function loadSources() {
+  const body = $('#srcTable tbody');
+  if (!body.childElementCount) body.innerHTML = `<tr><td colspan="7">${uiLoading()}</td></tr>`;
   try {
     const r = await api.sources.listSources();
     srcState.items = r.items;
@@ -102,9 +104,9 @@ function srcKeyBox(r) {
   const box = $('#srcKeyWarning'), s = r.secrets || { current: 0, previous: 0, unreadable: 0 };
   let html = '';
   if (!r.secretsKeyConfigured) {
-    html = `<strong>Chưa đặt SECRETS_KEY.</strong> Mật khẩu / API key đang mã hoá bằng khoá suy ra từ JWT_SECRET.
-      Thêm <code>SECRETS_KEY</code> (vd <code>openssl rand -hex 32</code>) vào Secret <code>ico-secrets</code> rồi khởi động lại app:
-      mật khẩu đã lưu tự được mã hoá lại bằng khoá mới, không cần nhập lại.`;
+    html = `<strong>Chưa có khoá mã hoá riêng.</strong> Mật khẩu / API key đang mã hoá bằng khoá suy ra từ khoá phiên đăng nhập. Người triển khai cần thêm khoá này.
+      <details><summary>Chi tiết triển khai</summary>Thêm <code>SECRETS_KEY</code> (vd <code>openssl rand -hex 32</code>) vào Secret <code>ico-secrets</code> rồi khởi động lại app:
+      mật khẩu đã lưu tự được mã hoá lại bằng khoá mới, không cần nhập lại.</details>`;
   } else if (s.previous) {
     html = `<strong>${fmtInt(s.previous)} mật khẩu / API key còn mã hoá bằng khoá cũ.</strong> App tự mã hoá lại khi khởi động;
       bấm để làm ngay. <button class="btn btn-secondary btn-sm" type="button" id="btnSrcRotate">Mã hoá lại ngay</button>`;
@@ -365,7 +367,10 @@ function bindSourcesPanel() {
       await save(on);
       uiToast(`Đã ${on ? 'bật' : 'tắt'} đồng bộ ${it.name}`, { undo: () => save(!on) });
     } catch (err) { t.checked = !t.checked; srcSetStatus(err.message, true); }
-    finally { t.disabled = false; }
+    finally {
+      t.disabled = false;
+      if (document.activeElement === document.body) $(`[data-src-toggle="${it.id}"]`)?.focus({ preventScroll: true });      // the row was drawn again
+    }
   });
   $('#btnSrcImportEnv').addEventListener('click', async () => {
     if (!await uiConfirm('Sao chép mọi vCenter / NetBackup đang khai báo bằng biến môi trường (kèm mật khẩu, API key) vào giao diện? Sau đó có thể xoá các biến VCENTER_i_* / NETBACKUP_i_* khỏi ConfigMap / Secret.', { okLabel: 'Sao chép nguồn', danger: false })) return;

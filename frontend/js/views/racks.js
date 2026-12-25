@@ -103,9 +103,8 @@ const rkOpts = (pairs, val) => pairs.map(([v, t]) => uiOption(v, t, val ?? '')).
 const rkSiteOpts = () => rkState.data.sites.map(x => [x.id, `${x.code} · ${x.name}`]);
 
 function rkSiteBar(d, admin) {
-  const cage = d.cages.length ? uiSelectField('rkCage', 'Khu vực trên sơ đồ', rkOpts(d.cages.map(x => [x.id, rkCageName(x)]), rkState.cage)) : '';
   const opts = rkOpts([['', 'Tất cả site'], ...rkSiteOpts(), ['none', 'Chưa gán site']], rkState.site);
-  return `<div class="ui-listbar">${uiSelectField('rkSite', 'Site', opts)}${cage}${admin ? '<button class="btn btn-secondary btn-sm" type="button" data-rk-sites><i data-lucide="building-2"></i>Quản lý site</button>' : ''}</div>`;
+  return `<div class="ui-listbar">${uiSelectField('rkSite', 'Site', opts)}${admin ? '<button class="btn btn-secondary btn-sm" type="button" data-rk-sites><i data-lucide="building-2"></i>Quản lý site</button>' : ''}</div>`;
 }
 
 const rkOverlayLens = (lens) => ['age', 'warranty', 'incidents', 'owner'].includes(lens);
@@ -177,7 +176,8 @@ function rkLensCell(r, lens, ov) {
 function rkFloorHtml(d, admin) {
   if (!d.cages.length && !admin) return '';
   const c = d.cages.find(x => x.id === rkState.cage);
-  const head = `<div class="rk-floor-head"><div class="panel-title" role="heading" aria-level="2">Sơ đồ khu vực</div>
+  const pick = d.cages.length ? uiSelectField('rkCage', 'Khu vực', rkOpts(d.cages.map(x => [x.id, rkCageName(x)]), rkState.cage)) : '';
+  const head = `<div class="rk-floor-head"><div class="panel-title" role="heading" aria-level="2">Sơ đồ khu vực</div>${pick}
       ${admin ? (c ? uiMoreMenu([{ attr: 'data-rk-cage-add', label: 'Thêm khu vực' }, { attr: 'data-rk-cage-edit', label: 'Sửa khu vực' }, { attr: 'data-rk-cage-del', label: 'Xoá khu vực', danger: true }], 'Thao tác khu vực', { text: 'Khu vực' })
         : '<button class="btn btn-secondary btn-sm" type="button" data-rk-cage-add><i data-lucide="plus"></i>Thêm khu vực</button>') : ''}</div>`;
   if (!c) return `<section class="rk-floor" aria-label="Sơ đồ khu vực">${head}${uiEmpty('Chưa có khu vực. Thêm khu vực để vẽ lưới hàng × cột và gán tủ vào ô.')}</section>`;
@@ -240,7 +240,7 @@ function rkRender(deep) {
         <span class="rk-line"><span>Điện ${r.pctPower === null ? '' : rkPct(r.pctPower)}</span>${rkBar(r.pctPower, 'Công suất')}${rkPowerBadge(r)}</span>${rkHwCount(r)}</span></li>`).join('');
   const verdict = racks.length ? rkVerdict(d, racks) : '';
   mount.innerHTML = `${uiListPage({ verdict, title: 'Sơ đồ &amp; tủ', sub: 'Vị trí và công suất khai tay do quản trị viên nhập; số đo công suất đọc qua Dell OME. Mức: U dùng, công suất so với kW dùng được.',
-      bar: uiPhoneFold(rkSiteBar(d, admin), { label: 'Site và khu vực', active: rkState.site ? 1 : 0 }),
+      bar: uiPhoneFold(rkSiteBar(d, admin), { label: 'Site', active: rkState.site ? 1 : 0 }),
       actions: `${admin ? '<button class="btn btn-secondary btn-sm" type="button" data-rk-add><i data-lucide="plus"></i>Thêm tủ rack</button>' : ''}
         ${uiMoreMenu([{ attr: 'data-rk-dl="reportPdf"', label: 'Rack & điện: U trống, công suất (PDF)' }, { attr: 'data-rk-dl="reportXlsx"', label: 'Rack & điện: U trống, công suất (Excel)' },
           { attr: 'data-rk-dl="elevationPdf"', label: 'Bản vẽ mặt tủ: mỗi tủ một trang (PDF)' },
@@ -290,18 +290,18 @@ function rkDetail(open) {
       <div class="rk-actions"><button class="btn btn-secondary btn-sm" type="button" data-rk-elev="${r.id}"><i data-lucide="file-text"></i>Bản vẽ tủ này (PDF)</button>${admin ? `<button class="btn btn-secondary btn-sm" type="button" data-rk-check="${r.id}"><i data-lucide="scan-barcode"></i>Kiểm kê</button><button class="btn btn-secondary btn-sm" type="button" data-rk-place-in="${r.id}"${rkAllPlaced() ? ' disabled aria-describedby="rkPlaceWhy"' : ''}><i data-lucide="plus"></i>Đặt thiết bị</button>
         ${uiMoreMenu([{ attr: `data-rk-item-add="${r.id}"`, label: 'Thêm thiết bị thụ động' }, { attr: `data-rk-partner-add="${r.id}"`, label: 'Thêm thiết bị đối tác' }, { attr: `data-rk-edit-rack="${r.id}"`, label: 'Sửa tủ rack' }, { attr: `data-rk-clone="${r.id}"`, label: 'Nhân bản tủ rack' },
           r.cageId && { attr: `data-rk-unslot="${r.id}"`, label: 'Bỏ khỏi ô' }, { attr: `data-rk-del="${r.id}"`, label: 'Xoá tủ rack', danger: true }], 'Thao tác tủ rack')}` : ''}</div></div>
-    ${r.why ? `<p class="rk-mark">${esc(r.why)}</p>` : ''}
+    ${r.why && !r.errors.length ? `<p class="rk-mark">${esc(r.why)}</p>` : ''}
     ${admin && rkAllPlaced() ? `<p class="muted-sub" id="rkPlaceWhy">Không đặt thêm được: mọi thiết bị đã có tủ. ${navLink('dc-assets', 'inline-link', 'Thêm thiết bị ở trang Thiết bị')}.</p>` : ''}
     ${rkState.warn.length ? uiNote(rkState.warn.join(' '), 'warn') : ''}
     ${r.hw.faults.length ? uiNote(`Lỗi phần cứng (Dell OME): ${r.hw.faults.map(f => `${f.name} ${f.uText}${f.reasons.length ? ` — ${f.reasons[0]}` : ''}`).join('; ')}.`, 'warn') : ''}
     ${r.errors.length ? `<div class="rk-errors" role="alert"><b>Lỗi vị trí</b><ul>${r.errors.map(e => { const id = (e.deviceIds || [e.deviceId])[0], onPic = r.devices.some(x => x.uid === id && x.uStart && x.uHeight > 0); const fix = admin ? (e.deviceIds || [e.deviceId]).map(uid => r.devices.find(x => x.uid === uid)).filter(Boolean).map(x => `<button class="btn btn-secondary btn-sm" type="button" data-rk-edit="${esc(x.uid)}">Sửa vị trí ${esc(x.name)}</button>`).join('') : '';
       return `<li>${onPic ? `<button class="link-btn" type="button" data-rk-find="${esc(id)}">${esc(e.text)}</button>` : esc(e.text)}${fix ? `<span class="rk-fix">${fix}</span>` : ''}</li>`; }).join('')}</ul></div>` : ''}
     ${uiKpiStrip([
-      { label: 'U đã dùng', valueHtml: `${fmtInt(r.usedU)}<small>/ ${fmtInt(r.uCount)} U</small>`, subHtml: `${rkPct(r.pctU)} · còn ${fmtInt(r.uCount - r.usedU)} U · Trước ${fmtInt(r.usedUFront)} U · Sau ${fmtInt(r.usedURear)} U${r.errors.length ? ` · <b>${fmtInt(r.errors.length)} lỗi vị trí</b>` : ''}`, status: r.uLevel !== 'ok' && !r.errors.length ? { cls: r.uLevel, text: UI_LEVELS[r.uLevel][1] } : null },
+      { label: 'U đã dùng', valueHtml: `${fmtInt(r.usedU)}<small>/ ${fmtInt(r.uCount)} U</small>`, subHtml: `${rkPct(r.pctU)} · còn ${fmtInt(r.uCount - r.usedU)} U · Trước ${fmtInt(r.usedUFront)} U · Sau ${fmtInt(r.usedURear)} U`, status: r.uLevel !== 'ok' && !r.errors.length ? { cls: r.uLevel, text: UI_LEVELS[r.uLevel][1] } : null },
       { label: 'Khối trống lớn nhất', tip: 'U trống ở cả mặt trước và mặt sau. U chỉ có thiết bị thụ động một mặt không tính là trống. Tấm che không chiếm U.', valueHtml: `${fmtInt(r.largestFree)}<small>U liền</small>`, subHtml: `Khối trống: ${free}` },
       { label: 'Công suất', tip: 'Tổng công suất từng thiết bị: số khai tay nếu có, không thì số đo qua OME (đỉnh nếu cửa sổ đo ≤ 35 ngày, ngoài ra trung bình).', ...power },
-      { label: 'Trần định mức PSU', tip: 'Cộng định mức nguồn của các máy. Chỉ để tham khảo: không dùng để chấm mức.', valueHtml: `${fmtInt(r.ratedSum)}<small>W</small>`, subHtml: 'Chỉ tham khảo' },
-    ])}
+      r.ratedSum > 0 && { label: 'Trần định mức PSU', tip: 'Cộng định mức nguồn của các máy. Chỉ để tham khảo: không dùng để chấm mức.', valueHtml: `${fmtInt(r.ratedSum)}<small>W</small>`, subHtml: 'Chỉ tham khảo' },
+    ].filter(Boolean))}
     <div class="rk-body"><div id="rkDiagramBox">${rkDiagram(r, admin)}</div>
       <div class="table-scroll"><table class="data-table rk-table"><thead><tr><th>Thiết bị</th><th>Loại</th><th>Mặt</th><th class="num">U</th><th class="num">Cao (U)</th><th class="num">Công suất (W)</th>
         <th class="num">Hiện tại / TB / đỉnh (W)</th><th>Phần cứng (OME)</th>${admin ? '<th><span class="sr-only">Sửa</span></th>' : ''}</tr></thead>
@@ -414,7 +414,8 @@ function rkDiagram(r, admin) {
   return `<div class="hm-views rk-face" role="group" aria-label="Mặt tủ đang xem">${sw}</div>
     <div class="rk-diagram" role="group" aria-label="${esc(`Sơ đồ tủ rack ${r.name}, mặt ${face === 'front' ? 'trước' : 'sau'}, U1 ở dưới`)}"><div class="rk-ruler" style="grid-template-rows:repeat(${n},var(--rk-u))" aria-hidden="true">${ruler}</div>
     <div class="rk-grid" style="grid-template-rows:repeat(${n},var(--rk-u));grid-template-columns:var(--rk-art) repeat(${cols},minmax(0,1fr))">${holds.join('')}${clashes.join('')}${blocks.join('')}</div></div>
-    ${flat.length ? `<p class="muted-sub rk-flat">Không chiếm U: ${flat.map(d => esc(d.name)).join(', ')}</p>` : ''}`;
+    ${flat.length ? `<p class="muted-sub rk-flat">Không chiếm U: ${flat.map(d => esc(d.name)).join(', ')}</p>` : ''}${clusters.filter(g => g.ends.length > 1).map(g =>
+      `<p class="muted-sub rk-flat">Chồng chỗ U${g.start}${g.end > g.start ? `–${g.end}` : ''}: ${g.items.map(i => esc(`${i.d.name} (${i.d.uText})`)).join(', ')}</p>`).join('')}`;
 }
 
 function rkFitHtml() {
@@ -466,7 +467,7 @@ const rkFold = (key, title, count, body) => `<details class="panel rk-fold" data
 function rkOpenFold(key) {
   const box = $(`#racksMount [data-rk-fold="${CSS.escape(key)}"]`);
   rkState.open[key] = true;
-  if (box) { box.open = true; box.scrollIntoView({ block: 'start' }); box.querySelector('summary').focus({ preventScroll: true }); }
+  uiGoToFold(box);
 }
 
 /* ---------- dialogs (short forms only) ---------- */
@@ -482,7 +483,7 @@ const rkReload = async () => {
 /* Reload and redraw after a write; the dialog closes first. */
 async function rkDone() { $('#spDialog').close(); await rkReload(); }
 /* A page-level write (no dialog): failure text in an alert. */
-async function rkAct(fn) { try { await fn(); await rkReload(); } catch (err) { uiAlert(err.message); } }
+async function rkAct(fn) { try { await fn(); await rkReload(); } catch (err) { uiFail('Chưa lưu được thay đổi ở Sơ đồ & tủ', err); } }
 
 /* What "Nhân bản" carries into the add form: no cage slot, no devices; passive items are copied by the server (cloneFrom). */
 const rkCloneOf = (r) => ({ name: uiCloneName(r.name, 64), siteId: r.siteId, location: r.location, uCount: r.uCount, powerKw: r.powerKw,
@@ -646,22 +647,39 @@ function rkPlaceable(items, site, withUnknown) {
 }
 
 /* Before saving a position: what it would sit on (same rule as calc.faces_clash; the server only warns afterwards), whether it leaves the
-   rack, and the free blocks instead. A clash turns the save button into a deliberate "Vẫn lưu". */
+   rack, and the free blocks instead (one press fills "U bắt đầu"). A clash turns the save button into a deliberate, secondary "Vẫn lưu".
+   ids.hold: the form is a hold — two still-valid holds may not share U (the server refuses), so that is an error on the box. */
 function rkClashCheck(ids, rackId, self) {
   const r = rkRacks().find(x => x.id === rackId()), note = $(ids.note), save = $(ids.save), start = $(ids.start);
   const s = Number(start.value), h = Number($(ids.h).value), face = $(ids.face).value;
   start.setCustomValidity('');
-  const end = s + h - 1, hit = r && s >= 1 && h > 0 ? r.devices.filter(x => x.uid !== self() && x.uStart && x.uHeight > 0 && x.uStart <= end && x.uStart + x.uHeight - 1 >= s
-    && (face === 'full' || (x.face || 'full') === 'full' || face === (x.face || 'full'))) : [];
+  start.required = h > 0;
+  const end = s + h - 1, on = (x) => s >= 1 && h > 0 && x.uStart && x.uHeight > 0 && x.uStart <= end && x.uStart + x.uHeight - 1 >= s
+    && (face === 'full' || (x.face || 'full') === 'full' || face === (x.face || 'full'));
+  const hit = r ? r.devices.filter(x => x.uid !== self() && on(x)) : [];
+  const held = ids.hold && r ? r.reservations.find(x => x.active && `r${x.id}` !== self() && on(x)) : null;
+  if (held) start.setCustomValidity(`Chồng U với chỗ giữ của dự án ${held.project} (${held.uText}).`);
   if (r && s >= 1 && h > 0 && end > r.uCount) start.setCustomValidity(`Vượt tủ ${r.name} (${r.uCount} U): U cuối là ${end}.`);
-  if (start.getAttribute('aria-invalid')) uiFieldCheck(start);
-  const free = r ? r.freeBlocks.filter(b => b.size >= Math.max(h, 1)).map(b => b.size > 1 ? `U${b.from}–${b.to}` : `U${b.from}`) : [];
-  note.innerHTML = hit.length ? `${uiTag('Chồng U')} Trùng chỗ với ${hit.map(x => `<b>${esc(x.name)}</b> (${esc(x.uText)})`).join(', ')}. ${free.length ? `Khối trống đủ chỗ: ${esc(free.join(', '))}.` : 'Tủ không còn khối trống đủ cao.'}` : '';
+  if (start.getAttribute('aria-invalid')) { uiFieldCheck(start); uiFormSum($('#spDialogBody')); }
+  const blocks = r && h > 0 ? (ids.hold ? r.freeBlocksAfter : r.freeBlocks).filter(b => b.size >= h) : [];
+  const chips = blocks.map(b => `<button class="btn btn-ghost btn-sm" type="button" data-rk-u="${b.from}">${b.size > 1 ? `U${b.from}–${b.to}` : `U${b.from}`}</button>`).join('');
+  const room = !ids.hold || !r ? '' : [r.freeW == null ? '' : `Điện còn dùng được ${fmtInt(r.freeW)} W.`,
+    r.maxKg ? `Tải sàn còn ${fmtNum(r.maxKg - r.weightKg, 1)} kg.` : ''].filter(Boolean).join(' ');
+  note.innerHTML = `${hit.length ? `<p>${uiTag('Chồng U')} Trùng chỗ với ${hit.map(x => `<b>${esc(x.name)}</b> (${esc(x.uText)})`).join(', ')}.</p>` : ''}
+    ${h > 0 && r ? `<p class="rk-free">Khối trống đủ chỗ: ${chips || 'không còn khối đủ cao.'}</p>` : ''}${room ? `<p>${esc(room)}</p>` : ''}`;
   save.textContent = hit.length ? 'Vẫn lưu (chồng U)' : 'Lưu';
+  save.classList.toggle('btn-primary', !hit.length);
+  save.classList.toggle('btn-secondary', hit.length > 0);
 }
 function rkClashWire(ids, rackId, self) {
-  const run = () => rkClashCheck(ids, rackId, self);
-  ['input', 'change'].forEach(t => $('#spDialogBody .sp-dialog-body').addEventListener(t, run));
+  const run = () => rkClashCheck(ids, rackId, self), body = $('#spDialogBody .sp-dialog-body');
+  ['input', 'change'].forEach(t => body.addEventListener(t, run));
+  $(ids.note).addEventListener('click', (e) => {
+    const b = e.target.closest('[data-rk-u]');
+    if (!b) return;
+    const box = $(ids.start);
+    box.value = b.dataset.rkU; ['input', 'change'].forEach(t => box.dispatchEvent(new Event(t, { bubbles: true }))); box.focus();
+  });
   run();
 }
 
@@ -670,7 +688,7 @@ async function rkPlaceForm(dev, rackId, prefill = {}) {
   let items = [];
   if (!dev) {
     try { items = (await api.dcAssets.listAssets()).items; }
-    catch (err) { uiAlert(err.message); return; }
+    catch (err) { uiFail('Chưa tải được danh sách thiết bị', err); return; }
     if (!rkPlaceable(items, null).rows.length) { uiAlert('Không còn thiết bị nào để đặt: mọi thiết bị đang dùng đã có tủ rack, có số lượng > 1 cần tách dòng, hoặc là thiết bị Văn phòng / WiFi.'); return; }
   }
   const declared = dev ? dev.declaredW : null;
@@ -682,7 +700,7 @@ async function rkPlaceForm(dev, rackId, prefill = {}) {
       ${rkSelect('rkpRack', 'Tủ rack', rkRackOpts(), rackId)}
       ${rkField('rkpStart', 'U bắt đầu', dev ? dev.uStart : prefill.uStart, 'type="number" min="1" step="1"')}
       ${rkField('rkpH', 'Chiều cao (U)', dev ? dev.uHeight : prefill.uHeight ?? 1, 'type="number" min="0" max="20" step="1"', '0 U cho PDU / thiết bị không chiếm U.')}
-      <p class="muted-sub sp-span2" id="rkpClash" role="status"></p>
+      <div class="muted-sub sp-span2" id="rkpClash" role="status"></div>
       ${rkSelect('rkpFace', 'Mặt', Object.entries(RK_FACE), dev ? dev.face : 'full')}
       ${rkSelect('rkpFeed', 'Nhánh', RK_FEED, dev ? dev.feed || '' : '')}
       ${rkField('rkpW', 'Công suất khai (W)', dev ? declared : prefill.powerW, 'type="number" min="0" max="100000" step="1"', 'Để trống nếu muốn dùng số đo qua OME.')}</div>
@@ -715,9 +733,6 @@ async function rkPlaceForm(dev, rackId, prefill = {}) {
     $('#rkpDev').onchange = onDev;
     $('#rkpRack').onchange = $('#rkpUnk').onchange = fillDev;
   }
-  const need = () => { $('#rkpStart').required = Number($('#rkpH').value) > 0; };
-  ['input', 'change'].forEach(t => $('#spDialogBody .sp-dialog-body').addEventListener(t, need));
-  need();
   rkClashWire({ note: '#rkpClash', save: '#rkpSave', start: '#rkpStart', h: '#rkpH', face: '#rkpFace' }, () => Number($('#rkpRack').value),
     () => (dev ? dev.uid : `a${$('#rkpDev').value}`));
   const send = (body) => {
@@ -776,7 +791,7 @@ function rkItemForm(rackId, it, kind = it ? it.kind : 'patch_panel', onSaved = n
     $('#rkiStart').required = Number($('#rkiH').value) > 0;      // the server refuses a U item without its first U
     $('#rkiHint').textContent = { shelf: 'Thiết bị đặt trên khay khai ở U phía trên khay.',
       pdu: 'Điện của máy cắm vào thanh nguồn đã tính ở từng máy: chỉ ghi phần tiêu thụ chưa khai ở đâu, không ghi công suất định mức của thanh. Thanh nguồn đã có ở Thiết bị Data Center thì không khai lại ở đây.',
-      partner: 'Máy của bên thứ ba đặt trong tủ: chiếm U và cộng điện, không vào danh mục tài sản HSC. Máy đã khai ở Thiết bị Data Center thì xoá ở đó trước.',
+      partner: 'Máy của bên thứ ba đặt trong tủ: chiếm U và cộng điện, không vào danh mục tài sản của tổ chức. Máy đã khai ở Thiết bị Data Center thì xoá ở đó trước.',
       disk_shelf: 'Diskshelf đã đặt vào tủ ở Thiết bị Data Center thì không khai lại ở đây.' }[$('#rkiKind').value] || '';
   };
   hint();
@@ -805,22 +820,28 @@ function rkItemForm(rackId, it, kind = it ? it.kind : 'patch_panel', onSaved = n
 }
 
 /* Hold of U / power / floor load for a project: h = the reservation to edit, null = new in rackId. */
+/* Which box a refused hold is about (the server answers with one sentence). */
+const rkHoldField = (msg) => [[/dự án của|^Thiếu tên dự án/, 'rkvProj'], [/Hạn giữ/, 'rkvUntil'], [/Công suất/, 'rkvW'], [/Khối lượng/, 'rkvKg'], [/Chiều cao/, 'rkvH'], [/U bắt đầu|Chồng U|vượt rack/i, 'rkvStart']]
+  .find(([re]) => re.test(msg))?.[1];
 function rkResForm(rackId, h, { prefill = {}, onSaved = null } = {}) {      // rackId null: ask for the rack; onSaved: a page other than Sơ đồ & tủ reloads itself
   const rack = rkRacks().find(x => x.id === (h ? h.rackId : rackId));
   const v = h || prefill, done = onSaved ? async () => { $('#spDialog').close(); await onSaved(); } : rkDone;
   uiPanelDialog(h ? `Sửa chỗ giữ — ${esc(h.project)}` : rack ? `Giữ chỗ — ${esc(rack.name)}` : 'Giữ chỗ mới', `<div class="form-grid-aligned">
       ${h || rack ? '' : rkSelect('rkvRack', 'Tủ rack', rkRackOpts(), rkState.sel)}
-      ${rkField('rkvProj', 'Dự án', h && h.project, 'maxlength="128" required')}
+      ${rkField('rkvProj', 'Dự án', h && h.project, 'maxlength="128" required data-field="rkvProj"')}
       ${rkField('rkvHolder', 'Người giữ', h && h.holder, 'maxlength="128"')}
-      ${rkField('rkvStart', 'U bắt đầu', v.uStart, 'type="number" min="1" step="1"')}
-      ${rkField('rkvH', 'Số U', v.uHeight ?? 1, 'type="number" min="0" max="20" step="1"', '0 = chỉ giữ điện.')}
+      ${rkField('rkvStart', 'U bắt đầu', v.uStart, 'type="number" min="1" step="1" data-field="rkvStart"')}
+      ${rkField('rkvH', 'Số U', v.uHeight ?? 1, 'type="number" min="0" max="20" step="1" data-field="rkvH"', '0 = chỉ giữ điện.')}
       ${rkSelect('rkvFace', 'Mặt', Object.entries(RK_FACE), h ? h.face : 'full')}
-      ${rkField('rkvW', 'Công suất giữ (W)', v.powerW, 'type="number" min="0" max="100000" step="1"')}
-      ${rkField('rkvKg', 'Khối lượng (kg)', v.weightKg, 'type="number" min="0" max="5000" step="1"')}
-      <label class="field"><span>Hạn giữ</span><input id="rkvUntil" data-date value="${esc(h ? String(h.until).slice(0, 10) : uiTodayVn(30))}"></label>
+      <div class="muted-sub sp-span2" id="rkvClash" role="status"></div>
+      ${rkField('rkvW', 'Công suất giữ (W)', v.powerW, 'type="number" min="0" max="100000" step="1" data-field="rkvW"')}
+      ${rkField('rkvKg', 'Khối lượng (kg)', v.weightKg, 'type="number" min="0" max="5000" step="1" data-field="rkvKg"')}
+      <label class="field"><span>Hạn giữ</span><input id="rkvUntil" data-date data-field="rkvUntil" value="${esc(h ? String(h.until).slice(0, 10) : uiTodayVn(30))}"></label>
       ${rkField('rkvNotes', 'Ghi chú', h && h.notes, 'maxlength="500"')}</div>`,
   `${h ? '<button class="btn btn-ghost btn-sm" type="button" id="rkvDel"><i data-lucide="trash-2"></i>Xoá</button>' : ''}<span class="src-spacer"></span>
    <button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button><button class="btn btn-primary btn-sm" type="button" id="rkvSave">Lưu</button>`);
+  const holdRack = () => (h ? h.rackId : rackId || Number($('#rkvRack').value));
+  rkClashWire({ hold: true, note: '#rkvClash', save: '#rkvSave', start: '#rkvStart', h: '#rkvH', face: '#rkvFace' }, holdRack, () => (h ? `r${h.id}` : ''));
   $('#rkvSave').onclick = async () => {
     if (!uiFormValid($('#spDialogBody'))) return;
     const target = rackId || (h && h.rackId) || Number($('#rkvRack').value);
@@ -829,10 +850,12 @@ function rkResForm(rackId, h, { prefill = {}, onSaved = null } = {}) {      // r
       powerW: g('#rkvW'), weightKg: g('#rkvKg'), until: g('#rkvUntil'), notes: g('#rkvNotes') };
     let res = null;
     await rkTry(async () => {
-      res = await (h ? api.racks.updateReservation(h.id, { body }) : api.racks.createReservation(target, { body }));
+      try { res = await (h ? api.racks.updateReservation(h.id, { body }) : api.racks.createReservation(target, { body })); }
+      catch (err) { err.field = rkHoldField(err.message); throw err; }
       rkState.warn = res.warnings || [];
     }, null, done);
-    if (res && !$('#spDialog').open) uiToast([`Đã ${h ? 'lưu' : 'thêm'} chỗ giữ ${body.project}.`, ...(onSaved ? res.warnings || [] : [])].join(' '));
+    if (res && !$('#spDialog').open) uiToast([`Đã ${h ? 'lưu' : 'thêm'} chỗ giữ ${body.project}.`, ...(onSaved ? res.warnings || [] : [])].join(' '),
+      h ? {} : { undo: async () => { await api.racks.deleteReservation(res.id); rkState.warn = []; if (onSaved) await onSaved(); else await rkReload(); } });
   };
   if (h) $('#rkvDel').onclick = async () => {
     if (!await uiConfirm(`Xoá chỗ giữ của dự án ${h.project}?`, { okLabel: 'Xoá chỗ giữ' })) return;
@@ -844,7 +867,7 @@ function rkResForm(rackId, h, { prefill = {}, onSaved = null } = {}) {      // r
    The page reloads once when the dialog closes (a template changes kg and rated W of the racks). */
 async function rkTypesDialog(tab = 'types', data = null) {
   let d = data;
-  try { d ||= await api.racks.listTypes(); } catch (err) { uiAlert(err.message); return; }
+  try { d ||= await api.racks.listTypes(); } catch (err) { uiFail('Chưa tải được mẫu thiết bị', err); return; }
   rkState.types = d.types;
   const dlg = $('#spDialog'), first = !dlg.open;
   const rows = tab === 'types'
@@ -1018,7 +1041,7 @@ function rkBind(mount) {
       const id = b.dataset.rkFind, r = rkRacks().find(x => x.id === rkState.sel), d = r && r.devices.find(x => x.uid === id);
       if (d && ['front', 'rear'].includes(d.face) && d.face !== rkState.face) { rkState.face = d.face; $('#rkDiagramBox').innerHTML = rkDiagram(r, uiIsAdmin()); refreshIcons(); }
       const at = document.querySelector(`[data-rk-uid="${CSS.escape(id)}"]`);
-      if (at) { at.scrollIntoView({ block: 'center' }); at.focus({ preventScroll: true }); }
+      uiGoTo(at);
       return;
     }
     if ((b = t('[data-rk-edit]'))) {

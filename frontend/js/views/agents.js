@@ -2,7 +2,7 @@
    Bảo mật & tuân thủ → Agent tiêu chuẩn: ma trận VM × agent (HSOC, Sophos, Patch Manager, SDP), miễn trừ, agent không khớp VM.
    Số liệu từ agent-compliance (std_agents/compliance.build) — cùng nguồn với Excel / PDF.
    ========================================================= */
-const CMP_CELL = {
+const CMP_CELL = {      // state → [text glyph, word, tone]; also read by the entity cards (entity.js)
   ok: ['✓', 'Đạt', 'ok'], stale: ['◐', 'Mất liên lạc', 'warn'], missing: ['✕', 'Thiếu', 'crit'],
   na: ['–', 'Không áp dụng', 'na'], unknown: ['?', 'Chưa xác định', 'na'], exempt: ['⊘', 'Miễn trừ', 'na'],
 };
@@ -96,10 +96,10 @@ function cmpCellSub(c) {
 }
 
 function cmpCell(c, agent) {
-  const [g, label, tone] = CMP_CELL[c.state] || CMP_CELL.unknown;
+  const [, label, tone] = CMP_CELL[c.state] || CMP_CELL.unknown;
   const full = cmpCellSub(c);
   const sub = c.state === 'ok' || c.state === 'stale' ? (c.detail || {}).note || '' : full;
-  return `<td class="ag-c" data-label="${esc(agent)}"${full ? ` title="${esc(full)}"` : ''}><span class="ag-cell is-${tone}">${g} ${esc(label)}${c.weak && c.state === 'ok' ? '*' : ''}</span>${sub ? `<span class="muted-sub ag-sub">${esc(sub)}</span>` : ''}</td>`;
+  return `<td class="ag-c" data-label="${esc(agent)}"${full ? ` title="${esc(full)}"` : ''}><span class="ag-cell is-${tone}">${esc(label)}${c.weak && c.state === 'ok' ? '*' : ''}</span>${sub ? `<span class="muted-sub ag-sub">${esc(sub)}</span>` : ''}</td>`;
 }
 
 /* Owner as the Hệ thống & Owner page reads it: a system has an owner once it has an owner e-mail. */
@@ -123,8 +123,7 @@ function cmpTable(rows) {
   const sortTh = (key, label, cls = '', extra = '') => `<th class="${cls}" data-key="${key}">${esc(label)}${extra}</th>`;
   const head = `<tr>${admin ? `<th class="ag-pick"><input type="checkbox" data-cmp-all aria-label="Chọn mọi VM đang hiện"${shown.length && shown.every(r => cmpState.sel.has(r.ciId)) ? ' checked' : ''}></th>` : ''}
     ${sortTh('name', 'VM · IP', 'ag-vm')}${sortTh('system', 'Hệ thống · owner')}
-    ${on.map(a => sortTh(a.code, a.label, 'ag-c', `<span class="muted-sub ag-sub">${a.pct == null ? 'chưa xác định' : `${uiNumber(a.pct, 1)}\u00a0%\u00a0đạt`}</span>`)).join('')}${sortTh('ok', 'Đạt', 'ag-c')}</tr>`;
-  const legend = `<div class="ag-legend">${Object.values(CMP_CELL).map(([g, l, t]) => `<span class="ag-cell is-${t}">${g} ${esc(l)}</span>`).join('')}<span class="muted-sub">* ghép theo tên</span></div>`;
+    ${on.map(a => sortTh(a.code, a.label, 'ag-c', `<span class="muted-sub ag-sub">${a.pct == null ? 'chưa xác định' : `${uiNumber(a.pct, 1)}\u00a0%`}</span>`)).join('')}${sortTh('ok', 'Đạt', 'ag-c', uiInfo('Số agent đạt trên số agent áp dụng cho VM. Dấu * ở một ô: agent chỉ ghép được theo tên máy.', 'Cột Đạt'))}</tr>`;
   const body = shown.map(r => `<tr${cmpState.sel.has(r.ciId) ? ' class="is-picked"' : ''}>
     ${admin ? `<td class="ag-pick"><input type="checkbox" data-cmp-pick="${r.ciId}" aria-label="Chọn ${esc(r.name)}"${cmpState.sel.has(r.ciId) ? ' checked' : ''}></td>` : ''}
     <td class="ag-vm" data-label="VM"><a class="entity-link" href="${esc(uiEntityHref('ci', r.name, '', r.ciId))}"><strong>${esc(r.name)}</strong></a>${uiVmIp(r.ip)}</td>
@@ -136,7 +135,7 @@ function cmpTable(rows) {
     <div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-label="Ma trận VM theo agent"><table class="data-table table-stack ag-table" id="cmpMatrix">
       <caption class="sr-only">VM theo agent tiêu chuẩn: đạt, mất liên lạc, thiếu, không áp dụng, chưa xác định, miễn trừ</caption>
       <thead>${head}</thead><tbody>${body || uiNoMatchRow(cols, cmpState.data.rows.length, 'data-cmp-clear', 'VM', 'Chưa có VM nào.')}</tbody></table></div>
-    <p class="muted-sub">${uiNumber(shown.length)} / ${uiNumber(rows.length)} VM${rows.length > shown.length ? ` · <button class="btn btn-ghost btn-sm" type="button" data-cmp-more>Xem thêm ${uiNumber(CMP_PAGE)}</button>` : ''}</p>${legend}`;
+    <p class="muted-sub">${uiNumber(shown.length)} / ${uiNumber(rows.length)} VM${rows.length > shown.length ? ` · <button class="btn btn-ghost btn-sm" type="button" data-cmp-more>Xem thêm ${uiNumber(CMP_PAGE)}</button>` : ''}</p>`;
 }
 
 /* Draw the matrix into #cmpTable and wire the shared sortable headers (the table is rebuilt on every redraw). */
@@ -208,7 +207,7 @@ function cmpExemptTab() {
     ${admin ? `<td class="stack-actions"><button class="btn btn-ghost btn-sm" type="button" data-cmp-rule-del="${i}">Xoá</button></td>` : ''}</tr>`).join('');
   return `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Miễn trừ agent</div>
       <p class="panel-sub">Miễn trừ có lý do nằm ngoài mẫu số. Admin chọn VM ở tab Agent tiêu chuẩn rồi bấm Miễn trừ hoặc Đánh dấu appliance.</p></div></div>
-    <div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-label="Danh sách miễn trừ"><table class="data-table table-stack"><thead><tr><th>VM · IP</th><th>Agent</th><th>Lý do</th><th>Người đặt</th><th>Hạn</th><th>Trạng thái</th>${admin ? '<th></th>' : ''}</tr></thead>
+    <div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-label="Danh sách miễn trừ"><table class="data-table table-stack" data-ui-sort><thead><tr><th>VM · IP</th><th>Agent</th><th>Lý do</th><th>Người đặt</th><th>Hạn</th><th>Trạng thái</th>${admin ? '<th data-nosort></th>' : ''}</tr></thead>
       <tbody>${rows || uiEmptyRow(admin ? 7 : 6, 'Chưa có miễn trừ nào.')}</tbody></table></div></section>
     <section class="panel" id="cmpRulesBox"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Quy tắc appliance</div>
       <p class="panel-sub">Quy tắc Loại trừ: VM khớp là “Không áp dụng” ở mọi cột. Quy tắc Bắt buộc cài đưa VM về lại phạm vi, thắng cả quy tắc mặc định. Quy tắc mặc định luôn có, không xoá được.</p></div></div>
@@ -235,7 +234,7 @@ const cmpUnmatchedRows = (d) => {
 function cmpUnmatchedTable(d) {
   const label = (c) => (d.agents.find(a => a.code === c) || {}).label || c;
   const rows = cmpUnmatchedRows(d), shown = rows.slice(0, cmpState.ulimit);
-  return `<div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-label="Agent không khớp VM"><table class="data-table table-stack">
+  return `<div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-label="Agent không khớp VM"><table class="data-table table-stack" data-ui-sort>
     <caption class="sr-only">Agent không ghép được VM nào</caption>
     <thead><tr><th>Agent</th><th>Nguồn</th><th>Hostname</th><th>IP</th><th>HĐH</th><th>Liên lạc cuối</th><th>Lý do</th><th>Ứng viên</th></tr></thead>
     <tbody>${shown.map(u => `<tr><td data-label="Agent">${esc(label(u.agent))}</td><td data-label="Nguồn">${esc(u.source || '—')}</td><td data-label="Hostname"><strong>${esc(u.hostname || '—')}</strong></td>

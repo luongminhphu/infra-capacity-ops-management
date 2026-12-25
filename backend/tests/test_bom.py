@@ -152,6 +152,8 @@ def test_api(app_, admin, editor):
     assert d["layoutLabel"] == "Dell Solutions Configurator"
     assert editor.post("/api/bom/parse", files={"file": ("a.pdf", b"%PDF-1.7 x")}).status_code == 422          # PDF accepted, not readable
     assert editor.post("/api/bom/parse", files={"file": ("a.docx", b"PK\x03\x04x")}).status_code == 415
+    bad = editor.post("/api/bom/parse", files={"file": ("a.xlsx", b"PK\x03\x04 broken")})
+    assert bad.status_code in (415, 422) and "hỏng" in bad.json()["detail"]      # a damaged workbook says so, not "only .xlsx"
     cfg = d["configs"][0]
     cfg["category"] = "storage"
     s = editor.post("/api/bom/summary", json=cfg).json()["summary"]

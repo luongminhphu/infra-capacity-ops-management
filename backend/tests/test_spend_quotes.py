@@ -133,6 +133,9 @@ def test_upload_excel_reads_lines_and_flags_formula_error(editor):
     assert listed() == [(1, 0)]
     assert editor.post(f"/api/spend/quotes/{rq['code']}/quotations/{q['id']}/verify").status_code == 200
     assert listed() == [(1, 1)]
+    # A placeholder with no file and no typed line is counted in "quotations" but not as received.
+    assert editor.post(f"/api/spend/quotes/{rq['code']}/quotations", data={"vendorName": "Công ty Beta"}).status_code == 200
+    assert [(x["quotations"], x["received"]) for x in editor.get("/api/spend/quotes").json() if x["code"] == rq["code"]] == [(2, 1)]
 
 
 def test_edit_lines_rechecks_and_verify_and_select(app_, admin, editor):

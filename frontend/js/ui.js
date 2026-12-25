@@ -421,7 +421,7 @@ document.addEventListener('keydown', (e) => {
   else { s._keys = !e.altKey && !['Enter', ' ', 'Tab', 'Escape'].includes(e.key); if (s._keys && !s._held) s._was = s.value; }
 }, true);
 document.addEventListener('pointerdown', (e) => { const s = /** @type {any} */ (e.target); if (s.matches?.('select[data-commit]')) s._keys = false; }, true);
-document.addEventListener('change', (e) => { const s = /** @type {any} */ (e.target); if (s.matches?.('select[data-commit]') && s._keys) { e.stopImmediatePropagation(); s._held = true; } }, true);
+document.addEventListener('change', (e) => { const s = /** @type {any} */ (e.target); if (!s.matches?.('select[data-commit]')) return; if (s._keys) e.stopImmediatePropagation(); s._held = s._keys; }, true);
 document.addEventListener('focusout', (e) => { const s = /** @type {any} */ (e.target); if (s.matches?.('select[data-commit]') && s._held) uiCommitSelect(s); }, true);
 function uiCommitSelect(s) { const same = s.value === s._was; s._held = s._keys = false; if (!same) s.dispatchEvent(new Event('change', { bubbles: true })); }
 
@@ -643,16 +643,22 @@ function uiCloseDialogs() {
   document.querySelectorAll('dialog[open]').forEach(d => { delete /** @type {HTMLElement} */ (d).dataset.sheetId; d.close(); });
 }
 window.addEventListener('beforeunload', (e) => { if (uiHasUnsaved()) { e.preventDefault(); e.returnValue = ''; } });
+/* A calendar, menu or help bubble is open: Esc is for it, not for the form or pane around it. */
+function uiPopOpen() { try { return !!document.querySelector(':popover-open'); } catch { return false; } }
 document.addEventListener('keydown', (e) => {               // Esc in a detail pane hands focus back to the selected row of its list
   if (e.key !== 'Escape') return;
   const t = /** @type {Element} */ (e.target);
-  let pop = null;
-  try { pop = document.querySelector(':popover-open'); } catch { /* old browser without :popover-open */ }
-  if (e.defaultPrevented || !uiWide() || pop || document.querySelector('dialog[open], .ui-more-btn[aria-expanded="true"]')) return;
+  if (e.defaultPrevented || !uiWide() || uiPopOpen() || document.querySelector('dialog[open], .ui-more-btn[aria-expanded="true"]')) return;
   const pane = t.closest && t.closest('.hm-detail');
   const row = pane && pane.closest('.hm-split')?.querySelector('[role="listbox"] [role="option"][aria-selected="true"]');
   if (row) { e.preventDefault(); /** @type {HTMLElement} */ (row.closest('[role="listbox"]')).focus(); }
 });
+
+/* Bring something into view and put the keyboard on it (or on `on` inside it). */
+function uiGoTo(el, block = 'center', on = el) { el?.scrollIntoView({ block }); on?.focus({ preventScroll: true }); }
+function uiGoToFold(d) { if (d) { d.open = true; uiGoTo(d, 'start', d.querySelector('summary')); } }
+/* A button disabled while it worked dropped the focus to the page: put it back. */
+function uiRefocus(el) { if (document.activeElement === document.body && el && !el.disabled) el.focus({ preventScroll: true }); }
 
 /* The control in use went away with a redraw: the keyboard goes on from the list, not from the top of the page (a sheet keeps its own focus). */
 function uiFocusList(sel) {
@@ -1530,7 +1536,7 @@ function uiTimelineDraw(root, lanes, pts, opts = {}) {
     const color = { ok: p.ok, warn: p.warn, bad: p.bad, crit: p.crit };
     const lines = [...(showNow ? [{ t: now, label: 'Bây giờ' }] : []), ...(opts.marks || [])].filter(m => m.t >= min && m.t <= max);
     return {
-      grid: { left: 8, right: 16, top: 28, bottom: 58, containLabel: true },
+      grid: { left: 8, right: 36, top: 28, bottom: 58, containLabel: true },
       // dense hours stay readable: wheel / pinch zoom on the chart + a slider under the axis
       dataZoom: [{ type: 'inside', filterMode: 'none', ...zoom }, { type: 'slider', filterMode: 'none', ...zoom, height: 16, bottom: 6, showDetail: false, borderColor: p.divider, textStyle: { color: p.muted } }],
       tooltip: { trigger: 'item' },
@@ -1617,9 +1623,12 @@ function uiSortUpgrade(root) {
 function uiSortValue(/** @type {HTMLElement} */ td) {
   if (!td) return null;
   if (td.dataset.v !== undefined) return td.dataset.v === '' ? null : isNaN(Number(td.dataset.v)) ? td.dataset.v : Number(td.dataset.v);
-  const t = td.textContent.trim(), d = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(t);
+  const t = td.textContent.trim(), d = /^(\d{2})\/(\d{2})(?:\/(\d{4}))?(?:\s+(\d{2}):(\d{2}))?(?![\d/])/.exec(t);
   if (!t || t === '—') return null;
-  if (d) return Number(d[3] + d[2] + d[1]);
+  if (d) {      // "25/12 08:00" has no year: the one that is not more than half a year ahead
+    const at = (y) => +new Date(y, +d[2] - 1, +d[1], +(d[4] || 0), +(d[5] || 0)), y = new Date().getFullYear();
+    return d[3] ? at(+d[3]) : at(y) - Date.now() > 183 * 864e5 ? at(y - 1) : at(y);
+  }
   const n = /^[+\-−]?[\d.]+(,\d+)?(?=$|[\s\u00a0%])/.exec(t);
   return n ? Number(n[0].replace(/\./g, '').replace(',', '.').replace('−', '-')) : t;
 }

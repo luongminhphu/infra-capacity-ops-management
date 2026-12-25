@@ -93,6 +93,13 @@ function xcTodoHtml(f) {
 /* Findings page: one list, worst level first (the server sorts level → rule → code), beside the detail pane; a row opens the finding in the pane (phones: a sheet). */
 /* The findings shown: "chỉ mục cần xử lý" hides the info level — list, export and its button use this one filter. */
 const xcShownFindings = (fnd) => (xcState.issues ? fnd.items.filter(f => f.level !== 'info') : fnd.items);
+/* One cell: the worst finding in words, the rest as a count that opens them all. */
+function xcDevFinding(r) {
+  const x = r.findings[0], label = (xcState.rules.find(y => y.rule === x.rule) || {}).label || '';
+  return `<span class="xc-find">${xcLevel(x.level)} ${esc(label)} ${xcCodeLink(x.code)}</span>${r.findings.length > 1
+    ? ` <a class="inline-link" href="${esc(xcHref({ q: r.serial }))}" aria-label="${esc(`Xem cả ${r.findings.length} phát hiện của ${r.serial}`)}">+${fmtInt(r.findings.length - 1)} phát hiện</a>` : ''}`;
+}
+
 const XC_STATE = { open: 'Đang mở', ignored: 'Đã bỏ qua', resolved: 'Đã hết' };
 const XC_BULK_MAX = 50;      // one decide call per finding, in turn
 function xcListHtml(list) {
@@ -104,13 +111,13 @@ function xcListHtml(list) {
   const rows = list.map(f => {
     const { t } = xcTitle(f);
     return `<li class="hm-row${pick ? ' has-pick' : ''}" role="option" id="xc-${esc(f.code)}" data-xc-open="${esc(f.code)}" aria-selected="${f.code === xcState.cur}">
-      <span class="hm-lv lv-${f.level === 'info' ? 'na' : esc(f.level)}" aria-hidden="true"></span>${pick ? `<input type="checkbox" class="hm-pick" data-xc-pick="${esc(f.code)}"${xcState.sel.has(f.code) ? ' checked' : ''} aria-label="${esc(`Chọn ${f.code}`)}">` : ''}<span class="hm-t">${esc(t)}</span>
+      <span class="hm-lv lv-${f.level === 'info' ? 'na' : esc(f.level)}" aria-hidden="true"></span>${pick ? `<input type="checkbox" class="hm-pick" tabindex="-1" data-xc-pick="${esc(f.code)}"${xcState.sel.has(f.code) ? ' checked' : ''} aria-label="${esc(`Chọn ${f.code}`)}">` : ''}<span class="hm-t">${esc(t)}</span>
       <span class="hm-r"><b>${esc(uiLevelText(f.level))}</b></span><span class="hm-m">${esc(f.ruleLabel)} <span class="mono">${esc(f.rule)}</span></span></li>`;
   }).join('');
   return `<section class="hm-split hm-sheet cp-split" data-sel-param="code" aria-label="Phát hiện đối soát"><div class="hm-list">
       ${pick ? `<div class="hm-bulk"><label><input type="checkbox" id="xcPickAll"> Chọn ${list.length > XC_BULK_MAX ? `${XC_BULK_MAX} dòng đầu` : 'tất cả đang hiện'}</label></div><div class="dc-bulk" id="xcBulk" role="status"></div>` : ''}
       <ul class="hm-rows" id="xcList" role="listbox" tabindex="0" aria-label="Phát hiện đối soát">${rows}</ul>
-      <p class="hm-hint"><span>${fmtInt(list.length)} phát hiện</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>
+      <p class="hm-hint"><span>${fmtInt(list.length)} phát hiện</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển${pick ? ' · <kbd>Space</kbd> chọn' : ''}</span></p></div>
     <div class="hm-detail" id="xcDetail" aria-live="polite">${uiEmpty('Chọn một phát hiện ở danh sách bên trái.')}</div></section>`;
 }
 
@@ -190,7 +197,7 @@ function xcBindActions(root, onDone) {
       try {
         await send(code, action, null);
         if (action === 'resolve') done(code, 'Đã đánh dấu xử lý'); else uiToast(`Đã mở lại ${code}.`);
-      } catch (err) { uiAlert(err.message); }
+      } catch (err) { uiFail(`Chưa cập nhật được phát hiện ${code}`, err); }
     };
   });
 }
@@ -234,7 +241,7 @@ function xcIpByObject(rows) {
 
 function xcIpRowsHtml(rows, opts = {}) {
   if (!rows.length) return uiEmpty(opts.empty || 'Chưa có IP nào.');
-  return `<div class="table-scroll"><table class="data-table table-stack table-stack-inline"><thead><tr><th>IP</th><th>Vai trò</th><th>Đối tượng</th><th>Nguồn</th>
+  return `<div class="table-scroll"><table class="data-table table-stack table-stack-inline" data-ui-sort><thead><tr><th>IP</th><th>Vai trò</th><th>Đối tượng</th><th>Nguồn</th>
       <th>Từ</th><th>Đến</th></tr></thead><tbody>${rows.map(b => `<tr><td class="mono">${esc(b.ip)}</td><td data-label="Vai trò">${esc((b.roles || [b.roleLabel]).join(', '))}</td>
       <td class="wrap" data-label="Đối tượng"><span>${b.ci ? xcCiLink(b.ci) : `${esc(b.label || '—')}${b.of ? ` <span class="muted-sub">${xcCiLink(b.of)}</span>` : ''}`}</span></td>
       <td data-label="Nguồn">${(b.sources || [[b.sourceLabel, b.sourceKey]]).map(([l, k]) => `<span class="xc-src">${esc(l)} <span class="muted-sub">${esc(k)}</span></span>`).join('')}</td><td data-label="Từ">${esc(uiDateTime(b.firstSeen))}</td>
@@ -264,7 +271,7 @@ function xcDeviceHtml(x) {
 }
 
 /* ---------- Kiểm kê → Đối soát (#/assets/xcheck) ---------- */
-const xcState = { tab: 'devices', q: '', level: '', rule: '', missing: '', state: 'open', issues: false, rules: [], cur: null, sel: new Set() };
+const xcState = { tab: 'devices', q: '', level: '', rule: '', missing: '', state: 'open', issues: false, rules: [], cur: null, sel: new Set(), seq: 0, t: 0 };
 const XC_CELL = { yes: ['ok', '●', 'Có'], no: ['na', '—', 'Không có'], diff: ['warn', '≠', 'Có nhưng lệch model'] };
 
 const XC_URL = ['tab', 'q', 'level', 'rule', 'missing', 'state', 'issues'];
@@ -289,13 +296,15 @@ async function renderXcheckView(only) {
     if (q.has('code')) { xcState.cur = q.get('code'); xcState.deep = true; }
   }
   if (!only || !xcState.dev) mount.innerHTML = uiLoading();
+  const seq = ++xcState.seq;
   try {
     const [dev, fnd] = await Promise.all([
       only === 'findings' && xcState.dev ? xcState.dev : api.correlation.devices({ query: xcQuery() }),
       only === 'devices' && xcState.fnd ? xcState.fnd : api.correlation.findings({ query: xcQuery({ state: xcState.state }) })]);
+    if (seq !== xcState.seq) return;      // a newer read (another keystroke) is on its way
     xcState.dev = dev; xcState.fnd = fnd;
     xcDraw(mount, dev, fnd);
-  } catch (err) { mount.innerHTML = uiError(err.message); }
+  } catch (err) { if (seq === xcState.seq) mount.innerHTML = uiError(err.message); }
 }
 
 /* Verdict from the unfiltered KPI (the list below follows the filters): level by worst open finding, the rule with the most. */
@@ -307,7 +316,7 @@ function xcVerdict(k, ownerScope) {
   const infoPt = info ? [`${fmtInt(info)} mục thông tin.`] : [], ownPt = ownerScope ? ['Số trong khối này là toàn tổ chức, không theo bộ lọc Owner.'] : [];
   if (lv === 'ok') return uiVerdict('ok', meta, 'Các nguồn khớp nhau, không có phát hiện đối soát nào ở mức theo dõi trở lên.', [...infoPt, ...ownPt], 'Kết luận đối soát');
   const w = k.worst, more = k.findingsCrit + k.findingsBad + k.findingsWarn - 1;
-  return uiVerdict(lv, meta, `${w.title.split(' — ')[0]} (${w.ruleLabel}).${more > 0 ? ` Còn ${fmtInt(more)} phát hiện khác cần xử lý.` : ''}`, [...(w.rule === 'P01' ? ['Mức của P01 xét từng VM: hệ thống mức 1–2 là VƯỢT NGƯỠNG. Tổng hợp tài sản xét độ phủ toàn tổ chức.'] : []), ...ownPt], 'Kết luận đối soát',
+  return uiVerdict(lv, meta, `${w.title.split(' — ')[0].replace(/ \([^()]*\)$/, '')}.${more > 0 ? ` Còn ${fmtInt(more)} phát hiện khác cần xử lý.` : ''}`, [...(w.rule === 'P01' ? ['Mức xét riêng từng VM thiếu agent: VM của hệ thống mức 1–2 là VƯỢT NGƯỠNG.'] : []), ...ownPt], 'Kết luận đối soát',
     `${ownerScope ? '' : `<a class="link-btn" href="${esc(xcHref({ code: w.code }))}">Mở phát hiện ${esc(w.code)}</a> · `}quy tắc ${xcRuleLink(w.rule)}`);
 }
 
@@ -334,30 +343,33 @@ function xcDraw(mount, dev, fnd) {
   const rows = items.map(r => `<tr><td>${uiEntityLink('server', r.serial, '', true)}<span class="muted-sub">${esc([r.name !== r.serial ? r.name : '', r.model].filter(Boolean).join(' · '))}</span></td>
       ${dev.families.map(f => { const [tone, glyph, text] = XC_CELL[r.cells[f]]; return `<td class="xc-cell" data-label="${esc(dev.familyLabels[f])}"><span class="xc-mark ${tone}" aria-label="${esc(text)}">${glyph}</span></td>`; }).join('')}
       <td data-label="Bảo hành Dell">${r.dellEnd ? esc(uiDateTime(r.dellEnd, 'date')) : '—'}</td>
-      <td class="wrap" data-label="Phát hiện"><span>${r.findings.slice(0, 4).map(x => `<span class="xc-find">${xcLevel(x.level)} ${esc((xcState.rules.find(y => x.code.startsWith(`${y.rule}-`)) || {}).label || '')} ${xcCodeLink(x.code)}</span>`).join('<br>') || '—'}</span></td></tr>`).join('');
-  const tabs = [['devices', `Thiết bị (${fmtInt(dev.total)})`], ['findings', `Phát hiện (${fmtInt(fnd.total)})`]];
+      <td class="wrap" data-v="${r.findings.length}" data-label="Phát hiện"><span>${r.findings.length ? xcDevFinding(r) : '—'}</span></td></tr>`).join('');
+  const filtered = !!(xcState.q || xcState.level || xcState.rule);
+  const count = (n, all) => (filtered && all != null ? `${fmtInt(n)} / ${fmtInt(all)}` : fmtInt(n));      // a filtered zero shows what it was taken from
+  const tabs = [['devices', `Thiết bị (${count(dev.total, k.devices)})`], ['findings', `Phát hiện (${count(fnd.total, xcState.state === 'open' ? k.findingsOpen : null)})`]];
   const sel = (id, label, options) => uiSelectField(id, label, options, 'hw-filter');
   const report = uiMoreMenu([{ attr: 'data-xc-dl="pdf"', label: 'Xuất PDF' }, { attr: 'data-xc-dl="xlsx"', label: 'Xuất Excel' }], 'Báo cáo đối soát', { text: 'Xuất báo cáo', icon: 'file-text' });
   const filtersOn = [xcState.level, xcState.rule, xcState.tab === 'devices' ? xcState.missing : xcState.state !== 'open', xcState.tab === 'findings' && xcState.issues].filter(Boolean).length;
-  const bar = `<div class="sim-tabbar" role="tablist" aria-label="Đối soát">${tabs.map(([key, t]) => `<button class="sim-tab${key === xcState.tab ? ' active' : ''}" type="button" role="tab"
-        aria-selected="${key === xcState.tab}" data-xc-tab="${key}">${esc(t)}</button>`).join('')}</div>
-    ${uiListBar({ qAttr: 'id="xcQ"', q: xcState.q, placeholder: 'Serial, mã, tên… rồi Enter', 
+  const tabbar = `<div class="sim-tabbar" role="tablist" aria-label="Đối soát">${tabs.map(([key, t]) => `<button class="sim-tab${key === xcState.tab ? ' active' : ''}" type="button" role="tab"
+        aria-selected="${key === xcState.tab}" data-xc-tab="${key}">${esc(t)}</button>`).join('')}</div>`;
+  const bar = `${uiPhone() ? tabbar : ''}
+    ${uiListBar({ qAttr: 'id="xcQ"', q: xcState.q, placeholder: 'Serial, mã, tên…',
       extra: uiPhoneFold(`${xcState.tab === 'findings' ? `<label class="infra-check"><input type="checkbox" data-xc-issues${xcState.issues ? ' checked' : ''}> Chỉ mục cần xử lý</label>` : ''}${sel('xcLevel', 'Mức', `${uiOption('', 'Mọi mức', xcState.level)}${['crit', 'bad', 'warn', 'info'].map(l => uiOption(l, uiLevelText(l), xcState.level)).join('')}`)}
         ${sel('xcRule', 'Quy tắc', `${uiOption('', 'Mọi quy tắc', xcState.rule)}${xcState.rules.map(r => uiOption(r.rule, `${r.rule} · ${r.label}`, xcState.rule)).join('')}`)}
         ${xcState.tab === 'devices' ? sel('xcMissing', 'Thiếu ở nguồn', `${uiOption('', 'Mọi nguồn', xcState.missing)}${dev.families.map(f => uiOption(f, `Thiếu ở ${dev.familyLabels[f]}`, xcState.missing)).join('')}`)
           : sel('xcStateSel', 'Trạng thái', Object.entries(XC_STATE).map(([v, t]) => uiOption(v, t, xcState.state)).join(''))}
         ${xcState.tab === 'findings' ? uiXlsxButton('data-xc-xlsx', shown.length) : ''}${uiPhone() ? report : ''}`, { label: 'Bộ lọc và xuất', active: filtersOn }) })}`;
   const split = xcState.tab === 'devices'
-    ? `<p class="muted-sub">● có · — không có · ≠ có nhưng lệch model. ${fmtInt(dev.items.length)} / ${fmtInt(dev.total)} thiết bị${dev.hasMore ? ' (500 dòng đầu)' : ''}.</p>
-          <div class="table-scroll" role="region" tabindex="0" aria-label="Thiết bị × nguồn"><table class="data-table infra-table table-stack table-stack-inline" id="xcTable">
+    ? `<div class="table-scroll" role="region" tabindex="0" aria-label="Thiết bị × nguồn"><table class="data-table infra-table table-stack table-stack-inline" id="xcTable">
             <caption class="sr-only">Thiết bị theo serial và nguồn đang thấy</caption>
             <thead><tr><th data-key="serial">Serial</th>${dev.families.map(f => `<th class="xc-cell">${esc(dev.familyLabels[f])}</th>`).join('')}<th data-key="dellEnd">Bảo hành Dell</th><th data-key="findings">Phát hiện</th></tr></thead>
-            <tbody>${rows || uiNoMatchRow(dev.families.length + 3, k.devices, 'data-xc-clear', 'thiết bị', 'Chưa có thiết bị nào.')}</tbody></table></div>`
+            <tbody>${rows || uiNoMatchRow(dev.families.length + 3, k.devices, 'data-xc-clear', 'thiết bị', 'Chưa có thiết bị nào.')}</tbody></table></div>
+          <p class="muted-sub">● có · — không có · ≠ có nhưng lệch model. ${fmtInt(dev.items.length)} / ${fmtInt(dev.total)} thiết bị${dev.hasMore ? ' (500 dòng đầu)' : ''}.</p>`
     : xcListHtml(shown);
   // verdict → the list card → KPI (a phone shows the list right under the sentence)
   mount.innerHTML = `${dev.ownerScope ? uiNote(dev.ownerScope) : ''}
-    ${uiListPage({ verdict: xcVerdict(k, dev.ownerScope), title: 'Đối soát dữ liệu', sub: 'Các nguồn có khớp nhau theo serial, IP và sổ tài sản không. Mã đối soát giữ nguyên giữa các vòng đồng bộ.',
-      actions: uiPhone() ? '' : report, bar, split })}
+    ${uiListPage({ verdict: xcVerdict(k, dev.ownerScope), title: `Đối soát dữ liệu ${uiInfo('Các nguồn có khớp nhau theo serial, IP và sổ tài sản không. Mã đối soát giữ nguyên giữa các vòng đồng bộ.', 'Đối soát dữ liệu')}`,
+      actions: uiPhone() ? '' : `${tabbar}${report}`, bar, split })}
     ${uiKpiStrip([
       { label: 'Thiết bị', value: uiNumber(k.devices), sub: `${uiNumber(k.running)} đang chạy` },
       { label: 'Đủ dữ liệu 3 nguồn', value: k.completePct == null ? '—' : `${uiNumber(k.completePct)} %`,
@@ -370,8 +382,17 @@ function xcDraw(mount, dev, fnd) {
   const reload = () => { xcSyncUrl(); renderXcheckView(); };
   mount.querySelectorAll('[data-xc-clear]').forEach(b => { b.onclick = () => { Object.assign(xcState, { q: '', level: '', rule: '', missing: '', issues: false }); reload(); }; });
   const q = $('#xcQ');
-  q.onkeydown = (e) => { if (e.key === 'Enter') { xcState.q = q.value.trim(); reload(); } };
-  q.onchange = () => { xcState.q = q.value.trim(); reload(); };
+  const search = async () => {
+    clearTimeout(xcState.t);
+    if (q.value.trim() === xcState.q) return;
+    xcState.q = q.value.trim(); xcSyncUrl();
+    const pos = q.selectionStart, typing = document.activeElement === q;
+    await renderXcheckView('search');
+    const el = $('#xcQ');
+    if (el && typing) { el.focus(); el.setSelectionRange(pos, pos); }
+  };
+  q.oninput = () => { clearTimeout(xcState.t); xcState.t = setTimeout(search, 300); };
+  q.onkeydown = (e) => { if (e.key === 'Enter') search(); };
   $('#xcLevel').onchange = (e) => { xcState.level = e.target.value; reload(); };
   $('#xcRule').onchange = (e) => { xcState.rule = e.target.value; reload(); };
   const iss = $('[data-xc-issues]'); if (iss) iss.onchange = (e) => { xcState.issues = e.target.checked; xcSyncUrl(); xcDraw(mount, dev, fnd); };
@@ -409,7 +430,10 @@ function xcDraw(mount, dev, fnd) {
       const row = e.target.closest('[data-xc-open]');
       if (row) xcSelect(row.dataset.xcOpen, true);
     };
-    open.onkeydown = (e) => uiListKeys(e, 'xcOpen', xcState.cur, (k) => xcSelect(k, false, true), () => uiFocusDetail('#xcDetail'));
+    open.onkeydown = (e) => {
+      if (e.key === ' ') { e.preventDefault(); $(`[data-xc-pick="${xcState.cur}"]`)?.click(); return; }
+      uiListKeys(e, 'xcOpen', xcState.cur, (k) => xcSelect(k, false, true), () => uiFocusDetail('#xcDetail'));
+    };
     if (!xcState.deep) xcState.cur = uiListPick('#xcList', 'xcOpen', xcState.cur) || null;      // a wide screen opens the first finding when nothing is picked
     keep();
     if (xcState.cur && fnd.items.some(f => f.code === xcState.cur)) xcSelect(xcState.cur, xcState.deep);
@@ -468,7 +492,11 @@ async function ipLookup() {
   try {
     if (v.includes('/')) {
       const r = await api.correlation.cidr({ query: { cidr: v } });
-      out.innerHTML = `<p class="muted-sub">${esc(r.cidr)}: ${fmtInt(r.rows.length)} gán đang mở.</p>${xcIpRowsHtml(r.rows, { empty: 'Không IP nào trong dải này đang được nguồn báo.' })}`;
+      const cis = new Map();      // address → the machines the sources name for it
+      r.rows.forEach(b => { if (b.ci) (cis.get(b.ip) || cis.set(b.ip, new Map()).get(b.ip)).set(b.ci.id, b.ci); });
+      r.rows.forEach(b => { if (!b.ci && cis.get(b.ip)?.size === 1) b.of = [...cis.get(b.ip).values()][0]; });
+      const rows = xcIpByObject(r.rows);      // the same address on two sources is one line
+      out.innerHTML = `<p class="muted-sub">${esc(r.cidr)}: ${fmtInt(new Set(rows.map(b => b.ip)).size)} IP đang được giữ.</p>${xcIpRowsHtml(rows, { empty: 'Không IP nào trong dải này đang được nguồn báo.' })}`;
       return;
     }
     const at = $('#ipAt').value ? new Date($('#ipAt').value).toISOString() : '';

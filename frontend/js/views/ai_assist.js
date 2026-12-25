@@ -115,7 +115,7 @@ async function askFeedback(runId, value) {
     await api.aiData.askFeedback(runId, { body: { value: next } });
     x.feedback = next;
     askRender();
-  } catch (err) { uiAlert(err.message); }
+  } catch (err) { uiFail('Chưa lưu được đánh giá câu trả lời', err, () => askFeedback(runId, value)); }
 }
 
 function askRender() {

@@ -93,6 +93,10 @@ def _pool_evidence(pool: str, snaps: List[Dict[str, Any]], last_at: dt.datetime,
     return ev, facts
 
 
+def component_label(type_: str, comp_id: str) -> str:
+    return comp_id if comp_id.lower().startswith(type_.lower().rstrip("s")) else f"{type_} {comp_id}".strip()      # "Disks" + "Disk 7"
+
+
 def flex_type_matches(group: str, type_: Optional[str]) -> bool:
     """Whether a Flex component type can explain a failure group: whole-word tokens, never fan / power / temperature."""
     tokens = set(re.split(r"[^a-z0-9]+", (type_ or "").lower()))
@@ -121,7 +125,7 @@ def _flex_evidence(group: str, nbu: str, jobs: List[Dict[str, Any]], last: dt.da
             if not flex_type_matches(group, c["type"]) or (since and since > last + slack):
                 continue
             matched = not persistent and since is not None and abs(since - first) <= slack
-            text = f"Node {n['node']}: {c['type']} {c['id']} {c['state']}"
+            text = f"Node {n['node']}: {component_label(c['type'], c['id'])} {c['state']}"
             if not matched:
                 text += f" (từ {to_vn_str(since)}, không chắc liên quan)" if since else " (không rõ thời điểm, không chắc liên quan)"
             comps.append({"kind": "flex", "text": text, "measuredAt": to_iso_utc(since) if matched else when,

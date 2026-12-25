@@ -289,7 +289,7 @@ def list_opex(fy: Optional[int] = None, status: Optional[str] = None, category: 
 
     def first(*where):   # the register's earliest-ending active line: the verdict names it whatever the list shows
         r = db.query(OpexItem).filter(active, *where).order_by(*order).first()
-        return r and {"title": r.title, **service.derived_status(r, today, cfg)}
+        return r and {"code": r.code, "title": r.title, **service.derived_status(r, today, cfg)}
 
     return {"total": total, "page": page, "size": size, "sumNet": int(net), "sumGross": int(gross), "items": items,
             "counts": {"expiring": int(expiring_n), "overdue": int(overdue_n),

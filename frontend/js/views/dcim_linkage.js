@@ -28,7 +28,10 @@ async function dlClick(e) {
   const t = (s) => e.target.closest(s);
   let b;
   if (t('[data-dl-reload]')) { $('#dcimLinkageMount').innerHTML = uiLoading(); await dlLoad(); dlRender(); return; }
-  if ((b = t('[data-dl-filter]'))) { dlState.filter = b.dataset.dlFilter; const sel = $('#dlFilter'); if (sel) sel.value = dlState.filter; dlTable(); return; }
+  if ((b = t('[data-dl-filter]'))) {      // the list is below the fold: go to it
+    dlState.filter = b.dataset.dlFilter; const sel = $('#dlFilter'); if (sel) sel.value = dlState.filter; dlTable();
+    const head = $('#dlHead'); head.scrollIntoView({ block: 'start' }); head.focus({ preventScroll: true }); return;
+  }
   if (t('[data-dl-xlsx]')) return api.dcAssets.linkageXlsx.download({}, 'ICO_Lien_thong_thiet_bi.xlsx');
   if ((b = t('[data-dl-create]'))) {
     const u = dlState.data.unregistered[Number(b.dataset.dlCreate)];
@@ -77,9 +80,9 @@ function dlRender() {
   mount.innerHTML = `${verdict}
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Độ phủ từng liên kết</div>
       <p class="panel-sub">Chỉ đếm dòng mà liên kết áp dụng (vd Dell OME chỉ cho máy chủ Dell). Opex bảo hành chỉ người xem Chi phí thấy và không tính vào “đủ”.</p>
-      <div class="table-scroll"><table class="data-table dl-cover"><thead><tr><th>Liên kết</th><th class="num">Có / áp dụng</th><th>Độ phủ</th><th class="num">Thiếu</th></tr></thead>
+      <div class="table-scroll"><table class="data-table dl-cover" data-ui-sort><thead><tr><th>Liên kết</th><th class="num">Có / áp dụng</th><th>Độ phủ</th><th class="num">Thiếu</th></tr></thead>
         <tbody>${cover}</tbody></table></div></section>
-    <section class="panel"><div class="panel-title" role="heading" aria-level="2">Thiết bị thiếu liên kết</div>
+    <section class="panel"><div class="panel-title" id="dlHead" tabindex="-1" role="heading" aria-level="2">Thiết bị thiếu liên kết <span class="muted-sub sr-inline" id="dlCount" role="status"></span></div>
       <div class="toolbar dl-toolbar"><label class="field"><span>Lọc</span><select id="dlFilter">
         <option value="any">Thiếu bất kỳ</option>${d.coverage.map(c => `<option value="${esc(c.key)}">Thiếu ${esc(c.label)}</option>`).join('')}</select></label>
         ${uiXlsxButton('data-dl-xlsx')}</div>
@@ -99,10 +102,11 @@ function dlTable() {
   const d = dlState.data, f = dlState.filter, cols = d.columns;
   if (!$('#viewDcimLinkage').classList.contains('hidden')) uiSetHashParams({ f: f === 'any' ? '' : f });
   const rows = d.rows.filter(r => f === 'any' || r.links[f] === 'no');
+  $('#dlCount').textContent = `${fmtInt(rows.length)} thiết bị`;
   if (!rows.length) { box.innerHTML = uiEmpty(f === 'any' ? 'Mọi dòng thiết bị đã đủ liên kết.' : 'Không có thiết bị thiếu liên kết này.'); return; }
   const label = Object.fromEntries(d.coverage.map(c => [c.key, c.label]));
   const owner = (o) => o.state === 'unknown' ? 'Chưa đủ dữ liệu' : o.vms ? `${fmtInt(o.vmsWithSystem)}/${fmtInt(o.vms)} VM có hệ thống${o.systems.length ? ` · ${o.systems.join(', ')}${o.systemsTotal > o.systems.length ? '…' : ''}` : ''}` : '';
-  box.innerHTML = `<p class="muted-sub">${Object.values(DL_CELL).map(([g, w]) => `${g} ${esc(w.toLowerCase())}`).join(' · ')}</p><div class="table-scroll"><table class="data-table dl-table table-stack"><thead><tr><th>Thiết bị</th><th>Gợi ý</th>${cols.map(k => `<th class="dl-cell">${esc(label[k] || k)}</th>`).join('')}</tr></thead>
+  box.innerHTML = `<p class="muted-sub">${Object.values(DL_CELL).map(([g, w]) => `${g} ${esc(w.toLowerCase())}`).join(' · ')}</p><div class="table-scroll"><table class="data-table dl-table table-stack" data-ui-sort><thead><tr><th>Thiết bị</th><th>Gợi ý</th>${cols.map(k => `<th class="dl-cell">${esc(label[k] || k)}</th>`).join('')}</tr></thead>
     <tbody>${rows.map(r => { const own = owner(r.owner); return `<tr><td class="wrap"><a class="inline-link" href="#/dcim/devices?id=${Number(r.id)}">${esc(r.name || r.serial || `#${r.id}`)}</a>
         <span class="muted-sub">${esc([r.categoryLabel, r.brand, r.model, r.serial ? `SN ${r.serial}` : '', r.qty > 1 ? `SL ${r.qty}` : '', r.site, r.rack].filter(Boolean).join(' · '))}</span>
         ${own ? `<span class="muted-sub">${esc(own)}</span>` : ''}${r.opexCode ? `<span class="muted-sub">Opex ${esc(r.opexCode)}</span>` : ''}</td>
@@ -119,7 +123,7 @@ function dlUnregistered(d) {
   const tips = d.unregistered.some(tip);
   const body = !d.s01Enabled ? uiNote('Quy tắc đối soát S01 đang tắt — bật ở Cài đặt → Đối soát & mô phỏng để thấy danh sách này.')
     : !d.unregistered.length ? uiEmpty('Mọi thiết bị đang chạy đã có trong danh mục.')
-    : `<div class="table-scroll"><table class="data-table table-stack" data-dl-new><thead><tr><th>Serial</th><th>Tên / model</th>${tips ? '<th>Gợi ý</th>' : ''}${admin ? '<th></th>' : ''}</tr></thead>
+    : `<div class="table-scroll"><table class="data-table table-stack" data-dl-new data-ui-sort><thead><tr><th>Serial</th><th>Tên / model</th>${tips ? '<th>Gợi ý</th>' : ''}${admin ? '<th data-nosort><span class="sr-only">Thao tác</span></th>' : ''}</tr></thead>
       <tbody>${d.unregistered.map((u, i) => `<tr><td class="mono">${admin ? `<label class="dl-pick"><input type="checkbox" data-dl-pick="${i}"> ${esc(u.serial)}</label>` : esc(u.serial)}</td><td data-label="Tên / model">${esc([u.name, u.model].filter(Boolean).join(' · ') || '—')}</td>
         ${tips ? `<td${tip(u) ? ' data-label="Gợi ý"' : ''}>${esc(tip(u))}</td>` : ''}${admin ? `<td class="stack-actions"><button class="btn btn-secondary btn-sm" type="button" data-dl-create="${i}">Tạo thiết bị</button></td>` : ''}</tr>`).join('')}</tbody></table></div>`;
   return `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Đang chạy nhưng chưa có trong danh mục</div>

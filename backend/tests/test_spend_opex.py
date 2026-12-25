@@ -217,6 +217,7 @@ def test_list_filters_and_derived_status(app_, editor):
     c = r["counts"]                                               # whole register, not the filtered page (API-04)
     assert (c["expiring"], c["overdue"]) == (1, 1)
     assert (c["expiringFirst"]["daysLeft"], c["expiringFirst"]["tone"]) == (20, "bad")
+    assert c["expiringFirst"]["code"].startswith("OPX-")      # the verdict sentence links to it
     assert (c["overdueFirst"]["daysLeft"], c["overdueFirst"]["tone"]) == (-5, "crit")
     assert editor.get("/api/spend/opex?q=SN-R750").json()["total"] == 3
     assert editor.get("/api/spend/opex?status=bogus").status_code == 400

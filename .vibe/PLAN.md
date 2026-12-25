@@ -25,9 +25,9 @@ Nguồn: `/mnt/project-files/critique/2026-12-25/P1a…P9b.md` (cột "One point
 # Task
 | ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
 |----|-------|-----------|--------|------------|
-| T-00 | Nền chung D1–D8 (ui.js, app.js, home.js badge, scope, css) — Opus | — | TB | doing |
-| T-01…T-09 | Phần P1…P9 theo hai báo cáo của phần, `sonnet-coder`, file tách nhau | T-00 | TB (P2, P5: số liệu; P7: quyền; P8: tiền) | todo |
-| T-10 | Verify, Gate 2, /simplify, /security-review, PR, merge | T-01…T-09 | TB | todo |
-| T-11 | Chấm lại 18 lượt mù, tổng kết | T-10 | — | todo |
+| T-00 | Nền chung D1–D8 (ui.js, app.js, home.js badge, scope, css) — Opus | — | TB | done |
+| T-01…T-09 | Phần P1…P9 theo hai báo cáo của phần, `sonnet-coder`, file tách nhau | T-00 | TB (P2, P5: số liệu; P7: quyền; P8: tiền) | done |
+| T-10 | Verify, Gate 2, /simplify, /security-review, PR, merge | T-01…T-09 | TB | done |
+| T-11 | Chấm lại 18 lượt mù, tổng kết | T-10 | — | doing |
 # Hoãn
 Xem mục *Mở* của từng tính năng trong `HISTORY.md`.

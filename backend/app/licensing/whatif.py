@@ -13,7 +13,7 @@ from typing import Any, Dict, List, Optional
 
 from .. import capacity
 from .assess import assess
-from .os_classify import classify_vm
+from .os_classify import CATEGORY_LABEL, classify_vm
 
 SCENARIO_TYPES = ["add_host", "remove_host", "add_vms", "move_vms", "resize_host"]
 
@@ -169,7 +169,7 @@ def apply_scenario(hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]], scena
                         "toolsGuestFamily": "windowsGuest" if cat.startswith("windows") else "linuxGuest",
                         "toolsStatus": "guestToolsRunning", "_planned": True, "_plannedCategory": cat})
         touched.append((vck, cluster))
-        desc = f"Thêm {n} VM {cat} ({vcpu:.0f} vCPU / {ram:.0f} GB) vào {cluster}"
+        desc = f"Thêm {n} VM {CATEGORY_LABEL.get(cat, cat)} ({vcpu:.0f} vCPU / {ram:.0f} GB) vào {cluster}"
 
     elif st == "move_vms":
         src = scenario.get("sourceCluster") or cluster
@@ -192,7 +192,7 @@ def apply_scenario(hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]], scena
             v["host"] = dst_hosts[i % len(dst_hosts)].get("host") if dst_hosts else None
             v["_moved"] = True
         touched.extend([(src_vck, src), (dst_vck, dst)])
-        desc = f"Chuyển {len(cand)} VM {cat} từ {src} sang {dst}"
+        desc = f"Chuyển {len(cand)} VM {CATEGORY_LABEL.get(cat, cat)} từ {src} sang {dst}"
     else:
         raise ValueError(f"Loại kịch bản không hỗ trợ: {st}")
 

@@ -11,10 +11,12 @@ function renderLicWhatif() {
   const f = w.form;
   // default target = first cluster other than the source (the select's first option when unset)
   if (w.type === 'move_vms' && !f.target) f.target = clusters.find(c => c.key !== (f.cluster || clusters[0]?.key))?.key;
+  const spec = licClusterSpec(st.inv.hosts, f.cluster || clusters[0]?.key);
+  const ph = (k) => (spec[k] ? `hiện ${szNum(spec[k])}` : '');
   let fields = '';
-  if (w.type === 'add_host') fields = `<div class="field"><label>Cluster</label>${clOpt('lwCluster', f.cluster)}</div><div class="field"><label>Số host thêm</label><input id="lwCount" type="number" required min="1" max="100" step="1" value="${f.count ?? 1}"></div><div class="field"><label>Core / host</label><input id="lwCores" placeholder="như hiện có" type="number" min="1" max="1024" step="1" value="${f.cores ?? ''}"></div><div class="field"><label>Socket / host</label><input id="lwSockets" type="number" min="1" max="8" step="1" value="${f.sockets ?? ''}"></div><div class="field"><label>RAM GB / host</label><input id="lwRam" type="number" min="1" max="65536" step="1" value="${f.ramGB ?? ''}"></div>`;
+  if (w.type === 'add_host') fields = `<div class="field"><label>Cluster</label>${clOpt('lwCluster', f.cluster)}</div><div class="field"><label>Số host thêm</label><input id="lwCount" type="number" required min="1" max="100" step="1" value="${f.count ?? 1}"></div><div class="field"><label>Core / host</label><input id="lwCores" placeholder="${ph('cores')}" type="number" min="1" max="1024" step="1" value="${f.cores ?? ''}"></div><div class="field"><label>Socket / host</label><input id="lwSockets" placeholder="${ph('sockets')}" type="number" min="1" max="8" step="1" value="${f.sockets ?? ''}"></div><div class="field"><label>RAM GB / host</label><input id="lwRam" placeholder="${ph('ramGB')}" type="number" min="1" max="65536" step="1" value="${f.ramGB ?? ''}"></div>`;
   else if (w.type === 'remove_host') fields = `<div class="field"><label>Cluster</label>${clOpt('lwCluster', f.cluster)}</div><div class="field"><label>Số host giảm</label><input id="lwCount" type="number" required min="1" step="1" value="${f.count ?? 1}"></div>`;
-  else if (w.type === 'resize_host') fields = `<div class="field"><label>Cluster</label>${clOpt('lwCluster', f.cluster)}</div><div class="field"><label>Core / host mới</label><input id="lwCores" type="number" min="1" max="1024" step="1" value="${f.cores ?? ''}"></div><div class="field"><label>Socket / host mới</label><input id="lwSockets" type="number" min="1" max="8" step="1" value="${f.sockets ?? ''}"></div><div class="field"><label>RAM GB / host mới</label><input id="lwRam" type="number" min="1" max="65536" step="1" value="${f.ramGB ?? ''}"></div>`;
+  else if (w.type === 'resize_host') fields = `<div class="field"><label>Cluster</label>${clOpt('lwCluster', f.cluster)}</div><div class="field"><label>Core / host mới</label><input id="lwCores" placeholder="${ph('cores')}" type="number" min="1" max="1024" step="1" value="${f.cores ?? ''}"></div><div class="field"><label>Socket / host mới</label><input id="lwSockets" placeholder="${ph('sockets')}" type="number" min="1" max="8" step="1" value="${f.sockets ?? ''}"></div><div class="field"><label>RAM GB / host mới</label><input id="lwRam" placeholder="${ph('ramGB')}" type="number" min="1" max="65536" step="1" value="${f.ramGB ?? ''}"></div>`;
   else if (w.type === 'add_vms') fields = `<div class="field"><label>Cluster</label>${clOpt('lwCluster', f.cluster)}</div><div class="field"><label>Số VM</label><input id="lwCount" type="number" required min="1" max="10000" step="1" value="${f.count ?? 5}"></div><div class="field"><label>Loại OS</label><select id="lwCat">${Object.entries(LIC_CATEGORY_LABEL).map(([k, l]) => `<option value="${k}"${(f.category || 'windows_server') === k ? ' selected' : ''}>${l}</option>`).join('')}</select></div><div class="field"><label>vCPU / VM</label><input id="lwVcpu" type="number" required min="1" max="1024" step="1" value="${f.vcpu ?? 4}"></div><div class="field"><label>RAM GB / VM</label><input id="lwRam" type="number" required min="1" max="65536" step="1" value="${f.ramGB ?? 16}"></div>`;
   else if (w.type === 'move_vms') fields = `<div class="field"><label>Từ cluster</label>${clOpt('lwCluster', f.cluster)}</div><div class="field"><label>Sang cluster</label>${clOpt('lwTarget', f.target)}</div><div class="field"><label>Loại OS cần chuyển</label><select id="lwCat">${Object.entries(LIC_CATEGORY_LABEL).map(([k, l]) => `<option value="${k}"${(f.category || 'windows_server') === k ? ' selected' : ''}>${l}</option>`).join('')}</select></div><div class="field"><label>Số VM</label><input id="lwCount" placeholder="tất cả" type="number" min="1" step="1" value="${f.count ?? ''}"></div>`;
 
@@ -37,6 +39,12 @@ function renderLicWhatif() {
   ${w.result ? renderLicWhatifResult(w.result) : ''}`;
 }
 
+/* Largest host of a cluster: what the empty "per host" boxes keep. */
+function licClusterSpec(hosts, key) {
+  const list = hosts.filter(h => `${h.vcenterKey || ''}||${h.cluster}` === key);
+  return Object.fromEntries(['cores', 'sockets', 'ramGB'].map(k => [k, Math.round(Math.max(0, ...list.map(h => h[k] || 0))) || null]));
+}
+
 /* A shortfall row of a product with nothing declared (D6). */
 const licWhatifUndeclared = (r, key) => {
   const side = { vmwareShortfall: (x) => x.vmware, wsStandardShortfall: (x) => x.windowsServer.standard, wsDatacenterShortfall: (x) => x.windowsServer.datacenter }[key];
@@ -52,31 +60,37 @@ function renderLicWhatifResult(r) {
     const fmt = money ? (v) => licMoney(v) : (v) => szNum(v);
     const dl = x.delta;
     const cls = dl > 0 ? 'lic-bad' : dl < 0 ? 'lic-good' : '';
-    return `<tr><td>${label}</td><td class="num">${fmt(x.before)}</td><td class="num">${fmt(x.after)}</td><td class="num ${cls}"><b>${dl > 0 ? '+' : ''}${fmt(dl)}</b> ${money ? '' : unit}</td></tr>`;
+    return `<tr><td>${label}</td><td class="num" data-label="Trước">${fmt(x.before)}</td><td class="num" data-label="Sau">${fmt(x.after)}</td><td class="num ${cls}" data-label="Chênh lệch"><b>${dl > 0 ? '+' : ''}${fmt(dl)}</b> ${money ? '' : unit}</td></tr>`;
   };
   const capRows = r.capacityAfter.map((a, i) => {
     const b = r.capacityBefore[i];
     const pct = (v) => isFinite(v) ? `${Math.round(v)}\u00a0%` : '—';
     const ha = (c) => !c.haEligible ? uiTag('1 host') : c.haSurvives ? uiPill('ok', 'AN TOÀN', 'N+1 đạt') : uiPill('crit', 'VƯỢT NGƯỠNG', 'N+1 không đạt');
-    return `<tr><td>${uiEntityLink('cluster', a.cluster, a.vcenterKey)}</td><td class="num">${b.hosts} → ${a.hosts}</td><td class="num">${b.vms} → ${a.vms}</td><td class="num">${pct(b.cpuPct)} → <b>${pct(a.cpuPct)}</b></td><td class="num">${pct(b.ramPct)} → <b>${pct(a.ramPct)}</b></td><td class="wrap">${ha(b)} → ${ha(a)}</td></tr>`;
+    return `<tr><td>${uiEntityLink('cluster', a.cluster, a.vcenterKey)}</td><td class="num" data-label="Host">${b.hosts} → ${a.hosts}</td><td class="num" data-label="VM">${b.vms} → ${a.vms}</td><td class="num" data-label="CPU % ngưỡng"><span>${pct(b.cpuPct)} → <b>${pct(a.cpuPct)}</b></span></td><td class="num" data-label="RAM % ngưỡng"><span>${pct(b.ramPct)} → <b>${pct(a.ramPct)}</b></span></td><td class="wrap" data-label="HA N+1"><span>${ha(b)} → ${ha(a)}</span></td></tr>`;
   }).join('');
-  // demand only (what is short is in the table, and unknown while no entitlement is declared): a neutral tag, never a level
-  const licDelta = (x, name) => (x && x.delta ? `${x.delta > 0 ? '+' : ''}${szNum(x.delta)} core ${name}` : '');
-  const licText = [licDelta(d.vmwareCores, 'VMware'), [licDelta(d.wsStandardCores, 'Windows Standard'), licDelta(d.wsDatacenterCores, 'Windows Datacenter')].filter(Boolean).join(' hoặc ')].filter(Boolean).join(', ');
   const reasons = r.capacityVerdicts.flatMap(v => v.reasons.map(x => `${v.cluster}: ${x}`));
+  // the licence answer leads, capacity is the second clause; the level is the capacity one (the only level this page rates)
+  const moves = [['VMware', d.vmwareCores], ['Windows Standard', d.wsStandardCores], ['Windows Datacenter', d.wsDatacenterCores]].filter(([, x]) => x && x.delta);
+  const up = moves.filter(([, x]) => x.delta > 0), down = moves.filter(([, x]) => x.delta < 0);
+  const clause = (list, verb) => `${verb} ${list.map(([n, x]) => `${szNum(Math.abs(x.delta))} core ${n}`).join(', ')}`;
+  const licAnswer = !moves.length ? 'Nhu cầu license không đổi' : up.length && down.length ? `${clause(up, 'Tăng')}, ${clause(down, 'giảm')}`
+    : up.length ? `Không tiết kiệm license: ${clause(up, 'tăng')}` : `Tiết kiệm license: ${clause(down, 'giảm')}`;
+  const capAnswer = r.capacityVerdict === 'ok' ? 'capacity an toàn' : r.capacityVerdict === 'warn' ? 'capacity ở mức theo dõi' : 'vi phạm capacity, không đề xuất';
+  const vcs = [...new Set(r.capacityAfter.map(a => a.vcenterKey).filter(Boolean))].join(', ');
   return `<section class="sim-card sim-result">
-    <div class="lic-opt-head"><b>${esc(r.description)}</b> <span>${uiPill(...verdict)} ${uiTag(licText ? `Nhu cầu license: ${licText}` : 'Nhu cầu license không đổi')}</span></div>
-    <div class="insight-box">${r.insights.map(x => `<div>• ${esc(x)}</div>`).join('')}${reasons.length ? `<div class="lic-reasons">${reasons.map(x => `<div>⚠ ${esc(x)}</div>`).join('')}</div>` : ''}</div>
+    ${uiVerdict(verdict[0], 'Mức của capacity', `${licAnswer}; ${capAnswer}.`, [], 'Kết luận mô phỏng license')}
+    <div class="lic-opt-head"><b>${esc(r.description)}${vcs ? ` · ${esc(vcs)}` : ''}</b></div>
+    <div class="insight-box">${r.insights.map(x => `<div>• ${esc(x.replace(/(?<![.,\d])\d{4,}(?![.,\d])/g, (n) => szNum(Number(n))))}</div>`).join('')}${reasons.length ? `<div class="lic-reasons">${reasons.map(x => `<div>⚠ ${esc(x)}</div>`).join('')}</div>` : ''}</div>
     <div class="lic-2col lic-wi-stack">
-      <div><h3 class="lic-h4">License trước → sau</h3><div class="table-scroll" role="region" tabindex="0" aria-label="License trước và sau"><table class="data-table lic-table"><thead><tr><th>Chỉ số</th><th class="num">Trước</th><th class="num">Sau</th><th class="num">Δ</th></tr></thead><tbody>
+      <div><h3 class="lic-h4">License trước → sau</h3><div class="table-scroll" role="region" tabindex="0" aria-label="License trước và sau"><table class="data-table table-stack table-stack-inline lic-table"><thead><tr><th>Chỉ số</th><th class="num">Trước</th><th class="num">Sau</th><th class="num">Chênh lệch</th></tr></thead><tbody>
         ${dRow('Host', d.hosts, 'host')}${dRow('Core vật lý', d.physicalCores)}${dRow('VM Windows Server', d.windowsServerVms, 'VM')}
         ${dRow('VMware core nhu cầu', d.vmwareCores)}${dRow('VMware core thiếu', d.vmwareShortfall, 'core', false, 'vmwareShortfall')}
         ${dRow('Core Windows Standard', d.wsStandardCores)}${dRow('Core Windows Standard (tối đa)', d.wsStandardCoresMax)}${dRow('Windows Standard thiếu', d.wsStandardShortfall, 'core', false, 'wsStandardShortfall')}
         ${dRow('Core Windows Datacenter', d.wsDatacenterCores)}${dRow('Windows Datacenter thiếu', d.wsDatacenterShortfall, 'core', false, 'wsDatacenterShortfall')}
         ${dRow('Chi phí VMware (toàn bộ nhu cầu)', d.vmwareCost, '', true)}${dRow('Chi phí Windows Standard', d.wsStandardCost, '', true)}${dRow('Chi phí Windows Datacenter', d.wsDatacenterCost, '', true)}
       </tbody></table></div></div>
-      <div><h3 class="lic-h4">Capacity cluster bị ảnh hưởng</h3><div class="table-scroll"><table class="data-table lic-table"><thead><tr><th>Cluster</th><th class="num">Host</th><th class="num">VM</th><th class="num">CPU % ngưỡng</th><th class="num">RAM % ngưỡng</th><th>HA N+1</th></tr></thead><tbody>${capRows}</tbody></table></div>
-      <p class="muted-sub">% ngưỡng = overcommit sau kịch bản / overcommit tối đa theo chính sách. Trên 80\u00a0% đến 100\u00a0%: THEO DÕI; trên 100\u00a0%: VƯỢT NGƯỠNG, không đề xuất.</p></div>
+      <div><h3 class="lic-h4">Capacity cluster bị ảnh hưởng</h3><div class="table-scroll"><table class="data-table table-stack table-stack-inline lic-table"><thead><tr><th>Cluster</th><th class="num">Host</th><th class="num">VM</th><th class="num">CPU % ngưỡng</th><th class="num">RAM % ngưỡng</th><th>HA N+1</th></tr></thead><tbody>${capRows}</tbody></table></div>
+      <p class="muted-sub">% ngưỡng = overcommit sau kịch bản / overcommit tối đa theo chính sách. Mô phỏng license chấm 3 mức: đến 80\u00a0% AN TOÀN; trên 80 đến 100\u00a0% THEO DÕI; trên 100\u00a0% VƯỢT NGƯỠNG, không đề xuất.</p></div>
     </div>
   </section>`;
 }

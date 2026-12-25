@@ -81,11 +81,11 @@ function cfgRender(mount) {
       <td class="stack-actions">${admin ? `<button class="btn btn-ghost btn-sm" type="button" data-cfg-unexc="${esc(f.exception.id)}">Bỏ ngoại lệ</button>` : ''}</td></tr>`).join('');
   const ruleRows = d.rules.map(r => `<tr><td class="wrap">${esc(r.label)}<span class="muted-sub">${esc(r.scopeLabel)}</span>${cfgFixHtml(r.rule)}</td>
       <td data-label="Bật">${admin ? `<label class="finding-filter-item"><input type="checkbox" data-cfg-rule="${esc(r.rule)}" data-k="enabled"${r.enabled ? ' checked' : ''}><span>Bật</span></label>` : (r.enabled ? 'Bật' : 'Tắt')}</td>
-      <td data-label="Mức">${admin ? `<select data-cfg-rule="${esc(r.rule)}" data-k="level" aria-label="Mức của ${esc(r.label)}">${['warn', 'bad', 'crit'].map(l => `<option value="${l}"${l === r.level ? ' selected' : ''}>${esc(UI_LEVELS[l][1])}</option>`).join('')}</select>` : uiLevelPill(r.level)}</td>
+      <td data-label="Mức">${admin ? `<select data-commit data-cfg-rule="${esc(r.rule)}" data-k="level" aria-label="Mức của ${esc(r.label)}">${['warn', 'bad', 'crit'].map(l => `<option value="${l}"${l === r.level ? ' selected' : ''}>${esc(UI_LEVELS[l][1])}</option>`).join('')}</select>` : uiLevelPill(r.level)}</td>
       <td data-label="Tham số">${r.paramLabel ? (admin ? `<input data-cfg-rule="${esc(r.rule)}" data-k="param" value="${esc(r.param ?? '')}" inputmode="numeric" aria-label="${esc(r.paramLabel)}">` : esc(r.param)) : '—'}</td>
       <td class="num" data-label="Đã kiểm">${uiNumber(r.checked)}</td><td class="num" data-label="Lệch">${uiNumber(r.findings)}</td><td class="num" data-label="Ngoại lệ">${uiNumber(r.excepted)}</td></tr>`).join('');
-  mount.innerHTML = `${cfgVerdict(d)}<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Lệch cấu hình${uiInfo('So cấu hình đọc từ vCenter (chỉ đọc) với baseline: SSH / ESXi Shell, lockdown, NTP, syslog, HA / DRS, build trong cluster, VMware Tools, phiên bản phần cứng VM, ISO đang gắn, storage policy. Mục không đọc được không tính là lệch.', 'Lệch cấu hình')}</div>
-      ${d.spbmNote ? `<p class="panel-sub">${esc(d.spbmNote)}</p>` : ''}</div></div>
+  mount.innerHTML = `${cfgVerdict(d)}<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Lệch cấu hình${uiInfo('So cấu hình đọc từ vCenter (chỉ đọc) với baseline: SSH / ESXi Shell, lockdown, NTP, syslog, HA / DRS, build trong cluster, VMware Tools, phiên bản phần cứng VM, ISO đang gắn, storage policy. Mục không đọc được không tính là lệch. Đánh dấu nhiều dòng cùng một quy tắc để chấp nhận một lần.', 'Lệch cấu hình')}</div>
+      </div></div>
       <div class="ui-listbar"><label class="field"><span>Tìm</span><input type="search" data-cfg-filter="q" value="${esc(cfgState.q)}" maxlength="120" placeholder="host, VM, IP, cluster, mã"></label>
       ${uiPhoneFold(`<label class="field"><span>Quy tắc</span><select data-cfg-filter="rule">${uiOption('', 'Mọi quy tắc', cfgState.rule)}${d.rules.map(r => uiOption(r.rule, r.label, cfgState.rule)).join('')}</select></label>
       ${uiMoreMenu([{ attr: 'data-cfg-dl="pdf"', label: 'Báo cáo baseline (PDF)' }, { attr: 'data-cfg-dl="xlsx"', label: 'Báo cáo baseline (Excel)' },
@@ -94,11 +94,12 @@ function cfgRender(mount) {
       ${rows.length ? '<label class="infra-check sel-all-ph"><input type="checkbox" data-cfg-all> Chọn mọi dòng đang hiện</label>' : ''}` : ''}
       <div class="table-scroll"><table class="data-table table-stack table-stack-prose cfg-table" id="cfgTable"><thead><tr>${admin ? '<th class="cfg-pick"><input type="checkbox" data-cfg-all aria-label="Chọn mọi dòng đang hiện"></th>' : ''}<th data-key="level">Mức · mã</th><th data-key="rule">Quy tắc (yêu cầu) · hiện tại</th><th data-key="object">Đối tượng</th>${admin ? '<th><span class="sr-only">Hành động</span></th>' : ''}</tr></thead>
         <tbody>${findRows || uiNoMatchRow(admin ? 5 : 3, d.findings.length, 'data-cfg-clear', 'lệch cấu hình', 'Không có lệch cấu hình.')}</tbody></table></div>
-      ${rows.length > 500 ? `<p class="muted-sub">Hiện 500 / ${uiNumber(rows.length)} dòng — lọc thêm hoặc xuất Excel.</p>` : ''}
+      ${rows.length > 500 ? `<p class="muted-sub">Hiện 500 / ${uiNumber(rows.length)} dòng. Lọc thêm hoặc xuất Excel.</p>` : ''}
+      ${d.spbmNote ? `<p class="muted-sub">${esc(d.spbmNote)}</p>` : ''}
       ${uiKpiStrip([{ label: 'Theo dõi', value: uiNumber(s.byLevel.warn) },
         { label: 'Ngoại lệ còn hạn', value: uiNumber(s.excepted), tip: 'Lệch đã được admin chấp nhận có thời hạn: không tính vào số lệch và mức trạng thái cho tới khi ngoại lệ hết hạn.' }])}</section>
     ${excRows ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Lệch đã chấp nhận</div>
-      <div class="table-scroll"><table class="data-table table-stack"><thead><tr><th>Mã</th><th>Quy tắc</th><th>Đối tượng</th><th>Lý do</th><th><span class="sr-only">Hành động</span></th></tr></thead><tbody>${excRows}</tbody></table></div></section>` : ''}
+      <div class="table-scroll"><table class="data-table table-stack" data-ui-sort><thead><tr><th>Mã</th><th>Quy tắc</th><th>Đối tượng</th><th>Lý do</th><th data-nosort><span class="sr-only">Hành động</span></th></tr></thead><tbody>${excRows}</tbody></table></div></section>` : ''}
     ${admin ? `<details class="panel"><summary class="panel-title">Quy tắc (quản trị)</summary>
       <p class="panel-sub">Đổi bật / tắt, mức hoặc tham số thì lưu ngay; Inbox cập nhật ở lần làm mới tiếp theo.</p>
       <div class="table-scroll"><table class="data-table table-stack"><thead><tr><th>Quy tắc</th><th>Bật</th><th>Mức</th><th>Tham số</th><th class="num">Đã kiểm</th><th class="num">Lệch</th><th class="num">Ngoại lệ</th></tr></thead>
@@ -106,6 +107,7 @@ function cfgRender(mount) {
   if (cfgState.rulesOpen) mount.querySelector('details.panel')?.setAttribute('open', '');
   mount.querySelector('details.panel')?.addEventListener('toggle', (e) => { cfgState.rulesOpen = e.target.open; });
   cfgBulkBar(mount);
+  uiSetHashParams({ q: cfgState.q, rule: cfgState.rule });      // "Lưu bộ lọc" reads the URL, also after coming back through the menu
   bindSortableHeaders('cfgTable', 'cfg', () => cfgRender(mount));
   highlightSortHeaders('cfgTable', 'cfg');
   uiPhoneRows(mount.querySelector('.cfg-table'), 10);
@@ -119,8 +121,9 @@ function cfgBulkBar(mount) {
   if (!bar) return;
   const list = cfgPicked(), one = new Set(list.map(f => f.rule)).size === 1;
   bar.classList.toggle('active', !!list.length);
-  bar.innerHTML = !list.length ? '<span class="muted-sub">Đánh dấu nhiều dòng cùng một quy tắc để chấp nhận một lần.</span>'
-    : `<span><b>${fmtInt(list.length)}</b> lệch đã chọn</span>${one ? `<button class="btn btn-primary btn-sm" type="button" data-cfg-exc-sel>Chấp nhận ${fmtInt(list.length)} mục có hạn</button>`
+  bar.hidden = !list.length;
+  bar.innerHTML = !list.length ? ''
+    :`<span><b>${fmtInt(list.length)}</b> lệch đã chọn</span>${one ? `<button class="btn btn-primary btn-sm" type="button" data-cfg-exc-sel>Chấp nhận ${fmtInt(list.length)} mục có hạn</button>`
       : '<span class="muted-sub">Đang chọn nhiều quy tắc: chỉ chấp nhận một lần các mục cùng quy tắc.</span>'}
       <button class="btn btn-ghost btn-sm" type="button" data-cfg-desel>Bỏ chọn</button>`;
 }
@@ -238,7 +241,7 @@ function cfgBind(mount) {
     const f = e.target.closest('[data-cfg-filter="rule"]');
     if (f) { cfgState.rule = f.value; uiSetHashParams({ rule: cfgState.rule }); cfgRender(mount); return; }
     const r = e.target.closest('[data-cfg-rule]');
-    if (r) { try { await cfgSaveRule(r.dataset.cfgRule); } catch (err) { uiSetStatus(mount.querySelector('[data-cfg-rulemsg]'), err.message, 'error'); } return; }
+    if (r) { try { await cfgSaveRule(r.dataset.cfgRule); } catch (err) { cfgRender(mount); uiSetStatus(mount.querySelector('[data-cfg-rulemsg]'), err.message, 'error'); } return; }
     const one = e.target.closest('[data-cfg-sel]');
     if (one) { if (one.checked) cfgState.sel.add(one.dataset.cfgSel); else cfgState.sel.delete(one.dataset.cfgSel); cfgBulkBar(mount); return; }
     const all = e.target.closest('[data-cfg-all]');
@@ -264,7 +267,7 @@ function cfgBind(mount) {
         cfgRender(mount);
         uiToast('Đã bỏ ngoại lệ, lệch hiện lại trong danh sách.');
       }
-    } catch (err) { uiAlert(err.message); }
+    } catch (err) { uiFail(u ? 'Chưa bỏ được ngoại lệ' : 'Chưa mở được hộp chấp nhận lệch', err); }
   });
 }
 

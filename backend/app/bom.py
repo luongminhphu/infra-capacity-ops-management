@@ -166,7 +166,7 @@ def parse(data: bytes) -> Dict[str, Any]:
     try:
         sheets = read_rows(data)
     except Exception as exc:  # noqa: BLE001 — malformed file
-        raise BomError(f"Không đọc được file Excel ({type(exc).__name__}).") from None
+        raise BomError(f"Không đọc được file Excel ({type(exc).__name__}): file có thể bị hỏng, mở bằng Excel rồi lưu lại thành .xlsx mới.") from None
     return parse_sheets(sheets)
 
 

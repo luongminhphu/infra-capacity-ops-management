@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from . import calc
 from .models import ITEMS, UnitPrice
 
-ITEM_LABELS = {"vcpu": "vCPU", "ram_gb": "GB RAM", "disk_gb": "GB disk", "backup_gb": "GB backup (front-end)", "win_vm": "VM Windows (license)"}
+ITEM_LABELS = {"vcpu": "vCPU", "ram_gb": "GB RAM", "disk_gb": "GB disk", "backup_gb": "GB backup (dung lượng gốc)", "win_vm": "VM Windows (license)"}
 WEIGHTS = {"vcpu": 0.5, "ram_gb": 0.35, "disk_gb": 0.15}       # share of the infrastructure cost per resource (suggestion only)
 INFRA_GROUPS = ("hw_warranty", "license", "dc_maintenance")     # Opex category groups counted as infrastructure
 DEPRECIATION_MONTHS = 60

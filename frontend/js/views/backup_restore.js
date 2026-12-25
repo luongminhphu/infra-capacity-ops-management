@@ -1,5 +1,5 @@
 /* =========================================================
-   Backup → Client & RPO → “Điểm khôi phục & giả định”: one client's restore points from the NetBackup catalog
+   Backup → Client & RPO → “Điểm khôi phục & thử policy”: one client's restore points from the NetBackup catalog
    (6-week calendar, long-term points, the images a restore of each day needs) and a what-if: the client's current
    policy against a policy typed here, both on the baseline of its real backups (newest Full size, daily change of
    its Incrementals). Data: dr/clients/{key}, dr/simulate (dr/simulate — pure, nothing stored).
@@ -134,7 +134,10 @@ function bkRpSchedRow(s, i) {
 
 function bkRpSchedText(s) {
   const when = s.monthDay ? `ngày ${s.monthDay} hằng tháng` : s.nth ? `${BK_DAYS[s.weekday]} tuần ${s.nth} hằng tháng` : bkDaysTxt(s.days);
-  return `${s.name}: ${s.type === 'FULL' ? 'Full' : s.cumulative ? 'Cumulative' : 'Incr'} ${when} ${s.start}, giữ ${s.retentionDays} ngày`;
+  // these days are calendar days; the schedule compliance tab counts nights, so say which night an early start belongs to
+  const early = !s.monthDay && !s.nth && Number(String(s.start).slice(0, 2)) < bkCutoff() && (s.days || []).length < 7;
+  const night = early ? ` (đêm ${bkDaysTxt(s.days.map(d => (d + 6) % 7))})` : '';
+  return `${s.name}: ${s.type === 'FULL' ? 'Full' : s.cumulative ? 'Cumulative' : 'Incr'} ${when} ${s.start}${night}, giữ ${s.retentionDays} ngày`;
 }
 
 function bkRpForm() {
@@ -186,12 +189,12 @@ function bkRpRender() {
   const d = bkRp.data;
   const tab = (k, l) => `<button type="button" class="btn btn-sm ${k === 'real' ? 'btn-primary' : 'btn-secondary'}" data-rp-act="tab" data-tab="${k}" aria-pressed="${k === 'real'}">${l}</button>`;
   bkRp.dlg.body.innerHTML = `${d.points.length ? bkRpFacts(d) : `<p class="bk-rp-base"><b>${esc(d.vm ? d.vm.name : bkRp.client ? bkRp.client.client : '')}</b> ${d.vm ? `<span class="mono">IP ${esc(d.vm.ip || '—')}</span>` : ''}</p>`}
-    <div class="bk-rp-tabs" role="group" aria-label="Phần của hộp thoại">${tab('real', 'Điểm khôi phục')}${tab('sim', 'Giả định policy mới')}</div>
+    <div class="bk-rp-tabs" role="group" aria-label="Phần của hộp thoại">${tab('real', 'Điểm khôi phục')}${tab('sim', 'Thử policy mới')}</div>
     <section class="bk-rp-sec" data-rp-pane="real"><h3>Điểm khôi phục hiện có</h3>
       ${d.points.length ? `<div class="bk-rp-two"><div>${bkRpCalendar(d.calendar, 'real')}</div><div>${bkRpChainBox('real')}${bkRpLongTerm(d.longTerm || [])}</div></div>`
         : uiEmpty(bkRpWhyEmpty(bkRp.client))}
       ${d.capturedAt && d.points.length ? `<p class="muted-sub">Catalog cập nhật lúc ${uiDateTime(d.capturedAt)}.</p>` : ''}</section>
-    <section class="bk-rp-sec" data-rp-pane="sim" hidden><h3>Giả định policy mới</h3>
+    <section class="bk-rp-sec" data-rp-pane="sim" hidden><h3>Thử policy mới</h3>
       <p class="muted-sub">Cả hai policy chạy trên cùng số liệu gốc lấy từ backup thật của client. Sửa dung lượng, tỷ lệ thay đổi hoặc schedule bên dưới rồi bấm So sánh (nút bật khi có thay đổi).</p>
       <div id="bkRpForm">${bkRpForm()}</div>
       <div class="hm-d-actions"><button type="button" class="btn btn-secondary btn-sm" data-rp-act="add"><i data-lucide="plus"></i>Thêm schedule</button>

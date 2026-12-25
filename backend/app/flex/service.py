@@ -337,7 +337,7 @@ def _source(db: Session, cfg: Any, now: dt.datetime, full: bool = True) -> Dict[
         bad = [s for s in i.get("states") or [] if (s.get("status") or "").upper() != "ONLINE"]
         if bad:
             issues.append(_issue(key, "", {"kind": "instance", "ref": i.get("id") or i.get("name") or "", "level": "warn",
-                                           "title": f"Instance {i.get('name')} không ONLINE", "since": None,
+                                           "title": f"Instance {i.get('name')} không chạy", "since": None,
                                            "summary": "; ".join(f"{s.get('node')}: {s.get('status')} {s.get('message') or ''}".strip() for s in bad)}))
     issues.sort(key=lambda i: (LEVEL_RANK[i["level"]], i["title"]))
     state = source_status.state_of(st.last_ok_at if st else None, st.last_error_at if st and st.last_error else None, now, source_status.stale_after())

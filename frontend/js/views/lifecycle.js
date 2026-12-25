@@ -120,7 +120,7 @@ function lcRender(mount) {
   const d = lcState.data, s = d.summary, admin = uiIsAdmin(), f = { life: d.lifecycle.filter(lcMatch), vmsa: d.vmsa.filter(lcMatch), certs: d.certs.filter(lcMatch) }, tl = lcTimeline(f);
   const bad = (k) => s[k].crit + s[k].bad;
   const sorted = (rows, table, value) => applySort(rows, table, (g, k) => value(g[0], k, g));
-  const lifeGroups = sorted(lcGroup(f.life, r => [r.level, r.productLabel, r.version, r.build, r.eogs, r.daysLeft].join('|')), 'lcLife',
+  const lifeGroups = sorted(lcGroup(lcState.ok || lcState.q ? f.life : f.life.filter(r => r.level !== 'ok'), r =>[r.level, r.productLabel, r.version, r.build, r.eogs, r.daysLeft].join('|')), 'lcLife',
     (r, k, g) => ({ level: -(UI_LEVEL_RANK[r.level] ?? 9), object: g.length, version: `${r.version || ''} ${r.build || ''}`, eogs: r.eogs || '', days: r.daysLeft ?? Infinity })[k]);
   const life = lifeGroups.slice(0, 500).map(g => [g[0], g]).map(([r, g]) => `<tr><td>${LC_LV(r.level)}</td><td>${lcObjs(g)}</td>
       <td data-label="Phiên bản">${esc(r.version || '—')}<span class="muted-sub">build ${esc(r.build || '—')}</span></td>
@@ -130,8 +130,12 @@ function lcRender(mount) {
     (r, k, g) => ({ level: -(UI_LEVEL_RANK[r.level] ?? 9), cvss: r.cvss, object: g.length, due: r.patchDue || '' })[k]);
   const vmsa = vmsaGroups.slice(0, 500).map(g => [g[0], g]).map(([r, g]) => `<tr><td>${LC_LV(r.level)}</td><td><b>${esc(r.vmsa)}</b><span class="muted-sub">CVSS ${uiNumber(r.cvss, 1)} · ${esc(r.title || '')}</span></td>
       <td>${lcObjs(g)}</td><td class="num" data-label="Build → đã vá">${esc(r.build)} → ${esc(r.fixedBuild)}</td>
-      <td data-label="Hạn vá">${r.patchDue ? uiDate(r.patchDue) : '—'}${r.overdue ? `<span class="muted-sub">quá ${uiNumber(lcOverdueDays(r))} ngày</span>` : ''}${r.exposedDays === null ? '' : `<span class="muted-sub">phơi nhiễm ${uiNumber(r.exposedDays)} ngày</span>`}</td></tr>`);
-  const certs = applySort(f.certs, 'lcCerts', (c, k) => ({ level: -(UI_LEVEL_RANK[c.level] ?? 9), name: c.name.toLowerCase(), host: c.host, days: c.daysLeft ?? Infinity, issuer: c.issuer || '' })[k]).map(c => `<tr><td>${LC_LV(c.level)}</td><td><b>${esc(c.name)}</b><span class="muted-sub">${esc(c.kindLabel)}</span></td>
+      <td data-label="Hạn vá">${r.patchDue ? uiDate(r.patchDue) : '—'}${r.overdue ? `<span class="muted-sub">quá ${uiNumber(lcOverdueDays(r))} ngày</span>` : ''}${r.exposedDays === null ? '' : `<span class="muted-sub">công bố ${uiNumber(r.exposedDays)} ngày trước</span>`}</td></tr>`);
+  // Healthy rows stay folded until asked for (a search shows everything it matches).
+  const fold = (rows) => (lcState.ok || lcState.q ? rows : rows.filter(r => r.level !== 'ok'));
+  const okBtn = (rows, what) => { const n = rows.filter(r => r.level === 'ok').length; return !lcState.q && n
+    ? `<button class="btn btn-ghost btn-sm" type="button" data-lc-ok aria-pressed="${!!lcState.ok}">${lcState.ok ? `Ẩn ${what} an toàn` : `Hiện thêm ${fmtInt(n)} ${what} an toàn`}</button>` : ''; };
+  const certs = applySort(fold(f.certs), 'lcCerts', (c, k) => ({ level: -(UI_LEVEL_RANK[c.level] ?? 9), name: c.name.toLowerCase(), host: c.host, days: c.daysLeft ?? Infinity, issuer: c.issuer || '' })[k]).map(c => `<tr><td>${LC_LV(c.level)}</td><td><b>${esc(c.name)}</b><span class="muted-sub">${esc(c.kindLabel)}</span></td>
       <td class="mono" data-label="Máy chủ">${esc(c.host)}:${esc(c.port)}</td>
       <td data-label="Hết hạn">${c.error ? `<span class="muted-sub">${esc(c.error)}</span>` : `${uiDate(c.notAfter)}<span class="muted-sub">còn ${uiNumber(c.daysLeft)} ngày</span>`}</td>
       <td data-label="Bên cấp">${esc(c.issuer || '—')}${c.selfSigned ? ' ' + uiTag('tự ký') : ''}</td></tr>`);
@@ -143,33 +147,32 @@ function lcRender(mount) {
   const tools = (kind, label) => admin ? `<div class="panel-toolbar">
       <button class="btn btn-ghost btn-sm" type="button" data-lc-tpl="${kind}"><i data-lucide="download"></i>File mẫu</button>
       <label class="btn btn-secondary btn-sm"><i data-lucide="upload"></i>Nhập ${label} (.xlsx)<input type="file" accept=".xlsx" data-lc-import="${kind}" hidden></label></div>` : '';
-  mount.innerHTML = `${lcVerdict(d)}<section class="panel" id="lcVmsa" tabindex="-1"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">VMSA chưa vá${uiInfo('Hạn vá theo CVSS: ≥ 9 trong 14 ngày, ≥ 7 trong 30 ngày, còn lại 90 ngày kể từ ngày công bố. Số ngày phơi nhiễm tính từ ngày công bố VMSA (ICO không biết ngày host bắt đầu thiếu bản vá).', 'VMSA chưa vá')}</div></div>
-      <div class="panel-toolbar">${admin ? '<button class="btn btn-ghost btn-sm" type="button" data-lc-scan><i data-lucide="refresh-cw"></i>Đọc lại chứng chỉ</button>' : ''}
+  mount.innerHTML = `${lcVerdict(d)}<section class="panel" id="lcVmsa" tabindex="-1"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">VMSA chưa vá${uiInfo('Hạn vá theo CVSS: ≥ 9 trong 14 ngày, ≥ 7 trong 30 ngày, còn lại 90 ngày kể từ ngày công bố. Số ngày đã công bố tính từ ngày công bố VMSA (ICO không biết ngày host bắt đầu thiếu bản vá).', 'VMSA chưa vá')}</div></div>
+      <div class="panel-toolbar"><input type="search" data-lc-q value="${esc(lcState.q)}" maxlength="120" placeholder="host, vCenter, VMSA, build" aria-label="Tìm">
+        ${admin ? '<button class="btn btn-ghost btn-sm" type="button" data-lc-scan><i data-lucide="refresh-cw"></i>Đọc lại chứng chỉ</button>' : ''}
         ${uiMoreMenu([{ attr: 'data-lc-dl="pdf"', label: 'Vòng đời & bản vá (PDF)' }, { attr: 'data-lc-dl="xlsx"', label: 'Vòng đời & bản vá (Excel)' },
           ...Object.entries(LC_EXPORTS).map(([k, x]) => ({ attr: `data-lc-list="${k}"`, label: `${x.title} đang lọc (Excel)` }))], 'Xuất báo cáo', { text: 'Xuất báo cáo', icon: 'download' })}</div></div>
-      <div class="form-grid-aligned"><label class="field"><span>Tìm</span><input type="search" data-lc-q value="${esc(lcState.q)}" maxlength="120" placeholder="host, vCenter, VMSA, build"></label></div>
       ${lcTable(['Mức|level', 'VMSA · CVSS|cvss', 'Đối tượng|object', '#Build hiện tại → đã vá', 'Hạn vá|due'], vmsa, d.vmsaTable.length ? 'Không có VMSA chưa vá.' : 'Chưa nhập bảng VMSA.', 'lcVmsaTable', d.vmsa.length)}</section>
-    <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Vòng đời &amp; bản vá</div>
-      <p class="panel-sub">Phiên bản ESXi / vCenter so với bảng hết hỗ trợ (EoGS), bản tin VMSA chưa vá theo build, chứng chỉ TLS (đọc bằng TLS handshake, mỗi ngày một lần). Hai bảng EoGS / VMSA do admin nhập, ICO không tải gì từ Internet.</p></div></div>
+    <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Vòng đời &amp; bản vá${uiInfo('Phiên bản ESXi / vCenter so với bảng hết hỗ trợ (EoGS), bản tin VMSA chưa vá theo build, chứng chỉ TLS (đọc bằng TLS handshake, mỗi ngày một lần). Hai bảng EoGS / VMSA do admin nhập, ICO không tải gì từ Internet.', 'Vòng đời & bản vá')}</div></div></div>
       ${uiKpiStrip([{ label: 'Hết / sắp hết hỗ trợ', tip: 'ESXi / vCenter có ngày hết hỗ trợ chung (EoGS) trong 180 ngày tới hoặc đã qua; trong 1 năm là THEO DÕI. Ngày EoGS lấy từ bảng admin nhập theo dòng phiên bản.', value: uiNumber(bad('lifecycle')), sub: `${uiNumber(s.lifecycle.warn)} hết trong 1 năm · ${uiNumber(s.noLine)} chưa có trong bảng`, status: uiLevelStatus(s.lifecycle) },
         { label: 'VMSA chưa vá', tip: 'Số bản tin bảo mật VMware (VMSA) mà build hiện tại của host / vCenter còn thấp hơn build đã vá. Lượt = cặp đối tượng × VMSA.', value: uiNumber(s.vmsaDistinct), sub: `${uiNumber(s.vmsaHosts)} đối tượng · ${uiNumber(d.vmsa.length)} lượt`, status: uiLevelStatus(s.vmsa) },
         { label: 'Lượt vá quá hạn', tip: 'VMSA chưa vá mà số ngày kể từ ngày công bố đã vượt hạn theo CVSS: ≥ 9 trong 14 ngày, ≥ 7 trong 30 ngày, còn lại 90 ngày.', value: uiNumber(s.vmsaOverdue), sub: s.worstOverdueDays === null ? '' : `quá hạn lâu nhất ${uiNumber(s.worstOverdueDays)} ngày` },
         { label: 'Chứng chỉ ≤ 60 ngày', value: uiNumber(bad('certs')), sub: `${uiNumber(s.certs.warn)} cái hết hạn trong 90 ngày · ${uiNumber(s.certs.na)} chưa đọc được${s.certsCheckedAt ? ` · đọc ${uiDateTime(s.certsCheckedAt, 'short')}` : ''}`, status: uiLevelStatus(s.certs) }])}</section>
-    <section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Vòng đời ESXi / vCenter</div></div>
+    <section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Vòng đời ESXi / vCenter</div>${okBtn(f.life, 'phiên bản')}</div>
       ${lcTable(['Mức|level', 'Đối tượng|object', 'Phiên bản|version', 'Hết hỗ trợ (EoGS)|eogs', '#Còn (ngày)|days'], life, 'Không có host / vCenter khớp.', 'lcLifeTable', d.lifecycle.length)}</section>
-    <section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Chứng chỉ TLS</div></div>
+    <section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Chứng chỉ TLS</div>${okBtn(f.certs, 'chứng chỉ')}</div>
       ${lcTable(['Mức|level', 'Nguồn|name', 'Máy chủ|host', 'Hết hạn|days', 'Bên cấp|issuer'], certs, 'Chưa có chứng chỉ nào được đọc.', 'lcCertTable', d.certs.length)}</section>
     ${tl.html}
     <details class="panel lc-admin"${(lcState.admin ?? (!d.eogsTable.length && !d.vmsaTable.length)) ? ' open' : ''}><summary class="panel-title">Bảng hết hỗ trợ (EoGS) và VMSA${admin ? ' (quản trị)' : ''}</summary><div class="sr-two">
       <section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Hết hỗ trợ (EoGS)</div>${tools('eogs', 'EoGS')}</div>
-        ${lcTable(['Dòng phiên bản', 'Hết hỗ trợ (EoGS)', 'Hết hướng dẫn (EoTG)', 'Ghi chú', ''], eogsRows, 'Chưa có dòng nào.')}
+        ${lcTable(['Dòng phiên bản', 'Hết hỗ trợ (EoGS)', 'Hết hướng dẫn (EoTG)', 'Ghi chú', ''], eogsRows, 'Chưa có dòng nào.', '', 0, ' data-ui-sort')}
         ${admin ? `<form id="lcEogsForm" data-guard novalidate><div class="form-grid-aligned"><label class="field"><span>Sản phẩm</span><select id="lcProd" data-field="product"><option value="esxi">ESXi</option><option value="vcenter">vCenter</option></select></label>
           <label class="field"><span>Phiên bản</span><input id="lcVer" data-field="version" maxlength="16" placeholder="8.0" required pattern="\\d+(\\.\\d+)*" title="Dạng 8.0 hoặc 8.0.2"></label>
           <label class="field"><span>Hết hỗ trợ (EoGS)</span><input id="lcEogs" data-field="eogs" data-date required></label>
           <label class="field"><span>Hết hướng dẫn (EoTG)</span><input id="lcEotg" data-field="eotg" data-date></label></div>
           <button class="btn btn-primary btn-sm" type="submit">Lưu dòng EoGS</button><p class="src-result" data-lc-msg role="status"></p></form>` : ''}</section>
       <section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Bảng VMSA</div>${tools('vmsa', 'VMSA')}</div>
-        ${lcTable(['VMSA', '#CVSS', 'Dòng phiên bản', '#Build đã vá', ''], vmsaRows, 'Chưa có dòng nào.')}</section>
+        ${lcTable(['VMSA', '#CVSS', 'Dòng phiên bản', '#Build đã vá', ''], vmsaRows, 'Chưa có dòng nào.', '', 0, ' data-ui-sort')}</section>
     </div></details>`;
   mount.querySelector('.lc-tl').addEventListener('toggle', (e) => { lcState.tl = e.target.open; });
   mount.querySelector('.lc-admin').addEventListener('toggle', (e) => { lcState.admin = e.target.open; });
@@ -192,7 +195,7 @@ const LC_EXPORTS = {
       eogs: r.eogs ? uiDate(r.eogs) : 'chưa có trong bảng EoGS', left: lcDays(r) }) },
   vmsa: { title: 'VMSA chưa vá', file: 'ICO_VMSA_chua_va', rows: (d) => d.vmsa,
     cols: [['level', 'Mức'], ['vmsa', 'VMSA'], ['vmsaTitle', 'Tiêu đề'], ['cvss', 'CVSS', 'num1'], ['name', 'Đối tượng'], ['product', 'Loại'], ['vcenter', 'vCenter'], ['cluster', 'Cluster'],
-      ['build', 'Build hiện tại'], ['fixed', 'Build đã vá'], ['exposed', 'Phơi nhiễm (ngày)', 'int'], ['due', 'Hạn vá'], ['over', 'Quá hạn (ngày)', 'int']],
+      ['build', 'Build hiện tại'], ['fixed', 'Build đã vá'], ['exposed', 'Đã công bố (ngày)', 'int'], ['due', 'Hạn vá'], ['over', 'Quá hạn (ngày)', 'int']],
     row: (r) => ({ level: lcLvText(r.level), vmsa: r.vmsa, vmsaTitle: r.title || '', cvss: r.cvss, name: r.name, product: r.productLabel, vcenter: r.vcenterKey, cluster: r.cluster || '',
       build: r.build, fixed: r.fixedBuild, exposed: r.exposedDays === null ? '' : r.exposedDays, due: r.patchDue ? uiDate(r.patchDue) : '', over: r.overdue ? lcOverdueDays(r) : '' }) },
   certs: { title: 'Chứng chỉ TLS', file: 'ICO_Chung_chi_TLS', rows: (d) => d.certs,
@@ -238,10 +241,12 @@ function lcBind(mount) {
       if (!await uiConfirm(`Thay toàn bộ bảng ${kind === 'eogs' ? 'EoGS' : 'VMSA'} bằng nội dung file ${f.files[0].name}?`, { danger: false, okLabel: 'Thay bảng' })) return;
       redraw(await api.lifecycle.importTable(kind, { body: fd }));
       uiToast(`Đã thay bảng ${kind === 'eogs' ? 'EoGS' : 'VMSA'} bằng ${f.files[0]?.name || 'file đã chọn'}.`);
-    } catch (err) { uiAlert(err.message); } finally { f.value = ''; }
+    } catch (err) { uiFail('Chưa thay được bảng', err); } finally { f.value = ''; }
   });
   mount.addEventListener('click', async (e) => {
     if (e.target.closest('[data-lc-clear]')) { lcState.q = ''; lcRender(mount); return null; }
+    const okb = e.target.closest('[data-lc-ok]');
+    if (okb) { const i = [...mount.querySelectorAll('[data-lc-ok]')].indexOf(okb); lcState.ok = !lcState.ok; lcRender(mount); mount.querySelectorAll('[data-lc-ok]')[i]?.focus(); return null; }
     if (e.target.closest('[data-lc-go]')) { const to = mount.querySelector('#lcVmsa'); to.scrollIntoView(); to.focus({ preventScroll: true }); return null; }
     const lst = e.target.closest('[data-lc-list]');
     if (lst) { lcExport(lst); return null; }
@@ -251,8 +256,8 @@ function lcBind(mount) {
       if (dl) return ({ pdf: api.lifecycle.reportPdf, xlsx: api.lifecycle.reportXlsx })[dl.dataset.lcDl].download(undefined, `ICO_Vong_doi_bao_mat.${dl.dataset.lcDl}`);
       if (tpl) return api.lifecycle.template.download(tpl.dataset.lcTpl, undefined, `ICO_mau_${tpl.dataset.lcTpl}.xlsx`);
       if (e.target.closest('[data-lc-scan]')) {
-        e.target.closest('[data-lc-scan]').disabled = true;
-        return redraw(await api.lifecycle.scanNow());
+        await lcScan(mount, redraw);
+        return null;
       }
       const del = e.target.closest('[data-lc-del]');
       if (del && await uiConfirm('Xoá dòng này khỏi bảng?', { okLabel: 'Xoá dòng' })) {
@@ -261,7 +266,23 @@ function lcBind(mount) {
         uiToast('Đã xoá dòng khỏi bảng.');
         return null;
       }
-    } catch (err) { uiAlert(err.message); }
+    } catch (err) { uiFail(dl || tpl ? 'Chưa tải được file' : 'Chưa xoá được dòng', err); }
     return null;
   });
+}
+
+/* Reading the certificates takes a while: the button says so, the result is announced, the focus stays on the button. */
+async function lcScan(mount, redraw) {
+  const btn = mount.querySelector('[data-lc-scan]');
+  btn.disabled = true;
+  btn.lastChild.textContent = 'Đang đọc chứng chỉ…';
+  try {
+    redraw(await api.lifecycle.scanNow());
+    const c = lcState.data.certs, bad = c.filter(x => x.error).length;
+    uiToast(`Đã đọc ${fmtInt(c.length - bad)} chứng chỉ${bad ? `, ${fmtInt(bad)} chưa đọc được` : ''}.`);
+    mount.querySelector('[data-lc-scan]')?.focus();
+  } catch (err) {
+    btn.disabled = false; btn.lastChild.textContent = 'Đọc lại chứng chỉ';
+    uiFail('Chưa đọc được chứng chỉ', err, () => lcScan(mount, redraw));
+  }
 }

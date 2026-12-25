@@ -7,9 +7,10 @@ const BKA_STATE = { ok: 'Đọc bình thường', error: 'Lần đọc gần nh�
 const BKA_PROP = { State: 'Trạng thái', Status: 'Chi tiết', Slot: 'Khe', Present: 'Có mặt' };      // what Flex calls a field
 const BKA_WORD = { Power: 'Nguồn', Network: 'Mạng', Temperature: 'Nhiệt độ' };   // display only; other Flex words stay as sent
 const bkaWord = (s) => BKA_WORD[s] || s;
-/* Hardware states stay as Flex sent them, with the meaning after: "Failed (Lỗi)". */
-const BKA_STATE_VI = { Failed: 'Lỗi', 'Not Present': 'Không có mặt', Degraded: 'Suy giảm' };
-const bkaGloss = (t) => String(t ?? '').replace(/\b(Failed|Not Present|Degraded)\b(?! \()/g, (w) => `${w} (${BKA_STATE_VI[w]})`);
+/* Hardware states in Vietnamese; the raw word Flex sent stays in the component dialog. */
+const BKA_STATE_VI = { Failed: 'hỏng', 'Not Present': 'không có mặt', Degraded: 'suy giảm' };
+const bkaGloss = (t) => String(t ?? '').replace(/\b(Failed|Not Present|Degraded)\b/g, (w) => BKA_STATE_VI[w]);
+const BKA_RUN = { ONLINE: 'Đang chạy', OFFLINE: 'Đã dừng' };
 const BKA_ISO = /^\d{4}-\d\d-\d\dT/;
 
 function bkaState() {
@@ -86,7 +87,7 @@ function bkaDrawTrend(c) {
   });
 }
 
-const bkaTable = (head, rows, empty, cls = '') => `<div class="table-scroll table-scroll-flat"><table class="data-table table-stack ${cls}"><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead>
+const bkaTable = (head, rows, empty, cls = '') => `<div class="table-scroll table-scroll-flat"><table class="data-table table-stack ${cls}" data-ui-sort><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead>
   <tbody>${bkCells(rows.join(''), head) || uiEmptyRow(head.length, empty)}</tbody></table></div>`;
 
 function bkaCapacity(s) {
@@ -103,7 +104,7 @@ function bkaCapacity(s) {
 
 function bkaInstances(s) {
   const rows = s.instances.map(i => `<tr><td>${esc(i.name || '—')}<span class="muted-sub bk-wrap mono">${esc(i.hostname || '')}</span></td><td>${esc(i.type || i.application || '—')}</td><td>${esc(i.version || '—')}</td>
-    <td>${(i.states || []).map(x => `<div>${uiPill((x.status || '').toUpperCase() === 'ONLINE' ? 'ok' : 'warn', (x.status || '—'))} <span class="muted-sub">${esc(x.node || '')}</span></div>`).join('') || '—'}</td>
+    <td>${(i.states || []).map(x => `<div>${uiPill((x.status || '').toUpperCase() === 'ONLINE' ? 'ok' : 'warn', BKA_RUN[(x.status || '').toUpperCase()] || x.status || '—')} <span class="muted-sub">${esc(x.node || '')}</span></div>`).join('') || '—'}</td>
     <td>${i.immutable ? uiTag('Immutable') : '—'}</td><td class="mono">${(i.ips || []).map(esc).join(', ') || '—'}</td></tr>`);
   return bkaTable(['Instance', 'Loại', 'Phiên bản', 'Trạng thái theo node', 'Immutable', 'IP'], rows, 'Chưa đọc được instance.');
 }
@@ -133,10 +134,9 @@ function bkaIssues(s, g) {
 
 /* The verdict names the faults themselves, worst first ("Power Supply 2 hỏng; Disk 7 suy giảm"); the count and the
    other insights (capacity, stale data, token…) are its points. */
-const BKA_FAULT = { Failed: 'hỏng', Degraded: 'suy giảm', 'Not Present': 'không có mặt' };
 function bkaFault(i, s) {
   const [part, state] = i.title.split(': ');
-  const text = BKA_FAULT[state] ? `${part} ${BKA_FAULT[state]}` : bkaGloss(i.title);
+  const text = BKA_STATE_VI[state] ? `${part} ${BKA_STATE_VI[state]}` : bkaGloss(i.title);
   return i.node && s.nodes.length > 1 ? `${i.node}: ${text}` : text;
 }
 function bkaVerdict(s) {
@@ -189,7 +189,7 @@ function bkaBody(d, g) {
     ${bkaAnalysis(s)}
     ${bkaFold(`Sơ đồ phần cứng (${uiNumber(s.nodes.length)} node)`, `<p class="muted-sub">Mỗi ô là một linh kiện Flex báo về; vị trí ô không phải vị trí khe vật lý. Bấm một ô để xem chi tiết.</p>${s.nodes.map(n => bkaNode(n, g)).join('') || uiNote('Chưa đọc được node nào.', 'warn')}`)}
     ${bkaFold(`Dung lượng${s.capacity ? ` (đã cấp phát ${uiNumber(s.capacity.allocatedPct, 1, 1)}\u00a0%)` : ''}`, `<p class="muted-sub">Cấp phát so với dung lượng vật lý; có thể vượt 100 %.</p>${bkaCapacity(s)}`)}
-    ${bkaFold(`Instance (${uiNumber(s.instances.length)}${bad ? `, ${uiNumber(bad)} không ONLINE` : ''})`, bkaInstances(s))}`;
+    ${bkaFold(`Instance (${uiNumber(s.instances.length)}${bad ? `, ${uiNumber(bad)} không chạy` : ''})`, bkaInstances(s))}`;
 }
 
 function bkaDraw(out, d, g) {
@@ -251,8 +251,8 @@ function bkaOpenComp(i) {
   if (!x) return;
   const c = x.c, props = Object.entries(c.props || {});
   const dlg = uiDialog('bkaCompDlg', { title: `${x.node} · ${x.type} ${c.id}`, narrow: true });
-  const raw = (v) => `<span class="mono">${esc(v || '—')}</span>`;      // what Flex answered, word for word
-  dlg.body.innerHTML = `<p>${c.level ? uiLevelPill(c.level) : uiPill('na', 'Chưa biết')}</p>${bkaKv([['Node', esc(x.node)], ['Trạng thái do Flex báo', raw(bkaGloss(c.state))], ['Chi tiết do Flex báo', raw(bkaGloss(c.status))],
+  const raw = (v) => BKA_STATE_VI[v] ? `${BKA_STATE_VI[v]} <span class="mono">(${esc(v)})</span>` : `<span class="mono">${esc(v || '—')}</span>`;      // Flex's own word stays, translated when known
+  dlg.body.innerHTML = `<p>${c.level ? uiLevelPill(c.level) : uiPill('na', 'Chưa biết')}</p>${bkaKv([['Node', esc(x.node)], ['Trạng thái do Flex báo', raw(c.state)], ['Chi tiết do Flex báo', raw(c.status)],
     ['Từ khi', c.since ? bkDate(c.since) : '—'], ...props.map(p => [BKA_PROP[p[0]] || p[0], raw(p[1])])])}
     ${c.level === 'ok' || c.level === null ? '' : '<p class="muted-sub">Lỗi đã hết sẽ không còn dấu ở mức linh kiện; lịch sử mức của node nằm ở Vận hành → Sự cố.</p>'}`;
   dlg.open();

@@ -44,8 +44,9 @@ function renderExecutiveKpis() {
       pct: model.cpuPct, status: getStatusForPct(model.cpuPct, 80, 100) },
     { label: 'RAM so với ngưỡng overcommit', value: isFinite(model.ramPct) ? `${fmtNum(model.ramPct, 0)}\u00a0%` : 'NA',
       sub: `${fmtNum(model.usedRamGB, 0)} / ${fmtNum(allowed(model.totalRamGB, appState.policy.ramOvercommitMax), 0)} GB cho phép (vật lý ${fmtNum(model.totalRamGB, 0)} GB × ${uiNumber(appState.policy.ramOvercommitMax, 2)})`, pct: model.ramPct, status: getStatusForPct(model.ramPct, 80, 100) },
-    { label: 'Cluster cần đầu tư / mở rộng', value: String(overCount), unit: `/ ${clusters.length} cluster`,
-      sub: overCount ? [over.length ? `${fmtInt(over.length)} quá tải` : '', lost.length ? `${fmtInt(lost.length)} không chịu được mất 1 host` : ''].filter(Boolean).join(' · ') : 'Đủ tải và chịu được mất 1 host' },
+    // only lost-a-host clusters: the headline already carries that number
+    ...(overCount && !over.length ? [] : [{ label: 'Cluster cần đầu tư / mở rộng', value: String(overCount), unit: `/ ${clusters.length} cluster`,
+      sub: overCount ? [`${fmtInt(over.length)} quá tải`, lost.length ? `${fmtInt(lost.length)} không chịu được mất 1 host` : ''].filter(Boolean).join(' · ') : 'Đủ tải và chịu được mất 1 host' }]),
     { label: 'Phát hiện vượt ngưỡng (tuân thủ)', value: String(critCount), unit: `/ ${findings.length} phát hiện`,
       sub: critCount ? 'Xem trang Phát hiện' : 'Không có mục vượt ngưỡng' },
   ]);
@@ -83,7 +84,7 @@ function renderExecutiveTrendChart(trendData) {
   destroyChart('execTrend');
 
   const trend = trendData.trend || [];
-  const labels = trend.map(t => t.date);
+  const labels = trend.map(t => uiDate(t.date).slice(0, 5));      // dd/mm
   const cpuUsedPct = trend.map(t => t.totalLogicalCores ? (t.usedVcpu / t.totalLogicalCores) * 100 : null);
   const ramUsedPct = trend.map(t => t.totalRamGB ? (t.usedRamGB / t.totalRamGB) * 100 : null);
 
@@ -187,27 +188,28 @@ function execWorstItems(sv) {
 /* Clusters that cannot lose one host come first, with their figures: the decision asks to buy for exactly these. */
 function execLostItems(lost) {
   return lost.map(h => ({ name: `${h.cluster} (${h.vcenterKey})`, kind: `Cluster · ${h.vcenterKey}`, lost: true,
-    reason: `Mất 1 host thì các host còn lại dùng CPU ${execPct(h.cpuPct)} · RAM ${execPct(h.ramPct)} ngưỡng`, link: uiEntityLink('cluster', h.cluster, h.vcenterKey) }));
+    reason: `Mất 1 host thì các host còn lại dùng CPU ${execPct(h.cpuPct)}, RAM ${execPct(h.ramPct)} so với ngưỡng`, link: uiEntityLink('cluster', h.cluster, h.vcenterKey) }));
 }
 const execPct = (v) => (isFinite(v) ? `${fmtNum(v, 0)}\u00a0%` : 'hết chỗ');
+const EXEC_N1_HELP = 'N+1: khi một host hỏng hay bảo trì, các host còn lại của cluster phải đủ chỗ cho mọi VM. Không đủ thì cluster không chịu được mất 1 host.';
 
-/* One conclusion, decision first: "Cần duyệt: bổ sung host dự phòng cho 2 cụm; 10 mục vượt ngưỡng, nặng nhất A." (plain text).
+/* [headline, line below] (plain text): the headline is the decision alone, the count and the worst object with its figures follow.
    cap = capacity level including "lose one host", lost = clusters that cannot. */
 function execHeadline(items, lv, cap, decisions, lost) {
   const d = decisions.length ? decisions[0].decision.replace(/[.\s]+$/, '') : '';
   const lead = d ? `Cần duyệt: ${d.charAt(0).toLowerCase()}${d.slice(1)}${decisions.length > 1 ? ` và ${uiNumber(decisions.length - 1)} đề xuất khác` : ''}`
     : lost ? `${uiNumber(lost)} cluster không chịu được mất 1 host` : '';
   const n1 = items[0] && items[0].lost;
-  const worst = items.length ? `${uiNumber(items.length)} mục ${uiLevelWord(lv)}, nặng nhất ${items[0].name}${n1 ? ` (mất 1 host: CPU ${execPct(items[0].cpu)} · RAM ${execPct(items[0].ram)})` : ''}`
+  const worst = items.length ? `${uiNumber(items.length)} mục ${uiLevelWord(lv)}, nặng nhất ${items[0].name}${n1 ? ` (mất 1 host: CPU ${execPct(items[0].cpu)}, RAM ${execPct(items[0].ram)} so với ngưỡng)` : ''}`
     : lead ? '' : cap === 'na' ? 'Chưa đủ dữ liệu capacity' : `Capacity ${uiLevelWord(cap)}`;
-  const text = [lead, worst].filter(Boolean).join('; ');
-  return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
+  const sentence = (t) => (t ? `${t.charAt(0).toUpperCase()}${t.slice(1)}.` : '');
+  return lead ? [sentence(lead), sentence(worst)] : [sentence(worst), ''];
 }
 
 function execOverList(items, head) {
   if (!items.length) return '';
   const rows = (list) => `<ul class="exec-over">${list.map(i => `<li><span>${i.link} <span class="muted-sub sr-inline">${esc(i.kind)}</span></span><span class="exec-over-why">${esc(i.reason)}</span></li>`).join('')}</ul>`;
-  return `<h3 class="exec-over-h">${esc(head)}</h3>${rows(items.slice(0, 3))}${items.length > 3
+  return `<h3 class="exec-over-h">${esc(head)}${items.some(i => i.lost) ? uiInfo(EXEC_N1_HELP, 'Mất 1 host (N+1)') : ''}</h3>${rows(items.slice(0, 3))}${items.length > 3
     ? `<details class="verdict-more"><summary>Xem thêm ${uiNumber(items.length - 3)} mục</summary>${rows(items.slice(3))}</details>` : ''}`;
 }
 
@@ -253,13 +255,14 @@ function renderExecutiveBriefCard(brief) {
   const decisions = (brief.recommendations || []).filter(r => r.needsDecision && r.decision);
   const noBuy = items.length && lvShown === 'crit' && !decisions.length;
   // one decision is already the headline
-  const decision = noBuy ? `Không có khoản mua cần duyệt. ${uiNumber(items.length)} mục cần đơn vị vận hành xử lý.` : decisions.length === 1 ? '' : brief.decision_line || '';
-  const head = items.length || decisions.length || (lost && cap !== brief.health_cls) ? execHeadline(items, lvShown, cap, decisions, lost) : brief.headline || '';
-  const headHtml = items.length ? esc(head).replace(esc(items[0].name), (n) => `<span class="nowrap">${n}</span>`) : esc(head);
+  const decision = noBuy ? `Không có khoản mua cần duyệt. ${uiNumber(items.length)} mục cần đơn vị vận hành xử lý.` : decisions.length === 1 ? '' : brief.decision_line;
+  const [head, below] = items.length || decisions.length || (lost && cap !== brief.health_cls) ? execHeadline(items, lvShown, cap, decisions, lost) : [brief.headline, ''];
+  const nowrap = (t) => (items.length ? esc(t).replace(esc(items[0].name), (n) => `<span class="nowrap">${n}</span>`) : esc(t));
   card.className = `verdict tone-rule-${cls}`;
   card.innerHTML = `<div class="verdict-main"><div class="verdict-meta">${uiPill(cls, word)}<span>${label} · ${esc(brief.scope || '')}</span>${storageNote}</div>
-    <h2>${headHtml}</h2>
-    ${decision ? `<p class="verdict-decision">${esc(decision)}</p>` : ''}
+    <h2>${nowrap(head)}</h2>
+    ${below ? `<p class="verdict-decision">${nowrap(below)}</p>` : ''}
+    ${decision ?`<p class="verdict-decision">${esc(decision)}</p>` : ''}
     ${items.length ? execOverList(items, first.length ? 'Cần xử lý' : `Đang ${uiLevelWord(lvShown)}`) : ''}
     ${capDetail(`${bad ? 'Báo cáo PDF Điều hành chỉ xét capacity. ' : ''}${items.length ? '<button class="link-btn" type="button" data-scroll-to="execScoreMount">Xem bảng Điểm sức khoẻ</button>. ' : ''}`, lost)}</div>`;
 }
@@ -270,11 +273,12 @@ function renderExecutiveRecommendations(brief) {
   if (!box) return;
   const recs = [...((brief && brief.available && brief.recommendations) || [])].sort((a, b) => !!b.needsDecision - !!a.needsDecision);      // stable: decisions first
   panel.classList.toggle('hidden', !recs.length);
+  const several = recs.filter(x => x.needsDecision).length > 1;
   box.innerHTML = `<div class="rec-grid-web">${recs.map((r, i) => `
     <article class="rec-card-web">
       <div class="rec-head"><span class="rec-num">${i + 1}</span><div class="rec-title">${esc(r.title)}</div></div>
       <div class="rec-meta">${briefPriorityPill(r)}${uiTag(r.timeframe || '')}</div>
-      ${r.needsDecision ? `<div class="rec-block"><span class="rec-label">Cần quyết định</span><strong>${esc(r.decision)}</strong></div>` : ''}
+      ${r.needsDecision && several ? `<div class="rec-block"><span class="rec-label">Cần quyết định</span><strong>${esc(r.decision)}</strong></div>` : ''}
       <div class="rec-block"><span class="rec-label">Tình hình</span>${esc(r.meaning)}</div>
       <div class="rec-block"><span class="rec-label">Đề xuất thực hiện</span>${esc(r.action)}</div>
       <div class="rec-block"><span class="rec-label">Ảnh hưởng nếu chưa xử lý</span>${esc(r.impact)}</div>

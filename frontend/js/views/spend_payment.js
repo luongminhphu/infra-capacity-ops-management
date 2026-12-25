@@ -212,8 +212,12 @@ function payBind(code, mount, reload) {
       return run(() => api.spendPayments.submitPayment(code, id), `Đã nộp hồ sơ đợt ${n}`,
         spCan('approver') && { run: async () => { await api.spendPayments.reopenPayment(code, id); await reload(); } });
     }
-    if ((b = t('[data-pay-reopen]'))) return run(() => api.spendPayments.reopenPayment(code, b.dataset.payReopen));
-    if ((b = t('[data-pay-unpay]')) && await uiConfirm('Huỷ ghi nhận thanh toán của đợt này?', { okLabel: 'Huỷ ghi nhận' })) return run(() => api.spendPayments.undoPaid(code, b.dataset.payUnpay));
+    if ((b = t('[data-pay-reopen]'))) { const n = seq(b.dataset.payReopen); return run(() => api.spendPayments.reopenPayment(code, b.dataset.payReopen), `Đã trả lại đợt ${n} để bổ sung`); }
+    if ((b = t('[data-pay-unpay]'))) {
+      const id = b.dataset.payUnpay, n = seq(id);
+      if (await uiConfirm(`Huỷ ghi nhận thanh toán đợt ${n} của ${code}? Đợt trở lại chưa thanh toán.`, { okLabel: 'Huỷ ghi nhận', cancelLabel: 'Giữ lại' })) return run(() => api.spendPayments.undoPaid(code, id), `Đã huỷ ghi nhận đợt ${n}`);
+      return;
+    }
     if ((b = t('[data-pay-legacy]'))) { payState.editing = `legacy:${b.dataset.payLegacy}`; payState.open.add(Number(b.dataset.payLegacy)); return reload(); }
     if ((b = t('[data-pay-paid]'))) {
       payState.editing = `paid:${b.dataset.payPaid}`; payState.open.add(Number(b.dataset.payPaid));
@@ -236,15 +240,15 @@ function payBind(code, mount, reload) {
           ...(legacy ? { legacy: true } : {}), paidAt: $('#payPaidAt').value, paidAmount: $('#payPaidAmount').value === '' ? null : Number($('#payPaidAmount').value), paymentRef: $('#payRef').value } });
         payState.editing = null;
       }, `Đã ghi nhận thanh toán đợt ${n}`, spCan('admin') && { run: async () => {
-        if (!await uiConfirm('Huỷ ghi nhận thanh toán của đợt này?', { okLabel: 'Huỷ ghi nhận' })) return false;
-        await api.spendPayments.undoPaid(code, id); await reload();
+        await api.spendPayments.undoPaid(code, id); await reload();      // undoing what was just recorded asks nothing again
+        return `Đã huỷ ghi nhận đợt ${n}`;
       } });
     }
     if ((b = t('[data-pay-adddoc]'))) {
       const id = b.dataset.payAdddoc;
       const name = mount.querySelector(`[data-pay-newdoc="${id}"]`).value.trim();
       if (!name) return;
-      return run(() => api.spendPayments.addDocument(code, id, { body: { name, required: mount.querySelector(`[data-pay-newreq="${id}"]`).checked } }));
+      return run(() => api.spendPayments.addDocument(code, id, { body: { name, required: mount.querySelector(`[data-pay-newreq="${id}"]`).checked } }), `Đã thêm hồ sơ “${name}”`);
     }
     if ((b = t('[data-pay-bulk-open]'))) { const id = Number(b.dataset.payBulkOpen); return payBulkDialog(code, id, reload, payState.plans.get(id)); }
     if ((b = t('[data-pay-pick]'))) { const [p, x] = b.dataset.payPick.split(':').map(Number); return payPick(p, x, reload); }

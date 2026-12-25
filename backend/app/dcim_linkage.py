@@ -26,7 +26,7 @@ from .racks import overlay
 from .racks.models import DcRack
 from .shared.identity import norm_serial, usable_serial
 
-LABELS = {"rack": "Vị trí tủ", "running": "Thấy chạy", "ome": "Dell OME", "ipam": "IP trong IPAM", "warranty": "Bảo hành còn hạn",
+LABELS = {"rack": "Vị trí tủ", "running": "Đang chạy", "ome": "Dell OME", "ipam": "IP trong IPAM", "warranty": "Bảo hành còn hạn",
           "owner": "Hệ thống & owner", "opex": "Opex bảo hành"}
 CORE = ("rack", "running", "ome", "ipam", "warranty", "owner")        # what "đủ" is made of (Opex is shown to Chi phí viewers only)
 FINDING_ORDER = ("S03", "S05", "S04")

@@ -232,7 +232,6 @@ p.muted-sub,div.muted-sub{white-space:normal;}
 @media (max-width:640px){select,input:not([type="checkbox"]):not([type="radio"]),textarea{font-size:16px !important;}}   /* beats module-sized controls */
 /* Phones: the conclusion in one short block, so the first list row is on the first screen (Trang chủ, Sự cố). */
 @media (max-width:640px){
-  .inc-sub{display:none;}
 }
 /* The page title takes focus after navigation (tabindex -1): a landing point, not a control, so no ring. */
 #pageTitle:focus{outline:none;}
@@ -274,6 +273,10 @@ p.muted-sub,div.muted-sub{white-space:normal;}
   #pageTabs.page-tabs-many{flex:1 1 245px;max-width:none;padding:0;border:0;background:none;}
   #pageTabs.page-tabs-many:not(.hidden)+.topbar-scope:not(.is-open){flex:0 1 auto;}
 }
+@media (min-width:1024px){
+  .page-chrome:has(>.page-tabs:not(.hidden)+.is-slim){display:flex;flex-wrap:wrap;align-items:center;}
+  .page-chrome>.page-tabs:not(.hidden)+.is-slim{margin-left:0;}
+}
 /* Trang chủ (critique 23/12/2026): one gap between the blocks, so the first work row is on the first screen;
    the views on one scrolling row, the two filters + refresh under it. */
 #homeAiBrief:empty{display:none;}
@@ -285,8 +288,6 @@ p.muted-sub,div.muted-sub{white-space:normal;}
 @media (max-width:640px){
   #homeMount{gap:var(--space-2);}
   .hm-now h2{font-size:18px;}
-  .hm-first{padding:var(--space-2) var(--space-3);row-gap:0;}
-  .hm-first ol{gap:0;}
   .hm-now-sub .link-btn{display:none;}      /* Điều hành and Nghẽn tài nguyên are one tap away; the first work row is not */
 }
 
@@ -324,7 +325,7 @@ details:not(.finding-filter-dropdown,.ms)[open]>summary::after{transform:rotate(
 /* Menu count "✖ 40 / 114": one piece, never wrapped. */
 .nav-count-v{display:inline-flex;align-items:center;gap:2px;white-space:nowrap;}
 /* Below 1600 px the theme and account buttons are icons only (still named): the page title needs the room. */
-@media (max-width:1599px){.app-main .topbar-actions .icon-btn>.tb-l{display:none;}}
+@media (max-width:1599px){.app-main .topbar-actions .icon-btn>.tb-l,.topbar #btnSaveView>.tb-l{display:none;}}
 
 /* A stacked table inside "Xem bảng" grows with its cards. */
 @media (max-width:599px){.chart-table .table-scroll:has(.table-stack){max-height:none;}}

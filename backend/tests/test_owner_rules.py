@@ -217,6 +217,15 @@ def test_preview_matches_real_run_through_api(monkeypatch):
             assert c.post("/api/systems/rules/preview", json=bad).status_code == 400
             assert c.put("/api/systems/rules", json=dict(draft, rules=[{"matchKind": "folder", "pattern": "/x", "systemId": 999999}])).status_code == 400
             assert c.get("/api/systems/proposals").json() == {"items": []}
+            s = SessionLocal()
+            p = OwnerProposal(key="system:crm", system_name="CRM", vm_count=1, sample="[]", status="open")
+            s.add(p)
+            s.commit()
+            url = f"/api/systems/proposals/{p.id}"
+            s.close()
+            assert c.post(url + "/reopen").status_code == 409                 # only a skipped proposal can be taken back
+            assert c.post(url + "/dismiss").status_code == 200 and c.get("/api/systems/proposals").json()["items"] == []
+            assert c.post(url + "/reopen").status_code == 200 and len(c.get("/api/systems/proposals").json()["items"]) == 1
     finally:
         s = SessionLocal()
         for m in (SystemMember, OwnerRule, OwnerProposal, System, CiLink, CiKey, Ci):

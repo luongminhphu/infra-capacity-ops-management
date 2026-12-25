@@ -54,6 +54,20 @@ def add_drill(data: Dict[str, Any] = Body(...), user: User = Depends(require_adm
     return {**out, "addedId": d.id}
 
 
+@router.put("/drills/{did}", summary="Sửa một lần diễn tập khôi phục")
+def edit_drill(did: int, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    from ..spend.fiscal import today_vn
+    old = db.get(RestoreDrill, did)
+    if old is None:
+        raise HTTPException(404, "Không có lần diễn tập này.")
+    was = {k: getattr(old, k) for k in ("system_id", "drilled_on", "result", "vm", "rto_minutes", "performed_by", "backup_ref", "evidence", "note")}
+    try:
+        d = service.add_drill(db, data, user.username, today_vn(), old)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return inbox.changed(db, user, "dr.drill.edit", {"id": did, "was": was, "on": d.drilled_on, "result": d.result, "vm": d.vm, "rto": d.rto_minutes}, service.report)
+
+
 @router.delete("/drills/{did}", summary="Xoá một lần diễn tập khôi phục")
 def delete_drill(did: int, user: User = Depends(require_admin), db: Session = Depends(get_db)):
     d = db.get(RestoreDrill, did)

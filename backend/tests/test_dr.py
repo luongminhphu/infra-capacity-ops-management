@@ -157,6 +157,12 @@ def test_db_demo_seed_report_client_rpo_and_inbox(db, monkeypatch):  # noqa: F81
     with pytest.raises(ValueError, match="không thuộc hệ thống"):
         service.add_drill(db, {**base, "vm": "core-vm09"}, "t", TODAY)                    # a VM of no system, so not of this one
     assert service.add_drill(db, {**base, "vm": "core-vm00"}, "t", TODAY).vm == "core-vm00"
+    # corrected in place: the recorder stays, and a VM that left the system since does not block the correction
+    old = service.RestoreDrill(system_id=core["id"], vm="gone-vm", drilled_on=dt.date(2020, 1, 1), performed_by="A", result="ok", created_by="first")
+    db.add(old)
+    db.flush()
+    fixed = service.add_drill(db, {"systemId": core["id"], "on": "2020-01-01", "vm": "gone-vm", "performedBy": "B", "result": "failed"}, "second", TODAY, old)
+    assert fixed is old and (old.result, old.performed_by, old.created_by) == ("failed", "B", "first")
 
 
 def test_restore_points_chain_matches_the_policy_a_sample():

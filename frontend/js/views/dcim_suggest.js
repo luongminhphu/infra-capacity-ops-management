@@ -55,16 +55,16 @@ function dcsRender() {
     : `<button class="btn btn-secondary btn-sm" type="button" data-dcs-undo="${esc(r.id)}">Hoàn tác</button>`}</li>`).join('');
   mount.innerHTML = `${uiVerdict(cells ? 'warn' : 'ok', `${fmtInt(cells)} ô đề xuất · ${fmtInt(devices)} thiết bị`,
       !cells ? 'Không có ô nào đang chờ duyệt.' : !review ? 'Mọi ô đề xuất đều chọn hàng loạt được.' : review === cells ? `Không đề xuất nào chọn hàng loạt được: ${fmtInt(review)} đề xuất cần xem riêng từng cái.` : `${fmtInt(review)} đề xuất cần xem riêng; ${fmtInt(cells - review)} đề xuất chọn hàng loạt được.`, [], 'Kết luận đề xuất điền dữ liệu')}
-    ${d.ownerProposals ? `<p class="muted-sub">${fmtInt(d.ownerProposals)} đề xuất owner đang chờ: ${navLink('set-owners', 'inline-link', 'duyệt ở Cài đặt → Owner')}.</p>` : ''}
-    <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Ô ICO có thể điền</div>
-      <p class="panel-sub">Chưa ghi gì cho tới khi bấm Áp dụng. Ô cần xem riêng không nằm trong Chọn tất cả.</p></div>
+    <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Ô ICO có thể điền ${uiInfo('Chưa ghi gì cho tới khi bấm Áp dụng. Ô cần xem riêng không nằm trong Chọn tất cả.', 'Áp dụng đề xuất')}</div></div>
       <div class="panel-toolbar"><button class="btn btn-ghost btn-sm" type="button" data-dcs-reload><i data-lucide="refresh-cw"></i>Tải lại</button></div></div>
       <div class="ui-listbar">${uiSelectField('dcsField', 'Trường', uiOption('', `Mọi trường (${fmtInt(cells)})`, dcsState.field)
           + fields.map(([f, t]) => uiOption(f, `${t} (${fmtInt(dcsCount(open.filter(x => x.field === f)))})`, dcsState.field)).join(''))}
         ${uiSelectField('dcsSource', 'Nguồn', uiOption('', 'Mọi nguồn', dcsState.source) + Object.entries(DCS_SOURCES).map(([k, t]) => uiOption(k, t, dcsState.source)).join(''))}
         <label class="field"><span>Tìm</span><input type="search" id="dcsQ" maxlength="120" value="${esc(dcsState.q)}" placeholder="Thiết bị, SN, asset tag"></label>
-        <label class="infra-check"><input type="checkbox" id="dcsDismissed"${dcsState.dismissed ? ' checked' : ''}> Hiện mục đã bỏ qua</label></div>
+        <label class="infra-check"><input type="checkbox" id="dcsDismissed"${dcsState.dismissed ? ' checked' : ''}> Hiện mục đã bỏ qua</label>
+        <label class="infra-check" id="dcsAllBox"><input type="checkbox" id="dcsAll"> Chọn tất cả</label></div><div class="dc-bulk dcs-bar"><span id="dcsBar" role="status"></span></div>
       <div id="dcsList"></div></section>
+    ${d.ownerProposals ? `<p class="muted-sub">${fmtInt(d.ownerProposals)} đề xuất owner đang chờ: ${navLink('set-owners', 'inline-link', 'duyệt ở Cài đặt → Owner')}.</p>` : ''}
     ${runs ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Đã áp dụng trong 24 giờ</div>
       <p class="panel-sub">Hoàn tác chỉ trả lại ô chưa bị sửa tiếp.</p><ul class="dcim-todo">${runs}</ul></section>` : ''}`;
   dcsDraw();
@@ -76,7 +76,9 @@ function dcsDraw() {
   if (!$('#viewDcimSuggest').classList.contains('hidden')) uiSetHashParams({ field: dcsState.field, source: dcsState.source, q: dcsState.q.trim(), dismissed: dcsState.dismissed ? '1' : '' });
   const box = $('#dcsList'), shown = dcsShown(), drawn = shown.slice(0, DCS_ROWS), visible = new Set(drawn.filter(x => !x.dismissed).map(dcsKey));
   [...dcsState.sel].forEach(k => { if (!visible.has(k)) dcsState.sel.delete(k); });      // a hidden row is never written
+  $('#dcsAllBox').hidden = !shown.length;
   if (!shown.length) {
+    $('#dcsBar').innerHTML = '';
     const total = dcsState.data.items.length, reachable = dcsState.dismissed ? total : dcsState.data.items.filter(x => !x.dismissed).length;
     box.innerHTML = reachable ? uiNoMatch(reachable, 'data-dcs-clear', 'đề xuất')
       : uiEmpty(total ? `Không còn ô nào chờ duyệt. ${fmtInt(total)} đề xuất đã bỏ qua, tích "Hiện mục đã bỏ qua" để xem lại.`
@@ -90,11 +92,11 @@ function dcsDraw() {
       <td class="wrap" data-label="Nguồn"><div>${esc(x.sourceText)}${x.note ? `<span class="muted-sub">${esc(x.note)}</span>` : ''}${x.dismissed
         ? `<div>${uiTag('Đã bỏ qua')} <button class="btn btn-secondary btn-sm" type="button" data-dcs-restore="${esc(dcsKey(x))}">Đưa lại</button></div>` : ''}</div></td></tr>`;
   const review = drawn.filter(apart);
-  const rows = drawn.filter(x => !apart(x)).map(line).join('')
-    + (review.length ? `<tr class="dcs-group"><th colspan="5" scope="colgroup">Xem riêng (${fmtInt(review.length)}) — không nằm trong Chọn tất cả, tích từng dòng sau khi kiểm tra</th></tr>${review.map(line).join('')}` : '');
-  box.innerHTML = `<div class="dc-bulk"><label class="infra-check"><input type="checkbox" id="dcsAll"> Chọn tất cả</label><span id="dcsBar" role="status"></span></div>
-    <div class="table-scroll"><table class="data-table table-stack"><caption class="sr-only">Đề xuất điền dữ liệu thiết bị</caption>
-      <thead><tr><th>Thiết bị</th><th>Trường</th><th>Đang có</th><th>Đề xuất</th><th>Nguồn</th></tr></thead><tbody>${rows}</tbody></table></div>
+  const rows = drawn.filter(x => !apart(x)).map(line).join('');
+  // its own tbody: sorting a column reorders the normal rows only
+  const apartRows = review.length ? `<tbody><tr class="dcs-group"><th colspan="5" scope="colgroup">Xem riêng (${fmtInt(review.length)}): không nằm trong Chọn tất cả, tích từng dòng sau khi kiểm tra</th></tr>${review.map(line).join('')}</tbody>` : '';
+  box.innerHTML = `<div class="table-scroll"><table class="data-table table-stack" data-ui-sort><caption class="sr-only">Đề xuất điền dữ liệu thiết bị</caption>
+      <thead><tr><th>Thiết bị</th><th>Trường</th><th>Đang có</th><th>Đề xuất</th><th>Nguồn</th></tr></thead><tbody>${rows}</tbody>${apartRows}</table></div>
     ${shown.length > DCS_ROWS ? `<p class="muted-sub">Hiện ${fmtInt(DCS_ROWS)} / ${fmtInt(shown.length)} dòng, lọc để xem phần còn lại.</p>` : ''}`;
   dcsSync();
 }
@@ -107,7 +109,7 @@ function dcsSync(note = '') {
   head.checked = all.length > 0 && all.every(x => dcsState.sel.has(dcsKey(x)));
   const n = dcsState.sel.size;
   $('#dcsBar').innerHTML = `${n ? `<button class="btn btn-primary btn-sm" type="button" data-dcs-apply>Áp dụng ${fmtInt(n)} ô</button>
-    <button class="btn btn-secondary btn-sm" type="button" data-dcs-dismiss>Bỏ qua</button>` : ''} <span class="muted-sub">${esc(note)}</span>`;
+    <button class="btn btn-secondary btn-sm" type="button" data-dcs-dismiss>Bỏ qua</button>` : ''}${note ? ` <span class="muted-sub">${esc(note)}</span>` : ''}`;
 }
 
 function dcsBind(mount) {
@@ -150,7 +152,7 @@ function dcsBind(mount) {
 
 /* A refused write (409 = the data changed under us) writes nothing: say why, read the list again, keep the ticks that still exist. */
 async function dcsFailed(err) {
-  if (err.status !== 409) { uiAlert(err.message); return; }
+  if (err.status !== 409) { uiFail('Chưa thực hiện được thay đổi đề xuất', err); return; }
   await dcsReload(true);
   uiAlert(`Chưa ghi gì. ${err.message} Danh sách đề xuất đã được tải lại.`);
 }

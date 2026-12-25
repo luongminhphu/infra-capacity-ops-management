@@ -129,11 +129,13 @@ function renderHistoryVerdict(mountId, data) {
   const lost = evaluateHaHeadroom().filter(h => h.eligible && !h.survives && inScope.has(clusterKey(h.vcenterKey, h.cluster)));
   const days = fmtInt(historyDays(data));
   const highest = `Cao nhất: ${top.label} ${what} ${fmtPct(peak(top))} ngưỡng.`;
-  const short = data.pointCount < HISTORY_MIN_DAYS ? `Chưa đủ dữ liệu để nói xu hướng: mới có ${fmtInt(data.pointCount)} ngày.` : '';
+  const short = data.pointCount < HISTORY_MIN_DAYS;
+  // the change over the period leads; today's "lose one host" failure is the thing to do about it
+  const change = short ? `Chưa đủ dữ liệu xu hướng (mới có ${fmtInt(data.pointCount)} ngày)` : `${days} ngày: CPU ${fmtDeltaPts(d.cpuPct)}, RAM ${fmtDeltaPts(d.ramPct)}, VM ${fmtDeltaInt(d.vmCount)}`;
+  const now = lost.length ? `hôm nay ${fmtInt(lost.length)} cluster không chịu được mất 1 host (${lost.slice(0, 2).map(h => capLabel(h.label, h.vcenterKey)).join(', ')}${lost.length > 2 ? ', …' : ''})` : '';
   box.innerHTML = uiVerdict(lost.length ? 'crit' : cpuRamStatus(top.last.cpuPct, top.last.ramPct).cls, `${days} ngày dữ liệu · mức hôm nay`,
-    lost.length ? `${fmtInt(lost.length)} cluster không chịu được mất 1 host (${lost.slice(0, 2).map(h => capLabel(h.label, h.vcenterKey)).join(', ')}${lost.length > 2 ? ', …' : ''}).` : short || highest,
-    [(lost.length || short) && highest, lost.length && short, !short && `Cả phạm vi trong kỳ: CPU ${fmtDeltaPts(d.cpuPct)}, RAM ${fmtDeltaPts(d.ramPct)}, VM ${fmtDeltaInt(d.vmCount)}.`,
-      ...(short ? [] : (data.insights || []).map(t => String(t).replace(/<\/?b>/g, '')))].filter(Boolean), 'Kết luận xu hướng capacity');
+    `${change}${now ? `; ${now}` : ''}.`,
+    [highest, ...(short ? [] : (data.insights || []).map(t => String(t).replace(/<\/?b>/g, '')))], 'Kết luận xu hướng capacity');
   capNoBreak(box);
 }
 
@@ -370,7 +372,7 @@ function renderHistoryVmChanges(mountId, changes, days) {
   }
   box.innerHTML = `
     <div class="history-vm-summary">
-      Trong ${changes.months} tháng gần nhất: <span class="delta ${deltaTone(a.count)}">${fmtDeltaInt(a.count)} VM thêm mới</span> (${fmtInt(a.vcpu)} vCPU · ${fmtInt(a.ramGB)} GB RAM) và
+      Trong ${days && days < changes.months * 28 ? `${fmtInt(days)} ngày có dữ liệu` : `${changes.months} tháng gần nhất`}: <span class="delta ${deltaTone(a.count)}">${fmtDeltaInt(a.count)} VM thêm mới</span> (${fmtInt(a.vcpu)} vCPU · ${fmtInt(a.ramGB)} GB RAM) và
       <span class="delta ${deltaTone(-r.count)}">${fmtDeltaInt(-r.count)} VM loại bỏ</span> (${fmtInt(r.vcpu)} vCPU · ${fmtInt(r.ramGB)} GB RAM), đối chiếu định danh VM trên toàn vCenter.${excludedNote}${resizedNote}
       <span class="muted">${esc(identityNote)} Cùng danh sách này được đưa vào Phụ lục C của Báo cáo Kỹ thuật.</span>
     </div>
@@ -472,7 +474,10 @@ async function renderHistoryPanel(mountId, opts = {}, preload = null) {
   const sub = document.getElementById(`${mountId}Sub`);
   if (sub) {
     const scope = (clusters ? ` · Cluster: ${clusters.join(', ')}` : '') + (hosts ? ` · Host (chỉ áp dụng cho VM thêm/bỏ): ${hosts.join(', ')}` : '');
-    sub.textContent = `${historyState.months} tháng gần nhất${scope} · ${data.pointCount} ngày có snapshot · % tính theo ngưỡng overcommit hiện tại (CPU ${uiNumber(appState.policy.cpuOvercommitMax, 2)}x, RAM ${uiNumber(appState.policy.ramOvercommitMax, 2)}x).`;
+    sub.textContent = `${data.pointCount} ngày có snapshot trong ${historyState.months} tháng đã chọn${scope} · % tính theo ngưỡng overcommit hiện tại (CPU ${uiNumber(appState.policy.cpuOvercommitMax, 2)}x, RAM ${uiNumber(appState.policy.ramOvercommitMax, 2)}x).`;
+  }
+  if (data.pointCount < HISTORY_MIN_DAYS) {      // a longer look-back would show the same few days
+    mount.querySelectorAll('[data-history-months]').forEach(b => { b.disabled = true; b.title = `Chưa đủ dữ liệu để chọn khoảng: mới có ${fmtInt(data.pointCount)} ngày.`; });
   }
   if (!data.available) {
     historyEmpty(mountId, data.pointCount === 1

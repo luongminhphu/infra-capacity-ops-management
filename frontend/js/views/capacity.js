@@ -58,8 +58,14 @@ function capGroupClusters() {
   if (groups.size < 2 && !groups.has('Có ở nhiều vCenter')) return;
   const value = sel.value;
   sel.innerHTML = sel.options[0].outerHTML + [...groups].sort((a, b) => a[0].localeCompare(b[0])).map(([g, names]) =>
-    `<optgroup label="${esc(g)}">${names.sort((a, b) => a.localeCompare(b)).map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('')}</optgroup>`).join('');
+    `<optgroup label="${esc(g)}">${names.sort((a, b) => a.localeCompare(b)).map(n => `<option value="${esc(n)}">${esc(of.get(n).size > 1 ? `${n} (${[...of.get(n)].map(uiVcName).sort().join(' + ')})` : n)}</option>`).join('')}</optgroup>`).join('');
   sel.value = value;
+}
+
+/* The list on screen as plain "name<tab>IP" lines: to paste into a mail or a ticket to the owners. */
+async function capCopyList(rows) {
+  try { await navigator.clipboard.writeText(rows.map(r => r.filter(Boolean).join('\t')).join('\n')); uiToast(`Đã chép ${fmtInt(rows.length)} dòng (tên, IP).`); }
+  catch (err) { uiToast('Trình duyệt không cho chép. Dùng “Xuất danh sách”.'); }
 }
 
 /* Findings inside the top-bar scope, without the findings page's own filters. */
@@ -159,9 +165,9 @@ function renderCapacityKpis() {
   capOverHosts(box);
   capNoBreak(box);
   const points = box.querySelectorAll('.verdict-aside > ul, .verdict-aside > details');
-  if (points.length && uiPhone()) {      // phones: the other risks behind one line, the cluster list starts sooner
-    points[0].insertAdjacentHTML('beforebegin', uiPhoneFold('<i></i>', { label: 'Rủi ro khác' }));
-    box.querySelector('.verdict-aside .ui-fold-body').replaceChildren(...points);
+  if (points.length) {      // the other risks behind one line: the cluster list starts sooner
+    points[0].insertAdjacentHTML('beforebegin', `<details class="verdict-more cap-risks"><summary>${fmtInt(v.points.length)} rủi ro khác</summary></details>`);
+    box.querySelector('.cap-risks').append(...points);
   }
   if (typeof homeVerdictInbox === 'function') homeVerdictInbox(box);
   capContention(box, gen, v.level);
@@ -172,18 +178,18 @@ function capOverHosts(box) {
   const over = hostScopeRows().filter(h => h.overall.cls === 'crit');
   const h2 = box.querySelector('.verdict h2');
   if (!h2 || !over.length) return;
-  h2.insertAdjacentHTML('afterend', `<p class="cap-over">Host vượt ngưỡng: ${over.slice(0, 6).map(h => uiEntityLink('host', h.host, h.vcenterKey, false)).join('')}${
-    over.length > 6 ? `<a class="link-btn" href="#/capacity/compliance?sev=crit">và ${fmtInt(over.length - 6)} host khác</a>` : ''}</p>`);
+  h2.insertAdjacentHTML('afterend', `<p class="cap-over">Host vượt ngưỡng: ${over.slice(0, 2).map(h => uiEntityLink('host', h.host, h.vcenterKey, false)).join('')}${
+    over.length > 2 ? `<a class="link-btn" href="#/capacity/compliance?sev=crit">và ${fmtInt(over.length - 2)} host khác</a>` : ''}</p>`);
 }
 
 /* VM contention is the second point of the verdict (same figures as the Hiệu suất VM tab). With nothing else to say it carries the
    verdict, so the page never reads AN TOÀN next to a CẢNH BÁO badge. One request per minute across re-renders. */
 async function capContention(box, gen, level) {
-  const vc = currentVcenterFilter === 'all' || currentVcenterFilter === 'import' ? '' : currentVcenterFilter;
+  const { vc, cl, host: hs } = ctnScope();
   let s;
   try {
-    // the summary has no vCenter: count the rows of the report
-    s = vc ? ctnScoped(await apiShared(api.contention.report, 60000)).summary : await apiShared(api.contention.summary, 60000);
+    // the summary has no scope: count the rows of the report
+    s = vc || cl || hs ? ctnScoped(await apiShared(api.contention.report, 60000)).summary : await apiShared(api.contention.summary, 60000);
   } catch (err) {
     if ([403, 404].includes(err.status)) return;      // not for this account
     s = { failed: true };
@@ -192,8 +198,8 @@ async function capContention(box, gen, level) {
   if (box.dataset.gen !== gen || !sec || !(s.failed || s.hotVms || s.hotHosts)) return;
   const link = '<a href="#/capacity/contention">Xem Hiệu suất VM</a>';
   const who = [s.hotVms && `${fmtInt(s.hotVms)} VM`, s.hotHosts && `${fmtInt(s.hotHosts)} host`].filter(Boolean).join(' và ');
-  const where = vc ? `vCenter ${uiVcName(vc)}` : 'toàn tổ chức';
-  let line = s.failed ? `Chưa đọc được số đo nghẽn tài nguyên. ${link}.` : esc(`Ngoài overcommit, ${where} có ${who} đang nghẽn tài nguyên (CPU ready, co-stop, độ trễ disk). `) + `${link}.`;
+  const where = hs ? `host ${hs}` : cl ? `cluster ${cl}` : vc ? `vCenter ${uiVcName(vc)}` : 'toàn tổ chức';
+  let line = s.failed ? `Chưa đọc được số đo nghẽn tài nguyên. ${link}.` : esc(`Thêm ${who} đang nghẽn (${where}). `) + `${link}.`;
   if (level === 'ok' && !s.failed) {
     const [cls, word] = UI_LEVELS[s.level] || UI_LEVELS.warn;
     sec.className = `verdict tone-rule-${cls}`;
@@ -201,9 +207,7 @@ async function capContention(box, gen, level) {
     sec.querySelector('h2').textContent = `Overcommit an toàn, nhưng ${where} có ${who} đang nghẽn tài nguyên.`;
     line = `CPU ready, co-stop, độ trễ disk. ${link}.`;
   }
-  const over = sec.querySelector('.cap-over'), html = `<p class="verdict-evidence">${line}</p>`;
-  if (over) over.insertAdjacentHTML('afterend', html);      // beside the headline, not the long right column
-  else sec.querySelector('.verdict-aside').insertAdjacentHTML('afterbegin', html);
+  sec.querySelector('.verdict-aside').insertAdjacentHTML('afterbegin', `<p class="verdict-evidence">${line}</p>`);
 }
 
 function renderClusterTable() {
@@ -216,10 +220,6 @@ function renderClusterTable() {
   $$('#clusterTable th').filter(th => ['hosts', 'vms', 'cpuOvercommit', 'ramOvercommit'].includes(th.dataset.key)).forEach(th => th.remove());
   $('#clusterTable th[data-key="name"]').dataset.tip = 'Dưới tên: số host và số VM của cluster.';
   $$('#clusterTable th.col-storage').forEach(th => th.classList.toggle('hidden', !showStorage));
-  $('#clusterTableSub').classList.toggle('hidden', uiPhone());      // the list starts sooner; ⓘ on each column says the same
-  $('#clusterTableSub').textContent = (showStorage ? 'Chi tiết capacity, usage và overcommit từng cluster; CPU / RAM / Storage theo % ngưỡng.'
-    : 'Chi tiết capacity, usage và overcommit từng cluster; CPU / RAM theo % ngưỡng overcommit. Storage không đánh giá (SAN dùng chung).')
-    + ' Vạch mảnh = 80 % (bắt đầu THEO DÕI), vạch đậm = 100 % (ngưỡng).';
   if (!rows.length) { tbody.innerHTML = `<tr><td colspan="7"><div class="empty-note">Không có cluster trong phạm vi này.</div></td></tr>`; return; }
 
   const ha = new Map(evaluateHaHeadroom().map(h => [clusterKey(h.vcenterKey, h.cluster), h]));
@@ -368,7 +368,6 @@ function renderComplianceKpis() {
   const pct = cpPcts();
   const top = cpSort(findings.filter(f => f.severity !== 'info'), pct)[0];
   const topPct = top && pct(top);
-  const counts = [crit && `${fmtInt(crit)} phát hiện vượt ngưỡng`, bad && `${fmtInt(bad)} cảnh báo`, warn && `${fmtInt(warn)} cần theo dõi`].filter(Boolean).join(', ');
   const lostText = lost.length ? `${fmtInt(lost.length)} cluster không chịu được mất 1 host: ${lost.map(h => capLabel(h.label, h.vcenterKey)).join(', ')}.` : '';
   // over / near the limit, per KPI card: the headline number is what is over, the rest is named beside it
   const split = (a, b) => {
@@ -376,10 +375,11 @@ function renderComplianceKpis() {
     return { value: String(over), rest: [['bad', 'cảnh báo'], ['warn', 'theo dõi']].map(([l, w]) => { const n = of.filter(f => findingLevel(f) === l).length; return n ? ` · +${fmtInt(n)} ${w}` : ''; }).join('') };
   };
   const hostOver = split('host_cpu', 'host_ram'), clOver = split('overcommit_cpu', 'overcommit_ram');
-  const sentence = top ? `Nặng nhất: ${isFinite(topPct) ? `${top.entity}, ${/ram$/.test(top.type) ? 'RAM' : 'CPU'} ${fmtPct(topPct)} ngưỡng` : `${top.typeLabel} ${top.entity}`}.`
+  const info = findings.filter(f => f.severity === 'info').length;
+  const sentence = top ? `Xử lý trước ${isFinite(topPct) ? `${top.entity}: ${/ram$/.test(top.type) ? 'RAM' : 'CPU'} ${fmtPct(topPct)} ngưỡng` : `${top.entity}: ${top.typeLabel}`}.`
     : lost.length ? lostText : 'Không có phát hiện vượt ngưỡng hay cần theo dõi.';
-  $('#complianceVerdict').innerHTML = uiVerdict(lost.length ? 'crit' : lv, `${fmtInt(findings.length + lost.length)} phát hiện`, sentence,
-    [counts && `${counts}.`, top && lostText].filter(Boolean), 'Kết luận phát hiện capacity');
+  $('#complianceVerdict').innerHTML = uiVerdict(lost.length ? 'crit' : lv, `${fmtInt(findings.length + lost.length - info)} cần xử lý · ${fmtInt(info)} thông tin`, sentence,
+    [top && lostText].filter(Boolean), 'Kết luận phát hiện capacity');
   capNoBreak($('#complianceVerdict'));
   capGroupClusters();
   box.innerHTML = uiKpiStrip([
@@ -469,7 +469,7 @@ function renderComplianceTable() {
   const rows = cpSort(cpVisibleRows(all), pct);
   $('#complianceRowCount').textContent = `${rows.length} phát hiện`;
   cpState.rows = rows;
-  $('#btnExportComplianceXlsx').disabled = !rows.length;
+  $('#btnExportComplianceXlsx').disabled = $('#btnCopyCompliance').disabled = !rows.length;
   const deep = cpState.deep;
   cpState.deep = '';
   const groups = Object.keys(FINDING_ORDER).map(sev => {
@@ -479,10 +479,10 @@ function renderComplianceTable() {
       <li class="hm-row" role="option" id="cp-${esc(f.code)}" data-cp="${esc(f.code)}" aria-selected="false">
         <span class="hm-lv lv-${UI_LEVELS[findingLevel(f)][0]}" aria-hidden="true"></span>
         <span class="hm-t">${esc(f.entity)}</span>
-        <span class="hm-r"><b>${isFinite(pct(f)) ? fmtPct(pct(f)) : esc(FINDING_LABEL[findingLevel(f)])}</b></span>
+        <span class="hm-r">${isFinite(pct(f)) ? `<b>${fmtPct(pct(f))}</b>` : f.type === 'n1' ? '<b>N+1</b>' : `<b>${esc(FINDING_LABEL[findingLevel(f)])}</b>`}</span>
         <span class="hm-m">${cpCode(f) ? `<code>${esc(f.code)}</code> · ` : ''}${esc(f.typeLabel)}${f.ip ? ' · IP ' + esc(f.ip) : ''} · ${esc(f.cluster || '—')}${f.vcenterKey ? ' · ' + esc(uiVcName(f.vcenterKey)) : ''}</span></li>`).join('');
   }).join('');
-  const total = groups ? 0 : capScopedFindings().length;      // clusters without N+1 are in the verdict, not in this list
+  const total = groups ? 0 : capScopedFindings().length + cpLost().length;      // the same total as the verdict
   list.innerHTML = groups || `<li role="presentation">${total ? uiNoMatch(total, 'data-cap-clear="finding"', 'phát hiện') : uiEmpty('Không có phát hiện nào.')}</li>`;
   // deep link: that finding even when the filters hide it (D7, its sheet stays); else keep the open one while listed, else the first on a wide screen
   cpState.selected = uiListSettle('#complianceList', 'cp', deep || cpState.selected, !deep, keep);
@@ -495,7 +495,7 @@ function cpInfoToggle(n) {
   const split = $('#complianceSplit');
   let lb = $('#cpInfoToggle');
   if (!lb && split) {
-    split.insertAdjacentHTML('beforebegin', '<label class="cp-info-toggle" id="cpInfoToggle"><input type="checkbox"> <span></span></label>');
+    $('#viewCompliance .panel-head>div').insertAdjacentHTML('beforeend', '<label class="cp-info-toggle" id="cpInfoToggle"><input type="checkbox"> <span></span></label>');
     lb = $('#cpInfoToggle');
     lb.querySelector('input').addEventListener('change', (e) => { cpState.showInfo = e.target.checked; renderComplianceTable(); renderComplianceKpis(); });
   }
@@ -596,6 +596,7 @@ function cpBind() {
     bar.querySelector('.ui-fold-body').replaceChildren(...rest);
   }
   $('#btnExportComplianceXlsx').onclick = (e) => cpExport(e.currentTarget);
+  $('#btnCopyCompliance').onclick = () => capCopyList(cpState.rows.map(f => [f.entity, f.ip]));
   list.addEventListener('click', (e) => { const o = e.target.closest('[data-cp]'); if (o) cpOpen(o.dataset.cp, true); });
   list.addEventListener('keydown', (e) => uiListKeys(e, 'cp', cpState.selected, (c) => cpOpen(c, false, true), () => uiFocusDetail('#complianceDetail')));
   $('#complianceDetail').addEventListener('click', (e) => {
