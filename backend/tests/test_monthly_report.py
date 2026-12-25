@@ -167,3 +167,39 @@ def test_monthly_report_build_degrades_and_pdf(db, monkeypatch):  # noqa: F811
     assert d["health"] is None and d["changes"] == {"total": 0, "byKind": []} and d["headline"].startswith("Tháng 10/2026:")
     html = report_monthly.render_html(d, "admin")
     assert "Không đọc được dữ liệu của phần này." in html and "Báo cáo vận hành tháng 10/2026" in html
+
+
+def test_decisions_are_one_line_per_source_worst_first():
+    row = lambda crit, bad, level, title, error=False: {"label": title[0], "error": error, "counts": {"crit": crit, "bad": bad, "warn": 1},  # noqa: E731
+                                                        "top": [{"level": level, "title": title}]}
+    items = {"dr": row(0, 1, "bad", "D diễn tập"), "backup": row(0, 3, "bad", "B job lỗi"), "capacity": row(0, 0, "warn", "C theo dõi"), "hardware": row(1, 1, "crit", "H <b>nguồn")}
+    d = service.decisions(items)
+    assert [(r["source"], r["more"]) for r in d] == [("H", 1), ("B", 2), ("D", 0)]
+    assert set(service.ASK) == set(service.ITEM_SOURCES)
+    from app.report_monthly import _decisions
+    assert "H &lt;b&gt;nguồn và 1 mục khác" in _decisions(d, items)
+    assert "Không có mục" in _decisions([], {}) and "Không đọc được" in _decisions(None, None)
+    broken = _decisions([], {"backup": row(0, 0, "warn", "B", error=True)})                    # an unreadable source is not "nothing to decide"
+    assert "Chưa đọc được: B." in broken and "Không có mục" not in broken
+    assert "Còn 2 nguồn khác ở mục 5." in _decisions([d[0]] * 8, items)
+
+
+def test_items_leave_out_role_gated_ones_and_repeated_titles(db, monkeypatch):  # noqa: F811
+    from app import inbox
+    it = lambda title, **k: inbox.item("lifecycle", "crit", title, title, **k)  # noqa: E731
+    monkeypatch.setattr(inbox, "_compute", lambda *_: ([it("Trùng"), it("Trùng"), it("Khoá nguồn hết hạn", role="admin"), it("Z")], []))
+    got = service.build(db, "2026-10", dt.date(2026, 11, 2))["items"]["lifecycle"]
+    assert got["counts"]["crit"] == 3 and [t["title"] for t in got["top"]] == ["Trùng", "Z"]
+
+
+def test_incident_trend_starts_at_the_first_recorded_month(db):  # noqa: F811
+    from app.events.models import OpsIncident
+    for i, at in enumerate((dt.datetime(2026, 8, 5), dt.datetime(2026, 8, 6), dt.datetime(2026, 10, 3), dt.datetime(2026, 11, 1))):
+        db.add(OpsIncident(group_key=f"g{i}", title=f"i{i}", source="infra", peak_level="bad", status="open", opened_at=at))
+    db.commit()
+    assert service.build(db, "2026-10", dt.date(2026, 11, 2))["incidents"]["trend"] == [
+        {"label": "08/2026", "incidents": 2}, {"label": "09/2026", "incidents": 0}, {"label": "10/2026", "incidents": 1}]
+    trend = service.build(db, "2027-01", dt.date(2027, 2, 2))["incidents"]["trend"]                  # a first month without incidents is a real 0
+    assert [(t["label"], t["incidents"]) for t in trend] == [("08/2026", 2), ("09/2026", 0), ("10/2026", 1), ("11/2026", 1), ("12/2026", 0), ("01/2027", 0)]
+    trend = service.build(db, "2027-03", dt.date(2027, 4, 1))["incidents"]["trend"]
+    assert [t["incidents"] for t in trend] == [1, 1, 0, 0, 0, 0]

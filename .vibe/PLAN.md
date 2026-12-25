@@ -7,8 +7,8 @@ Ngoài phạm vi: bố cục Biên bản kiểm kê, tờ trình Word, trang ISO
 |---|---|---|
 | KB-1 | Sổ mã tài liệu + phân loại (`documents/`), khung chung cho 48 PDF, bảng ở Cài đặt → Thương hiệu | done #446 |
 | KB-2 | Khung chung cho mọi Excel (`excel_style.to_bytes(wb, frame(key))`) | done #447 |
-| KB-3 | Khung chung cho mọi email (`shared/mail_frame.py`, logo CID) | xong, chờ merge |
-| KB-4 | Báo cáo tháng: Việc cần quyết định, sự cố 6 tháng, danh sách gọn; ô ký theo vai trò | — |
+| KB-3 | Khung chung cho mọi email (`shared/mail_frame.py`, logo CID) | done #448 |
+| KB-4 | Báo cáo tháng: Việc cần quyết định, sự cố 6 tháng, danh sách gọn; ô ký theo vai trò | xong, chờ merge |
 
 Quyết định
 - D1 Bảng `controlled_document` chỉ giữ dòng admin đã sửa; mặc định ở `documents/registry.py`; `documents.service.listing(db)` gộp hai phần (trang ISO 27001 đọc hàm này, thêm cột sau).

@@ -18,6 +18,7 @@ log = logging.getLogger(__name__)
 TTL = 60
 CODE_RX = re.compile(r"[A-Z0-9][A-Z0-9./-]{0,39}")
 VERSION_RX = re.compile(r"\d{1,3}(\.\d{1,3}){0,2}")
+MAX_SIGNERS, MAX_ROLE = 4, 60
 
 _lock = threading.Lock()
 _cache: Dict[str, Any] = {"until": 0.0, "docs": None, "logo": None, "gen": 0}
@@ -36,18 +37,43 @@ def listing(db: Session) -> List[Dict[str, Any]]:
     for key, d in DEFAULTS.items():
         r = mine.get(key)
         # an administrator's code wins over the default of another report
-        out.append(_out(r) if r else {"id": None, "reportKey": key, "title": d.title, "code": None if d.code in used else d.code,
-                                      "version": DEFAULT_VERSION, "classification": d.classification, "edited": False})
+        out.append(_out(r) if r else {**_default(key), "code": None if d.code in used else d.code})
     return out + [_out(r) for r in rows if r.report_key not in DEFAULTS]
+
+
+def _default(key: str) -> Dict[str, Any]:
+    d = DEFAULTS[key]
+    return {"id": None, "reportKey": key, "title": d.title, "code": d.code, "version": DEFAULT_VERSION, "classification": d.classification,
+            "signers": _signers(key), "edited": False}
+
+
+def _signers(key: Optional[str], stored: Optional[str] = None) -> Optional[List[str]]:
+    """Roles that sign the report; [] = no block, None = this document cannot carry one."""
+    default = DEFAULTS[key].signers if key in DEFAULTS else None
+    if default is None or stored is None:
+        return None if default is None else list(default)
+    return [s for s in stored.split(" | ") if s]
+
+
+def _clean_signers(key: str, roles: List[str]) -> Optional[str]:
+    """The stored text of the roles; None = the default."""
+    if DEFAULTS[key].signers is None:
+        raise ValueError("Báo cáo này không có ô ký để sửa.")
+    out = [r for r in (" ".join(r.replace("|", " ").split()) for r in roles) if r]
+    if len(out) > MAX_SIGNERS or any(len(r) > MAX_ROLE for r in out):
+        raise ValueError(f"Ô ký: tối đa {MAX_SIGNERS} vai trò, mỗi vai trò tối đa {MAX_ROLE} ký tự.")
+    return None if tuple(out) == DEFAULTS[key].signers else " | ".join(out)
 
 
 def _out(r: ControlledDocument) -> Dict[str, Any]:
     return {"id": r.id, "reportKey": r.report_key, "title": DEFAULTS[r.report_key].title if r.report_key in DEFAULTS else r.title, "code": r.code, "version": r.version,
-            "classification": r.classification, "edited": True}
+            "classification": r.classification, "signers": _signers(r.report_key, r.signers), "edited": True}
 
 
-def save(db: Session, key: str, code: Optional[str], version: str, classification: str, who: str) -> Dict[str, Any]:
-    """Write one report's row (the caller commits); a report back at its defaults keeps no row. Returns {"before", "after"}; ValueError = bad value, CodeTaken = used elsewhere."""
+def save(db: Session, key: str, code: Optional[str], version: str, classification: str, who: str,
+         signers: Optional[List[str]] = None) -> Dict[str, Any]:
+    """Write one report's row (the caller commits); a report back at its defaults keeps no row. Returns {"before", "after"}; ValueError = bad value, CodeTaken = used elsewhere.
+    `signers` None = keep what is stored."""
     if key not in DEFAULTS:
         raise KeyError(key)
     code = (code or "").strip().upper() or None
@@ -64,14 +90,15 @@ def save(db: Session, key: str, code: Optional[str], version: str, classificatio
     if taken:
         raise CodeTaken(f"Mã {code} đang dùng cho “{taken['title']}”.")
     row, default = db.query(ControlledDocument).filter_by(report_key=key).first(), DEFAULTS[key]
-    if (code, version, classification) == (default.code, DEFAULT_VERSION, default.classification):
+    roles = _clean_signers(key, signers) if signers is not None else row.signers if row else None
+    if (code, version, classification, roles) == (default.code, DEFAULT_VERSION, default.classification, None):
         if row:
             db.delete(row)
-        return {"before": before, "after": {**before, "id": None, "code": code, "version": version, "classification": classification, "edited": False}}
+        return {"before": before, "after": _default(key)}
     if row is None:
         row = ControlledDocument(report_key=key, title=default.title)
         db.add(row)
-    row.code, row.version, row.classification, row.updated_by = code, version, classification, who
+    row.code, row.version, row.classification, row.signers, row.updated_by = code, version, classification, roles, who
     try:
         db.flush()
     except IntegrityError:                         # another administrator took the code, or created the row, meanwhile
@@ -107,6 +134,7 @@ def frame(key: Optional[str]) -> Dict[str, Any]:
     """Head and foot of one report. `key` None = a data file: a classification, no code."""
     got = _read()
     if key is None:
-        return {"numbered": False, "code": None, "version": None, "classification": CLASSIFICATIONS[DEFAULT_CLASSIFICATION], "logo": got["logo"]}
-    d = (got["docs"] or {}).get(key) or {"code": DEFAULTS[key].code, "version": DEFAULT_VERSION, "classification": DEFAULTS[key].classification}
-    return {"numbered": True, "code": d["code"], "version": d["version"], "classification": CLASSIFICATIONS[d["classification"]], "logo": got["logo"]}
+        return {"numbered": False, "code": None, "version": None, "classification": CLASSIFICATIONS[DEFAULT_CLASSIFICATION], "logo": got["logo"], "signers": []}
+    d = (got["docs"] or {}).get(key) or _default(key)
+    return {"numbered": True, "code": d["code"], "version": d["version"], "classification": CLASSIFICATIONS[d["classification"]], "logo": got["logo"],
+            "signers": d["signers"] or []}

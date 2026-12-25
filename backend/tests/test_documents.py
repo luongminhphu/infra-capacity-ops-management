@@ -80,7 +80,7 @@ def test_edit_shows_on_the_next_report_and_is_audited(admin):  # noqa: F811
     assert service.frame("monthly")["code"] == "ITD-BC-HT-01"
     r = _put(admin, "monthly", code=" itd-bc-ht-99 ", version="1.0", classification="public")
     assert r.status_code == 200 and r.json()["code"] == "ITD-BC-HT-99"
-    assert {k: v for k, v in service.frame("monthly").items() if k != "logo"} == {"numbered": True, "code": "ITD-BC-HT-99", "version": "1.0", "classification": "CÔNG KHAI"}
+    assert {k: v for k, v in service.frame("monthly").items() if k != "logo"} == {"numbered": True, "code": "ITD-BC-HT-99", "version": "1.0", "classification": "CÔNG KHAI", "signers": list(DEFAULTS["monthly"].signers)}
     item = next(d for d in admin.get(URL).json()["items"] if d["reportKey"] == "monthly")
     assert item["edited"] and item["classification"] == "public"
     d = DEFAULTS["monthly"]
@@ -137,3 +137,25 @@ def test_a_long_title_keeps_to_one_line_of_the_margin():
     css = report_pdf._base_css("Kế hoạch " * 40, "now", service.frame("rollout"))
     line = next(x for x in css.splitlines() if "@top-right" in x and "content: none" not in x)
     assert "…" in line and "ITD-BC-HT-07" in line and len(line) < 330
+
+
+def test_only_reports_of_the_common_page_can_carry_signatures():
+    used = {k for f in APP.glob("report_*.py") for k in re.findall(r'report_page\(\s*"([a-z-]+)"', f.read_text(encoding="utf-8"))}
+    assert {k for k, d in DEFAULTS.items() if d.signers is not None} == used - {"rack-elevation", "vendor-quote"}      # a drawing, a vendor's own quote
+
+
+def test_signature_block_follows_the_register(admin):  # noqa: F811
+    page = lambda key: report_page(key, "T", "", "", "now")  # noqa: E731
+    assert "Giám đốc IT, FAD" in page("dc-aged") and "sign-room\"" not in page("dr")
+    r = _put(admin, "dr", classification="restricted", signers=[" Trưởng phòng  Hạ tầng ", "", "<b>x | y"])
+    assert r.json()["signers"] == ["Trưởng phòng Hạ tầng", "<b>x y"]
+    assert "&lt;b&gt;x y" in page("dr") and page("dr").count('<div class="sign-room">') == 2
+    assert _put(admin, "dr", version="0.2").json()["signers"] == ["Trưởng phòng Hạ tầng", "<b>x y"]          # an older page sends no roles: kept
+    none = _put(admin, "monthly", classification="internal", signers=[]).json()
+    assert none["signers"] == [] and none["edited"] and '<div class="sign-room">' not in page("monthly")
+    back = _put(admin, "monthly", classification="internal", signers=list(DEFAULTS["monthly"].signers)).json()
+    assert not back["edited"] and back["signers"] == list(DEFAULTS["monthly"].signers)
+    assert _put(admin, "dr", signers=["a"] * 5).status_code == 400 and _put(admin, "dr", signers=["x" * 61]).status_code == 400
+    assert _put(admin, "sizing", signers=["a"]).status_code == 400                                             # draws its own
+    items = {d["reportKey"]: d["signers"] for d in admin.get(URL).json()["items"]}
+    assert items["sizing"] is None and items["infra"] == [] and items["review"][1] == "Trưởng phòng An toàn thông tin"

@@ -48,6 +48,7 @@ class DocumentUpdate(BaseModel):
     code: Optional[str] = None
     version: str
     classification: str
+    signers: Optional[List[str]] = Field(None, max_length=20)      # None = keep
 
 
 class LogoUpload(BaseModel):

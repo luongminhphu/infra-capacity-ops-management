@@ -18,5 +18,6 @@ class ControlledDocument(Base):
     code = Column(String(40), nullable=True, unique=True)            # NULL = not given yet (printed as dots)
     version = Column(String(16), nullable=False, default=DEFAULT_VERSION)
     classification = Column(String(16), nullable=False, default=DEFAULT_CLASSIFICATION)
+    signers = Column(String(255), nullable=True)                     # "Vai trò | Vai trò"; NULL = the default of registry.SIGNERS, "" = no block
     updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
     updated_by = Column(String(255), nullable=True)

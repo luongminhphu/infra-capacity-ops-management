@@ -51,6 +51,7 @@ def ensure_schema() -> None:
             time.sleep(2)
     additive = {
         "maint_window": [("series_id", "VARCHAR(36)")],
+        "controlled_document": [("signers", "VARCHAR(255)")],
         "ds_scan_state": [("skipped_dirs", "INTEGER")],
         "std_agent_host": [("match_candidates", "TEXT")],
         "data_sources": [("credential_expires", "DATE")],
