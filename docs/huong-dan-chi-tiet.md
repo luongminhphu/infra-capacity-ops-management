@@ -164,7 +164,7 @@ báo lỗi ngay dưới ô sau khi rời ô.
   có sau lần đồng bộ kế tiếp) và host khai báo ở Kết nối nguồn dữ liệu; phần nào không hợp lệ thì không hiện nút
   (`vcenter/links.py`). Xác nhận / xoá alarm vẫn làm trên vSphere Client — ICO chỉ đọc.
 - **Giao việc / Ai xử lý**: bấm **Giao việc** để giao mục cho một người (ghi nhật ký). Người được giao phải có quyền xem
-  module của mục đó. Chế độ xem: *Cần xử lý · Giao cho tôi · Chưa ai nhận · Xong / ẩn*. Chế độ cuối tách hai nhóm *Đang ẩn* (ghi “tới” ngày hiện lại) và *Đã đánh dấu xong*; dòng dưới kết luận có liên kết *N việc đang ẩn*. Cluster, host, datastore, VM trùng tên ở nhiều vCenter ghi kèm tên vCenter. Một việc có người xử lý khi đã giao trong Inbox, hoặc khi sự cố gắn với nó (chưa đóng) đã được bấm *Nhận xử lý* ở trang Sự cố — cùng nghĩa “chưa ai nhận” với trang Sự cố; trong mỗi mức, việc chưa ai nhận đứng trước. Ngay dưới dòng kết luận là hộp *Làm trước*: tối đa 3 việc ở mức cao nhất chưa ai nhận, mỗi nguồn một việc trước, việc mới trong 24 giờ và hạn gần trước; bấm để chọn việc đó.
+  module của mục đó. Chế độ xem: *Cần xử lý · Giao cho tôi · Chưa ai nhận · Xong / ẩn*. Chế độ cuối tách hai nhóm *Đang ẩn* (ghi “tới” ngày hiện lại) và *Đã đánh dấu xong*; dòng dưới kết luận có liên kết *N việc đang ẩn*. Cluster, host, datastore, VM trùng tên ở nhiều vCenter ghi kèm tên vCenter. Một việc có người xử lý khi đã giao trong Inbox, hoặc khi sự cố gắn với nó (chưa đóng) đã được bấm *Nhận xử lý* ở trang Sự cố — cùng nghĩa “chưa ai nhận” với trang Sự cố; trong mỗi mức, việc chưa ai nhận đứng trước. Ngay dưới dòng kết luận là hộp *Làm trước*: tối đa 3 việc ở mức cao nhất chưa ai nhận, mã độc / mất dữ liệu / cluster không chịu được mất 1 host xếp trước alarm, mỗi việc ghi lý do; bấm để chọn việc đó. Ô *Tìm* khớp tiêu đề, đối tượng, IP và nằm trong URL; các việc cùng nguồn, cùng nguyên nhân gom thành một dòng, bấm để mở.
   Mục xấu đi (lên mức cao hơn) sẽ hiện lại.
 - Bộ lọc được nhớ phía máy chủ (`/api/me/prefs`).
 
@@ -382,6 +382,19 @@ và JetBrains Mono cho mã máy, tự host trong `frontend/vendor/`; số dùng 
 Báo cáo PDF / Excel giữ màu và font Inter của HSC Design System. Nhãn AN TOÀN / THEO DÕI / CẢNH BÁO / VƯỢT NGƯỠNG
 và ngưỡng giống nhau giữa web, PDF, Excel. Dưới 1024px menu con thành dải cuộn ngang, dưới 640px thanh miền xuống đáy. Xem mục
 “Cách đọc và thao tác trên giao diện” ở trên.
+
+### Thao tác giống nhau ở mọi trang (UI10)
+
+- **Trang dài**: kết luận → việc cần làm → phần phụ gập, tiêu đề phần gập có số mục. Ở điện thoại, bộ lọc phụ / xuất / tải lại nằm trong
+  một nút *Lọc và xuất*.
+- **Form có thanh lưu**: báo “Đã lưu” cả khi dòng trạng thái ngoài màn hình; *Bỏ thay đổi* trả lại giá trị đang lưu.
+- **Bàn phím**: Enter trên một dòng danh sách đưa con trỏ vào phần chi tiết; Esc đóng từng lớp (menu trước, rồi hộp thoại).
+- **Hàng loạt** (ghi đè HĐH guest, duyệt yêu cầu ServiceDesk, giao sự cố, đề xuất owner…): ghi từng mục một, xong báo “n xong, m lỗi” kèm tên mục
+  lỗi; mục lỗi vẫn được chọn để làm lại. Duyệt yêu cầu và đề xuất owner không hoàn tác được, hộp xác nhận nói rõ trước khi làm.
+- **Chưa khai không phải là thiếu, cũng không phải là an toàn**: license chưa khai quyền sử dụng ghi *Chưa khai*; tủ rack trong ngưỡng nhưng thiếu
+  kW / W / kg ghi *Chưa đủ dữ liệu* kèm lý do; khoản Opex chưa tới ngày bắt đầu ghi *Chưa bắt đầu · từ dd/mm/yyyy*. Web, PDF và Excel dùng
+  cùng nhãn; cách tính mức, tổng tiền và mã đối soát không đổi.
+- **Ảnh chụp license** không có tiêu đề, ghi chú mà trùng cả phạm vi lẫn kết quả với bản mới nhất thì không lưu thêm.
 
 ### VM luôn kèm IP
 
