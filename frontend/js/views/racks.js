@@ -363,8 +363,12 @@ function rkArt(draw, span, rear) {
 
 /* U1 at the bottom: row = uCount - u + 1. A device is one row spanning its U: face plates in the frame, name / model / W beside it.
    Only the face in rkState.face is drawn (plus "full" bodies); a blank panel is shown but does not take the U (D14). */
+const RK_FOLD_U = 6;
 function rkDiagram(r, admin) {
-  const n = r.uCount, face = rkState.face, items = [], flat = [];
+  // the empty U above the highest thing in the rack (either face) are folded into one line, so the drawing starts at the equipment
+  const used = Math.max(0, ...r.devices.filter(d => d.uStart != null && d.uHeight > 0).map(d => d.uStart + d.uHeight - 1),
+    ...r.reservations.filter(h => h.active && h.uHeight > 0).map(h => h.uStart + h.uHeight - 1));
+  const empty = r.uCount - used, top = used && empty >= RK_FOLD_U, n = top && !rkState.tall ? used : r.uCount, face = rkState.face, items = [], flat = [];
   const faulty = new Set(r.hw.faults.map(f => f.uid));
   const bad = new Set(r.errors.flatMap(e => e.deviceIds || (e.deviceId ? [e.deviceId] : [])));
   r.devices.forEach(d => {
@@ -412,6 +416,7 @@ function rkDiagram(r, admin) {
   const ruler = Array.from({ length: n }, (_, i) => `<span class="rk-un" style="grid-row:${i + 1}">${n - i}</span>`).join('');
   const sw = ['front', 'rear'].map(f => `<button class="hm-view" type="button" data-rk-face="${f}" aria-pressed="${f === face}">Mặt ${f === 'front' ? 'trước' : 'sau'}</button>`).join('');
   return `<div class="hm-views rk-face" role="group" aria-label="Mặt tủ đang xem">${sw}</div>
+    ${top ? `<button class="btn btn-ghost btn-sm rk-empty" type="button" data-rk-tall aria-expanded="${!!rkState.tall}">U${used + 1}–U${r.uCount} trống (${empty} U): ${rkState.tall ? 'thu gọn' : 'hiện'}</button>` : ''}
     <div class="rk-diagram" role="group" aria-label="${esc(`Sơ đồ tủ rack ${r.name}, mặt ${face === 'front' ? 'trước' : 'sau'}, U1 ở dưới`)}"><div class="rk-ruler" style="grid-template-rows:repeat(${n},var(--rk-u))" aria-hidden="true">${ruler}</div>
     <div class="rk-grid" style="grid-template-rows:repeat(${n},var(--rk-u));grid-template-columns:var(--rk-art) repeat(${cols},minmax(0,1fr))">${holds.join('')}${clashes.join('')}${blocks.join('')}</div></div>
     ${flat.length ? `<p class="muted-sub rk-flat">Không chiếm U: ${flat.map(d => esc(d.name)).join(', ')}</p>` : ''}${clusters.filter(g => g.ends.length > 1).map(g =>
@@ -1045,6 +1050,12 @@ function rkBind(mount) {
       rkRender(false); $(`[data-rk-lens="${rkState.lens}"]`)?.focus(); return;
     }
     if (t('[data-rk-lens-retry]')) { rkState.ovErr = null; rkRender(false); return; }
+    if (t('[data-rk-tall]')) {
+      rkState.tall = !rkState.tall;
+      const r = rkRacks().find(x => x.id === rkState.sel);
+      if (r) { $('#rkDiagramBox').innerHTML = rkDiagram(r, uiIsAdmin()); refreshIcons(); $('[data-rk-tall]')?.focus(); }
+      return;
+    }
     if ((b = t('[data-rk-face]'))) {
       rkState.face = b.dataset.rkFace;
       const r = rkRacks().find(x => x.id === rkState.sel), box = $('#rkDiagramBox');

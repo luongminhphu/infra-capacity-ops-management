@@ -207,6 +207,20 @@ def test_status_links_and_roles(app_, admin, editor, tpl):
                                                      "opexCodes": [o["code"]]}).status_code == 400   # template is A
 
 
+def test_reject_reason_is_kept_until_submitted_again(app_, admin, editor, tpl):
+    approver = _login(app_, "approver1")
+    p, _ = _create(editor, tpl)
+    st = lambda who, cmd, **kw: who.post(f"/api/spend/proposals/{p['code']}/status/{cmd}", **kw)      # noqa: E731
+    editor.post(f"/api/spend/proposals/{p['code']}/generate", json={"useAi": False})
+    st(editor, "submit")
+    assert st(approver, "reject", json={"reason": "x" * 501}).status_code == 400
+    got = st(approver, "reject", json={"reason": "  Thiếu báo giá thứ hai "}).json()
+    assert (got["status"], got["rejectReason"]) == ("rejected", "Thiếu báo giá thứ hai")
+    assert st(editor, "reopen").json()["rejectReason"] == "Thiếu báo giá thứ hai"              # the writer still sees it
+    assert st(editor, "submit").json()["rejectReason"] is None
+    assert st(approver, "reject").json()["status"] == "rejected"                               # a page of the older version sends no body
+
+
 def test_recipients_admin_only(app_, admin, editor):
     body = {"items": [{"role": "de_xuat", "name": "Nguyễn A", "title": "Trưởng phòng"},
                       {"role": "phe_duyet", "salutation": "Anh", "name": "Lê B", "title": "COO"}]}

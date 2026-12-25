@@ -84,7 +84,7 @@ function vdRender() {
   const rows = list.map(v => `<li class="hm-row" role="option" id="vd-opt-${esc(v.id)}" data-vd-id="${esc(v.id)}" aria-selected="${uiWide() && String(v.id) === String(vdState.sel)}">
       ${anyLv ? `<span class="hm-lv${vdLv(v) === 'ok' ? '' : ` lv-${esc(vdLv(v))}`}" aria-hidden="true"></span>` : ''}
       <span class="hm-t">${esc(v.shortName || v.name)}</span>
-      <span class="hm-r"><b>${spMoney(v.opexTotal + v.capexTotal)}</b>${esc(v.quotes)} báo giá · ${esc(v.contracts)} HĐ${v.devices ? ` · ${esc(v.devices)} thiết bị` : ''}</span>
+      <span class="hm-r"><b>${spMoney(v.opexTotal + v.capexTotal)}</b>${esc(v.quotes)} báo giá đã nhận · ${esc(v.contracts)} HĐ${v.devices ? ` · ${esc(v.devices)} thiết bị` : ''}</span>
       <span class="hm-m">Opex ${spMoney(v.opexTotal)} · Capex ${spMoney(v.capexTotal)}<span class="muted-sub">${esc([v.shortName ? v.name : '', ...v.tags].filter(Boolean).join(' · '))} ${vdLv(v) === 'ok' ? '' : uiTag((VD_STATUS[v.status] || ['', v.statusLabel])[1])}</span></span></li>`).join('');
   const all = vdState.list || [], total = all.reduce((n, v) => n + v.opexTotal + v.capexTotal, 0), top = all.slice().sort((a, b) => (b.opexTotal + b.capexTotal) - (a.opexTotal + a.capexTotal))[0];
   // a conclusion only when something is judged (a paused / blocked vendor), said in finance words, not the 4 health levels
@@ -152,7 +152,7 @@ async function vdOpen(id, focus, cached) {
       ['Lĩnh vực', v.tags.map(t => uiTag(t)).join(' ')], ['Địa chỉ', esc(v.address)],
       ['Người liên hệ', esc([v.contactName, v.contactEmail, v.contactPhone].filter(Boolean).join(' · '))], ['Website', esc(v.website)],
       ['Trạng thái', `${spFinTag(...(VD_STATUS[v.status] || ['na', v.statusLabel]))}${v.statusReason ? ` ${esc(v.statusReason)}` : ''}`], ['Ghi chú', esc(v.notes)]])}
-    ${hist('Báo giá', v.quotes.map(q => `<li>${spRefLink(q.code)} ${esc(q.title)} · ${spMoney(q.total)}${q.won ? ' · ' + uiTag('Được chọn') : ''}${q.evalTotal !== null ? ` · điểm ${esc(qtNum(q.evalTotal, 2))} (${esc(q.evalClass)})` : ''}</li>`), 'Chưa có báo giá.')}
+    ${hist('Báo giá', v.quotes.map(q => `<li>${spRefLink(q.code)} ${esc(q.title)} · ${q.received === false ? 'đã mời, chưa nhận báo giá' : spMoney(q.total)}${q.won ? ' · ' + uiTag('Được chọn') : ''}${q.evalTotal !== null ? ` · điểm ${esc(qtNum(q.evalTotal, 2))} (${esc(q.evalClass)})` : ''}</li>`), 'Chưa có báo giá.')}
     ${hist('Hợp đồng', v.contracts.map(c => `<li>${spRefLink(c.code)} ${esc(c.title)}</li>`), 'Chưa có hợp đồng.')}
     ${hist('Opex', v.opex.map(o => `<li>${spRefLink(o.code)} ${esc(o.title)} · FY ${esc(o.fiscalYear)} · ${spMoney(o.amountGross)}</li>`), 'Chưa có khoản Opex.')}
     ${hist('Hạng mục Capex', v.capexItems.map(i => `<li>${spRefLink(i.projectCode)} ${esc(i.description)} · ${spMoney(i.amountGross)}</li>`), 'Chưa có hạng mục Capex.')}
@@ -267,7 +267,7 @@ function qtRenderList() {
   const row = (r) => `<li class="sp-li" role="option" id="qt-opt-${esc(r.code)}" data-qt-code="${esc(r.code)}" aria-selected="false">
       <span class="hm-lv lv-${esc((QT_STATUS[r.status] || ['na'])[0])}" aria-hidden="true"></span>
       <span class="sp-li-t">${esc(r.title)}</span>
-      <span class="sp-li-r"><b class="num">Nhận ${esc(qtReceived(r))} / ${esc(r.minQuotes)} báo giá</b>${r.selectedTotal ? spMoney(r.selectedTotal) : esc(spTime(r.updatedAt))}</span>
+      <span class="sp-li-r"><b class="num">${qtCounts(qtReceived(r), r.quotations)}</b>${r.selectedTotal ? spMoney(r.selectedTotal) : esc(spTime(r.updatedAt))}</span>
       <span class="sp-li-m">${esc(r.code)} · ${esc(r.workstreamLabel)} · đã kiểm tra ${esc(r.verified)}${r.selectedVendor ? ` · chọn ${esc(r.selectedVendor)}` : ''}</span>
       <span class="sr-only">${esc((QT_STATUS[r.status] || ['', r.statusLabel])[1])}</span></li>`;
   const groups = ['comparing', 'draft', 'selected', 'closed'].map(k => {
@@ -297,6 +297,9 @@ function qtVerdict(list) {
 }
 /* Quotations with a file or typed lines; an empty placeholder is not "received" (`quotations` on an older pod). */
 const qtReceived = (r) => r.received ?? r.quotations;
+const qtGot = (d) => d.quotations.filter(q => q.file || q.itemCount).length;      // same rule, from the package itself
+/* The two counts always together: suppliers asked, quotations in hand. */
+const qtCounts = (got, asked) => `Nhận ${uiNumber(got)} / mời ${uiNumber(asked)} NCC`;
 
 function qtBind() {
   if (qtState.bound) return;
@@ -395,9 +398,9 @@ function qtLocked() { const d = qtState.current; return !d || d.status === 'sele
 
 /* The one next step of a package, from its state only (never from the open tab): a jump to the tab that does it, or the step itself. */
 function qtPrimary(d) {
-  const verified = d.quotations.filter(q => q.state === 'verified').length, withFile = d.quotations.filter(q => q.file || q.itemCount).length;
+  const verified = d.quotations.filter(q => q.state === 'verified').length, withFile = qtGot(d);
   const [tab, label] = d.status === 'selected' ? ['decide', 'Bước tiếp: tờ trình, Capex, hợp đồng'] : qtLocked() ? ['', '']
-    : withFile < d.minQuotes ? ['quotes', `Bước tiếp: tải file báo giá (đã có ${withFile} / ${d.minQuotes})`]
+    : withFile < d.minQuotes ? ['quotes', `Bước tiếp: tải file báo giá (nhận ${withFile}, cần ít nhất ${d.minQuotes})`]
     : verified < Math.min(d.minQuotes, d.quotations.length) ? ['quotes', 'Bước tiếp: kiểm tra báo giá'] : ['decide', 'Bước tiếp: chọn nhà cung cấp'];
   if (!tab || !spCan('editor')) return '';
   if (tab !== qtState.tab) return `<button class="btn btn-primary btn-sm" type="button" data-qt-tab="${tab}">${label}</button>`;
@@ -407,7 +410,7 @@ function qtPrimary(d) {
 function qtRenderDetail() {
   qtDirty = false;
   const d = qtState.current;
-  const tabs = [['quotes', `Báo giá (${d.quotations.length})`], ['compare', 'So sánh'], ['eval', 'Đánh giá NCC'], ['decide', 'Kết luận']];
+  const tabs = [['quotes', `Báo giá (nhận ${qtGot(d)} / mời ${d.quotations.length})`], ['compare', 'So sánh'], ['eval', 'Đánh giá NCC'], ['decide', 'Kết luận']];
   const body = { quotes: qtTabQuotes, compare: qtTabCompare, eval: qtTabEval, decide: qtTabDecide }[qtState.tab] || qtTabQuotes;
   const help = { quotes: 'Tải file báo giá của từng NCC (hoặc nhập tay), rồi mở từng báo giá và bấm “Xác nhận đã kiểm tra”.',
     compare: 'So đơn giá từng hạng mục giữa các NCC. Dòng chưa khớp đúng hàng thì ghép tay; ô rẻ nhất được đánh dấu.',
@@ -438,7 +441,7 @@ function qtTabQuotes(d) {
     const pdf = q.file && /\.pdf$/i.test(q.file.name);
     return `<div class="qt-card">
       <div class="qt-card-head"><b>${esc(q.vendorLabel)}</b>${q.vendorHasShortName ? '' : ' <span class="muted-sub sr-inline">chưa có tên viết tắt</span>'}
-        ${uiTag(!q.file && q.state === 'pending' ? 'Chưa có file' : QT_STATE[q.state] || q.stateLabel)}</div>
+        ${uiTag(!q.file && !q.itemCount ? 'Đã mời, chưa nhận' : !q.file && q.state === 'pending' ? 'Chưa có file' : QT_STATE[q.state] || q.stateLabel)}</div>
       <dl class="sp-dl">
         <div class="sp-dl-item"><dt>Trước VAT (cộng dòng)</dt><dd>${spMoney(q.subtotalVnd)}</dd></div>
         <div class="sp-dl-item"><dt>Tổng NCC ghi</dt><dd>${spMoney(q.totalVnd)}${qtVatLabel(q) ? ` <span class="muted-sub sr-inline">${esc(qtVatLabel(q))}</span>` : ''}</dd></div>

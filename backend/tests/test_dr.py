@@ -165,6 +165,22 @@ def test_db_demo_seed_report_client_rpo_and_inbox(db, monkeypatch):  # noqa: F81
     assert fixed is old and (old.result, old.performed_by, old.created_by) == ("failed", "B", "first")
 
 
+def test_page_report_adds_the_last_good_job(db, monkeypatch):  # noqa: F811
+    """Job history next to the catalog date: the newest good backup job of the last 30 days, per VM."""
+    from app.models import BackupJob
+    from app.timeutil import to_iso_utc
+    now = dt.datetime.utcnow().replace(microsecond=0)
+    rows = [{"clientKey": k, "vm": k} for k in ("vm-a", "vm-b", "vm-c", None)]
+    monkeypatch.setattr(service, "report", lambda _db, osc=None: {"systems": [{"vmRows": rows}]})
+    job = lambda i, key, hours, status=0, **kw: BackupJob(nbu_key="n", job_id=i, client_key=key, status=status, **{      # noqa: E731
+        "category": "backup", "state": "DONE", "start_time": now - dt.timedelta(hours=hours), "end_time": now - dt.timedelta(hours=hours - 1), **kw})
+    db.add_all([job(1, "vm-a", 50), job(2, "vm-a", 26, 1), job(3, "vm-a", 2, 129), job(4, "vm-a", 3, 0, category="copy"),
+                job(5, "vm-b", 24 * 31), job(6, "vm-c", 5, None, state="ACTIVE")])
+    db.commit()
+    got = [r.get("lastSuccessAt") for r in service.page_report(db)["systems"][0]["vmRows"]]
+    assert got == [to_iso_utc(now - dt.timedelta(hours=25)), None, None, None]
+
+
 def test_restore_points_chain_matches_the_policy_a_sample():
     """Sample NetBackup_Policy_A_B_VM600GB.xlsx, policy A: Full monthly 07/11 + Full weekly 14/11 (600 GB) and a 12 GB
     differential incremental each other day. Restore 20/11 = Full-W 14/11 + 6 Incr = 7 images, 672 GB; 14/11 = 1 image."""

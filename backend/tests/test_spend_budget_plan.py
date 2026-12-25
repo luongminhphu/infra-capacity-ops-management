@@ -338,3 +338,25 @@ def test_summary_zero_baseline_gives_no_percentage(app_, monkeypatch):
     s = _sum(monkeypatch, 0, 0, [("opex", 500_000, True), ("capex", 700_000, True)])
     assert s["deltaOpexPct"] is None and s["deltaCapexPct"] is None and s["deltaPct"] is None
     assert s["byCategory"][0]["deltaPct"] is None
+
+
+def test_deleted_draft_comes_back_as_it_was(app_, admin):
+    y = _year()
+    _seed(admin, y)
+    ed, viewer = _login(app_, "editor1"), _login(app_, "viewer1")
+    plan = ed.post("/api/spend/plans", json={"fiscalYear": y, "upliftPct": 5, "budgetCap": 1_500_000_000}).json()
+    pid = plan["id"]
+    plan = ed.post(f"/api/spend/plans/{pid}/lines", json={"kind": "opex", "title": "Dịch vụ SOC 24/7", "categoryId": _cat_id("OUTSOURCED"),
+                                                          "baseNet": 200_000_000, "startDate": f"{y}-04-01"}).json()
+    ed.put(f"/api/spend/plans/{pid}/lines/{plan['lines'][0]['id']}", json={"included": False})
+    before = ed.get(f"/api/spend/plans/{pid}").json()
+    assert ed.delete(f"/api/spend/plans/{pid}").status_code == 200 and ed.get(f"/api/spend/plans/{pid}").status_code == 404
+    assert viewer.post(f"/api/spend/plans/{pid}/restore").status_code == 403
+    r = ed.post(f"/api/spend/plans/{pid}/restore")
+    assert r.status_code == 200 and r.json() == before
+    assert ed.post(f"/api/spend/plans/{pid}/restore").status_code == 409                    # once
+    # another draft of the year took the place: refused, that draft stays
+    ed.delete(f"/api/spend/plans/{pid}")
+    new = ed.post("/api/spend/plans", json={"fiscalYear": y}).json()
+    assert ed.post(f"/api/spend/plans/{pid}/restore").status_code == 409
+    assert ed.get(f"/api/spend/plans/{new['id']}").json()["upliftPct"] == new["upliftPct"]

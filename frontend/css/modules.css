@@ -3023,3 +3023,8 @@ tr.lic-cluster-row.is-new{outline:2px solid var(--brand);outline-offset:-2px;}
 .set-criteria-row{padding:var(--space-2) 0;}
 @media (min-width:600px){#auTable th:last-child,#auTable td:last-child{position:sticky;right:0;}#auTable td:last-child{background:var(--bg-surface);}}      /* Khoá stays in view when an invite widens the table */
 /* /UI12-P9 */
+/* UI13 */
+.rk-empty{margin-bottom:var(--space-2);}
+@media (min-width:641px){.alert-rules .set-group-row .al-fold{display:inline-grid;grid-template-columns:auto minmax(14rem,1fr) 7rem;align-items:center;text-align:left;min-width:24rem;}}
+@media (max-width:640px){.alert-rules .set-group-row .al-fold{text-align:left;}}
+/* /UI13 */

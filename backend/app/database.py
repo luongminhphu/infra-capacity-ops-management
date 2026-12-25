@@ -97,7 +97,7 @@ def ensure_schema() -> None:
         "doc_items": [("project_id", "INTEGER REFERENCES renovation_projects(id)")],
         "doc_links": [("opex_id", "INTEGER REFERENCES opex_items(id) ON DELETE CASCADE")],
         "proposals": [("quote_request_id", "INTEGER REFERENCES quote_requests(id)"), ("approved_at", "TIMESTAMP"),
-                      ("approved_by", "VARCHAR(255)"), ("imported", "BOOLEAN DEFAULT FALSE")],
+                      ("approved_by", "VARCHAR(255)"), ("imported", "BOOLEAN DEFAULT FALSE"), ("reject_reason", "VARCHAR(500)")],
         "spend_notify_channels": [("ops_alerts", "BOOLEAN DEFAULT FALSE"), ("ops_min_level", "VARCHAR(8)"), ("chat_id", "VARCHAR(64)")],
         "budget_plan_lines": [("detail", "VARCHAR(1000)"), ("plan_assets", "TEXT"), ("l8_code", "VARCHAR(255)"),
                               ("fad_group", "VARCHAR(255)"), ("fad_order", "INTEGER")],

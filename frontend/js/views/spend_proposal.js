@@ -255,6 +255,7 @@ function ppDrawDetail(p, note, focus) {
       ${dl('Tạo', `${esc(p.createdBy)} · ${esc(spTime(p.createdAt))}`)}
       ${p.approvedAt ? dl('Duyệt', `${esc(p.approvedBy || '')} · ${spDate(p.approvedAt)}`) : ''}
     </dl>
+    ${p.rejectReason ? uiNote(`${p.status === 'rejected' ? 'Lý do không duyệt' : 'Lần trước không duyệt vì'}: ${p.rejectReason}`, 'warn') : ''}
     ${p.contextNote ? `<p class="sp-desc">${esc(p.contextNote)}</p>` : ''}
     <h3 class="sp-h">Gắn với</h3>${linkedQuote}${p.capex || p.opex.length ? linked : ""}
     <h3 class="sp-h">Hợp đồng liên quan</h3>${contracts}
@@ -295,8 +296,13 @@ function ppDrawDetail(p, note, focus) {
     const cmd = b.dataset.ppCmd;
     const sum = p.opex.reduce((s, o) => s + (Number(o.amountGross) || 0), 0);
     if (cmd === 'approve' && !await uiConfirm(`Duyệt tờ trình ${p.code} “${p.subject}”${sum ? `, gắn ${uiNumber(p.opex.length)} khoản Opex tổng ${spMoney(sum)} sau VAT` : ''}${p.capex?.amountGross ? `, dự án ${p.capex.code} ${spMoney(p.capex.amountGross)} sau VAT` : ''}? Không tạo khoản mới. Tên bạn và ngày duyệt được ghi lại, không hoàn tác được.`, { okLabel: 'Duyệt', danger: false })) return;
-    if (cmd === 'reject' && !await uiConfirm(`Không duyệt tờ trình ${p.code} “${p.subject}”? Người lập mở lại để sửa, rồi trình lại từ đầu.`, { okLabel: 'Không duyệt' })) return;
-    try { await api.spendProposals.changeStatus(p.code, cmd); await reopen({ submit: 'Đã đánh dấu đã trình.', approve: 'Đã duyệt tờ trình.', reject: 'Đã ghi không duyệt.', reopen: 'Đã mở lại để sửa.' }[cmd]); }
+    let reason = null;
+    if (cmd === 'reject') {
+      reason = await uiPrompt('Lý do không duyệt', '', { title: `Không duyệt tờ trình ${p.code}`, note: `“${p.subject}”. Người lập thấy lý do này, mở lại để sửa rồi trình lại từ đầu.`, okLabel: 'Không duyệt',
+        multiline: true, maxLength: 500, required: 'Ghi lý do để người lập biết cần sửa gì.' });
+      if (reason === null) return;
+    }
+    try { await api.spendProposals.changeStatus(p.code, cmd, { body: reason === null ? {} : { reason } }); await reopen({ submit: 'Đã đánh dấu đã trình.', approve: 'Đã duyệt tờ trình.', reject: 'Đã ghi không duyệt.', reopen: 'Đã mở lại để sửa.' }[cmd]); }
     catch (err) { spMsg(err.message); }
   });
   host.querySelectorAll('[data-pp-unlink]').forEach(b => b.onclick = async () => {

@@ -523,6 +523,7 @@ class Proposal(_Audited, Base):
     approved_at = Column(DateTime, nullable=True)
     approved_by = Column(String(255), nullable=True)
     imported = Column(Boolean, nullable=True, default=False, server_default=text("false"))   # approved tờ trình entered from its PDF
+    reject_reason = Column(String(500), nullable=True)    # why it was refused; kept while reopened, cleared when submitted again
 
 
 class ProposalOpex(Base):

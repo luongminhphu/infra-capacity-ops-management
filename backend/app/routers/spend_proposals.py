@@ -222,6 +222,7 @@ def _detail(db: Session, p: Proposal, user: User) -> Dict[str, Any]:
         "contracts": [{"code": c.code, "title": c.title, "status": c.status} for c in linked],
         "canCreateContract": p.status == "approved" and not linked and (len(opex) == 1) != (cpx is not None) and has_role(user, "editor"),
         "approvedAt": to_iso_utc(p.approved_at), "approvedBy": p.approved_by, "imported": bool(p.imported),
+        "rejectReason": p.reject_reason,
         "createdBy": p.created_by, "createdAt": to_iso_utc(p.created_at), "updatedBy": p.updated_by,
         "updatedAt": to_iso_utc(p.updated_at),
     }
@@ -384,8 +385,9 @@ def _set_if_status(db: Session, p: Proposal, expected: str, **values) -> None:
 
 
 @router.post("/{code}/status/{command}", summary="Chuyển trạng thái tờ trình")
-def change_status(code: str, command: str, request: Request, user: User = Depends(require_spend("editor")),
-                  db: Session = Depends(get_db)):
+def change_status(code: str, command: str, request: Request, data: Dict[str, Any] = Body(default={}),
+                  user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+    """reject takes {reason}: the page requires it, a page opened before this version sends none."""
     if command not in TRANSITIONS:
         raise HTTPException(404, "Thao tác không tồn tại.")
     from ..spend.roles import has_role
@@ -398,9 +400,12 @@ def change_status(code: str, command: str, request: Request, user: User = Depend
     if command == "submit" and not p.file_id:
         raise HTTPException(409, "Soạn file tờ trình trước khi trình.")
     now = dt.datetime.utcnow()
-    extra = {"approved_at": now, "approved_by": user.username} if command == "approve" else {}
+    extra: Dict[str, Any] = {"approved_at": now, "approved_by": user.username} if command == "approve" else {}
+    if command in ("reject", "submit"):
+        extra["reject_reason"] = service._text(data.get("reason"), "lý do không duyệt", 500, field="reason") if command == "reject" else None
     _set_if_status(db, p, src, status=dst, updated_at=now, updated_by=user.username, **extra)
-    service.audit(db, user, request, "spend.proposal.status", code=p.code, status=[src, dst])
+    service.audit(db, user, request, "spend.proposal.status", code=p.code, status=[src, dst],
+                  **({"reason": extra["reject_reason"]} if extra.get("reject_reason") else {}))
     db.commit()
     return _detail(db, p, user)
 

@@ -376,3 +376,17 @@ def test_an_empty_vendor_card_takes_the_file_it_was_waiting_for(editor):
     assert next(q for q in d["quotations"] if q["id"] == empty["id"])["rowVersion"] == empty["rowVersion"] + 1
     r = editor.put(f"/api/spend/quotes/{code}/quotations/{empty['id']}", json={"rowVersion": empty["rowVersion"], "lines": []})      # a form opened before the upload
     assert r.status_code == 409
+
+
+def test_a_vendor_counts_only_the_quotations_it_sent(editor):
+    code = _new_request(editor)["code"]
+    d = editor.post(f"/api/spend/quotes/{code}/quotations", data={"vendorName": "Công ty Epsilon"}).json()
+    vid = next(q for q in d["quotations"] if q["vendorName"] == "Công ty Epsilon")["vendorId"]
+
+    def counted():
+        row = next(v for v in editor.get("/api/spend/vendor-profiles").json() if v["id"] == vid)
+        return row["quotes"], [q["received"] for q in editor.get(f"/api/spend/vendor-profiles/{vid}").json()["quotes"]]
+
+    assert counted() == (0, [False])                                  # invited, nothing received
+    assert _upload(editor, code, "Công ty Epsilon", _quote_file()).status_code == 200
+    assert counted() == (1, [True])

@@ -394,10 +394,11 @@ function dcSelect(id, open, focus) {
   };
   const del = $('#dcDel');
   if (del) del.onclick = async () => {
-    if (!await uiConfirm(`Xoá thiết bị ${a.deviceId || a.serial}? Vị trí trong tủ, quyết định vòng đời và ghi chú của nó mất theo, không hoàn tác được. Lần nhập Excel sau sẽ thêm lại nếu còn trong file.`, { danger: true, okLabel: 'Xoá thiết bị' })) return;
+    if (!await uiConfirm(`Xoá thiết bị ${a.deviceId || a.serial}? Vị trí trong tủ, quyết định vòng đời và ghi chú của nó mất theo; chỉ hoàn tác được ngay trên thông báo sau khi xoá. Lần nhập Excel sau sẽ thêm lại nếu còn trong file.`, { danger: true, okLabel: 'Xoá thiết bị' })) return;
     try {
       await api.dcAssets.deleteAsset(a.id);
-      uiToast(`Đã xoá thiết bị ${a.deviceId || a.serial}.`);
+      uiToast(`Đã xoá thiết bị ${a.deviceId || a.serial}.`, { undone: `Đã khôi phục thiết bị ${a.deviceId || a.serial}.`,
+        undo: async () => { await api.dcAssets.restoreAsset(a.id); await dcLoad(); dcRender(); dcSelect(a.id); } });
       dcState.cur = null; uiSetHashParams({ id: '' });
       const split = box.closest('.hm-split');
       if (split.classList.contains('hm-open')) uiSheet(split, false);

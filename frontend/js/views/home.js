@@ -463,16 +463,17 @@ async function homeAck(key, action, days = 7) {
     const r = await uiPrompt('Nguyên nhân / cách xử lý', '',
       { title: many ? `Việc này gộp ${incs} còn mở` : `Sự cố #${inc.id} của việc này còn mở`,
         note: `${many ? `${ids.slice(0, 5).map(x => `#${x}`).join(', ')}${ids.length > 5 ? ` và ${fmtInt(ids.length - 5)} sự cố khác` : ''}. ` : ''}${many ? 'Các sự cố này' : 'Sự cố này'} gồm ${fmtInt(homeState.data.items.filter(x => x.incident && x.incident.openIds.some(id => ids.includes(id))).length)} việc trong Inbox. Chỉ đánh dấu xong, hay đóng cả ${incs} cho mọi người? Ghi chú có thể để trống; có ghi thì được lưu vào sự cố.`,
-        okLabel: 'Chỉ đánh dấu xong', altLabel: many ? `Đóng cả ${incs}` : 'Đóng cả sự cố', maxLength: 2000, multiline: true });
+        okLabel: 'Chỉ đánh dấu xong', altLabel: many ? `Đóng cả ${incs}` : 'Đóng cả sự cố',
+        required: (many || inc.level === 'crit') && 'Ghi lý do trước khi đóng sự cố còn lỗi ở nguồn.', maxLength: 2000, multiline: true });
     if (r === null) return;                         // Huỷ: nothing changes
     if (r === false) note = $('#uiPromptInput').value;
     else if (r.trim()) for (const id of ids) await api.incidents.incidentAction(id, 'note', { body: { note: r } });
   }
-  await api.home.ackItem({ body: { key, action, days } });
-  if (note !== null) {
+  if (note !== null) {      // close first: an item marked done must not hide an incident that stayed open
     try { for (const id of ids) { await api.incidents.incidentAction(id, 'resolve', { body: { note } }); closed.push(id); } }
-    catch (err) { uiFail(`Đã đánh dấu xong, nhưng mới đóng được ${fmtInt(closed.length)} / ${fmtInt(ids.length)} sự cố`, err); }
+    catch (err) { homeInboxInvalidate(); uiFail(`Mới đóng được ${fmtInt(closed.length)} / ${fmtInt(ids.length)} sự cố, việc chưa đánh dấu xong`, err); return; }
   }
+  await api.home.ackItem({ body: { key, action, days } });
   homeInboxInvalidate();   // the shared copy predates both changes
   const idx = shown.indexOf(key);
   homeState.selected = action === 'undo' ? key : shown[idx + 1] || shown[idx - 1] || '';

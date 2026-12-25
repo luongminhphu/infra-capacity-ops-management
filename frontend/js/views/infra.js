@@ -830,7 +830,7 @@ function renderAlertChannels(count) {
   // With no channel yet the block sits under the rules (the verdict's button jumps to it): the rules stay on the first screen.
   const panel = $('#alertChannelsPanel'), rules = $('#alertRulesPanel');
   if (count) rules.before(panel); else rules.after(panel);
-  $('#alChanCount').textContent = count ? `${uiNumber(count)} kênh đang nhận` : 'chưa có kênh nào nhận';
+  $('#alChanCount').textContent = count ? `${uiNumber(count)} kênh gửi được` : 'chưa có kênh nào gửi được';
   if (!alertCanManageChannels()) {
     smtp.innerHTML = '';
     list.innerHTML = featureOn('spend')
@@ -857,7 +857,7 @@ async function renderAlertSettings() {
   let cfg;
   try { cfg = await api.infra.getAlertRules(); } catch (err) { mount.innerHTML = uiError(err.message); return; }
   const chans = cfg.channels;
-  const chanBox = (r) => `<div class="alert-chans">${chans.map(c => `<label class="infra-check"><input type="checkbox" data-al-chan="${esc(r.source)}" value="${esc(c.id)}"${r.channels.includes(c.id) ? ' checked' : ''}> ${esc(c.name)} (${esc(({ discord: 'Discord', teams: 'Teams', slack: 'Slack', telegram: 'Telegram', email: 'email' })[c.kind] || c.kind)})</label>`).join('')}</div>`;
+  const chanBox = (r) => `<div class="alert-chans"><label class="infra-check"><input type="checkbox" data-al-any${r.channels.length ? '' : ' checked'}> Mọi kênh</label>${chans.map(c => `<label class="infra-check"><input type="checkbox" data-al-chan="${esc(r.source)}" value="${esc(c.id)}"${r.channels.includes(c.id) ? ' checked' : ''}> ${esc(c.name)} (${esc(({ discord: 'Discord', teams: 'Teams', slack: 'Slack', telegram: 'Telegram', email: 'email' })[c.kind] || c.kind)})</label>`).join('')}</div>`;
   // the conclusion stands above the panel; no channel = said once here, not on every row
   const manage = alertCanManageChannels(), dead = chans.filter(c => c.ready === false), live = chans.length - dead.length;
   $('#alertVerdict').innerHTML = chans.length ? (dead.length ? uiVerdict(live ? 'warn' : 'bad', '', `${live ? `${fmtInt(dead.length)} kênh` : 'Chưa có cảnh báo nào được gửi: kênh'} email ${dead.map(c => c.name).join(', ')} chưa gửi được vì thiếu máy chủ SMTP.`, [], 'Trạng thái kênh cảnh báo',
@@ -883,7 +883,7 @@ async function renderAlertSettings() {
       <thead><tr><th>Nguồn</th><th>Gửi cảnh báo</th><th>Gửi từ mức</th>${chans.length ? '<th>Kênh</th>' : ''}</tr></thead>
       ${groups.map(([name, list], i) => `<tbody data-set-group${phone || i ? ' class="al-closed"' : ''}><tr class="set-group-row"><th colspan="4" scope="rowgroup"><button class="al-fold" type="button" data-al-fold aria-expanded="${!phone && !i}">${esc(name)} <span class="muted-sub" data-set-count>${list.filter(r => r.enabled).length} / ${list.length} đang bật</span></button> ${setGroupButtons(name)} ${groupLevel(name)}</th></tr>
         ${list.map(row).join('')}</tbody>`).join('')}</table></div>
-    ${chans.length ? `<p class="muted-sub">Kênh nhận: ${esc(chans.map(c => c.name).join(', '))}. Không chọn kênh nào ở một nguồn = gửi tới mọi kênh.</p>` : ''}
+    ${chans.length ? `<p class="muted-sub">“Mọi kênh” gồm cả kênh thêm sau này. Chọn từng kênh thì chỉ gửi tới kênh đó.</p>` : ''}
     <p class="muted-sub">Capacity / Backup luôn gửi khi chạm mốc 90\u00a0% (quyết định chung), cộng thêm theo mức chọn ở đây. Mỗi cảnh báo gửi một lần cho đến khi hết, kèm tin “Đã hết”.</p>
     <div class="feature-row">
       <div><div class="feature-name" id="alQuietLbl">Giờ im lặng</div><div class="feature-desc">Trong khung giờ này (giờ Việt Nam) chỉ gửi VƯỢT NGƯỠNG; các tin khác gửi khi hết giờ im lặng.</div></div>
@@ -897,6 +897,14 @@ async function renderAlertSettings() {
   setListWire(mount);
   mount.onchange = (e) => {
     setGroupCount(e.target);
+    const any = e.target.closest('.alert-chans')?.querySelector('[data-al-any]');
+    if (any) {      // "Mọi kênh" and the single channels exclude each other; nothing ticked = every channel
+      const one = [...any.closest('.alert-chans').querySelectorAll('[data-al-chan]')];
+      if (e.target === any && any.checked) one.forEach(c => { c.checked = false; uiPanelEdits[uiBoxChanged(c) ? 'add' : 'delete'](c); });
+      any.checked = !one.some(c => c.checked);
+      uiPanelEdits[uiBoxChanged(any) ? 'add' : 'delete'](any);
+      uiPanelMark(mount.closest('[data-guard]'));
+    }
     const g = e.target.closest('[data-al-group-level]');
     if (!g || !g.value) return;
     g.closest('tbody').querySelectorAll('[data-al-level]').forEach(s => { s.value = g.value; uiPanelEdits[uiBoxChanged(s) ? 'add' : 'delete'](s); });

@@ -10,6 +10,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from ..backup.client import vm_client_keys
+from ..timeutil import to_iso_utc
 from . import rules as R
 from ..outage.models import OutageSite, OutageSiteMember, OutageStorageUnit
 from .models import DRILL_RESULTS, BackupImage, BackupImageState, RestoreDrill, VcsaState
@@ -18,6 +19,7 @@ logger = logging.getLogger(__name__)
 VCSA_EVERY = dt.timedelta(hours=6)
 CATALOG_DAYS = 8
 CATALOG_MAX_AGE = dt.timedelta(days=2)    # check_catalog: the newest catalog read must be younger than this
+JOB_DAYS = 30                          # attach_last_jobs: how far back a good job is looked for
 RESTORE_DAYS = 400                     # first catalog read: every unexpired image (monthly fulls kept 1 year)
 BASELINE_DAYS = 45                     # backup jobs read for a what-if baseline when the catalog has no Full
 RESULT_LABELS = {"ok": "Đạt", "partial": "Đạt một phần", "failed": "Không đạt"}
@@ -313,6 +315,23 @@ def vm_backups(db: Session, vm_rows: Dict[Any, Dict[str, Any]], now: dt.datetime
     return out
 
 
+def page_report(db: Session, osc=None) -> Dict[str, Any]:
+    """`report` for the page: + `lastSuccessAt` of each VM with a catalog image: its newest good backup job of the last JOB_DAYS days, so the page can say
+    when job history and catalog disagree (same check as Client & RPO). One query per 500 clients."""
+    from ..cmdb.registry import chunks
+    from ..models import BackupJob as J
+    rep = report(db, osc=osc)
+    rows = [r for s in rep["systems"] for r in s["vmRows"] if r["clientKey"]]
+    last: Dict[str, dt.datetime] = {}
+    for keys in chunks(sorted({r["clientKey"] for r in rows})):
+        last.update(db.query(J.client_key, func.max(func.coalesce(J.end_time, J.start_time))).filter(
+            J.client_key.in_(keys), J.category == "backup", J.state == "DONE", J.status <= 1,
+            J.start_time >= dt.datetime.utcnow() - dt.timedelta(days=JOB_DAYS)).group_by(J.client_key).all())
+    for r in rows:
+        r["lastSuccessAt"] = to_iso_utc(last.get(r["clientKey"]))
+    return rep
+
+
 def report(db: Session, today: Optional[dt.date] = None, now: Optional[dt.datetime] = None, osc=None, th=None, members=None) -> Dict[str, Any]:
     """osc (owner filter): the selected systems, their drills, and the VCSA of the vCenters their VMs run on.
     th / members: backup thresholds / `system_members(db)` the caller already read (one inventory read per request)."""
@@ -338,7 +357,7 @@ def report(db: Session, today: Optional[dt.date] = None, now: Optional[dt.dateti
         rows = []
         for v in vms:
             im = next((images[k] for k in vm_client_keys(v) if k in images), None)
-            rows.append({"vm": v["vm"], "vcenterKey": v.get("vcenterKey") or "", "ip": v.get("ipAddress"),
+            rows.append({"clientKey": im.client_key if im else None, "vm": v["vm"], "vcenterKey": v.get("vcenterKey") or "", "ip": v.get("ipAddress"),
                          "lastBackupAt": im.last_backup_at.isoformat() + "Z" if im else None,
                          "hoursSince": round((now - im.last_backup_at).total_seconds() / 3600, 1) if im else None,
                          "expiresAt": im.expires_at.isoformat() + "Z" if im and im.expires_at else None,

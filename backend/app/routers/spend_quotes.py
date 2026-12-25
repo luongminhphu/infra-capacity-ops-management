@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.concurrency import run_in_threadpool
-from sqlalchemy import case, func
+from sqlalchemy import case, exists, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -60,6 +60,11 @@ def _vendor_out(v: SpendVendor) -> Dict[str, Any]:
             "active": v.active}
 
 
+def _placeholder():
+    """A supplier that was asked but sent nothing yet: no file, no typed line. Every other quotation counts as received."""
+    return Quotation.file_id.is_(None) & ~exists().where(QuotationLine.quotation_id == Quotation.id)
+
+
 def _live_devices(q):
     """DC devices in use that are not inner components (DX-9)."""
     return dc_assets.exclude_components(q.filter(DcAsset.vendor_id.isnot(None), DcAsset.removed.is_(False)))
@@ -73,7 +78,7 @@ def list_vendor_profiles(response: Response, offset: int = Query(default=0, ge=0
     opex = dict(db.query(OpexItem.vendor_id, func.sum(OpexItem.amount_gross)).group_by(OpexItem.vendor_id).all())
     capex = dict(db.query(CapexItem.vendor_id, func.sum(CapexItem.amount_gross)).group_by(CapexItem.vendor_id).all())
     contracts = dict(db.query(Contract.vendor_id, func.count(Contract.id)).group_by(Contract.vendor_id).all())
-    quotes = dict(db.query(Quotation.vendor_id, func.count(Quotation.id)).group_by(Quotation.vendor_id).all())
+    quotes = dict(db.query(Quotation.vendor_id, func.count(Quotation.id)).filter(~_placeholder()).group_by(Quotation.vendor_id).all())
     won = dict(db.query(Quotation.vendor_id, func.count(Quotation.id))
                .join(QuoteRequest, QuoteRequest.selected_quotation_id == Quotation.id).group_by(Quotation.vendor_id).all())
     devices = dict(_live_devices(db.query(DcAsset.vendor_id, func.count(DcAsset.id))).group_by(DcAsset.vendor_id).all())
@@ -92,6 +97,7 @@ def vendor_profile(vendor_id: int, user: User = Depends(require_spend("viewer"))
     cts = db.query(Contract).filter_by(vendor_id=v.id).order_by(Contract.id.desc()).limit(100).all()
     qs = (db.query(Quotation, QuoteRequest).join(QuoteRequest, QuoteRequest.id == Quotation.request_id)
           .filter(Quotation.vendor_id == v.id).order_by(QuoteRequest.id.desc()).limit(100).all())
+    empty = {i for (i,) in db.query(Quotation.id).filter(Quotation.vendor_id == v.id, _placeholder())}
     totals = _eval_totals(db, [r.id for _, r in qs])
     devs = (_live_devices(db.query(DcAsset, DcRack.name)).filter(DcAsset.vendor_id == v.id)
             .outerjoin(DcRack, DcRack.id == DcAsset.rack_id).order_by(DcAsset.device_id, DcAsset.id))
@@ -105,7 +111,7 @@ def vendor_profile(vendor_id: int, user: User = Depends(require_spend("viewer"))
         "capexItems": [{"projectCode": p.code, "projectName": p.name, "fiscalYear": p.fiscal_year, "description": i.description,
                         "amountGross": i.amount_gross} for i, p in items],
         "contracts": [{"code": c.code, "title": c.title, "status": c.status} for c in cts],
-        "quotes": [{"code": r.code, "title": r.title, "status": r.status, "won": r.selected_quotation_id == q.id,
+        "quotes": [{"code": r.code, "title": r.title, "status": r.status, "won": r.selected_quotation_id == q.id, "received": q.id not in empty,
                     "total": prices.quote_total_vnd(q), "evalTotal": _num(totals.get((r.id, q.id))),
                     "evalClass": qm.classify(totals.get((r.id, q.id)))} for q, r in qs],
     }
@@ -391,9 +397,8 @@ def list_requests(response: Response, offset: int = Query(default=0, ge=0), limi
     rows = paginate(db.query(QuoteRequest).order_by(QuoteRequest.id.desc()), response, offset, limit)
     counts = {rid: (n, int(v or 0)) for rid, n, v in db.query(
         Quotation.request_id, func.count(Quotation.id), func.sum(case((Quotation.state == "verified", 1), else_=0))).group_by(Quotation.request_id)}
-    # empty placeholders (no file, no typed line) are not "received"
     empty = dict(db.query(Quotation.request_id, func.count(Quotation.id)).filter(
-        Quotation.file_id.is_(None), ~db.query(QuotationLine.id).filter(QuotationLine.quotation_id == Quotation.id).exists()).group_by(Quotation.request_id))
+        _placeholder()).group_by(Quotation.request_id))
     sel_ids = [r.selected_quotation_id for r in rows if r.selected_quotation_id]
     sel = {q.id: q for q in db.query(Quotation).filter(Quotation.id.in_(sel_ids))} if sel_ids else {}
     vendors = {v.id: v for v in db.query(SpendVendor).filter(SpendVendor.id.in_([q.vendor_id for q in sel.values()] or [0]))}
