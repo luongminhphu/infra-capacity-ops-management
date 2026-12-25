@@ -977,13 +977,12 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 .sz-charts-fold>summary{cursor:pointer;font-weight:var(--fw-semibold);color:var(--text-primary);padding:var(--space-2) 0;}
 .sz-charts-fold[open]>summary{margin-bottom:var(--space-2);}
 
-/* Capacity (T-31): unit suffix in KPI values (was inline style); host list that stands in for the bar chart at <= 480 px. */
+/* Capacity (T-31): unit suffix in KPI values (was inline style); host list of a cluster in the "lose one host" strip. */
 .kpi-unit{font-size:max(.6em,var(--fs-caption));color:var(--text-secondary);}
 .cp-info-toggle{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-2) var(--space-4);font-size:var(--fs-caption);color:var(--text-secondary);cursor:pointer;}
-.hu-list{display:none;list-style:none;margin:0;padding:0;}
+.hu-list{list-style:none;margin:0;padding:0;}
 .hu-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--space-1) var(--space-3);align-items:center;padding:var(--space-2) 0;border-top:1px solid var(--border-subtle);font-size:var(--fs-caption);}
 .hu-list .hu-name{grid-column:1 / -1;overflow-wrap:anywhere;}
-@media (max-width:480px){.chart-card .chart-wrap:has(#chartHostUtil){display:none;}.hu-list{display:block;}}
 
 /* Sizing: "Cluster đích" picker above the absorption table; chosen row follows the recommended-row tint */
 .sz-target-pick{flex:none;max-width:420px;margin:var(--space-2) 0;}
@@ -991,7 +990,6 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 
 /* Capacity cluster table: N+1 cell stacks its pill under the numbers so the status column stays on screen at 1440 px */
 .nowrap{white-space:nowrap;}
-.cl-n1{display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-1);white-space:normal;max-width:130px;}
 #clusterTable .link-btn{white-space:normal;text-align:left;min-width:7.5rem;}
 @media (min-width:600px){
   #clusterTable th,#clusterTable td{padding-inline:var(--space-1);}
@@ -1431,13 +1429,11 @@ button.db-cut:hover,button.db-cut:focus-visible{background:var(--selected-bg);co
 .sr-hm-box{max-height:none;}
 .sr-hm-box table{width:100%;}
 .sr-hm{font-size:var(--fs-caption);white-space:nowrap;}
-td.sr-hm-1{background:var(--chart-seq-1);color:var(--text-primary);}
-td.sr-hm-2{background:var(--chart-seq-2);color:var(--text-primary);}
-td.sr-hm-3{background:var(--chart-seq-3);}
-td.sr-hm-4{background:var(--chart-seq-4);}
-td.sr-hm-5{background:var(--chart-seq-5);}
-[data-theme="light"] td.sr-hm-3{color:var(--text-primary);}
-[data-theme="light"] td.sr-hm-4,[data-theme="light"] td.sr-hm-5,[data-theme="dark"] td.sr-hm-3,[data-theme="dark"] td.sr-hm-4,[data-theme="dark"] td.sr-hm-5{color:var(--bg-app);}
+td.sr-hm-1,.data-table.hs-matrix td.hs-1,.hs-key .hs-1{background:var(--chart-seq-1);color:var(--chart-seq-ink-1);}
+td.sr-hm-2,.data-table.hs-matrix td.hs-2,.hs-key .hs-2{background:var(--chart-seq-2);color:var(--chart-seq-ink-2);}
+td.sr-hm-3,.data-table.hs-matrix td.hs-3,.hs-key .hs-3{background:var(--chart-seq-3);color:var(--chart-seq-ink-3);}
+td.sr-hm-4,.data-table.hs-matrix td.hs-4,.hs-key .hs-4{background:var(--chart-seq-4);color:var(--chart-seq-ink-4);}
+td.sr-hm-5,.data-table.hs-matrix td.hs-5,.hs-key .hs-5{background:var(--chart-seq-5);color:var(--chart-seq-ink-5);}
 .sr-hm-q{text-align:center;border-left:1px solid var(--border);}
 .sr-hm-scale{display:inline-flex;align-items:center;gap:var(--space-1);}
 .sr-hm-sw{display:inline-block;width:22px;height:12px;border-radius:var(--radius-xs);border:1px solid var(--border);}
@@ -2057,7 +2053,6 @@ details.panel>summary.panel-title+.panel-head{margin-top:var(--space-3);}
   .table-stack.dl-table td.wrap{min-width:0;}
   .table-stack.dl-table td.wrap[data-label]{display:block;text-align:left;}
   .table-stack [data-dl-filter]{padding-inline:0;}
-  #clusterTable .cl-n1{align-items:flex-end;text-align:right;max-width:none;}
   #clusterTable .link-btn{text-align:right;max-width:none;}
   .dc-wtable td[data-label]{flex-wrap:wrap;gap:0 var(--space-3);}
   .dc-wtable td[data-label] .muted-sub:not(:only-child){flex-basis:100%;text-align:right;}
@@ -2405,12 +2400,11 @@ details.lic-editor[open] > summary{margin-bottom:var(--space-3);}
   #clusterTable.table-stack tbody tr,#infraVolTable.table-stack tbody tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:var(--space-3);align-items:start;}
   #clusterTable.table-stack tbody tr[hidden],#infraVolTable.table-stack tbody tr[hidden]{display:none;}
   #clusterTable.table-stack td,#infraVolTable.table-stack td{min-width:0;max-width:none;width:auto;gap:var(--space-2);}
-  #clusterTable.table-stack td[data-label="CPU %"],#clusterTable.table-stack td[data-label="RAM %"],#clusterTable.table-stack td[data-label^="Mất"],#clusterTable.table-stack td[data-label="Thu hồi được"]{display:block;text-align:left;}
-  #clusterTable.table-stack td[data-label="CPU %"]::before,#clusterTable.table-stack td[data-label="RAM %"]::before,#clusterTable.table-stack td[data-label^="Mất"]::before,#clusterTable.table-stack td[data-label="Thu hồi được"]::before{display:block;}
+  #clusterTable.table-stack td[data-label="CPU %"],#clusterTable.table-stack td[data-label="RAM %"],#clusterTable.table-stack td[data-label="Thu hồi được"]{display:block;text-align:left;}
+  #clusterTable.table-stack td[data-label="CPU %"]::before,#clusterTable.table-stack td[data-label="RAM %"]::before,#clusterTable.table-stack td[data-label="Thu hồi được"]::before{display:block;}
   #clusterTable.table-stack td:first-child{grid-area:1 / 1;}
   #clusterTable.table-stack td[data-label="Trạng thái"]{grid-area:1 / 2;display:block;text-align:right;}
   #clusterTable.table-stack td[data-label="Trạng thái"]::before{display:none;}
-  #clusterTable.table-stack .cl-n1{justify-content:flex-start;text-align:left;}
   #infraVolTable.table-stack td:first-child,#infraVolTable.table-stack td[data-label="Đã dùng"],#infraVolTable.table-stack td.infra-stack-left{grid-column:1 / -1;}
 }
 
@@ -2868,7 +2862,6 @@ body:has(#uiToast:not([hidden])) #homeMount .hm-rows{padding-bottom:calc(var(--s
 :is(#viewCompliance,#contentionMount,#techHistoryMount) .verdict-inbox{margin:0;}
 :is(#viewCompliance,#contentionMount,#techHistoryMount) .verdict-inbox .btn{white-space:normal;height:auto;text-align:left;}
 .cap-work{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-3);margin:var(--space-3) 0;}
-.chart-one{grid-template-columns:minmax(0,1fr);}
 @media (min-width:1024px){#viewContention .cp-split .hm-list{max-height:none;height:0;min-height:100%;}}      /* the list fills the height of the pane beside it */
 #viewContention .cp-split .hm-detail{max-height:none;}      /* the trend chart is the evidence: never cut by the pane */
 #viewHistory .table-scroll .data-table{width:100%;}
@@ -3035,5 +3028,74 @@ tr.lic-cluster-row.is-new{outline:2px solid var(--brand);outline-offset:-2px;}
 .rm-table select{min-width:7rem;}
 @media (max-width:599px){.rm-table th[scope="row"]{position:static;background:transparent;}}
 /* /PQ */
+/* BD-1: health score matrix (health_score.js). Darker step = more of the component's weight lost. */
+.data-table.hs-matrix{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:3px;}
+.data-table.hs-matrix th,.data-table.hs-matrix td{border:0;border-radius:var(--radius-xs);padding:var(--space-1);white-space:normal;background:none;}
+.data-table.hs-matrix thead th{position:static;text-align:center;vertical-align:bottom;}
+.data-table.hs-matrix thead th:first-child,.data-table.hs-matrix thead th:last-child{text-align:left;}
+.data-table.hs-matrix .hs-name{width:20%;position:static;text-align:left;color:var(--text-primary);cursor:pointer;overflow-wrap:anywhere;}
+.data-table.hs-matrix .hs-total{width:190px;}
+.hs-total .link-btn{min-width:48px;min-height:32px;margin-right:var(--space-2);font-size:var(--fs-body-lg);font-weight:var(--fw-semibold);}
+.data-table.hs-matrix td.hs-c{height:44px;text-align:center;font-weight:var(--fw-semibold);}
+.data-table.hs-matrix td.hs-0{background:var(--bg-surface-2);color:var(--text-tertiary);font-weight:var(--fw-regular);}
+.hs-key{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1);}
+.hs-key i{width:16px;height:12px;border-radius:2px;}
+.hs-key span{margin-left:var(--space-3);}
+.hs-short{display:none;}
+@media (forced-colors:active){.data-table.hs-matrix td.hs-c,.hs-key i{border:1px solid CanvasText;}}
+@media (max-width:640px){
+  .data-table.hs-matrix,.hs-matrix thead,.hs-matrix tbody{display:block;}
+  .hs-matrix tr{display:flex;flex-wrap:wrap;align-items:center;column-gap:2px;row-gap:var(--space-1);margin-bottom:var(--space-3);}
+  .hs-matrix tr::after{content:"";order:1;flex-basis:100%;}
+  .data-table.hs-matrix tr>*{order:2;flex:1 1 0;min-width:0;width:auto;padding:0;}
+  .data-table.hs-matrix tbody tr>.hs-name{order:0;flex:1 1 40%;height:auto;}
+  .data-table.hs-matrix tbody tr>.hs-total{order:0;flex:none;height:auto;text-align:right;}
+  .data-table.hs-matrix thead tr>.hs-name,.data-table.hs-matrix thead tr>.hs-total{display:none;}
+  .data-table.hs-matrix tbody tr>.hs-c{height:36px;line-height:36px;font-size:var(--fs-caption);}
+  .data-table.hs-matrix thead th{height:auto;text-align:center;}
+  .data-table.hs-matrix thead .th-sort{justify-content:center;width:100%;}
+  .data-table.hs-matrix thead .th-sort::after{display:none;}
+  .hs-full{display:none;}
+  .hs-short{display:inline;}
+}
+
+/* BD-1: "lose one host" strip (Capacity). Hollow ring = today, solid dot = after the loss, small grey dot = one host. */
+.dp,.dp-axis,.dp-row{display:grid;}
+.dp{list-style:none;margin:0;padding:0;}
+.dp-row,.dp-axis{grid-template-columns:minmax(8rem,11rem) minmax(0,1fr) 14rem 8.5rem;column-gap:var(--space-4);align-items:center;}
+.dp-row{grid-template-areas:"name track value pill" "hosts hosts hosts hosts";padding:var(--space-2) 0;border-bottom:1px solid var(--border-subtle);}
+.dp-row[hidden]{display:none;}
+.dp-name{grid-area:name;min-width:0;overflow-wrap:anywhere;font-weight:var(--fw-semibold);}
+.dp-name .muted-sub,.dp-v .muted-sub{display:block;font-weight:var(--fw-regular);}
+.dp-name .entity-link,.dp-hosts .entity-link{display:inline-block;min-height:24px;line-height:24px;}
+.dp-v{grid-area:value;font-size:var(--fs-caption);font-variant-numeric:tabular-nums;}
+.dp-pill{grid-area:pill;}
+.dp-hosts{grid-area:hosts;font-size:var(--fs-caption);}
+.dp-hosts>summary{cursor:pointer;width:max-content;min-height:24px;line-height:24px;color:var(--text-secondary);}
+.dp-tr{grid-area:track;position:relative;height:40px;margin:0 8px;}
+.dp-tr b{position:absolute;top:0;bottom:0;}
+.dp-zone{background:var(--chart-band-warn);}
+.dp-zone.over{background:var(--chart-band-bad);}
+.dp-tr .dp-line{width:1px;background:var(--chart-axis);}
+.dp-tr .dp-seg{top:19px;bottom:auto;height:3px;background:var(--chart-s1);}
+.dp-tr i{position:absolute;top:50%;translate:-50% -50%;}
+i.dp-host,i.dp-now,i.dp-after{box-sizing:border-box;border-radius:50%;}
+i.dp-host{width:9px;height:9px;background:var(--chart-s4);box-shadow:0 0 0 1px var(--bg-surface);}
+i.dp-host.on{width:22px;height:22px;background:none;border:2px solid var(--text-primary);box-shadow:none;}
+i.dp-now{width:16px;height:16px;border:3px solid var(--chart-s1);background:var(--bg-surface);}
+i.dp-after{width:14px;height:14px;background:var(--chart-s1);box-shadow:0 0 0 2px var(--bg-surface);}
+.dp-axis>div{grid-column:2;position:relative;height:22px;margin:0 8px;font-size:var(--fs-caption);color:var(--text-tertiary);}
+.dp-axis span{position:absolute;top:2px;translate:-50% 0;white-space:nowrap;}
+.dp-axis span:first-child{translate:none;}
+.dp-key{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1) var(--space-4);}
+.dp-key i{display:inline-block;margin-right:var(--space-1);vertical-align:-2px;}
+@media (forced-colors:active){.dp-tr i,.dp-tr b,.dp-key i{forced-color-adjust:none;}}
+@media (max-width:767px){
+  .dp-row{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name pill" "track track" "value value" "hosts hosts";}
+  .dp-axis{grid-template-columns:minmax(0,1fr);}
+  .dp-axis>div{grid-column:1;}
+  .dp-v .muted-sub{display:inline;margin-left:var(--space-2);}
+}
+@media (min-width:768px){.dp-hosts .hu-list li{grid-template-columns:18rem minmax(0,1fr) auto;}.dp-hosts .hu-name{grid-column:auto;}}
 /* Lịch hạn: the longest "Loại mốc" option is not cut at 390 px; the second filter wraps under it when short of room. */
 @media (max-width:639px){#agendaMount .panel-toolbar .field:has(#agKind){flex-basis:12rem;}}

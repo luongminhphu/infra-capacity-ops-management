@@ -214,13 +214,14 @@
 
         <section id="execKpis"></section>
 
-        <!-- Physical capacity, not the overcommit limit of the KPIs: its own closed section (executive.js) -->
-        <details class="exec-more">
-        <summary>Xu hướng theo công suất vật lý</summary>
+        <!-- Physical capacity, not the overcommit limit of the KPIs: headline and first open state from executive.js -->
+        <details class="exec-more" id="execTrendBox">
+        <summary id="execTrendTitle">Xu hướng theo công suất vật lý</summary>
           <article class="card chart-card">
             <p class="muted-sub">Khác KPI ở trên: KPI so với ngưỡng overcommit, biểu đồ này so tổng vCPU / RAM đã dùng với công suất vật lý (pCPU logic, GB RAM), một snapshot mỗi ngày.<span id="execPhysicalScope"></span></p>
+            <p class="muted-sub" id="execTrendNote"></p>
+            <p class="empty-state hidden" id="execTrendEmpty"></p>
             <div class="chart-wrap"><canvas id="chartExecTrend" role="img" aria-label="Xu hướng CPU và RAM theo phần trăm công suất vật lý"></canvas></div>
-            <div class="exec-forecasts"><div class="insight-card" id="execForecastCpu"></div><div class="insight-card" id="execForecastRam"></div></div>
           </article>
         </details>
 
@@ -248,6 +249,8 @@
       <section id="viewDashboard" class="view-section">
         <section class="kpi-grid" id="capacityKpis"></section>
 
+        <section class="panel" id="capStripPanel"></section>
+
         <section class="panel">
           <div class="panel-head">
             <div><div class="panel-title" role="heading" aria-level="2" data-tip="CPU / RAM theo % ngưỡng overcommit. Vạch mảnh = 80 % (bắt đầu THEO DÕI), vạch đậm = 100 % (ngưỡng).">Phân bổ theo cluster</div></div>
@@ -262,19 +265,11 @@
                 <th data-key="name">Cluster</th><th data-key="hosts">Host</th><th data-key="vms">VM</th>
                 <th data-key="cpuPct" data-tip="% ngưỡng overcommit CPU đã dùng = overcommit CPU thực tế ÷ ngưỡng overcommit CPU × 100. Overcommit CPU = vCPU dùng / pCPU logic (pCPU logic = CPU Cores vật lý × hệ số Hyperthreading)">CPU % (theo overcommit)</th><th data-key="ramPct" data-tip="% ngưỡng overcommit RAM đã dùng = overcommit RAM thực tế ÷ ngưỡng overcommit RAM × 100">RAM % (theo overcommit)</th><th data-key="storagePct" class="col-storage">Storage %</th>
                 <th data-key="cpuOvercommit">CPU overcommit</th><th data-key="ramOvercommit">RAM overcommit</th>
-                <th data-key="n1" data-tip="Mức dùng so với ngưỡng overcommit nếu cluster mất 1 host; trên 100 % là không đủ chỗ. CPU tính khi mất host nhiều core nhất, RAM tính khi mất host nhiều RAM nhất. Cần từ 2 host.">Mất 1 host (N+1)</th>
                 <th data-key="reclaim" data-tip="Tổng vCPU / RAM của VM tắt lâu, VM idle và vCPU cấp dư — tiền xem ở Dọn rác hệ thống (giảm vCPU chỉ hiện ở đó khi có đơn giá). VM tắt không tính vào % overcommit nên thu hồi chúng không làm giảm CPU % / RAM %. Ước tính theo cùng điều kiện với Dọn rác hệ thống (giảm vCPU cần đủ 14 ngày đo); bấm để xem đúng các VM đó.">Thu hồi được</th><th data-key="status">Trạng thái</th>
               </tr></thead>
               <tbody></tbody>
             </table>
           </div>
-        </section>
-
-        <section class="chart-grid chart-one">
-          <article class="card chart-card">
-            <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">10 host dùng nhiều nhất</div><p class="panel-sub">CPU / RAM theo % ngưỡng overcommit của từng host.</p></div></div>
-            <div class="chart-wrap chart-wrap-tall"><canvas id="chartHostUtil" aria-label="10 host dùng nhiều nhất, CPU và RAM theo phần trăm ngưỡng" role="img"></canvas></div>
-          </article>
         </section>
 
         <section class="chart-grid chart-grid-2" id="datastoreChartGrid">

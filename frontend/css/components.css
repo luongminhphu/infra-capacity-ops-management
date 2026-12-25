@@ -139,10 +139,6 @@
 /* ── Insight / notes ────────────────────────────────────────────────── */
 .insight-box{margin-top:var(--space-3);padding:var(--space-3);border-radius:var(--radius-sm);background:var(--brand-tint);border:1px solid var(--brand-tint-border);font-size:var(--fs-caption);line-height:var(--lh-caption);}
 .insight-box strong{color:var(--text-brand);}
-.insight-card{padding:var(--space-3) var(--space-4);margin-bottom:var(--space-4);border-left:2px solid var(--brand);}
-.insight-card.risk{border-left-color:var(--status-crit);}
-.insight-card h4,.insight-card .exec-fc-h{font-size:var(--fs-body-sm);line-height:var(--lh-body-sm);margin-bottom:var(--space-1);}
-.insight-card p{color:var(--text-secondary);font-size:var(--fs-caption);line-height:var(--lh-caption);}
 .sim-step-title{margin:var(--space-3) 0 var(--space-2);font-size:var(--fs-body-sm);font-weight:var(--fw-semibold);padding-left:var(--space-2);border-left:2px solid var(--brand);}
 
 

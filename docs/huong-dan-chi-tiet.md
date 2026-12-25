@@ -520,13 +520,19 @@ Cách làm việc:
 2. *Xu hướng & biến động*: lịch sử dưới 30 ngày chỉ ghi số ngày đang có, không dự báo.
 3. *Mảng lưu trữ*: *Chỉ mục cần xử lý* lọc volume theo mức dùng; *Có datastore VMware* là bộ lọc riêng.
 
-### Bảng “Phân bổ theo cluster” (Tổng quan Capacity)
+### Khối “Khi mất 1 host” và bảng “Phân bổ theo cluster” (Tổng quan Capacity)
 
-Ngoài CPU / RAM / overcommit, bảng có hai cột tham khảo:
+**Khi mất 1 host (N+1)** đứng trên bảng, một dòng mỗi cluster, nặng trước (5 dòng, *Xem thêm*; cluster không chịu được mất 1 host luôn hiện):
 
-- **Khi mất 1 host (N+1)**: “CPU x % · RAM y %” của ngưỡng overcommit sau khi cluster mất 1 host (CPU tính khi mất host nhiều core nhất,
-  RAM tính khi mất host nhiều RAM nhất — cùng `capacity.evaluate_ha_headroom`, JS `evaluateHaHeadroom`), không kèm mức riêng: cột *Trạng thái* lấy mức xấu hơn và ghi “khi mất 1 host”.
-  Cluster chỉ có 1 host ghi “chưa đủ host”. Bảng *Phân bổ theo cluster* có cột *Mất 1 host (N+1)*.
+- Mỗi dòng vẽ chỉ số căng hơn trong CPU / RAM sau khi mất 1 host, theo % ngưỡng overcommit: vòng rỗng = hiện tại, chấm đặc = khi mất
+  1 host, chấm xám = từng host. Chỉ số còn lại ghi bằng chữ. CPU tính khi mất host nhiều core nhất, RAM tính khi mất host nhiều RAM nhất
+  (`capacity.evaluate_ha_headroom`, JS `evaluateHaHeadroom`; dữ liệu vẽ ở hàm thuần `capStrip`).
+- Mức bên phải = cột *Trạng thái* của bảng: mức xấu hơn giữa hiện tại và khi mất 1 host.
+- Cluster 1 host ghi “chưa đủ host”; không còn công suất ghi “hết chỗ”; số vượt trục nằm ở mép, số thật ghi bên cạnh.
+- Mở một dòng để xem từng host và vào thẻ host. Khối này thay biểu đồ *10 host dùng nhiều nhất* và cột *Mất 1 host (N+1)* cũ.
+
+Ngoài CPU / RAM / overcommit, bảng *Phân bổ theo cluster* có cột tham khảo:
+
 - **Có thể thu hồi**: số VM · vCPU · GB RAM gom từ phát hiện VM tắt lâu, VM idle (cả VM) và VM cấp dư vCPU (cách tính ở mục
   *Dọn rác hệ thống*; VM đã tính cả VM thì không tính lại). Đây là ước tính theo cùng điều kiện với Dọn rác; bấm vào để mở trang *Phát hiện*
   đã lọc đúng cluster và các VM đó. Tiền xem ở Dọn rác hệ thống (đề xuất giảm vCPU chỉ hiện ở đó khi đã có đơn giá). Thẻ cluster có mục *Capacity* cùng số.
@@ -2623,6 +2629,9 @@ API: `GET /api/showback?year=`, `PUT /api/showback/prices/{năm}` (Chi phí admi
 
 **Trang chủ → Điều hành**, khối *Điểm sức khoẻ*; thẻ cluster (`#/entity?type=ci&id=`) và khung chi tiết hệ thống có phần phân rã.
 
+- Trên trang Điều hành là **ma trận**: mỗi dòng một cluster (hoặc hệ thống, phần gập), mỗi cột một thành phần; số trong ô là điểm bị trừ, ô càng
+  đậm càng mất nhiều so với trọng số của thành phần đó. Bấm một dòng để xem sự kiện gây trừ điểm và xu hướng 90 ngày. Đang chọn một vCenter thì
+  chỉ hiện cluster của vCenter đó. Cột cuối là điểm và mức chung (điểm + overcommit + mất 1 host).
 - Điểm 0–100 tính từ **sự kiện đang mở** của kho sự kiện (mọi nguồn Inbox đã gắn CI) và **sự cố đang mở**:
 
 | Thành phần | Trọng số | Nguồn |
@@ -2787,6 +2796,16 @@ và RAM luôn bật. Nút **Tiêu chí đánh giá** ở header cho phép bật 
   `INCLUDE_STORAGE` (mặc định `false`).
 - API `GET /api/reports/brief?vcenter=<key|all>&storage=1|0` trả về bản tóm tắt vận hành
   dạng JSON (cùng logic với PDF) để Executive View hiển thị.
+
+### Đường dự phóng RAM (Điều hành)
+
+Khối *RAM vật lý…* vẽ % RAM và CPU đã cấp so với **công suất vật lý** (khác KPI: KPI so với ngưỡng overcommit), 90 ngày, một điểm mỗi ngày.
+
+- Nét đứt nối điểm cuối tới 100 % theo `daysTo100Pct` của `GET /api/dashboard/trend`; chỉ vẽ khi lịch sử trải từ 30 ngày và mốc trong 12 tháng.
+  Ngoài ra tiêu đề nói rõ: chưa đủ lịch sử, đi ngang hoặc giảm, chưa chạm trong 12 tháng, hoặc đã vượt.
+- Chỉ dự phóng RAM: CPU được cấp vượt nhiều lần số core nên 100 % core vật lý không phải mốc hết CPU. Đường CPU chỉ vẽ khi mọi điểm ≤ 150 %; cao hơn thì ghi số hiện tại bằng chữ.
+- Tính trên toàn bộ vCenter. Đang lọc vCenter hoặc owner thì tiêu đề ghi “Toàn bộ vCenter” và khối không tự mở.
+- Mốc có thể khác thẻ đề xuất (kịch bản tăng trưởng giả định) và phần lịch sử (so đầu kỳ với cuối kỳ).
 
 ### Biến động tài nguyên theo thời gian (snapshot history)
 

@@ -19,7 +19,8 @@ def _run(script):
 
 def test_lone_snapshot_never_leads():
     src = (VIEWS / "executive.js").read_text(encoding="utf-8")
-    fn = re.search(r"^function execWorstItems\(.*?^}", src, re.S | re.M).group(0)
+    src += (VIEWS / "health_score.js").read_text(encoding="utf-8")
+    fn = "\n".join(re.search(rf"^function {n}\(.*?^}}", src, re.S | re.M).group(0) for n in ("execWorstItems", "hsLeadIssue"))
     snap = {"level": "crit", "title": "1 snapshot", "page": "infra-snap"}
     alarm = {"level": "crit", "title": "Alarm datastore", "page": "infra-alarm"}
     cluster = lambda name, *issues: {"kind": "cluster", "x": {"name": name, "vcenterKey": "vc1", "components": [

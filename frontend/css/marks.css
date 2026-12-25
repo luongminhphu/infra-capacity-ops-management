@@ -35,9 +35,6 @@
 .sm-legend{padding:var(--space-2) var(--space-4) var(--space-3);color:var(--text-tertiary);font-size:var(--fs-caption);margin:0;}
 .sw{display:inline-block;width:10px;height:10px;border-radius:2px;}
 .sw.s1{background:var(--chart-s1);} .sw.s4{background:var(--chart-s4);}
-.chart-wrap-tall{min-height:340px;}
-.exec-forecasts{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-3);margin-top:var(--space-3);}
-.exec-forecasts .insight-card{margin:0;}
 
 /* Verdict block (pages/dieu-hanh.md) — same shape as the home verdict and the PDF summary box */
 .verdict{position:relative;padding:var(--space-1) 0 var(--space-1) var(--space-5);margin-bottom:var(--space-5);}
@@ -51,7 +48,6 @@
 .verdict-points{margin:var(--space-3) 0 0 18px;color:var(--text-secondary);display:grid;gap:4px;max-width:90ch;}
 .verdict-decision{margin-top:var(--space-3);max-width:90ch;}
 @media (max-width:1023px){
-  .exec-forecasts{grid-template-columns:1fr;}
   .kpi-cell{border-right:0;border-bottom:1px solid var(--border);}
 }
 

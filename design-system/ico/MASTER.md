@@ -265,6 +265,8 @@ kiểm: skill `web-layout`.
 
   ΔE Lab tối thiểu giữa s1–s3 khi mô phỏng mù màu: sáng 28 (s1–s2 31,6 deutan), tối 15 (s1–s2 15,1 deutan). Xám s4 sát hồng s3 dưới
   deutan (13 / 17): s4 chỉ là “Khác”, luôn đi kèm nhãn / kiểu nét, không dựa vào màu. Phân biệt series đường vẫn có nét + điểm (`icoSeriesStyle`).
+  Chữ in trên nền nấc: `--chart-seq-ink-1…5` (mỗi cặp ≥ 4,5 : 1 ở cả hai theme, đo trong `tests/test_ui_health_matrix.py`; nấc 3 tối dùng chữ
+  gần đen vì trắng chỉ 3,97). Không tự chọn màu chữ khác trên nền `--chart-seq-*`.
   `--chart-deep` = `--chart-seq-5` (cột tổng). `--accent` dùng làm màu chữ / viền nên phải ≥ 4,5 : 1: sáng = s2 (`#6020DF`, 7,58), tối tách khỏi s2 và dùng `#9A7BF0` (5,35 trên surface, 4,82 trên surface-2; `.vibe/ref/contrast.py` có cặp accent). A2: s1 / s2 gần nhau với một số người mù màu — biểu đồ nhiều series không phân biệt chỉ bằng màu: luôn giữ chú giải, nét / điểm khác kiểu và “Xem bảng”.
   PDF dùng series HSC (`COLORS["series1…3"]`). Nhiều hơn 3 series → small multiples, hoặc chỉ tô 3 series nhấn
   và để các series còn lại xám (`chartSeriesColor(i)`), nét mảnh hơn. `s5–s8` đã bỏ (FE-06). Phần của một tổng
@@ -274,6 +276,10 @@ kiểm: skill `web-layout`.
 - Nhãn trực tiếp trên đường khi ≤ 4 series; luôn có chú giải khi ≥ 2 series; luôn có “Xem bảng”.
 - **Biểu đồ đường ≥ 2 series: khác màu và khác kiểu nét + hình điểm** (liền / gạch / chấm). Plugin `icoSeriesStyle` (ui.js)
   tự gán; đường ngưỡng tự đặt `borderDash` riêng. Nguồn: `--domain chart` “Trend Over Time” (Q8).
+- **Ma trận nhiệt** (điểm sức khoẻ, BD-1): `<table>` thật, in số trong ô nên không cần “Xem bảng”; 0 là ô trung tính, không tô nấc 1; ô không đo
+  ghi “–” + chữ đọc máy. ≤ 640 px: tên + mức dòng trên, dải ô dòng dưới. Nguồn: mẫu chủ sản phẩm duyệt 25/12/2026.
+- **Dải chấm so hai trạng thái** (khi mất 1 host, BD-1): vòng rỗng = trước, chấm đặc = sau, chấm nhỏ xám = từng phần tử; dải 80–100 % và > 100 %.
+  Chấm chỉ để nhìn, một điểm focus mỗi dòng mở danh sách. Nguồn: như trên.
 - **“Xem bảng”**: plugin `icoDataTable` (ui.js) dựng bảng thu gọn dưới mọi biểu đồ từ chính dữ liệu biểu đồ. Nguồn:
   `--domain chart` — mọi loại có *A11y Fallback* = bảng dữ liệu (Q8).
 - KPI so với ngưỡng: bullet bar (`--domain chart` “KPI target progress” → bullet chart khi ≥ 3 KPI).

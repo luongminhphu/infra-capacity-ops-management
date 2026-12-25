@@ -67,7 +67,8 @@ Tài liệu ngắn cho người dùng: mỗi mục là một trang trên menu, v
 **Còn đủ tài nguyên không?** Câu kết luận nói CPU / RAM đang ở mức nào so với ngưỡng overcommit (số vCPU / RAM cấp cho VM chia cho tài nguyên vật lý).
 
 - Thanh ngang: phần tô là mức dùng; vạch mảnh là 80 % ngưỡng (bắt đầu THEO DÕI), vạch đậm là ngưỡng.
-- *Phân bổ theo cluster* (bảng ngay dưới các chỉ số): cluster nào sắp đầy, còn chịu được mất một host không, thu hồi được bao nhiêu VM. *10 host dùng nhiều nhất*: host nào nóng nhất.
+- *Khi mất 1 host*: mỗi cluster một dòng; vòng rỗng là hiện tại, chấm đặc là sau khi mất một host, quá vạch 100 % là không chịu được. Mở dòng để xem từng host.
+- *Phân bổ theo cluster*: cluster nào sắp đầy, thu hồi được bao nhiêu VM.
 - Tab *Phát hiện*: danh sách host / cluster vượt ngưỡng, VM nhàn rỗi, VM tắt lâu, VM cấp dư; mỗi dòng có khuyến nghị.
 - Tab *Hiệu suất VM*: VM nào đang chậm và vì sao, VM nào thiếu hoặc thừa vCPU / RAM, kế hoạch tối ưu từng VM kèm tiền; số đo CPU ready, co-stop, độ trễ disk, balloon / swap RAM.
 - Tab *Xu hướng & biến động*: thay đổi theo thời gian, VM mới / bị xoá / đổi cấu hình.
