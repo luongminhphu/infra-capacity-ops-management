@@ -113,6 +113,10 @@ def test_monthly_large_job_is_a_habit():
     assert an.night_hits(_nights(vals), "REST", [_d(1)], MED) == []
 
 
+def test_no_measured_day_gives_no_hit():
+    assert an.growth_hits({}, {}, {}, an._days_back(TODAY, 4), MED) == []
+
+
 def test_incremental_after_failed_nights_is_spread():
     ran = {_d(i) for i in range(5, 20)} | {_d(1)}
     nights = an.per_night({**{d: 40.0 for d in ran}, _d(1): 200.0}, ran, full=False)

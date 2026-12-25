@@ -7,7 +7,7 @@
 const ARCH_PARAM = { view: 'Mẫu', vcenter: 'vCenter', clusters: 'Cluster', hosts: 'Host', types: 'Loại phát hiện', months: 'Xu hướng (tháng)',
   storage: 'Tiêu chí Storage', server: 'Máy chủ backup', days: 'Số ngày', appendix: 'Phụ lục', ai: 'Nhận định AI', policy: 'Policy',
   period: 'Kỳ', month: 'Tháng', year: 'Năm', level: 'Mức', status: 'Trạng thái', horizon: 'Tầm nhìn (tháng)', growth: 'Tăng trưởng %/quý', target: 'Đích %' };
-const ARCH_VALUE = { view: { executive: 'Điều hành', technical: 'Kỹ thuật', planning: 'Quy hoạch' }, storage: { 1: 'có', 0: 'không' },
+const ARCH_VALUE = { view: { executive: 'Vận hành', technical: 'Kỹ thuật', planning: 'Quy hoạch' }, storage: { 1: 'có', 0: 'không' },
   ai: { 1: 'có' }, appendix: { true: 'có', false: 'không' }, level: { warn: 'THEO DÕI', bad: 'CẢNH BÁO', crit: 'VƯỢT NGƯỠNG' } };
 const archParams = (qs) => [...new URLSearchParams(qs || '')].map(([k, v]) =>
   `${ARCH_PARAM[k] || k}: ${(ARCH_VALUE[k] || {})[v] || (v === 'all' ? 'tất cả' : v)}`).join(' · ');
@@ -28,7 +28,7 @@ async function renderArchiveView() {
     ${d.items.length ? `<div class="table-scroll"><table class="data-table table-stack"><thead><tr><th>Lúc</th><th>Loại</th><th>Báo cáo</th><th>Tham số</th><th>Người xuất</th><th class="num">Dung lượng</th><th></th></tr></thead><tbody>
     ${d.items.map(x => `<tr><td>${esc(spTimeSafe(x.createdAt))}</td><td data-label="Loại">${esc(x.kindLabel)}</td>
       <td class="wrap" data-label="Báo cáo"><a href="${esc(api.reportArchive.download.url(x.id))}" download>${esc(x.filename)}</a></td>
-      <td class="wrap muted-sub" data-label="Tham số">${esc(archParams(x.params)) || '—'}</td><td data-label="Người xuất">${esc(x.createdBy)}</td><td class="num" data-label="Dung lượng">${esc(uiBytes(x.sizeBytes))}</td>
+      <td class="wrap" data-label="Tham số"><span class="muted-sub">${esc(archParams(x.params)) || '—'}</span></td><td data-label="Người xuất">${esc(x.createdBy)}</td><td class="num" data-label="Dung lượng">${esc(uiBytes(x.sizeBytes))}</td>
       <td class="stack-actions">${x.createdBy === (currentUser && currentUser.username) || (currentUser && currentUser.isAdmin) ? `<button class="btn btn-ghost btn-sm btn-danger" type="button" data-arch-del="${esc(x.id)}" aria-label="Xoá ${esc(x.filename)}"><i data-lucide="trash-2"></i></button>` : ''}</td></tr>`).join('')}
     </tbody></table></div>` : uiEmpty(archState.kind || archState.mine ? 'Không có báo cáo nào khớp bộ lọc.' : reportArchiveOn() ? 'Chưa có báo cáo nào trong kho. Xuất một PDF ở Trung tâm báo cáo để lưu bản đầu tiên.' : 'Chưa có báo cáo nào trong kho vì “Lưu vào Kho báo cáo” đang tắt.',
       `<a class="btn btn-secondary btn-sm" href="#/docs">Mở Trung tâm báo cáo</a>`)}</section>`;

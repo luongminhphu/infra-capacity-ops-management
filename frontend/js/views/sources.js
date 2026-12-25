@@ -80,8 +80,21 @@ async function loadSources() {
     $('#srcTable tbody').innerHTML = r.items.length ? r.items.map(srcRow).join('')
       : uiEmptyRow(7, 'Chưa có nguồn dữ liệu — bấm “Thêm nguồn” rồi chọn loại.');
     refreshIcons();
-  } catch (err) { srcSetStatus(err.message, true); }
+  } catch (err) {      // without the source list, "no orphaned data" would be a claim about nothing
+    $('#srcTable tbody').innerHTML = `<tr><td colspan="7">${uiError(err.message, 'data-src-retry')}</td></tr>`;
+    $('#srcOrphans').innerHTML = '';
+    return;
+  }
+  srcFind();
   loadOrphans();
+}
+
+/* The search box is made here (the panel is static HTML); the rows are drawn again on every load. */
+function srcFind() {
+  const table = $('#srcTable');
+  if (!$('#srcFind')) (table.closest('.table-scroll') || table).insertAdjacentHTML('beforebegin', `<label class="field set-find"><span class="sr-only">Tìm nguồn</span>
+    <input type="search" id="srcFind" placeholder="Tìm nguồn (tên, loại, địa chỉ)" autocomplete="off"></label><p class="muted-sub" data-set-none hidden>Không có nguồn khớp.</p>`);
+  setRowFind($('#srcFind'), table);
 }
 
 /* Encryption key of the stored secrets: missing SECRETS_KEY, secrets still on a previous key, unreadable ones. */
@@ -316,6 +329,7 @@ function bindSourcesPanel() {
     its[e.key === 'ArrowDown' ? (i + 1) % its.length : (i <= 0 ? its.length : i) - 1].focus();
   });
   panel.addEventListener('click', async e => {
+    if (e.target.closest('[data-src-retry]')) { loadSources(); return; }
     const orphan = e.target.closest('[data-orphan]');
     if (orphan) { const [family, ...k] = orphan.dataset.orphan.split('|'); purgeOrphanDialog(family, k.join('|')); return; }
     const sync = e.target.closest('[data-src-sync]');

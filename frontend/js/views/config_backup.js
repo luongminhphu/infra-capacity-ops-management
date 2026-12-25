@@ -14,8 +14,8 @@ function renderBackupSettings() {
     <p class="muted-sub cb-note">Bí mật (mật khẩu nguồn, webhook, mật khẩu người dùng) được mã hoá bằng mật khẩu file. <b>Phần còn lại (hợp đồng, số tiền, email…) ở dạng đọc được</b> — cất file như tài liệu mật.
       Không gồm: nguồn khai bằng biến môi trường, passkey và API token (tạo lại), dữ liệu đồng bộ (tự đọc lại từ nguồn). Mất mật khẩu file là không khôi phục được.</p>
     <div class="src-grid">
-      <label class="field"><span>Mật khẩu file (từ ${CB_MIN_PASS} ký tự)</span><input type="password" id="cbPass1" autocomplete="new-password"></label>
-      <label class="field"><span>Nhập lại mật khẩu file</span><input type="password" id="cbPass2" autocomplete="new-password"></label></div>
+      <label class="field"><span>Mật khẩu file (từ ${CB_MIN_PASS} ký tự)</span><input type="password" id="cbPass1" autocomplete="new-password" aria-describedby="cbPass1H"><span class="field-help" id="cbPass1H" role="status"></span></label>
+      <label class="field"><span>Nhập lại mật khẩu file</span><input type="password" id="cbPass2" autocomplete="new-password" aria-describedby="cbPass2H"><span class="field-help" id="cbPass2H" role="status"></span></label></div>
     <div class="panel-toolbar"><button class="btn btn-primary btn-sm" type="button" id="cbExport" disabled><i data-lucide="download"></i>Tải file cấu hình</button></div>
     <span class="src-result" id="cbExportMsg" role="status"></span>
 
@@ -48,18 +48,21 @@ function renderBackupSettings() {
 const cbPass = () => $('#cbRestorePass').value;
 /* A new attempt starts clean: the last try's "sai mật khẩu" under the file box would read as this one's. */
 const cbClearFail = () => $$('#cfgBackupMount .dz-fail').forEach(el => el.remove());
-const cbSyncExport = () => { $('#cbExport').disabled = !($('#cbPass1').value.length >= CB_MIN_PASS && $('#cbPass1').value === $('#cbPass2').value); };
+/* The export button stays locked until both boxes are good; each box says what it still lacks. */
+function cbSyncExport() {
+  const a = $('#cbPass1').value, b = $('#cbPass2').value, short = CB_MIN_PASS - a.length, differ = !!b && a !== b;
+  $('#cbPass1H').textContent = a && short > 0 ? `Còn thiếu ${uiNumber(short)} ký tự.` : '';
+  $('#cbPass2H').textContent = differ ? 'Hai mật khẩu chưa khớp.' : '';
+  $('#cbPass2').setAttribute('aria-invalid', String(differ));
+  $('#cbExport').disabled = short > 0 || a !== b;
+}
 
 function cbBind() {
   const syncRestore = () => {
     const ok = !!cbFile && !!cbPass();
     $('#cbPreview').disabled = !ok; $('#cbRelink').disabled = !ok;
   };
-  ['cbPass1', 'cbPass2'].forEach(id => { $('#' + id).oninput = () => {
-    cbSyncExport();
-    const bad = $('#cbPass2').value && $('#cbPass1').value !== $('#cbPass2').value;
-    uiSetStatus('#cbExportMsg', bad ? 'Hai mật khẩu chưa khớp.' : '', bad ? 'error' : '');
-  }; });
+  ['cbPass1', 'cbPass2'].forEach(id => { $('#' + id).oninput = () => { cbSyncExport(); uiSetStatus('#cbExportMsg', '', ''); }; });
   $('#cbRestorePass').oninput = syncRestore;
   $('#cbFile').onchange = (e) => { cbFile = e.target.files[0] || null; $('#cbPreviewOut').innerHTML = ''; syncRestore(); };
   $('#cbParts').onchange = (e) => { $('#cbLoadParts').disabled = !e.target.files.length; };
