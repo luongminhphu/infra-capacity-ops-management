@@ -2645,10 +2645,10 @@ details.lic-editor[open] > summary{margin-bottom:var(--space-3);}
 .src-add-panel{display:block;max-height:none;min-width:340px;columns:2;column-gap:var(--space-2);}
 .src-add-panel>.src-add-h{display:block;break-after:avoid;}
 .src-add-panel>.src-add-item{display:flex;break-inside:avoid;}
-/* Phone: a retention row is its name and "Giữ"; the delete preview comes back on the row being changed. */
+/* Phone: a retention row is its name, "Giữ" and what the next purge deletes (that cannot be undone). */
 @media (max-width:639px){
   .ret-table.table-stack td[data-label="Số dòng"],.ret-table.table-stack td[data-label="Dung lượng"],.ret-table.table-stack td[data-label="Cũ nhất"],
-  .ret-table.table-stack td[data-label="Dọn gần nhất"],.ret-table.table-stack tr:not([data-changed])>td[data-ret-will],.ret-table td:first-child .muted-sub{display:none;}
+  .ret-table.table-stack td[data-label="Dọn gần nhất"],.ret-table td:first-child .muted-sub{display:none;}
 }
 /* end UI10-9 */
 
@@ -2829,8 +2829,8 @@ details.itsm-more>summary{display:flex;flex-wrap:wrap;align-items:center;gap:var
 #auInvite .sim-actions{width:100%;}
 #auInvite .sim-actions input{flex:1 1 240px;min-width:0;}
 .al-fold{background:none;border:0;padding:0;margin-right:var(--space-2);font:inherit;color:inherit;cursor:pointer;min-height:var(--control-h-sm);}
-.al-fold::before{content:"▾ ";}
-.al-fold[aria-expanded="false"]::before{content:"▸ ";}
+.al-fold::before{content:"";display:inline-block;width:7px;height:7px;margin:0 var(--space-2) 2px 2px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);}      /* the same chevron as every fold */
+.al-fold[aria-expanded="false"]::before{transform:rotate(-45deg);}
 .al-closed [data-set-item]{display:none;}
 #alertVerdict .verdict{margin-bottom:var(--space-2);}
 #reviewSettingsMount .panel-toolbar,#monthlyReportMount .set-save,#cbPlanOut{margin-bottom:var(--space-3);}
@@ -2881,4 +2881,25 @@ details.itsm-more>summary{display:flex;flex-wrap:wrap;align-items:center;gap:var
 /* /UI12-P8 */
 
 /* UI12-P9 */
+.set-check{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;min-width:24px;min-height:24px;cursor:pointer;}      /* a choice that waits for "Lưu"; a switch writes at once */
+.set-check input{width:18px;height:18px;margin:0;accent-color:var(--btn-primary-bg);}
+.al-find{display:flex;flex-wrap:wrap;align-items:flex-start;column-gap:var(--space-2);}
+.al-find .set-find{flex:0 1 360px;margin-bottom:var(--space-2);}
+.al-find>p{flex-basis:100%;}
+#alertChannelsPanel .sp-h{margin-top:var(--space-3);}
+.au-create{align-items:start;}      /* an error under one box does not push the other down */
+.au-create>.btn{margin-top:calc(var(--lh-caption) + var(--space-1));}
+.au-find{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-4);margin-bottom:var(--space-3);}
+.au-find .set-find{flex:1 1 220px;margin:0;}
+.au-find>p{margin:0;}
+.src-bulk{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-3);margin-bottom:var(--space-2);}
+.src-name{display:flex;align-items:flex-start;gap:var(--space-2);text-align:left;min-width:0;}
+.src-raw{margin-top:var(--space-1);font-size:var(--fs-caption);text-align:left;}
+.src-raw>summary{cursor:pointer;min-height:24px;}
+.src-raw>code{display:block;white-space:pre-wrap;overflow-wrap:anywhere;}
+@media (max-width:599px){#srcTable tr:not(.fold-open)>td.src-actions{display:none;}}      /* a source folds to name, state and switch */
+.rpt-group .report-grid{align-items:start;}      /* opening one card's options does not stretch its neighbour */
+#rptFindMsg:not(:empty){margin-bottom:var(--space-3);}
+#aiSettingsMount>.criteria-status{margin:var(--space-2) 0 var(--space-3);}
+.set-criteria-row{padding:var(--space-2) 0;}
 /* /UI12-P9 */

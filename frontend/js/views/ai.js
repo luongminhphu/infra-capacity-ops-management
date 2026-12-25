@@ -53,15 +53,15 @@ async function renderAiSettings(force) {
     </div>
     <div class="ai-checks">
       <div class="feature-row"><div><div class="feature-name" id="aiAllowL">Cho phép gửi dữ liệu tới Anthropic</div><div class="feature-desc">Chỉ dữ kiện tối thiểu của từng tác vụ; không gửi mật khẩu, API key, email, file nội bộ.</div></div>
-        <label class="switch"><input type="checkbox" role="switch" id="aiAllow2" ${d.allowExternal ? 'checked' : ''} aria-labelledby="aiAllowL"><span class="slider"></span></label></div>
+        <label class="set-check"><input type="checkbox" id="aiAllow2" ${d.allowExternal ? 'checked' : ''} aria-labelledby="aiAllowL"></label></div>
       <div class="feature-row"><div><div class="feature-name" id="aiMaskL">Che tên host, IP, VM / client backup trước khi gửi</div><div class="feature-desc">Thay bằng mã &lt;host:…&gt;, khôi phục trong kết quả.</div></div>
-        <label class="switch"><input type="checkbox" role="switch" id="aiMask" ${d.maskNames ? 'checked' : ''} aria-labelledby="aiMaskL"><span class="slider"></span></label></div>
-      ${d.secretsKeyConfigured ? '' : '<p class="criteria-status">Chưa đặt SECRETS_KEY: API key đang mã hoá bằng khoá suy ra từ JWT_SECRET.</p>'}
+        <label class="set-check"><input type="checkbox" id="aiMask" ${d.maskNames ? 'checked' : ''} aria-labelledby="aiMaskL"></label></div>
+      ${d.secretsKeyConfigured ? '' : `<p class="criteria-status">Chưa có khoá mã hoá riêng: API key đang mã hoá bằng khoá suy ra từ khoá phiên đăng nhập.${uiInfo('Đặt biến SECRETS_KEY rồi khởi động lại app.', 'Khoá mã hoá riêng')}</p>`}
       <div class="sp-h">Tác vụ AI</div>
       ${off ? uiNote('Chọn nhà cung cấp để bật tác vụ AI.') : !d.enabled ? uiNote('AI đang tắt nên chưa tác vụ nào chạy; công tắc giữ lựa chọn của bạn.', 'warn') : ''}
-      <details class="ai-tasks"${off ? '' : ' open'}><summary>${off ? `AI đang tắt — ${d.tasks.length} tác vụ` : `${d.tasks.length} tác vụ`}</summary>
+      <details class="ai-tasks"><summary>${off ? `AI đang tắt — ${d.tasks.length} tác vụ` : `${d.tasks.filter(t => t.on).length} / ${d.tasks.length} tác vụ đang chọn`}</summary>
       ${d.tasks.map(t => `<div class="feature-row"><div><div class="feature-name" id="aiTask-${esc(t.key)}">${esc(t.label)}</div><div class="feature-desc">${esc(t.desc)}</div></div>
-        <label class="switch"><input type="checkbox" role="switch" data-ai-task="${esc(t.key)}" ${t.on ? 'checked' : ''}${off ? ' disabled' : ''} aria-labelledby="aiTask-${esc(t.key)}"><span class="slider"></span></label></div>`).join('')}</details>
+        <label class="set-check"><input type="checkbox" data-ai-task="${esc(t.key)}" ${t.on ? 'checked' : ''}${off ? ' disabled' : ''} aria-labelledby="aiTask-${esc(t.key)}"></label></div>`).join('')}</details>
     </div>
     <div class="sp-inline set-save"><span class="src-spacer"></span><span class="src-result" id="aiMsg" role="status"></span>
       <button class="btn btn-secondary btn-sm" type="button" id="aiTest2">Kiểm tra kết nối</button>
@@ -76,6 +76,7 @@ async function renderAiSettings(force) {
         <td>${uiTag(AI_RUN[r.status] || r.status)}</td><td>${esc(r.model || '—')}</td>
         <td class="num">${esc(r.inputTokens ?? '—')} / ${esc(r.outputTokens ?? '—')}</td><td class="num">${esc(aiUsd(r.costUsd))}</td><td class="wrap">${esc(r.message || '')}</td></tr>`).join('') || `<tr><td colspan="8">${uiEmpty('Chưa có lượt gọi AI.')}</td></tr>`}
       </tbody></table></div></details>`;
+  setIdleSave($('#aiSave2'));
   $('#aiProv').onchange = (e) => $$('[data-ai-task]').forEach(c => { c.disabled = e.target.value === 'none'; });
   const msg = (t, ok) => uiSetStatus('#aiMsg', t, ok ? 'ok' : 'error', { saved: false });
   $('#aiSave2').onclick = async (e) => {

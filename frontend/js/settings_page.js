@@ -13,6 +13,17 @@ function setRowFind(input, table) {
   apply();
 }
 
+/* "Lưu" stays grey until its block ([data-guard]) holds an edit that is not saved yet (uiPanelMark toggles .is-dirty). */
+function setIdleSave(btn) {
+  const panel = btn && btn.closest('[data-guard]');
+  if (!panel) return;
+  uiPanelMark(panel);      // a redrawn block: forget the mark of boxes that are gone
+  const sync = () => { if (!btn.isConnected) { watch.disconnect(); return; } btn.disabled = !panel.classList.contains('is-dirty'); };
+  const watch = new MutationObserver(sync);
+  watch.observe(panel, { attributes: true, attributeFilter: ['class'] });
+  sync();
+}
+
 /* ---------- Assessment criteria (Storage on/off) ---------- */
 function setCriteriaStatus(message, kind) { uiSetStatus('#criteriaStatus', message, kind || ''); }
 

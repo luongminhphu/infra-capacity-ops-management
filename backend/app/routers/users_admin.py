@@ -155,11 +155,11 @@ def auth_status(request: Request, admin: User = Depends(require_admin)):
             "forwardedHost": request.headers.get("x-forwarded-host"), "forwardedProto": request.headers.get("x-forwarded-proto")}
     checks = []
 
-    def check(ok: bool, text: str, fix: str, na: bool = False) -> None:      # na: cannot be judged before PUBLIC_URL is set
-        checks.append({"ok": ok or na, "na": na, "text": text, "fix": "" if ok or na else fix})
+    def check(ok: bool, text: str, fix: str, na: bool = False, env: str = "") -> None:      # na: cannot be judged before PUBLIC_URL is set
+        checks.append({"ok": ok or na, "na": na, "text": text, "fix": "" if ok or na else fix, "env": env})      # env = variable name, shown as a hint
     no_url = not s.public_base()
-    check(bool(s.public_base()), f"Địa chỉ ngoài (PUBLIC_URL) = {s.public_base() or '(trống)'}",
-          "Đặt PUBLIC_URL = URL ngoài (vd https://ico-contoso.msappproxy.net hoặc tên miền riêng). App Proxy đổi Host header thành tên nội bộ.")
+    check(bool(s.public_base()), f"Địa chỉ ngoài của ICO = {s.public_base() or '(trống)'}",
+          "Đặt biến PUBLIC_URL = URL ngoài (vd https://ico-contoso.msappproxy.net hoặc tên miền riêng). App Proxy đổi Host header thành tên nội bộ.", env="PUBLIC_URL")
     check(s.public_base().startswith("https://"), "URL ngoài dùng HTTPS", "App Proxy luôn phục vụ HTTPS: PUBLIC_URL phải bắt đầu bằng https://", na=no_url)
     check(s.secure_cookies(), "Cookie phiên có cờ Secure", "Đặt COOKIE_SECURE=true hoặc PUBLIC_URL https://…", na=no_url and not s.secure_cookies())
     if s.auth_mode in ("entra", "both"):
@@ -173,9 +173,9 @@ def auth_status(request: Request, admin: User = Depends(require_admin)):
     # Behind App Proxy / an ingress every user arrives from the proxy's IP unless it is trusted: the login guard then
     # counts everyone as one IP, so 30 wrong passwords from anyone lock out every password sign-in for 15 minutes.
     check(bool(fwd) and (fwd not in ("127.0.0.1", "localhost") or not s.public_base()),
-          f"IP proxy được tin (FORWARDED_ALLOW_IPS) = {fwd or '(mặc định 127.0.0.1)'}",
-          "Đặt FORWARDED_ALLOW_IPS = IP / dải IP của connector App Proxy hoặc ingress. Khi chưa đặt, mọi người dùng mang cùng IP của "
-          "proxy: log sai IP và giới hạn đăng nhập sai theo IP chặn tất cả mọi người khi có 30 lần sai.")
+          f"IP của proxy được tin = {fwd or '(mặc định 127.0.0.1)'}",
+          "Đặt biến FORWARDED_ALLOW_IPS = IP / dải IP của connector App Proxy hoặc ingress. Khi chưa đặt, mọi người dùng mang cùng IP của "
+          "proxy: log sai IP và giới hạn đăng nhập sai theo IP chặn tất cả mọi người khi có 30 lần sai.", env="FORWARDED_ALLOW_IPS")
     return {"authMode": s.auth_mode, "localMethod": s.auth_local_method, "entraEnabled": s.entra_enabled(), "entraAutoRedirect": s.entra_auto_redirect,
             "publicUrl": s.public_base(), "redirectUri": s.oidc_redirect_uri(), "rpId": rp_id, "origin": origin,
             "secureCookies": s.secure_cookies(), "breakglass": s.breakglass(), "request": seen, "checks": checks}

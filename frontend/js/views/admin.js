@@ -75,7 +75,7 @@ function bindFeatureSwitches() {
       } });
     } catch (err) {
       input.checked = !input.checked;
-      status.textContent = err.message;
+      uiFail('Chưa đổi được tính năng', err, () => { input.checked = !input.checked; input.dispatchEvent(new Event('change', { bubbles: true })); });
     } finally {
       input.disabled = false;
       uiRefocus(input);      // disabling it dropped the focus
@@ -179,16 +179,22 @@ function mcpFillConfig(info) {
     ? `Đã lưu trên giao diện: ${[...saved].map(k => MCP_FIELD_LABEL[k] || k).join(', ')}. Còn lại theo mặc định lúc triển khai.`
     : 'Đang theo mặc định lúc triển khai (chưa lưu giá trị nào trên giao diện).';
   $('#btnMcpCfgReset').disabled = !saved.size;
+  mcpSyncSave();
 }
+
+/* Only what the admin changed: an untouched field keeps following the ConfigMap. */
+function mcpChanges() {
+  const form = { enabled: $('#mcpCfgEnabled').checked, maskHosts: $('#mcpCfgMask').checked, infraTools: $('#mcpCfgInfra').checked,
+    tokenMaxDays: $('#mcpCfgDays').value.trim(), ratePerMinute: $('#mcpCfgRate').value.trim(), allowedOrigins: $('#mcpCfgOrigins').value };
+  const was = (mcpLoaded && mcpLoaded.config) || {};
+  const norm = (k, v) => k === 'allowedOrigins' ? String(Array.isArray(v) ? v.join(',') : v).split(/[\s,]+/).filter(Boolean).map(o => o.replace(/\/$/, '')).join(',') : String(v);
+  return Object.fromEntries(Object.entries(form).filter(([k, v]) => norm(k, v) !== norm(k, was[k] ?? '')));
+}
+const mcpSyncSave = () => { $('#btnMcpCfgSave').disabled = !Object.keys(mcpChanges()).length; };
 
 async function mcpSaveConfig() {
   if (!uiFormValid($('#mcpConfigForm'))) return;
-  const form = { enabled: $('#mcpCfgEnabled').checked, maskHosts: $('#mcpCfgMask').checked, infraTools: $('#mcpCfgInfra').checked,
-    tokenMaxDays: $('#mcpCfgDays').value.trim(), ratePerMinute: $('#mcpCfgRate').value.trim(), allowedOrigins: $('#mcpCfgOrigins').value };
-  // Only what the admin changed: an untouched field keeps following the ConfigMap.
-  const was = (mcpLoaded && mcpLoaded.config) || {};
-  const norm = (k, v) => k === 'allowedOrigins' ? String(Array.isArray(v) ? v.join(',') : v).split(/[\s,]+/).filter(Boolean).map(o => o.replace(/\/$/, '')).join(',') : String(v);
-  const body = Object.fromEntries(Object.entries(form).filter(([k, v]) => norm(k, v) !== norm(k, was[k] ?? '')));
+  const body = mcpChanges(), was = (mcpLoaded && mcpLoaded.config) || {};
   const msg = $('#mcpCfgMsg');
   if (!Object.keys(body).length) { uiSetStatus(msg, 'Không có thay đổi để lưu.', 'ok'); return; }
   const send = () => api.admin.saveConfig({ body });
@@ -211,6 +217,7 @@ function bindMcpPanel() {
   if (panel.dataset.bound) return;
   panel.dataset.bound = '1';
   $('#btnMcpCfgSave').addEventListener('click', mcpSaveConfig);
+  ['input', 'change'].forEach(k => $('#mcpConfigForm').addEventListener(k, mcpSyncSave));
   $('#btnMcpCfgReset').addEventListener('click', async () => {
     if (!await uiConfirm('Bỏ các giá trị đã lưu và dùng lại mặc định lúc triển khai?', { okLabel: 'Về mặc định' })) return;
     try { await api.admin.resetConfig(); uiSetStatus($('#mcpCfgMsg'), 'Đã về mặc định lúc triển khai.', 'ok'); loadMcpPanel(); }
