@@ -20,7 +20,7 @@ pytestmark = pytest.mark.slow       # PDF layout tests: skipped on pull requests
 HERE = os.path.dirname(os.path.abspath(__file__))
 FILL = 0.85
 # (top, bottom) margin in mm where a report does not use report_pdf._base_css (16 / 18)
-MARGINS = {"sizing-pdf": (18, 16), "outage-pdf": (18, 14)}
+MARGINS = {"sizing-pdf": (18, 16), "outage-pdf": (18, 14), "dc-inventory-pdf": (13, 14)}
 PENDING = set()
 
 
@@ -132,7 +132,7 @@ def _generate(out):
         variants = {"backup-pdf": [("executive", {"view": "executive"}), ("executive-nas", {"view": "executive", "policy": pols}),
                                    ("technical", {"view": "technical"}), ("technical-nas", {"view": "technical", "policy": pols})],
                     "capacity-pdf": [("executive", {"view": "executive"}), ("technical", {"view": "technical"}), ("planning", {"view": "planning"})],
-                    "outage-pdf": [("", {"t": targets})], "prechange-pdf": [("", {"t": host_t})], "monthly-pdf": [("", {"month": month})], "incidents-pdf": [("", {"month": month})],
+                    "outage-pdf": [("", {"t": targets})], "prechange-pdf": [("", {"t": host_t})], "dc-inventory-pdf": [("", {"ids": [x["id"] for x in c.get("/api/assets/dc").json()["items"]]})], "monthly-pdf": [("", {"month": month})], "incidents-pdf": [("", {"month": month})],
                     "review-pdf": [("", {})], "evidence-pdf": [("", {"period": "2026"})],
                     "sizing-pdf": [("full", {**sz, "detail": "full"}), ("brief", {**sz, "detail": "brief"})]}
         os.makedirs(f"{out}/pdf", exist_ok=True)

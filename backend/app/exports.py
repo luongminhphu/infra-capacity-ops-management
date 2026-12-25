@@ -166,6 +166,11 @@ EXPORTS: List[Dict[str, Any]] = [
      "method": "GET", "path": "/api/assets/dc/catalog.xlsx", "rx": r"^/api/assets/dc/catalog\.xlsx$", "feature": None, "role": None, "archive": False, "center": ["dc-catalog-xlsx"]},
     {"id": "dc-list-xlsx", "group": "inventory", "area": "dcim", "label": "Danh sách thiết bị DC đang lọc (Excel)", "format": "xlsx",
      "method": "POST", "path": "/api/assets/dc/list.xlsx", "rx": r"^/api/assets/dc/list\.xlsx$", "feature": None, "role": None, "archive": False, "center": ["record:dc-assets"]},
+    # not archived: the record is the signed copy, a blank one in Kho báo cáo would be taken for it
+    {"id": "dc-inventory-pdf", "group": "inventory", "area": "dcim", "label": "Biên bản kiểm kê tài sản Data Center (PDF)", "format": "pdf",
+     "method": "POST", "path": "/api/assets/dc/inventory-form.pdf", "rx": r"^/api/assets/dc/inventory-form\.pdf$", "feature": None, "role": None, "archive": False, "center": ["record:dc-assets"]},
+    {"id": "dc-inventory-xlsx", "group": "inventory", "area": "dcim", "label": "Biên bản kiểm kê tài sản Data Center (Excel)", "format": "xlsx",
+     "method": "POST", "path": "/api/assets/dc/inventory-form.xlsx", "rx": r"^/api/assets/dc/inventory-form\.xlsx$", "feature": None, "role": None, "archive": False, "center": ["record:dc-assets"]},
     {"id": "racks-pdf", "group": "inventory", "area": "dcim", "label": "Rack & điện: U trống, công suất (PDF)", "format": "pdf",
      "method": "GET", "path": "/api/racks/report.pdf", "rx": r"^/api/racks/report\.pdf$", "feature": None, "role": None, "archive": True, "center": ["racks-pdf"]},
     {"id": "racks-xlsx", "group": "inventory", "area": "dcim", "label": "Rack & điện: U trống, công suất (Excel)", "format": "xlsx",

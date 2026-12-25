@@ -109,21 +109,25 @@ function dcFiltered(items) {
 
 /* Status word of a device in the list. */
 const dcStatusText = (a) => (a.removed ? (a.disposedOn ? `${a.exitKind === 'transfer' ? 'Luân chuyển HN' : 'Thanh lý'} ${dcDate(a.disposedOn)}` : 'Đã thanh lý') : a.noData ? 'Chưa đủ dữ liệu' : a.levelText);
-/* The devices on screen as a file for Audit: ids + the filter in words, every value comes from the server. The list is read again first,
-   so the filter and the file see the same data; a failed read leaves the page as it was. */
+/* The devices on screen for a file: ids + the filter in words, every value comes from the server. The list is read again first, so the
+   filter and the file see the same data; a failed read leaves the page as it was. */
+async function dcShown() {
+  dcState.data = await api.dcAssets.listAssets();
+  const sel = (id) => uiSelectText($(id), { skipEmpty: true });
+  const filters = [['Tìm', dcState.q.trim()], ['Nhóm', sel('#dcCat')], ['Loại', sel('#dcKind')], ['Trạng thái', sel('#dcLevel')], ['Tuổi', sel('#dcAge')],
+    ['Chỉ mục cần xử lý', dcState.onlyIssues && 'có']].filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`);
+  const ids = dcFiltered(dcState.data.items).map(a => a.id);
+  dcRender();
+  return { ids, filters };
+}
 async function dcExport() {
   if (dcState.exporting) return;
   dcState.exporting = true;
   try {
-    dcState.data = await api.dcAssets.listAssets();
-    const sel = (id) => uiSelectText($(id), { skipEmpty: true });
-    const filters = [['Tìm', dcState.q.trim()], ['Nhóm', sel('#dcCat')], ['Loại', sel('#dcKind')], ['Trạng thái', sel('#dcLevel')], ['Tuổi', sel('#dcAge')],
-      ['Chỉ mục cần xử lý', dcState.onlyIssues && 'có'], ['Thiết bị đã thanh lý, luân chuyển', dcState.showRemoved ? 'có hiện' : 'không gồm']]
-      .filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join(' · ');
-    const ids = dcFiltered(dcState.data.items).map(a => a.id);
-    dcRender();
+    const { ids, filters } = await dcShown();
     if (!ids.length) { uiAlert('Không còn thiết bị khớp bộ lọc.'); return; }
-    await api.dcAssets.listXlsx.download({ body: { ids, filters } }, 'ICO_Danh_sach_thiet_bi.xlsx');
+    filters.push(`Thiết bị đã thanh lý, luân chuyển: ${dcState.showRemoved ? 'có hiện' : 'không gồm'}`);
+    await api.dcAssets.listXlsx.download({ body: { ids, filters: filters.join(' · ') } }, 'ICO_Danh_sach_thiet_bi.xlsx');
   } catch (err) { uiFail('Chưa xuất được Excel', err, dcExport); }
   finally { dcState.exporting = false; }
 }
@@ -186,7 +190,8 @@ function dcRender(openSheet) {
           { attr: 'data-dc-report="catalogXlsx"', label: 'Danh mục thiết bị: tuổi, bảo hành (Excel)', title: 'Danh mục thiết bị theo loại và bản vẽ từng tủ rack' },
           { attr: 'data-dc-report="agedPdf"', label: `Thiết bị từ ${limitY} năm (PDF)`, title: 'Đánh giá và đề xuất thay thế' },
           { attr: 'data-dc-report="agedXlsx"', label: `Thiết bị từ ${limitY} năm (Excel)`, title: 'Đánh giá và đề xuất thay thế' },
-          { attr: 'data-dc-xlsx', label: `Danh sách đang lọc (Excel)` }], 'Xuất báo cáo', { text: 'Xuất báo cáo', icon: 'download' })}
+          { attr: 'data-dc-xlsx', label: `Danh sách đang lọc (Excel)` },
+          { attr: 'data-dc-inventory', label: 'Biên bản kiểm kê (PDF, Excel)', title: 'Các thiết bị đang lọc, để điền tay và ký ba bên ITD, ADM, FAD' }], 'Xuất báo cáo', { text: 'Xuất báo cáo', icon: 'download' })}
         ${uiMoreMenu([admin && { attr: 'data-dc-kinds', label: 'Loại & mã tài sản' }, admin && { attr: 'data-dc-suggest', label: 'Đề xuất điền dữ liệu' },
           d.summary.ge5 && { attr: 'data-dc-mail', label: 'Soạn email trình', title: `Hiện trạng, đề xuất và thiết bị dùng từ ${limitY} năm` }, { attr: 'data-dc-reload', label: 'Tải lại' }])}`, { label: 'Thao tác' }), bar, split })}
     ${dcKpis(d.summary, d)}
@@ -665,6 +670,44 @@ function dcMailDialog() {
   $('#dcmGet').onclick = run($('#dcmGet'), 'Đang tạo file…', async (o) => {
     const n = await api.dcAssets.agedMail.download(o, 'trinh-thay-thiet-bi.eml');
     return [`Đã tải ${n}. Mở bằng Outlook, xem lại rồi gửi.`, 'ok'];
+  });
+}
+
+/* Inventory record (KK): the devices on screen as a form to print, fill in and sign. ICO keeps no result of the count. */
+function dcInventoryDialog() {
+  const list = dcFiltered(dcState.data.items).filter(a => !a.removed), live = dcState.data.items.filter(a => !a.removed).length;
+  if (!list.length) { uiAlert('Không có thiết bị đang dùng nào khớp bộ lọc.'); return; }
+  const inner = list.filter(a => a.component).length;
+  uiPanelDialog('Biên bản kiểm kê', `
+    <p class="muted-sub os-mail-intro">Gồm ${fmtInt(list.length)} dòng đang lọc${inner ? `, có ${fmtInt(inner)} thành phần trong` : ''}${list.length < live ? `, trên ${fmtInt(live)} dòng đang dùng của sổ. Bỏ bộ lọc ở trang này nếu cần kiểm kê toàn bộ` : ', là toàn bộ sổ đang dùng'}. Có khung ký ITD, ADM, FAD.</p>
+    <div class="form-grid-aligned sp-form-2 dc-form" data-nodirty>
+      <label class="field"><span>Kỳ kiểm kê</span><input id="dciPeriod" maxlength="120" autocomplete="off" placeholder="Cuối năm ${new Date().getFullYear()}"></label>
+      <label class="field"><span>Ngày kiểm kê</span><input id="dciDate" data-date></label>
+    </div>
+    <p class="muted-sub">Ô bỏ trống sẽ in dòng chấm để điền tay.</p>
+    <p class="muted-sub" id="dciLogo"></p>`,
+  `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>
+   <button class="btn btn-secondary btn-sm" type="button" data-dci="Xlsx"><i data-lucide="sheet"></i>Tải Excel</button>
+   <button class="btn btn-primary btn-sm" type="button" data-dci="Pdf"><i data-lucide="file-text"></i>Tải PDF</button>`);
+  const host = $('#spDialogBody'), msg = $('#spDialogMsg'), logoNote = $('#dciLogo');
+  api.settings.getLogo().then(({ dataUrl }) => {
+    logoNote.textContent = !dataUrl ? 'Chưa có logo công ty nên góc trái để trống. Quản trị viên tải logo ở Cài đặt → Thương hiệu.'
+      : dataUrl.startsWith('data:image/svg') ? 'Logo đang là SVG nên chỉ hiện trên PDF. Cần logo trên Excel thì tải bản PNG ở Cài đặt → Thương hiệu.' : '';
+  }).catch(() => { });      // only a hint: the export itself still says what went wrong
+  const buttons = host.querySelectorAll('[data-dci]');
+  buttons.forEach((/** @type {HTMLButtonElement} */ b) => {
+    b.onclick = async () => {
+      if (!uiDatesValid(host)) return;
+      buttons.forEach((/** @type {HTMLButtonElement} */ x) => { x.disabled = true; });
+      uiSetStatus(msg, 'Đang tạo file…');
+      try {
+        const { ids, filters } = await dcShown();
+        const body = { ids, filters: filters.join(' · '), period: $('#dciPeriod').value, date: $('#dciDate').value };
+        const n = await api.dcAssets[`inventoryForm${b.dataset.dci}`].download({ body }, `Bien_ban_kiem_ke_DC.${b.dataset.dci.toLowerCase()}`);
+        uiSetStatus(msg, `Đã tải ${n}.`, 'ok');
+      } catch (err) { uiSetStatus(msg, err.message, 'error'); }
+      buttons.forEach((/** @type {HTMLButtonElement} */ x) => { x.disabled = false; });
+    };
   });
 }
 
@@ -1210,6 +1253,7 @@ function dcBind() {
     if (e.target.closest('[data-dc-add]')) { dcForm(null); return; }
     if (e.target.closest('[data-dc-receive]')) { dcReceive(); return; }
     if (e.target.closest('[data-dc-mail]')) { dcMailDialog(); return; }
+    if (e.target.closest('[data-dc-inventory]')) { dcInventoryDialog(); return; }
     if (e.target.closest('[data-dc-kinds]')) { dcKindsDialog(); return; }
     if (e.target.closest('[data-dc-suggest]')) { location.hash = '#/dcim/suggestions'; return; }
     if (e.target.closest('[data-dc-bulk]')) { dcBulkDecision(); return; }

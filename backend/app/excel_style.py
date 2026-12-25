@@ -9,7 +9,9 @@ text that starts with + - @ (or a tab / CR) when it is re-parsed. Text from vCen
 goes through `guard_formula` / `ext_cell` (or `_write_rows`, which uses it) and stays plain text.
 Formulas the code builds itself (SUM, IFERROR…) are either written directly with ws.cell, or wrapped
 in `Formula(...)` when they pass through `_write_rows`."""
+import base64
 import datetime as _dt
+import io
 from copy import copy
 from typing import Any, Dict, List, Optional
 
@@ -311,3 +313,30 @@ def no_formulas(ws) -> None:
         for c in row:
             if c.data_type == "f":
                 c.data_type = "s"
+
+
+def logo_image(data_url: Optional[str], max_h: int = 46):
+    """The report logo as an Excel picture `max_h` px high; None when there is none or Excel cannot embed it (SVG)."""
+    if not data_url or ";base64," not in data_url:
+        return None
+    mime = data_url[5:data_url.index(";")].lower()
+    if "svg" in mime:
+        return None  # Excel/openpyxl cannot embed SVG
+    try:
+        from openpyxl.drawing.image import Image as XLImage
+        from PIL import Image as PILImage
+        raw = base64.b64decode(data_url.split(",", 1)[1])
+        im = PILImage.open(io.BytesIO(raw))
+        im.load()
+        if im.mode not in ("RGB", "RGBA"):
+            im = im.convert("RGBA")
+        buf = io.BytesIO()
+        im.save(buf, format="PNG")
+        buf.seek(0)
+        x = XLImage(buf)
+        ratio = max_h / float(x.height or max_h)
+        x.height = max_h
+        x.width = int((x.width or max_h) * ratio)
+        return x
+    except Exception:  # noqa: BLE001 — a bad logo must never break the export
+        return None

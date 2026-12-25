@@ -12,10 +12,10 @@ from fastapi.responses import Response
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
-from .. import excel_spend, report_spend
+from .. import data_access, excel_spend, report_spend
 from ..database import get_db
 from ..features import require_feature
-from ..models import ReportLogo, User
+from ..models import User
 from ..spend import fiscal, report, service, settings as spend_settings
 from ..spend.models import SpendSavedFilter
 from ..spend.roles import has_role, require_spend
@@ -48,11 +48,6 @@ def _from_query(filters: Optional[str]) -> Dict[str, Any]:
     return data
 
 
-def _logo(db: Session) -> Optional[str]:
-    row = db.get(ReportLogo, 1)       # PDF cover logo, validated data: URL (routers/settings.py)
-    return f"data:{row.mime_type};base64,{row.data_base64}" if row else None
-
-
 def _download(content: bytes, media: str, name: str) -> Response:
     from ..downloads import attachment
     return attachment(content, name, media)
@@ -74,7 +69,7 @@ def _pdf(db: Session, data: Dict[str, Any], request: Request, user: User) -> Res
         from ..ai_tasks import budget_facts
         from .ai_admin import pdf_ai_box
         pdf_ai_box(db, user, "budget", lambda: {"pham_vi": label, **budget_facts(r)})
-    pdf = report_spend.build_budget_pdf(r, label, _logo(db))
+    pdf = report_spend.build_budget_pdf(r, label, data_access.logo_data_url(db))
     service.audit(db, user, request, "spend.report.pdf", filters=report.public_filters(f))
     db.commit()
     return _download(pdf, "application/pdf", f"ke-hoach-ngan-sach-IT-{fiscal.today_vn():%Y%m%d}.pdf")

@@ -300,6 +300,8 @@
     'decide': _apiFn('POST', '/assets/dc/decision', [], 'dcAssets.decide'),
     'commit': _apiFn('POST', '/assets/dc/import/commit', [], 'dcAssets.commit'),
     'preview': _apiFn('POST', '/assets/dc/import/preview', [], 'dcAssets.preview'),
+    'inventoryFormPdf': _apiFn('POST', '/assets/dc/inventory-form.pdf', [], 'dcAssets.inventoryFormPdf'),
+    'inventoryFormXlsx': _apiFn('POST', '/assets/dc/inventory-form.xlsx', [], 'dcAssets.inventoryFormXlsx'),
     'listKinds': _apiFn('GET', '/assets/dc/kinds', [], 'dcAssets.listKinds'),
     'createKind': _apiFn('POST', '/assets/dc/kinds', [], 'dcAssets.createKind'),
     'removeKind': _apiFn('DELETE', '/assets/dc/kinds/{code}', ['code'], 'dcAssets.removeKind'),

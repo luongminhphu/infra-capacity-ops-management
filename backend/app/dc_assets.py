@@ -606,6 +606,11 @@ def _cov_public(c: Dict[str, Any], detail: bool) -> Dict[str, Any]:
     return out
 
 
+def row_name(x: Dict[str, Any]) -> str:
+    """The name of a device on a line of a list or report; `x` = a row of `listing`."""
+    return x["deviceId"] or x["assetTag"] or x["serial"] or f"#{x['id']}"
+
+
 def listing(db: Session, today: dt.date, limit: int, warn: int, opex_detail: bool) -> Dict[str, Any]:
     assets = db.query(DcAsset).order_by(DcAsset.category, DcAsset.business_function, DcAsset.device_id).all()
     links = opex_links(db, (a.serial_key for a in assets))
@@ -801,7 +806,7 @@ def catalog(db: Session, now: dt.datetime, limit: int, warn: int, site: Any = No
         no_site += qty if unknown else 0
         if site == "none" and not unknown or isinstance(site, int) and x["siteCode"] != by_code:
             continue
-        x.update(name=x["deviceId"] or x["assetTag"] or x["serial"] or f"#{x['id']}", placed=placed, uText=u_text(x),
+        x.update(name=row_name(x), placed=placed, uText=u_text(x),
                  powerW=power.get(f"a{x['id']}", x["powerW"]),
                  cover=cover_of(x))
         rows.append(x)

@@ -10,9 +10,9 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.orm import Session
 
-from .. import platforms, report_sizing, sizing, sizing_advisory
+from .. import data_access, platforms, report_sizing, sizing, sizing_advisory
 from ..database import get_db
-from ..models import ReportLogo, User
+from ..models import User
 from ..security import get_current_user
 
 from ..features import require_feature
@@ -211,10 +211,7 @@ def sizing_pdf(payload: SizingPayload, user: User = Depends(get_current_user), d
     vms, params, profiles = _inputs(payload)
     if not vms or not any(v.qty > 0 for v in vms):
         raise HTTPException(status_code=422, detail="Danh sách VM trống — không có gì để lập đề xuất.")
-    logo_data_url = _override_logo(payload.logoDataUrl)
-    if logo_data_url is None:
-        logo_row = db.query(ReportLogo).filter(ReportLogo.id == 1).first()
-        logo_data_url = f"data:{logo_row.mime_type};base64,{logo_row.data_base64}" if logo_row else None
+    logo_data_url = _override_logo(payload.logoDataUrl) or data_access.logo_data_url(db)
     existing = [e.model_dump() for e in (payload.existing or [])][:20]
     try:
         pdf_bytes = report_sizing.build_sizing_pdf(vms, params, profiles, existing=existing, policy_txt=payload.policyText,
@@ -378,10 +375,7 @@ def sizing_export(payload: SizingPayload, user: User = Depends(get_current_user)
     from .. import excel_sizing
 
     result = _build(payload)
-    logo = _override_logo(payload.logoDataUrl)
-    if logo is None:
-        row = db.query(ReportLogo).filter(ReportLogo.id == 1).first()
-        logo = f"data:{row.mime_type};base64,{row.data_base64}" if row else None
+    logo = _override_logo(payload.logoDataUrl) or data_access.logo_data_url(db)
     meta = {"customerName": payload.customerName, "preparedOrg": payload.preparedOrg, "preparedBy": payload.preparedBy,
             "documentCode": payload.documentCode, "logoDataUrl": logo}
     vms = [v.model_dump() for v in payload.vms]

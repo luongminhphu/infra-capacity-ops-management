@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from . import capacity
 from .config import Settings
-from .models import AppSetting, HostSnapshot, SnapshotRun, VmSnapshot
+from .models import AppSetting, HostSnapshot, ReportLogo, SnapshotRun, VmSnapshot
 from .shared.lru import LruCache
 from .timeutil import to_iso_utc
 
@@ -39,6 +39,12 @@ def get_effective_policy(db: Session, settings: Settings) -> "capacity.Policy":
         idle_days=int(num("idle_days", 30, 1)),
         include_storage=capacity.parse_bool(overrides.get("include_storage"), default=bool(settings.include_storage)),
     )
+
+
+def logo_data_url(db: Session) -> Optional[str]:
+    """Company logo of the reports: a data: URL checked at upload (routers/settings.py), None when there is none."""
+    row = db.get(ReportLogo, 1)
+    return f"data:{row.mime_type};base64,{row.data_base64}" if row else None
 
 
 def _platform(key):

@@ -23,7 +23,7 @@ from ..database import get_db
 from ..shared.money import to_minor
 from ..licensing import assess as assess_mod
 from ..licensing import os_classify, rules as rules_mod, whatif as whatif_mod
-from ..models import LicenseAssessment, LicenseEntitlement, LicenseRuleSet, ReportLogo, User, VmOsOverride
+from ..models import LicenseAssessment, LicenseEntitlement, LicenseRuleSet, User, VmOsOverride
 from ..features import require_feature
 from ..security import get_current_user, require_admin
 from ..shared.fastjson import FastJSON
@@ -521,10 +521,8 @@ def report_pdf(vcenter: Optional[str] = Query(default="all"), cluster: Optional[
         snap_meta = _snap_meta(s)
     else:
         result, _ = _run_assess(db, vcenter, cluster, clusters, _sees_prices(user))
-    logo_row = db.query(ReportLogo).filter(ReportLogo.id == 1).first()
-    logo_data_url = f"data:{logo_row.mime_type};base64,{logo_row.data_base64}" if logo_row else None
     try:
-        pdf_bytes = report_license.build_license_pdf(result, logo_data_url=logo_data_url, prepared_by=preparedBy or user.username,
+        pdf_bytes = report_license.build_license_pdf(result, logo_data_url=data_access.logo_data_url(db), prepared_by=preparedBy or user.username,
                                                      snapshot=snap_meta)
     except Exception as exc:  # noqa: BLE001 — details go to the log, not to the client
         logger.exception("License PDF render failed")

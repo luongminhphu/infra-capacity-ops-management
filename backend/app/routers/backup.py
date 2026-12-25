@@ -20,7 +20,7 @@ from ..config import get_settings
 from ..database import get_db
 from ..backup import schedule as bschedule
 from ..pagination import set_page_headers
-from ..models import AppSetting, BackupPolicySnapshot, BackupScheduleRule, BackupScopeRule, BackupSyncRun, ReportLogo, User
+from ..models import AppSetting, BackupPolicySnapshot, BackupScheduleRule, BackupScopeRule, BackupSyncRun, User
 from ..scope import OwnerScope, owner_scope_query, split_csv
 from ..security import get_current_user, require_admin
 from ..shared import workers
@@ -407,11 +407,6 @@ def put_thresholds(payload: ThresholdsIn, db: Session = Depends(get_db), user: U
     return inbox.changed(db, user, "backup.thresholds", changed, lambda s: _thresholds_out(thresholds(s)))
 
 
-def _logo(db: Session) -> Optional[str]:
-    row = db.query(ReportLogo).filter(ReportLogo.id == 1).first()
-    return f"data:{row.mime_type};base64,{row.data_base64}" if row else None
-
-
 def _scope_label(server: Optional[str]) -> str:
     if not server or server == "all":
         return "Toàn bộ máy chủ backup"
@@ -458,7 +453,7 @@ def report_pdf(server: Optional[str] = Query(default="all"), days: int = Query(d
     servers = [_server_public(c, db) for c in get_settings().netbackups() if not _keys(server) or c.key in _keys(server)]
     label = " · ".join(x for x in (_scope_label(server), res.get("ownerScope"), note) if x)
     nas = _offload_for_report(db, server, policy, res["thresholds"], sc) if view == "technical" or policy else None      # the Executive report only adds a card for a chosen scenario
-    pdf = report_backup.build_backup_pdf(res, servers, label, logo_data_url=_logo(db), appendix=appendix, view=view, dr=dr, brief=brief, offload=nas)
+    pdf = report_backup.build_backup_pdf(res, servers, label, logo_data_url=data_access.logo_data_url(db), appendix=appendix, view=view, dr=dr, brief=brief, offload=nas)
     suffix = ("_dieu_hanh" if view == "executive" else "_ky_thuat") + ("_gia_dinh" if policy else "")
     return StreamingResponse(iter([pdf]), media_type="application/pdf",
                              headers={"Content-Disposition": f'attachment; filename="{_fname("ICO_Bao_cao_backup" + suffix, days, "pdf")}"'})
