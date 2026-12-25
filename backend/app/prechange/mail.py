@@ -1,10 +1,10 @@
 """Maintenance notice drafts for owners (fixed template, no schema): one unsent .eml per owner e-mail, nothing is sent.
 Built from the prechange report only, so the page and the drafts list the same VMs. The internal verdict never goes into the mail."""
-import html
 from typing import Any, Dict, List, Tuple
 
 from ..owners import mail_drafts
 from ..shared import mailer
+from ..shared.mail_frame import b, p, page, table
 from ..timeutil import to_vn_str
 
 MAX_CC = 20
@@ -48,15 +48,12 @@ def render(report: Dict[str, Any], o: Dict[str, Any], sender: str) -> Tuple[str,
              f"Tác động: {impact}", "", f"VM của hệ thống anh/chị phụ trách bị ảnh hưởng ({len(rows)}):",
              *(" | ".join(r) for r in [head, *rows]), "",
              "Đề nghị anh/chị lưu ý thời gian trên và báo lại nếu cần dời lịch.", "", "Trân trọng,", sender]
-    e = html.escape
-    th = "".join(f"<th style='text-align:left;padding:4px 8px;border:1px solid #ccd'>{e(h)}</th>" for h in head)
-    tr = "".join("<tr>" + "".join(f"<td style='padding:4px 8px;border:1px solid #ccd'>{e(c)}</td>" for c in r) + "</tr>" for r in rows)
-    body = ("<div style='font-family:Arial,sans-serif;font-size:14px;color:#0B2D5C;line-height:1.5'>"
-            f"<p>Kính gửi {e(o['name'] or o['email'])},</p>"
-            f"<p>Đội Hạ tầng sẽ bảo trì {e(kind)} <b>{e(name)}</b> từ <b>{e(lo)}</b> đến <b>{e(hi)}</b> (giờ Việt Nam).</p>"
-            f"<p>Tác động: {e(impact)}</p><p>VM của hệ thống anh/chị phụ trách bị ảnh hưởng ({len(rows)}):</p>"
-            f"<table style='border-collapse:collapse;font-size:13px'><tr>{th}</tr>{tr}</table>"
-            f"<p>Đề nghị anh/chị lưu ý thời gian trên và báo lại nếu cần dời lịch.</p><p>Trân trọng,<br>{e(sender)}</p></div>")
+    body = page("Thông báo bảo trì", "", [
+        p(f"Kính gửi {o['name'] or o['email']},"),
+        p(f"Đội Hạ tầng sẽ bảo trì {kind} ", b(name), " từ ", b(lo), " đến ", b(hi), " (giờ Việt Nam)."), p(f"Tác động: {impact}"),
+        p(f"VM của hệ thống anh/chị phụ trách bị ảnh hưởng ({len(rows)}):"), table(head, rows, nowrap=(1, 3)),
+        p("Đề nghị anh/chị lưu ý thời gian trên và báo lại nếu cần dời lịch."), p(f"Trân trọng,\n{sender}")],
+        "Thông báo thay đổi theo quy trình quản lý thay đổi (ISO/IEC 27001:2022, Phụ lục A 8.32).", doc="prechange")
     return subject, "\n".join(lines), body
 
 

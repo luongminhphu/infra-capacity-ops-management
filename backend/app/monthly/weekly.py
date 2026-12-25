@@ -2,12 +2,12 @@
 of the week. Counts only — no inbox titles, no incident titles, nothing behind a role or a disabled feature — so the
 e-mail leaks no cost data (C-80). Outbox, claim and dry-run rules are the monthly ones (monthly/service.py)."""
 import datetime as dt
-import html
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy.orm import Session
 
 from ..shared.levels import LEVEL_TEXT
+from ..shared.mail_frame import b, button, h2, p, page, table, ul
 from . import service
 from .models import WeeklyDigestNotice
 
@@ -55,8 +55,7 @@ def build_week(db: Session, today: dt.date) -> Dict[str, Any]:
 
 
 def render(d: Dict[str, Any]) -> Dict[str, str]:
-    """subject / text / html of the digest. Every string passes html.escape."""
-    from ..config import get_settings
+    """subject / text / html of the digest. mail_frame escapes every string."""
     from ..pdf_kit import vn
     from ..timeutil import to_vn_str
     period = f"{to_vn_str(d['start'], '%d/%m/%Y')} – {to_vn_str(d['end'] - dt.timedelta(seconds=1), '%d/%m/%Y')}"
@@ -68,25 +67,23 @@ def render(d: Dict[str, Any]) -> Dict[str, str]:
     lines.append(("Thay đổi vCenter", f"{vn(sum(r['count'] for r in d['changes']))} ({chg})" if d["changes"] else "không có"))
     inbox_rows = [(src, c) for src, c in d["counts"].items() if any(c.values())]
     from .. import inbox
-    items = "".join(f"<tr><td style='padding:2px 12px 2px 0'>{html.escape(inbox.SOURCE_LABELS.get(src, src))}</td>"
-                    + "".join(f"<td style='padding:2px 12px 2px 0'>{html.escape(LEVEL_TEXT[lv])}: {vn(c[lv])}</td>" for lv in ("crit", "bad", "warn"))
-                    + "</tr>" for src, c in inbox_rows) or "<tr><td>Không có mục CẢNH BÁO / VƯỢT NGƯỠNG.</td></tr>"
-    runway = "".join(f"<li>{html.escape(r['name'])} ({html.escape(r['vc'])})"
-                     f"{' — dự kiến ' + html.escape(r['when']) if r['when'] else ''}</li>" for r in d["runway"])
-    base = get_settings().public_base()
-    link = f"<p><a href='{html.escape(base, quote=True)}/#/incidents'>Mở ICO</a></p>" if base.lower().startswith(("http://", "https://")) else ""
-    rows = "".join(f"<tr><td style='padding:2px 12px 2px 0'>{html.escape(k)}</td><td><b>{html.escape(v)}</b></td></tr>" for k, v in lines)
-    body = (f"<div style='font-family:Arial,sans-serif;font-size:13px'><h3>Bản tin vận hành tuần {html.escape(d['week'])} ({period})</h3>"
-            f"<table>{rows}</table><h4>Mục Inbox đang CẢNH BÁO / VƯỢT NGƯỠNG (số liệu Inbox tại thời điểm gửi)</h4><table>{items}</table>"
-            + (f"<h4>Cluster sắp chạm ngưỡng</h4><ul>{runway}</ul>" if runway else "")
-            + (f"<p>Nguồn chưa đọc được: {html.escape(', '.join(inbox.SOURCE_LABELS.get(e, e) for e in d['errors']))}</p>" if d["errors"] else "") + link
-            + "<p style='color:#555'>Email gửi tự động mỗi tuần — đổi người nhận ở Cài đặt → Cảnh báo → Báo cáo tháng.</p></div>")
+    name = lambda src: inbox.SOURCE_LABELS.get(src, src)  # noqa: E731
+    body = [table(("Chỉ số", "Trong tuần"), [(k, b(v)) for k, v in lines]),
+            h2("Mục Inbox đang CẢNH BÁO / VƯỢT NGƯỠNG (tại thời điểm gửi)"),
+            table(("Nguồn", *(LEVEL_TEXT[lv] for lv in RANK)), [(name(src), *(b(vn(c[lv])) if c[lv] else "0" for lv in RANK)) for src, c in inbox_rows], num=(1, 2, 3))
+            if inbox_rows else p("Không có mục CẢNH BÁO / VƯỢT NGƯỠNG.")]
+    if d["runway"]:
+        body += [h2("Cluster sắp chạm ngưỡng"), ul(f"{r['name']} ({r['vc']})" + (f", dự kiến {r['when']}" if r["when"] else "") for r in d["runway"])]
+    if d["errors"]:
+        body.append(p(f"Nguồn chưa đọc được: {', '.join(map(name, d['errors']))}"))
+    body.append(button("Mở ICO", "/#/incidents"))
     text = "\n".join(f"{k}: {v}" for k, v in lines)
     text += "\n\nMục Inbox CẢNH BÁO / VƯỢT NGƯỠNG (tại thời điểm gửi):\n" + "\n".join(
         f"- {inbox.SOURCE_LABELS.get(src, src)}: " + ", ".join(f"{LEVEL_TEXT[lv]} {vn(c[lv])}" for lv in RANK if c[lv]) for src, c in inbox_rows)
     if d["runway"]:
         text += "\n\nCluster sắp chạm ngưỡng:\n" + "\n".join(f"- {r['name']} ({r['vc']})" + (f" — dự kiến {r['when']}" if r["when"] else "") for r in d["runway"])
-    return {"subject": f"[ICO] Bản tin vận hành tuần {d['week']}", "text": f"Bản tin tuần {d['week']} ({period})\n{text}", "html": body}
+    return {"subject": f"[ICO] Bản tin vận hành tuần {d['week']}", "text": f"Bản tin tuần {d['week']} ({period})\n{text}", "html": page(
+        "Bản tin tuần", f"Vận hành tuần {d['week']} ({period})", body, "Thư tự động mỗi tuần từ ICO. Đổi người nhận: Cài đặt → Cảnh báo → Báo cáo tháng.")}
 
 
 def tick_weekly(db: Session, today: Optional[dt.date] = None, now: Optional[dt.datetime] = None, force: bool = False,

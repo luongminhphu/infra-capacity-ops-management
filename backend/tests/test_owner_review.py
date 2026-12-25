@@ -82,6 +82,17 @@ def test_open_builds_items_signals_and_one_email_per_owner(db, world):  # noqa: 
     assert review.deliver(db, NOW)["sent"] == 0 and world["sent"] == []
 
 
+def test_mails_name_the_ip_next_to_the_vm(db, world, monkeypatch):  # noqa: F811
+    from app import vm_ip
+    monkeypatch.setattr(vm_ip, "index", lambda _db: {("vc1", "a-1"): "10.9.8.7"})
+    c = review.open_campaign(db, now=NOW)
+    db.commit()
+    review.advance(db, dt.datetime.combine(c.due_at - dt.timedelta(days=2), dt.time(3)))
+    for kind in ("open", "reminder2"):
+        n = db.query(ReviewNotice).filter_by(campaign_id=c.id, recipient="lead.a@corp.example", kind=kind).one()
+        assert "10.9.8.7" in n.body_html and "10.9.8.7" in n.body_text
+
+
 def test_email_escapes_vcenter_strings_and_lists_flagged_first(db, world):  # noqa: F811
     c = review.open_campaign(db, now=NOW)
     n = db.query(ReviewNotice).filter_by(campaign_id=c.id, recipient="lead.a@corp.example").one()

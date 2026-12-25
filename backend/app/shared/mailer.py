@@ -1,7 +1,7 @@
 """SMTP transport shared by every module (spend reminders, owner reviews…). Pure transport: the caller loads the
 SMTP settings (today: spend.notify.smtp_settings — the one SMTP configuration of the app) and builds the content.
 
-* Headers drop CR/LF (no header injection); callers escape every value they put in the HTML part.
+* Headers drop CR/LF (no header injection); the HTML part is built with shared/mail_frame.py, which escapes every value.
 * Error messages never contain the password; they are Vietnamese and safe to show / store.
 """
 import re
@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from email.message import EmailMessage
 from email.utils import formataddr
 from typing import Iterable, Sequence, Tuple
+
+from .mail_frame import add_html
 
 SMTP_MISSING = "Chưa cấu hình máy chủ SMTP (Cài đặt → Cảnh báo)."
 
@@ -46,7 +48,7 @@ def build_message(cfg: SmtpSettings, to: Iterable[str], subject: str, text: str,
     msg["From"] = formataddr((header(cfg.from_name, 80), cfg.from_addr))
     msg["To"] = ", ".join(header(a, 255) for a in to)
     msg.set_content(text)
-    msg.add_alternative(body_html, subtype="html")
+    add_html(msg, body_html)
     for name, content, mime in attachments:
         main, _, sub = mime.partition("/")
         msg.add_attachment(content, maintype=main, subtype=sub or "octet-stream", filename=header(name, 120))

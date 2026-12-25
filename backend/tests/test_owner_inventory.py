@@ -100,7 +100,7 @@ def test_mail_drafts_group_by_owner_preview_and_eml(app_, admin, vms):  # noqa: 
     p = admin.get("/api/systems/mail-drafts/preview?owner=Lead.CB@corp.example&period=2027-H1&due=2027-01-26").json()
     assert p["subject"] == "[ICO] Rà soát tài nguyên định kỳ 2027-H1 — 2 hệ thống, 3 VM — hạn 26/01/2027"
     assert "Kính gửi Trần B," in p["text"] and "A.5.11" in p["text"]
-    assert "Danh sách chi tiết 3 VM" in p["text"] and "<table" not in p["html"] and "own-web-01" not in p["text"]   # VMs only in the Excel
+    assert "Danh sách chi tiết 3 VM" in p["text"] and "own-web-01" not in p["html"] and "own-web-01" not in p["text"]   # VMs only in the Excel
     # unsaved template preview (POST) — values are escaped in HTML
     p = admin.post("/api/systems/mail-drafts/preview?owner=lead.cb@corp.example",
                    json={"subject": "Hi {owner_name}", "body": "Hệ thống: {system_list}\n\n{vm_table}"}).json()
