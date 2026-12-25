@@ -97,11 +97,11 @@ function osVerdict() {
 async function osAcceptAll() {
   const by = new Map();
   osState.cov.items.filter(v => v.suggest).forEach(v => {
-    const g = by.get(v.suggest.systemId) || { code: v.suggest.code, ids: [] };
+    const g = by.get(v.suggest.systemId) || { code: v.suggest.code, name: v.suggest.name, ids: [] };
     g.ids.push(v.ciId); by.set(v.suggest.systemId, g);
   });
   const total = [...by.values()].reduce((n, g) => n + g.ids.length, 0);
-  if (!total || !await uiConfirm(`Gán ${fmtInt(total)} VM theo gợi ý: ${[...by.values()].map(g => `${g.code} (${fmtInt(g.ids.length)} VM)`).join(', ')}?`, { okLabel: 'Gán theo gợi ý', danger: false })) return;
+  if (!total || !await uiConfirm(`Gán ${fmtInt(total)} VM theo gợi ý: ${[...by.values()].map(g => `${g.code} ${g.name} (${fmtInt(g.ids.length)} VM)`).join(', ')}? Gợi ý theo thư mục: VM khác cùng thư mục đã thuộc hệ thống đó.`, { okLabel: 'Gán theo gợi ý', danger: false })) return;
   const done = [], reload = async () => { osState.at = 0; await osLoad(); osRender(); };
   try {
     for (const [id, g] of by) { await api.owners.addMembers(id, { body: { ciIds: g.ids } }); done.push([id, g.ids]); }
@@ -425,19 +425,19 @@ async function osDelete(s) {
 }
 
 /* Hồ sơ hệ thống (owners/profile.py): one call — status per module on its VMs and what they run on, placement, incidents. */
-function osProfileHtml(p) {
+function osProfileHtml(p, linkTo = {}) {      // linkTo: {kind: name → link}; the owner portal has no such pages
   const c = p.counts;
   const facets = p.facets.length ? `<ul class="home-list">${p.facets.map(f => `<li class="home-item"><div class="home-item-main">
       <p class="home-item-title">${uiLevelPill(f.level)} ${esc(f.label)} <span class="muted-sub">${esc(fmtInt(f.count))} mục · ${esc(fmtInt(f.objects))} đối tượng</span></p>
       ${f.top.length ? `<p class="home-item-detail">${f.top.map(t => esc(t)).join(' — ')}</p>` : ''}</div></li>`).join('')}</ul>`
     : uiEmpty('Không có vấn đề đang mở trên VM và hạ tầng của hệ thống.');
-  const place = (rows, label) => rows.length ? `<div class="sp-dl-item"><dt>${esc(label)}</dt><dd>${rows.slice(0, 6).map(r => `${esc(r.name)} <span class="muted-sub">${esc(fmtInt(r.vms))} VM</span>`).join(' · ')}${rows.length > 6 ? ` <span class="muted-sub">và ${fmtInt(rows.length - 6)} nơi khác</span>` : ''}</dd></div>` : '';
-  const sla = p.sla ? `<p class="muted-sub">SLA tháng này: <b>${esc(uiNumber(p.sla.availability))} %</b> (mục tiêu ${esc(uiNumber(p.sla.target))} %,
+  const place = (kind, label, rows = p.placement[kind], a = linkTo[kind] || esc) => rows.length ? `<div class="sp-dl-item"><dt>${esc(label)}</dt><dd>${rows.slice(0, 6).map(r => `<span class="nowrap">${a(r.name)} <span class="muted-sub">${esc(fmtInt(r.vms))} VM</span></span>`).join(', ')}${rows.length > 6 ? ` <span class="muted-sub">và ${fmtInt(rows.length - 6)} nơi khác</span>` : ''}</dd></div>` : '';
+  const sla = p.sla ? `<p class="muted-sub">SLA tháng này: <b>${esc(uiNumber(p.sla.availability, 3))} %</b> (mục tiêu ${esc(uiNumber(p.sla.target, 2))} %,
       ${esc(uiNumber(p.sla.downtimeMinutes))} phút gián đoạn) ${uiLevelPill(p.sla.level)}</p>` : '';
   return `<div class="sp-h">Tình trạng hệ thống ${uiLevelPill(p.level)}</div>${sla}
     <p class="muted-sub">${fmtInt(c.vms)} VM (${fmtInt(c.on)} đang bật) · ${fmtInt(c.noBackup || 0)} VM bật chưa có backup · ${fmtInt(c.sophos || 0)} VM có agent Sophos ·
       ${fmtInt(c.incidents || 0)} sự cố mở · ${fmtInt(c.findings || 0)} phát hiện đối soát</p>
-    ${facets}<dl class="sp-dl">${place(p.placement.server, 'Máy chủ vật lý')}${place(p.placement.host, 'Host')}${place(p.placement.datastore, 'Datastore')}</dl>`;
+    ${facets}<dl class="sp-dl">${place('server', 'Máy chủ vật lý')}${place('host', 'Host')}${place('datastore', 'Datastore')}</dl>`;
 }
 
 /* DR and showback reports are read once per minute for every system the pane shows (J / K do not call them again). */
@@ -512,7 +512,7 @@ function osBlocks(id, seq) {
     const slot = seq === osState.dseq && document.querySelector(`#osDetail [data-os-blk="${name}"]`);
     if (slot) slot.innerHTML = name === 'profile' ? uiNote('Chưa đọc được tình trạng hệ thống. Chọn lại hệ thống để thử.', 'warn') : '';
   });
-  fill('profile', api.owners.getProfile(id).then(osProfileHtml));
+  fill('profile', api.owners.getProfile(id).then(p => osProfileHtml(p, { host: n => uiEntityLink('host', n, '', false), datastore: uiDsLink, server: enServerLink })));
   if (featureOn('backup')) fill('dr', osReport('dr').then(d => drSystemHtml(d, id)));
   fill('sb', osReport('sb').then(d => sbSystemHtml(d, id)));
   fill('hs', hsSystemHtml(id));

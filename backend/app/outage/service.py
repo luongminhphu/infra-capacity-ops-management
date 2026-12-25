@@ -136,6 +136,8 @@ def run(db: Session, targets: List[str], at: Optional[Any], params: Dict[str, An
     prices = showback.prices(db, showback.fiscal_year(db))
     inputs = showback.vm_inputs(db, vms, ds_keys, backing_full, protected)
     costs = {(i["vcenterKey"], i["vm"]): showback_calc.vm_cost(i, prices)["total"] for i in inputs}
+    if not any((prices["vcpu"], prices["ram_gb"], prices["backup_gb"], prices["win_vm"], *prices["disk_gb"].values())):
+        costs = {}                                           # no unit price set at all: the cost is unknown, not 0 đ
     system_of = {(i["vcenterKey"], i["vm"]): i["system"] for i in inputs}
     crit = dict(db.query(System.id, System.criticality))
     rows = []

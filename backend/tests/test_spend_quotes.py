@@ -360,3 +360,19 @@ def test_usd_quote_is_checked_to_the_unit_not_to_1000():
     vnd = [qm.Line("item", "Switch", qty=D(1), unit_price=D("10000000"), amount=D("10000000"))]
     f, _ = qm.check(vnd, D("10000900"), None, None, D("10000900"), None)
     assert not any(x.code == "SUBTOTAL" for x in f)                       # 900 đ: rounding on a VND quote
+
+
+def test_an_empty_vendor_card_takes_the_file_it_was_waiting_for(editor):
+    code = _new_request(editor)["code"]
+    assert editor.post(f"/api/spend/quotes/{code}/quotations", data={"vendorName": "Công ty Gamma"}).status_code == 200
+    d = _upload(editor, code, "Công ty Gamma", _quote_file())
+    assert d.status_code == 200, d.text
+    assert len(d.json()["quotations"]) == 1 and d.json()["quotations"][0]["itemCount"] == 2
+    assert _upload(editor, code, "Công ty Gamma", _quote_file()).status_code == 409          # a read file is never replaced
+
+    d = editor.post(f"/api/spend/quotes/{code}/quotations", data={"vendorName": "Công ty Delta"}).json()
+    empty = next(q for q in d["quotations"] if q["vendorName"] == "Công ty Delta")
+    d = _upload(editor, code, "Công ty Delta", _quote_file()).json()
+    assert next(q for q in d["quotations"] if q["id"] == empty["id"])["rowVersion"] == empty["rowVersion"] + 1
+    r = editor.put(f"/api/spend/quotes/{code}/quotations/{empty['id']}", json={"rowVersion": empty["rowVersion"], "lines": []})      # a form opened before the upload
+    assert r.status_code == 409

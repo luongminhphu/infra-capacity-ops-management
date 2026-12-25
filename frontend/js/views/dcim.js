@@ -102,8 +102,9 @@ function dcimPartners(mount) {
       <td data-label="Tủ"><a class="inline-link" href="${uiRackHref(x.rack.id)}">${esc(x.rack.name)}</a><span class="muted-sub">${esc(x.rack.place)}</span></td>
       <td data-label="U">${esc(x.uText)}</td><td class="num" data-label="Công suất (W)">${x.declaredW == null ? uiTag('Chưa ghi') : fmtInt(x.powerW)}</td>
       <td data-label="Nhánh">${esc({ AB: 'A+B' }[x.feed] || x.feed || '—')}</td><td class="num" data-label="Khối lượng (kg)">${x.weightKg == null ? '—' : fmtInt(x.weightKg)}</td></tr>`).join('');
-  mount.innerHTML = `${uiVerdict(!k.partners ? 'na' : k.partnerNoPower ? 'warn' : 'ok', `${fmtInt(k.partners)} thiết bị đối tác · mọi site`,
-      !k.partners ? 'Chưa có thiết bị đối tác nào trong tủ.' : k.partnerNoPower ? `${fmtInt(k.partnerNoPower)} thiết bị chưa ghi công suất, đang tính 0 W.` : 'Mọi thiết bị đối tác đã ghi công suất.',
+  const over = dcimState.racks.racks.filter(r => r.powerLevel && r.powerLevel !== 'ok' && r.devices.some(x => x.kind === 'partner')).sort((a, b) => uiLevelCmp(a.powerLevel, b.powerLevel));      // recorded watts are no use if the rack cannot carry them
+  mount.innerHTML = `${uiVerdict(!k.partners ? 'na' : over.length ? uiWorst(over[0].powerLevel, k.partnerNoPower ? 'warn' : 'ok') : k.partnerNoPower ? 'warn' : 'ok', `${fmtInt(k.partners)} thiết bị đối tác · mọi site`,
+      !k.partners ? 'Chưa có thiết bị đối tác nào trong tủ.' : over.length ? `${over[0].name} ${uiLevelWord(over[0].powerLevel)} về điện (${uiNumber(over[0].pctPower)} %)${over.length > 1 ? ` và ${fmtInt(over.length - 1)} tủ khác` : ''}.` : k.partnerNoPower ? `${fmtInt(k.partnerNoPower)} thiết bị chưa ghi công suất, đang tính 0 W.` : 'Mọi thiết bị đối tác đã ghi công suất.',
       k.partners ? [`Chiếm ${fmtInt(k.partnerU)} U, ${fmtInt(k.partnerW)} W trong tủ.`] : [], 'Kết luận thiết bị đối tác')}
     <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Thiết bị đối tác trên các tủ</div>
       <p class="panel-sub">Máy của bên thứ ba, không tính vào danh mục tài sản của tổ chức.${uiIsAdmin() ? ' Bấm dòng để sửa hoặc xoá.' : ''}</p></div>

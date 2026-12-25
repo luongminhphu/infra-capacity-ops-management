@@ -170,9 +170,11 @@ def test_inbox_item_for_expiring_reservations(app_, admin, clean):
     today = to_vn_date(utcnow())
     assert not [i for i in inbox.asset_items(db, today) if i["page"] == "assets-racks"]
     db.close()
-    for n, d in ((1, 30), (2, 6), (3, -2)):
+    for n, d in ((1, 30), (2, 6), (3, 0)):
         assert admin.post(f"/api/racks/{rid}/reservations", json={"uStart": n, "uHeight": 1, "project": f"P{n}", "until": _day(d)}).status_code == 200
     db = SessionLocal()
+    db.query(DcReservation).filter_by(project="P3").one().until = today - dt.timedelta(days=2)      # overdue by now: a new hold may not start in the past
+    db.commit()
     got = [i for i in inbox.asset_items(db, today) if i["page"] == "assets-racks"]
     db.close()
     assert len(got) == 1 and got[0]["level"] == "warn" and "2 chỗ giữ trong rack" in got[0]["title"]
@@ -242,3 +244,11 @@ def test_additive_columns_added_to_old_tables(tmp_path, monkeypatch):
     with eng.begin() as c:
         assert c.execute(text("SELECT feed_mode FROM dc_rack")).scalar() == "2n"
     assert {"dc_rack_feed", "dc_reservation"} <= set(insp.get_table_names())
+
+
+def test_new_hold_may_not_end_in_the_past_but_an_old_one_can_still_be_edited(admin, clean):
+    rid = _rack(admin)
+    url, body = f"/api/racks/{rid}/reservations", {"project": "P", "uStart": 5, "uHeight": 2}
+    r = admin.post(url, json={**body, "until": _day(-1)})
+    assert r.status_code == 422 and r.json()["detail"] == "Hạn giữ chỗ phải từ hôm nay."
+    assert admin.post(url, json={**body, "until": _day(0)}).status_code == 200

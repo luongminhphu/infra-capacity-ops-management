@@ -5,10 +5,11 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
-## UI11 — Thêm một đợt toàn app (#433, 25/12/2026)
-**M** Thẻ 25/12 11:14: thêm một đợt, mục tiêu trung bình 35/40 (đang 30,6), rồi chấm lại đúng một lần. Kết quả: xem `/mnt/project-files/critique/2026-12-25-ui11/tong-ket.md`.
+## UI11 — Thêm một đợt toàn app (#433 + UI11-b sửa lỗi người chấm tìm ra, 25/12/2026)
+**M** Thẻ 25/12 11:14: thêm một đợt, mục tiêu trung bình 35/40 (đang 30,6), rồi chấm lại đúng một lần. KHÔNG đạt: 30,6 → 30,6 (18 lượt: P1 32 · P2 31,5 · P3 30 · P4 30,5 · P5 30,5 · P6 30 · P7 29 · P8 31,5 · P9 30,5; hai lượt cùng bản lệch tới 3 điểm). Báo cáo: `/mnt/project-files/critique/2026-12-25-ui11/tong-ket.md`.
 **QĐ** huy hiệu tab / menu chỉ đếm "N việc" trong Inbox, không mức; phạm vi ở URL (`svc` / `scl` / `sh`, thắng pref, không ghi pref, so deep link bằng `uiPageHash`); bộ lọc lưu ở pref `savedViews` (≤ 8); sự việc đứng trước mức, bốn mức giữ nhãn; `select[data-commit]` không ghi khi đang di phím; lỗi ghi qua `uiFail` có Thử lại; Esc khi có lịch / menu mở chỉ đóng lịch (`uiPopOpen`); alarm giữ mức theo vCenter ở mọi nơi, mức dung lượng ICO ghi cạnh; sửa bản ghi diễn tập tại chỗ (PUT), xoá không hoàn tác; hoàn tác danh sách dùng chung chỉ gỡ phần mình vừa thêm.
 **Mở** (1) mức alarm dung lượng datastore ở Inbox theo ngưỡng ICO hay vCenter: hỏi chủ sản phẩm; (2) hoàn tác duyệt đề xuất owner và tách hồ sơ chứng từ: cần API; (3) ổ đĩa trong HĐH chưa vào huy hiệu; (4) thuật ngữ "Luân chuyển cho HN"; (5) thông báo OME còn tiếng Anh theo thiết bị; (6) đổi HĐH từng VM chưa ở hộp thoại.
+**Mở từ lượt chấm** khoá / xoá tài khoản cục bộ và huỷ link mời (cần API); số đếm khác nhau giữa huy hiệu tab, tiêu đề, kết luận; hộp chi tiết hệ thống: owner và nút Sửa nằm sâu; kênh nhận cảnh báo nằm ở Cài đặt Chi phí; dòng VM trên điện thoại quá cao; sizing dùng tỷ lệ overcommit khác chính sách; mô phỏng di chuyển VM chỉ hiện một cluster; hồ sơ diễn tập xoá không hoàn tác.
 
 ## TM — Đặt lại tên menu tủ rack (#432, 25/12/2026) — QĐ: nhãn báo cáo = tên in trên file + dấu hai chấm + nội dung chính, giống nhau ở Sơ đồ & tủ, Thiết bị, Trung tâm báo cáo, `exports.py`; mục xuất file nằm ở nút *Xuất báo cáo*, không ở *Khác*. Bỏ Gate 1 / Gate 2: chỉ đổi nhãn, không đổi logic, route, dữ liệu.
 

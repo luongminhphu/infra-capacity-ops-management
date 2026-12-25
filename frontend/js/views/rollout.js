@@ -355,12 +355,12 @@ function roStatsHtml(pr) {
 
 /* The wave to act on: the running / next one (tonight's), with its hosts and buttons. */
 function roWaveHtml({ w, g: its, from, to }, canAct, open, tag) {
-  const planned = canAct && its.some(i => i.manualState === 'planned');
+  const planned = canAct && its.some(i => i.manualState === 'planned' && Date.parse(i.endsAt) > Date.now());      // a window for a slot already over cannot be opened
   const marks = canAct ? Object.keys(RO_MARKS).filter(k => roMarkable(its, k).length) : [];
   const cap = [...new Map(its.flatMap(i => i.capacity || []).map(c => [c.text, c])).values()].sort((a, b) => uiLevelCmp(a.level, b.level));      // the shortfall first
   const done = its.filter(i => i.state === 'done').length;
   const unfit = its.find(i => (i.capacity || []).some(c => c.level === 'bad' || c.level === 'crit'));
-  const check = unfit && canAct ? `<a class="btn btn-primary btn-sm" href="#/incidents/prechange?${esc(new URLSearchParams({ t: `host:${unfit.vcenterKey}:${unfit.currentHost || unfit.host}`, from: unfit.startsAt, to: unfit.endsAt }))}">Kiểm tra trước đợt ${w}</a>` : '';
+  const check = unfit && canAct ? `<a class="btn btn-primary btn-sm" href="#/incidents/prechange?${esc(new URLSearchParams({ t: `host:${unfit.vcenterKey}:${unfit.currentHost || unfit.host}`, from: unfit.startsAt, to: unfit.endsAt }))}">Kiểm tra trước ${esc(unfit.currentHost || unfit.host)}</a>` : '';
   return `<details class="ro-wave-d" id="ro-wave-${w}" data-ro-wd="${w}"${open ? ' open' : ''}>
       <summary><b>Đợt ${w}</b>${tag ? ` ${uiTag(tag)}` : ''} <span class="muted-sub">${roSpan(from, to)} · ${uiNumber(done)} / ${uiNumber(its.length)} host xong</span></summary>
       ${cap.length ? `<ul class="pc-reasons">${cap.map(uiReasonItem).join('')}</ul>` : ''}${roReasonSum(its)}

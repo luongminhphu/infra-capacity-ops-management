@@ -216,7 +216,7 @@ function incListHtml(list, openList, ordered, stats, total) {
 
 /* Select an incident: mark the row, keep the deep link, load its detail (timeline, changes before it, impact) into the pane. */
 async function incSelect(id, focus, open) {
-  incState.sel = String(id);
+  incState.sel = String(id); incState.pend = '';
   uiListSelect('#incList', 'inc', id, focus);
   uiSelHash({ id: String(id) }, open);
   const box = $('#incDetail');
@@ -235,6 +235,7 @@ async function incSelect(id, focus, open) {
     requestAnimationFrame(() => { if (incState.sel === String(id)) incDrawDetail(i); });   // after the pane has a width
     refreshIcons();
     incState.detail = i;
+    if (incState.pend) { const b = $(`#incDetail [data-inc-act="${incState.pend}"]`); incState.pend = ''; b?.click(); }      // N / E pressed while the pane was loading
     incAssistLoad(id);
     if (sheet) uiSheet(box.closest('.hm-split'), true);
   } catch (err) {
@@ -673,6 +674,7 @@ function incBind(mount) {
     const act = !e.ctrlKey && !e.metaKey && !e.altKey && { e: 'resolve', n: 'ack' }[e.key.toLowerCase()];
     const btn = act && $(`#incDetail [data-inc-act="${act}"]`);
     if (btn) { e.preventDefault(); btn.click(); return; }
+    if (act && !btn && incState.sel && String(incState.detail?.id) !== incState.sel) { incState.pend = act; return; }
     if (inList) { uiListKeys(e, 'inc', incState.sel, incSelect, () => uiFocusDetail('#incDetail')); return; }
     const step = !e.ctrlKey && !e.metaKey && !e.altKey && { j: 1, k: -1 }[e.key.toLowerCase()];      // J / K go on from the detail pane too
     const rows = step ? [...$('#incList').querySelectorAll('[data-inc]')] : [];
@@ -696,7 +698,7 @@ const chgWho = (c) => c.user || (c.source === 'snapshot' ? 'không rõ (so sánh
 function chgRowHtml(c) {
   const obj = chgObj(c);
   return `<tr><td>${c.at ? esc(uiDateTime(c.at, 'short')) : uiTag('snapshot')}</td><td>${uiTag(c.kindLabel)}</td>
-    <td>${obj}${c.vcenterKey ? `<span class="muted-sub">${esc(c.vcenterKey)}</span>` : ''}</td><td class="mono">${c.ip ? esc(c.ip) : '<span class="muted-sub">chưa có</span>'}</td>
+    <td>${obj}${c.vcenterKey ? `<span class="muted-sub">${esc(uiVcName(c.vcenterKey))}</span>` : ''}</td><td class="mono">${c.ip ? esc(c.ip) : '<span class="muted-sub">chưa có</span>'}</td>
     <td>${esc(chgWho(c))}</td>
     <td>${c.followedByIncident === true ? `${uiTag(CHG_FOLLOWED)} ` : ''}${esc(chgMsg(c))}</td></tr>`;
 }
@@ -772,7 +774,7 @@ function chgSummary(items, truncated) {
 /* One list row: kind + object, time, then vCenter · IP (VMs, rule 9) · who · what. ◆ = an incident followed within 24 hours. */
 function chgOptionHtml(c) {
   const vm = c.objectType === 'vm', sel = String(c.id) === chgSt.sel;
-  const meta = [c.vcenterKey, vm ? c.ip || 'chưa có' : '', c.user || 'hệ thống', chgMsg(c).slice(0, 120)].filter(Boolean).map(esc).join(' · ');
+  const meta = [c.vcenterKey && uiVcName(c.vcenterKey), vm ? c.ip || 'chưa có' : '', c.user || 'hệ thống', chgMsg(c).slice(0, 120)].filter(Boolean).map(esc).join(' · ');
   const bad = c.followedByIncident === true;
   const flag = bad ? ` ${uiTag('◆ Có sự cố sau')}` : '';
   return `<li class="hm-row" role="option" id="chg-${c.id}" data-chg-open="${c.id}" aria-selected="${sel}"><span class="hm-lv ${bad ? 'lv-warn' : 'lv-none'}" aria-hidden="true"></span>
@@ -874,7 +876,7 @@ function chgDetailHtml(d) {
         <a href="#/incidents?id=${encodeURIComponent(i.id)}">#${esc(i.id)} ${esc(i.title)}</a>
         <p class="home-item-detail">${uiLevelPill(i.level)} ${uiTag(INC_STATUS[i.status] || i.status)} mở ${esc(uiDateTime(i.openedAt, 'short'))}</p></div></li>`).join('')}</ul></div>` : '';
   const near = nearby.length ? `<div class="hm-d-sec chg-near"><h4>Thay đổi khác trên đối tượng (± 24 giờ)</h4><ul class="en-links">${nearby.map(n => `<li>${chgPickBtn(n.id, `${uiDateTime(n.at, 'short')} · ${n.kindLabel} · ${chgWho(n)}${n.objectType === 'vm' ? ` · ${n.ip || 'chưa có IP'}` : ''}`)}</li>`).join('')}</ul></div>` : '';
-  return `${uiDetailHead(`${esc(c.kindLabel)} · ${obj}`, `${vm ? `${uiVmIp(c.ip)} · ` : ''}${esc(c.vcenterKey || '')}`, '')}
+  return `${uiDetailHead(`${esc(c.kindLabel)} · ${obj}`, `${vm ? `${uiVmIp(c.ip)} · ` : ''}${esc(c.vcenterKey ? uiVcName(c.vcenterKey) : '')}`, '')}
     ${uiDl([['Lúc', esc(uiDateTime(c.at, 'full'))], ['Người thực hiện', esc(chgWho(c))],
       ['Chi tiết', `${esc(chgMsg(c) || '—')}${c.detail?.eventType ? uiInfo(`Tên sự kiện vCenter: ${c.detail.eventType}`, 'Tên sự kiện gốc') : ''}`], ...extra])}
     ${chgVerdictHtml(d)}${own ? `<p>Sự kiện này thuộc ${chgIncLink(own.id)}.</p>` : ''}${incTable}${near}`;

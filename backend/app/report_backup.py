@@ -769,6 +769,11 @@ def _rng(lo: Optional[float], hi: Optional[float], d: int = 1, unit: str = " TB"
     return f"{vn(lo, d)}{unit}" if lo == hi else f"{vn(lo, d)}–{vn(hi, d)}{unit}"
 
 
+def _no_catalog(off: Dict[str, Any]) -> str:
+    """Chosen policies with no backup in the catalog: every total of the scenario leaves them out."""
+    return ", ".join(p["name"] for p in off["policies"] if p["selected"] and p.get("noCatalog"))
+
+
 def _nas_card(off: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     """One information card of the Executive report for the chosen NAS scenario (None = no policy chosen / nothing on a disk pool)."""
     if not off or not off.get("total") or not off.get("nas"):
@@ -777,6 +782,7 @@ def _nas_card(off: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     chosen = [p for p in off["policies"] if p["selected"]]
     pools = sorted((p for p in off["pools"] if p["selected"]), key=lambda p: -p["selected"]["logicTB"])
     used = sum(p["asIs"]["usedTB"] or 0 for p in pools)
+    gap = _no_catalog(off)
     pct = f' ({_rng(t["afterLowTB"] / used * 100, t["afterHighTB"] / used * 100, 0, "%")} dung lượng đang dùng)' if used else ""
     rel = {r["label"]: r for r in off["released"]}
     visual = {"kind": "computed", "caption": "Mức dùng của disk pool (ước tính cận trên), trước và sau khi các bản cũ hết hạn.",
@@ -787,7 +793,7 @@ def _nas_card(off: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
             "meaning": f"Các policy {', '.join(p['name'] for p in chosen[:4])}{' …' if len(chosen) > 4 else ''} giữ {_tb(t['beforeTB'])} trước dedup trên kho backup chính.",
             "impact": f"Kho chính chỉ nhẹ đi khi bản cũ hết hạn: {_rng(rel['90 ngày']['physicalLowTB'], rel['90 ngày']['physicalHighTB'])} sau 90 ngày, "
                       f"{_rng(rel['Hết retention']['physicalLowTB'], rel['Hết retention']['physicalHighTB'])} khi hết retention.",
-            "action": f"NAS cần {_tb(n['beforeTB'])} trước dedup, {_rng(n['afterLowTB'], n['afterHighTB'])} sau dedup, gồm tăng trưởng 12 tháng.",
+            "action": f"NAS cần {_tb(n['beforeTB'])} trước dedup, {_rng(n['afterLowTB'], n['afterHighTB'])} sau dedup, gồm tăng trưởng 12 tháng{f', chưa gồm {gap}' if gap else ''}.",
             "timeframe": "Ước tính từ catalog, chi tiết ở mục Giả định chuyển policy ra NAS của bản Kỹ thuật.",
             "labels": {"meaning": "Giả định", "impact": "Kho chính", "action": "NAS cần", "timeframe": "Ghi chú"}}
 
@@ -1004,9 +1010,11 @@ def _nas_html(off: Optional[Dict[str, Any]]) -> str:
     rel.append(["Không bao giờ hết hạn", _tb(off["neverLogicTB"]), "—"])
     n = off["nas"]
     i = off["inputs"]
+    gap = _no_catalog(off)
+    gap = f", chưa gồm {esc(gap)}" if gap else ""
     fit = ("" if "fits" not in n else f'<div><b>NAS {vn(i["nasCapacityTB"], 1)} TB: {"đủ" if n["fits"] else "thiếu " + vn(n["shortTB"], 1) + " TB"}</b> '
-           f'(còn trống {vn(n["freeTB"], 1)} TB, đang dùng {vn(n["usedPct"], 1)}%); đầy 100%: {fill_label(n.get("fill"), "Full")}.</div>')
-    nas = (f'<div class="read-box">{fit}<div><b>NAS cần (gồm tăng trưởng 12 tháng):</b> {_tb(n["needTB"])} sau tỷ lệ NAS {vn(n["ratio"], 1)}:1;  {_tb(n["beforeTB"])} trước dedup, {_rng(n["afterLowTB"], n["afterHighTB"])} sau dedup nếu NAS dedup tương đương '
+           f'(với dữ liệu hiện tại: {"thiếu" if n["freeTB"] < 0 else "còn trống"} {vn(abs(n["freeTB"]), 1)} TB, dùng {vn(n["usedPct"], 1)}%); đầy 100%: {fill_label(n.get("fill"), "Full")}.</div>')
+    nas = (f'<div class="read-box">{fit}<div><b>NAS cần (gồm tăng trưởng 12 tháng{gap}):</b> {_tb(n["needTB"])} sau tỷ lệ NAS {vn(n["ratio"], 1)}:1;  {_tb(n["beforeTB"])} trước dedup, {_rng(n["afterLowTB"], n["afterHighTB"])} sau dedup nếu NAS dedup tương đương '
            f'({_tb(n["logicNowTB"])} đang có + {_tb(n["growth12mLogicTB"])} tăng thêm trước dedup). Bằng {pct(n["pctOfPoolsLow"], n["pctOfPoolsHigh"])} tổng dung lượng {_tb(n["poolsTotalTB"], 0)} của các disk pool liên quan.</div>'
            f'<div>Chỉ backup mới ghi sang NAS; dung lượng cũ chỉ trả lại khi bản backup hết hạn. Giả định chuyển mọi bản sao ở mọi disk pool; bản sao không có ngày hết hạn không bao giờ được trả. '
            f'Cận dưới của khoảng sau dedup theo tỷ lệ dedup trung bình của pool, cận trên khi policy không dedup được; pool loại khác tính hệ số 1. '

@@ -541,8 +541,8 @@ function bkJobsList() {
       <p class="muted-sub">${bkDate(r.startTime)} · ${r.elapsedSec ? bkNum(r.elapsedSec / 60, 0) + ' ph' : '—'} · ${bkNum((r.kbytes || 0) / 1048576, 2)} GB · job ${esc(String(r.jobId))}</p></li>`), first = 20;      // phone: the rest on demand, 100 cards are 19 screens
   const head = [['jobId', 'Job ID'], ['jobType', 'Loại'], ['clientName', 'Client'], ['ip', 'IP'], ['policyName', 'Policy / lịch'], ['startTime', 'Bắt đầu'], ['elapsedSec', 'Thời lượng', 'num'], ['kbytes', 'GB', 'num'], ['outcome', 'Kết quả'], ['status', 'Mã · mô tả']]
     .map(([k, l, c]) => `<th data-key="${k}"${c ? ` class="${c}"` : ''}>${l}</th>`).join('');
-  const chips = [fj.night && `Đêm ${uiDate(fj.night)} (từ ${bkCutoff()}:00)`, fj.pol && `Policy ${fj.pol}`].filter(Boolean);
-  const narrow = chips.length ? `<p class="bk-job-narrow">${chips.map(c => uiTag(c)).join(' ')} <button class="btn btn-ghost btn-sm" type="button" data-bk-clear="night">Bỏ lọc đêm / policy</button></p>` : '';
+  const chips = [fj.q && `Tìm “${fj.q}”`, fj.night && `Đêm ${uiDate(fj.night)} (từ ${bkCutoff()}:00)`, fj.pol && `Policy ${fj.pol}`].filter(Boolean);
+  const narrow = chips.length ? `<p class="bk-job-narrow">${chips.map(c => uiTag(c)).join(' ')} <button class="btn btn-ghost btn-sm" type="button" data-bk-clear="narrow">Bỏ lọc</button></p>` : '';
   // a failed parent whose failed children are not in the list cannot be told apart here: under the verdict's own filter, name the difference
   const failed = (bkState().summary || {}).kpis?.failed, plain = fj.outcome === 'failed' && fj.category === 'backup' && !fj.q && !fj.night && !fj.pol && j.rows.length >= j.total;
   const extra = plain && failed !== undefined && sorted.length > failed ? `${bkNum(sorted.length)} dòng: ${bkNum(failed)} job lỗi (số ở kết luận) và ${bkNum(sorted.length - failed)} job cha lỗi dù job con không lỗi.` : '';
@@ -862,7 +862,7 @@ function bkOffHtml() {
   const row = (p) => `<td class="num">${bkTb(p.beforeTB)}</td><td class="num">${bkRange(p.afterLowTB, p.afterHighTB)}</td><td class="num">${bkPctRange(p.reductionPctLow, p.reductionPctHigh)}</td><td class="num">${bkRatio(p.dedupRatioLow, p.dedupRatioHigh)}</td>`;
   const chosen = d.policies.filter(p => p.selected);
   const pols = chosen.map(p => `<tr><td><b>${esc(p.name)}</b><span class="muted-sub">${esc(p.nbuKey)}</span></td>${row(p)}</tr>`).join('')
-    + `<tr><td><b>Tổng</b></td>${row(d.total)}</tr>`;
+    + `<tr><td><b>Tổng</b>${chosen.some(p => p.noCatalog) ? '<span class="muted-sub">chưa gồm policy không có dữ liệu</span>' : ''}</td>${row(d.total)}</tr>`;
   const pools = d.pools.filter(p => p.selected).map(p => {
     const a = p.asIs, s = p.selected, t = p.toBe;
     const line = (label, before, after) => `<tr><th scope="row">${label}</th><td class="num wrap">${before}</td><td class="num wrap">${after}</td></tr>`;
@@ -883,14 +883,15 @@ function bkOffHtml() {
   const rel = d.released.map(r => `<tr><td>${esc(r.label)}</td><td class="num">${bkTb(r.logicTB)}</td><td class="num">${bkRange(r.physicalLowTB, r.physicalHighTB)}</td></tr>`).join('');
   const n = d.nas;
   const t = d.total, wide = t.reductionPctLow !== t.reductionPctHigh;
+  const gap = chosen.filter(p => p.noCatalog).map(p => p.name).join(', ');      // no backup in the catalog: the totals leave these out
   // Verdict first: what the NAS must hold, whether it does, and how much the main store drops — then the inputs and the tables.
-  const verdict = uiVerdict(n.fits === undefined ? 'info' : n.fits ? 'ok' : 'crit', 'Giả định',
-    `NAS cần ${bkTb(n.needTB)} (gồm tăng trưởng 12 tháng)${n.fits === undefined ? '' : n.fits ? `; NAS ${bkTb(n.capacityTB)} đủ` : `; NAS ${bkTb(n.capacityTB)} thiếu ${bkTb(n.shortTB)}`}; kho backup chính giảm ${bkRange(t.afterLowTB, t.afterHighTB)}.`,
+  const verdict = uiVerdict(n.fits === undefined ? 'info' : !n.fits ? 'crit' : gap ? 'warn' : 'ok', 'Giả định',
+    `NAS cần ${gap ? 'ít nhất ' : ''}${bkTb(n.needTB)} (gồm tăng trưởng 12 tháng${gap ? `, chưa gồm ${gap}` : ''})${n.fits === undefined ? '' : n.fits ? `; NAS ${bkTb(n.capacityTB)} đủ` : `; NAS ${bkTb(n.capacityTB)} thiếu ${bkTb(n.shortTB)}`}; kho backup chính giảm ${bkRange(t.afterLowTB, t.afterHighTB)}.`,
     [`Tỷ lệ dedup NAS ${bkNum(n.ratio, 1)}:1.`,
-      ...(n.fits === undefined ? [] : [`Sau 12 tháng NAS còn trống ${bkTb(n.freeTB)}, đang dùng ${bkPct(n.usedPct)}; NAS đầy 100\u00a0%: ${bkFillDays(n.fill, 'Full')}.`]),
+      ...(n.fits === undefined ? [] : [`Với dữ liệu hiện tại, NAS ${n.freeTB < 0 ? `thiếu ${bkTb(-n.freeTB)}` : `còn trống ${bkTb(n.freeTB)}`} (dùng ${bkPct(n.usedPct)}); NAS đầy 100\u00a0%: ${bkFillDays(n.fill, 'Full')}.`]),
       `Giảm${t.poolUsedTB ? ` ${bkPctRange(t.usedReductionPctLow, t.usedReductionPctHigh)} dung lượng đang dùng,` : ''} sau khi các bản của policy (${bkTb(t.beforeTB)} trước dedup) hết hạn.`,
       ...(wide ? ['Cận dưới theo tỷ lệ dedup trung bình của pool, cận trên theo tỷ lệ dedup NAS đã nhập.'] : [])], 'Kết luận giả định');
-  const empty = chosen.some(p => p.noCatalog) ? uiNote('Có policy chọn chưa có bản backup nào trong catalog nên không tính được dung lượng của policy đó.') : '';
+  const empty = gap ? uiNote(`Chưa có bản backup nào của ${gap} trong catalog nên không tính được dung lượng của policy đó.`) : '';
   return page(head + tool + cat + empty + `<p class="bk-stale-note hidden" id="bkOffStale" role="status">${uiPill('warn', UI_LEVELS.warn[1])} Giả định đã đổi, bấm Tính lại.</p><div id="bkOffResult">` + warn + `
     <div class="table-scroll table-scroll-flat"><table class="data-table table-stack"><thead><tr><th>Policy chọn</th><th class="num">Trước dedup</th><th class="num">Sau dedup (ước tính)</th><th class="num">Tiết kiệm nhờ dedup</th><th class="num">Tỷ lệ dedup</th></tr></thead><tbody>${bkCells(pols, ['', 'Trước dedup', 'Sau dedup', 'Tiết kiệm nhờ dedup', 'Tỷ lệ dedup'])}</tbody></table></div>
     ${pools || uiNote('Các policy chọn không có backup nào trên disk pool đã chọn.')}
@@ -1227,6 +1228,7 @@ function bindBackupBody() {
       if (tab === 'night') { st.jobFilter.night = st.jobFilter.pol = ''; bkSyncUrl(st); $('#bkJobsList').innerHTML = bkJobsList(); bkBindJobSort(); refreshIcons(); $('[data-bk-filter="jobQ"]').focus(); return; }
       if (tab === 'clients') st.clientFilter = { status: 'all', q: '' };
       else if (tab === 'coverage') st.covFilter = { state: 'all', q: '', vc: 'all', cl: 'all' };
+      else if (tab === 'narrow') { Object.assign(st.jobFilter, { q: '', night: '', pol: '' }); st.jobs = null; }      // the chips beside the button; outcome and type stay
       else { st.jobFilter = { outcome: 'all', category: 'all', q: '', night: '', pol: '' }; st.jobs = null; }
       renderBackupBody();
       return;

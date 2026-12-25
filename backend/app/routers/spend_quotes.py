@@ -554,14 +554,20 @@ async def add_quotation(code: str, request: Request, file: Optional[UploadFile] 
     r = _request(db, code)
     _editable(r)
     vid = service.resolve_vendor(db, {"vendorId": vendorId, "vendorName": vendorName}, user, request)
-    if db.query(Quotation.id).filter_by(request_id=r.id, vendor_id=vid).first():
-        raise HTTPException(409, "Nhà cung cấp này đã có báo giá trong gói — sửa hoặc thay file của báo giá đó.")
+    q = db.query(Quotation).filter_by(request_id=r.id, vendor_id=vid).first()
+    has_file = file is not None and bool(file.filename)
+    # a vendor listed without a file, lines or typed totals takes the file it was waiting for; anything else is never overwritten
+    typed = q is not None and any(v is not None for v in (q.vat_pct, q.stated_subtotal, q.stated_discount, q.stated_vat, q.stated_total))
+    if q is not None and (not has_file or q.file_id or typed or db.query(QuotationLine.id).filter_by(quotation_id=q.id).first()):
+        raise HTTPException(409, "Nhà cung cấp này đã có báo giá trong gói: mở “Xem / sửa báo giá” để sửa dòng, hoặc xoá báo giá đó rồi tải file mới.")
     _usable_vendor(db.get(SpendVendor, vid))
-    q = Quotation(request_id=r.id, vendor_id=vid, currency="VND", state="pending", created_by=user.username, row_version=1)
+    if q is not None:
+        service.bump_version(db, q)                           # a second upload or an open edit form of this vendor gets 409 instead of overwriting
+    q = q or Quotation(request_id=r.id, vendor_id=vid, currency="VND", state="pending", created_by=user.username, row_version=1)
     tmp = final = None
     try:
         _pending = _readings = None
-        if file is not None and file.filename:
+        if has_file:
             data = await files.read_upload(file)
             row, tmp, final = files.store(db, data, file.filename, user.username)
             q.file_id = row.id

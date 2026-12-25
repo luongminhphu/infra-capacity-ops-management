@@ -1793,7 +1793,7 @@ function uiAutoLabel(root) {
     if (!name) {   // <div class="field"><label>Tên</label><input></div>: the label is not tied to the control
       const field = el.closest('.field');
       const lab = field && field.querySelector(':scope > label, :scope > span');
-      if (lab && !lab.contains(el)) name = lab.textContent;
+      if (lab && !lab.contains(el)) name = [...lab.childNodes].filter(n => !(/** @type {Element} */ (n)).matches?.('.info-tip, .info-tip-pop')).map(n => n.textContent).join('');
     }
     if (!name) name = el.getAttribute('placeholder') || '';
     if (!name) { const prev = el.previousElementSibling; if (prev && /^(SPAN|B|STRONG|SMALL|LABEL)$/.test(prev.tagName)) name = prev.textContent; }
@@ -1912,6 +1912,8 @@ function uiDateUpgrade(root) {
 
     let touched = false;
     const show = (msg) => {
+      // leaving the box by pressing a button: a line opening under it now would move the button away from the pointer and lose the click
+      if (touched && msg && err.hidden && uiPointerHeld) { document.addEventListener('pointerup', () => setTimeout(() => show(txt.validationMessage)), { once: true }); return; }
       err.hidden = !(touched && msg); err.textContent = msg;
       if (touched && msg) txt.setAttribute('aria-invalid', 'true'); else txt.removeAttribute('aria-invalid');
     };
@@ -2102,6 +2104,9 @@ function uiDatesValid(root) {
   return true;
 }
 
+let uiPointerHeld = false;
+document.addEventListener('pointerdown', () => { uiPointerHeld = true; }, true);
+['pointerup', 'pointercancel'].forEach(t => document.addEventListener(t, () => { uiPointerHeld = false; }, true));
 /* Inline form validation on the browser's own constraint API (required / min / max / pattern / type), in Vietnamese.
    `uiFormValid(root)` for a save handler: marks every bad box (aria-invalid + .field-error under it), focuses the first, false = stop.
    After the first call the same root re-checks a box on focusout (and on input while it shows an error). */
@@ -2109,7 +2114,7 @@ let uiFieldSeq = 0;
 /* The field's own label, without its star or unit. */
 function uiFieldName(/** @type {HTMLInputElement} */ el) {
   if (el.dataset.name) return el.dataset.name;      // a box of a group: the group's name
-  const lb = (el.labels && el.labels[0]) || document.getElementById(el.getAttribute('aria-labelledby') || ''), src = lb && (lb.querySelector(':scope > span') || lb);
+  const lb = (el.labels && el.labels[0]) || el.closest('label') || document.getElementById(el.getAttribute('aria-labelledby') || ''), src = lb && (lb.querySelector(':scope > span') || lb);
   return src ? [...src.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').replace(/\s*(\*|\(.*\))\s*$/, '').trim() : '';
 }
 /* "Nhập ngày bắt đầu." from that name ('' = no label). */

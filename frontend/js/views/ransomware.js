@@ -15,9 +15,9 @@ const rwFiles = () => uiMoreMenu([{ attr: 'data-rw-report="pdf"', label: 'Sẵn 
 const RW_FIX = { worm: ['bk-dr', '#/backup/dr', 'Khôi phục & DR', 'backup'], rpo: ['bk-dr', '#/backup/dr', 'Khôi phục & DR', 'backup'],
   drill: ['bk-dr', '#/backup/dr', 'Khôi phục & DR', 'backup'], sophos: ['infra-endpoint', '#/security/endpoint', 'Bảo vệ endpoint'],
   patch: ['ops-conform', '#/security/agents', 'Agent tiêu chuẩn'], ssh: ['infra-config', '#/security?rule=esxi_ssh', 'Lệch cấu hình'] };
-function rwFixLink(key, cls) {
+function rwFixLink(key, cls, s) {      // Khôi phục & DR opens on this system
   const [nav, href, page, mod] = RW_FIX[key] || [];
-  return href && (!mod || featureOn(mod)) ? `<a class="${cls}" href="${href}" data-nav-link="${nav}">Mở ${esc(page)}</a>` : '';
+  return href && (!mod || featureOn(mod)) ? `<a class="${cls}" href="${href}${mod === 'backup' ? `?sys=${encodeURIComponent(s.id)}` : ''}" data-nav-link="${nav}">Mở ${esc(page)}</a>` : '';
 }
 /* The weakest point of a system, the one rwTopReason names. */
 const rwWeakest = (s) => s.unmeasured[0] || s.components.filter(c => c.state === 'measured' && c.p < 1).sort((a, b) => a.p - b.p)[0];
@@ -88,7 +88,7 @@ function rwVerdict(d) {
   return uiVerdict(lv === 'na' ? 'info' : lv, `${fmtInt(m.systems)} hệ thống`, m.attention && worst
     ? `${fmtInt(m.attention)} / ${fmtInt(m.systems)} hệ thống dưới mức AN TOÀN; yếu nhất: ${worst.name} (${rwScore(worst.score)} điểm, ${rwTopReason(worst)}).`
     : `${fmtInt(m.ready)} / ${fmtInt(m.systems)} hệ thống sẵn sàng.`, [], 'Kết luận sẵn sàng ransomware',
-    m.attention && worst && rwWeakest(worst) ? rwFixLink(rwWeakest(worst).key, 'btn btn-primary btn-sm') : '');
+    m.attention && worst && rwWeakest(worst) ? rwFixLink(rwWeakest(worst).key, 'btn btn-primary btn-sm', worst) : '');
 }
 
 /* how: 'deep' = entered with ?id= naming another system (keep it, phones open the sheet), 'pick' = keep the open one while it is listed, else the first (wide screens),
@@ -150,7 +150,7 @@ function rwItemsHtml(c) {
 }
 
 function rwGroupHtml(s, g) {
-  const rows = s.components.filter(c => c.group === g.key).map(c => `<tr><td>${esc(c.label)}${c.state === 'unmeasured' || (c.state === 'measured' && c.p < 1) ? ` ${rwFixLink(c.key, 'link-btn rw-fix')}` : ''}${rwItemsHtml(c)}</td><td class="num" data-label="Trọng số">${uiNumber(c.weight)}</td>
+  const rows = s.components.filter(c => c.group === g.key).map(c => `<tr><td>${esc(c.label)}${c.state === 'unmeasured' || (c.state === 'measured' && c.p < 1) ? ` ${rwFixLink(c.key, 'link-btn rw-fix', s)}` : ''}${rwItemsHtml(c)}</td><td class="num" data-label="Trọng số">${uiNumber(c.weight)}</td>
       <td data-label="Trạng thái">${rwStateHtml(c)}</td><td class="num" data-label="Điểm">${c.points == null ? UI_DASH : uiNumber(c.points, 1)}</td></tr>`).join('');
   return `<div class="sp-h" role="heading" aria-level="4">${esc(g.label)} ${rwCell(g)}</div>
     <div class="table-scroll" role="region" tabindex="0" aria-label="${esc(g.label)}"><table class="data-table table-stack" data-ui-sort><thead><tr><th>Thành phần</th><th class="num">Trọng số</th><th>Trạng thái</th><th class="num">Điểm</th></tr></thead>

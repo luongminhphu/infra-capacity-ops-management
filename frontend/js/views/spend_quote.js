@@ -447,6 +447,7 @@ function qtTabQuotes(d) {
       ${q.findings.length ? qtFindingsHtml(q.findings)
         : (q.itemCount ? '<p class="qt-ok">Không phát hiện sai lệch công thức.</p>' : '')}
       <div class="sp-inline">
+        ${canEdit && !q.file && !q.itemCount ? `<button class="btn btn-secondary btn-sm" type="button" data-qt-act="attach" data-qid="${esc(q.id)}"><i data-lucide="upload"></i>Tải file</button>` : ''}
         <button class="btn btn-ghost btn-sm" type="button" data-qt-act="lines" data-qid="${esc(q.id)}"><i data-lucide="table"></i>${canEdit ? 'Xem / sửa báo giá' : 'Xem báo giá'}</button>
         ${canEdit && q.file && (!pdf || q.method === 'pdf') ? `<button class="btn btn-ghost btn-sm" type="button" data-qt-act="extract" data-qid="${esc(q.id)}"><i data-lucide="refresh-cw"></i>Đọc lại file</button>` : ''}
         ${canEdit && pdf && q.method !== 'pdf' ? `<button class="btn btn-ghost btn-sm" type="button" data-qt-act="extract" data-qid="${esc(q.id)}"${d.aiEnabled ? '' : ' disabled title="AI chưa bật (Cài đặt → AI)"'}><i data-lucide="sparkles"></i>Đọc PDF bằng AI</button>` : ''}
@@ -661,6 +662,14 @@ async function qtAction(act, qid, btn) {
     }
     const fd = new FormData(); fd.append('vendorName', vendor); if (file) fd.append('file', file);
     return run(() => api.spendQuotes.addQuotation(code, { body: fd }), file ? 'Đã thêm báo giá.' : 'Đã thêm báo giá trống: bấm “Xem / sửa báo giá” để nhập dòng.');
+  }
+  if (act === 'attach') {      // the vendor is known: only the file is asked for
+    const q = d.quotations.find(x => String(x.id) === String(qid)), box = Object.assign(document.createElement('input'), { type: 'file', accept: '.xlsx,.docx,.pdf' });
+    box.onchange = () => {
+      const fd = new FormData(); fd.append('vendorId', q.vendorId); fd.append('file', box.files[0]);
+      run(() => api.spendQuotes.addQuotation(code, { body: fd }), 'Đã thêm file báo giá.');
+    };
+    return box.click();
   }
   if (act === 'extract') return run(() => api.spendQuotes.extractQuotation(code, qid), 'Đã đọc lại — kiểm tra từng dòng với file gốc.');
   if (act === 'verify') {

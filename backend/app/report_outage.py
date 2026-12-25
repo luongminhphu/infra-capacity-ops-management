@@ -72,7 +72,7 @@ def kpi_rows(d: Dict[str, Any]) -> List[Tuple[str, str, str]]:
             ("Khôi phục từ backup", _vn(st["restore_local"] + st["restore_dr"]), "tại site hoặc site dự phòng"),
             ("Chờ sửa hạ tầng", _vn(st["wait_repair"]), ""),
             ("Mất hẳn", _vn(st["lost"]), "không có bản sao lưu"),
-            ("Chi phí hạ tầng ước tính", money_vn(int(k["totalCost"])), f"{_vn(k['costMissing'])} VM chưa có đơn giá" if k["costMissing"] else "showback, không phải thiệt hại"),
+            ("Chi phí hạ tầng ước tính", money_vn(int(k["totalCost"])) if k["totalCost"] or not k["costMissing"] else "—", f"{_vn(k['costMissing'])} VM chưa có đơn giá" if k["costMissing"] else "showback, không phải thiệt hại"),
             ("Hệ thống vỡ SLA", _vn(k["slaBreached"]), "trong tháng")]
 
 

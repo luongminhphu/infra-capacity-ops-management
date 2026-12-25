@@ -27,6 +27,7 @@ async function spRenderVatRates(admin) {
   const mount = $('#spVatMount');
   let rates;
   try { rates = (await api.spend.getVatRates()).rates; } catch (err) { mount.innerHTML = uiError(err.message); return; }
+  if (!mount.isConnected) return;                      // the page was drawn again meanwhile: that call fills its own table
   const dis = admin ? '' : 'disabled';
   const row = (r, i) => `<tr data-vi="${i}">
       <td><input data-date data-vk="fromDate" value="${esc(r.fromDate || '')}" ${dis} aria-label="Áp dụng từ ngày"></td>
