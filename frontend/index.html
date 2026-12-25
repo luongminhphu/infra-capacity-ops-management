@@ -430,7 +430,7 @@
             <div class="sim-card sim-result hidden" id="simResultArea"></div>
           </div>
         </div>
-        <details class="panel scenario-panel">
+        <details class="panel scenario-panel" open>
           <summary class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Kịch bản mẫu</div><p class="panel-sub">Chọn nhanh một kịch bản chuẩn để mô phỏng tác động lên capacity (mùa cao điểm, diễn tập DR, mất 1 host…).</p></div></summary>
           <div class="scenario-grid" id="scenarioTemplates"></div>
         </details>
@@ -600,21 +600,21 @@
         <div class="layout-2col layout-2col-wide">
           <section class="panel planning-page-panel">
             <div class="panel-head">
-              <div><div class="panel-title" role="heading" aria-level="2">Giả định quy hoạch</div><p class="panel-sub">Dự phóng tăng trưởng CPU/RAM theo ba kịch bản và tính thời điểm cần bổ sung node máy chủ cho từng cluster trong phạm vi đã chọn.</p></div>
+              <div><div class="panel-title" role="heading" aria-level="2">Giả định quy hoạch</div><p class="panel-sub">Dự phóng tăng trưởng CPU/RAM theo ba kịch bản và tính thời điểm cần bổ sung host cho từng cluster trong phạm vi đã chọn.</p></div>
             </div>
             <div class="planning-form" id="planForm">
               <label class="planning-field"><span>Thời gian dự phóng</span>
                 <select id="planHorizon"><option value="12">12 tháng</option><option value="24">24 tháng</option><option value="36" selected>36 tháng</option><option value="48">48 tháng</option><option value="60">60 tháng</option></select></label>
               <label class="planning-field"><span data-tip="Ba kịch bản: thấp, cơ sở, cao — VD 5,10,20">Tăng trưởng %/quý</span><input type="text" id="planGrowth" value="5,10,20" placeholder="thấp,cơ sở,cao"></label>
               <div class="planning-row">
-                <label class="planning-field"><span>Node mới: cores</span><input type="number" id="planNodeCores" min="1" max="1024" step="1" placeholder="theo host"></label>
-                <label class="planning-field"><span>Node mới: RAM (GB)</span><input type="number" id="planNodeRam" min="1" max="65536" step="1" placeholder="theo host"></label>
+                <label class="planning-field"><span>Host mới: cores</span><input type="number" id="planNodeCores" min="1" max="1024" step="1" placeholder="theo host"></label>
+                <label class="planning-field"><span>Host mới: RAM (GB)</span><input type="number" id="planNodeRam" min="1" max="65536" step="1" placeholder="theo host"></label>
               </div>
               <div class="planning-row">
-                <label class="planning-field"><span data-tip="Thời gian từ lúc đề xuất mua tới khi node mới chạy được">Mua sắm + triển khai</span><input type="number" id="planLead" min="0" max="12" step="1" value="3" placeholder="tháng"></label>
+                <label class="planning-field"><span data-tip="Thời gian từ lúc đề xuất mua tới khi host mới chạy được">Mua sắm + triển khai (tháng)</span><input type="number" id="planLead" min="0" max="12" step="1" value="3" placeholder="tháng"></label>
                 <label class="planning-field"><span data-tip="% ngưỡng overcommit tối đa sau khi bổ sung">Mục tiêu % ngưỡng</span><input type="number" id="planTarget" min="50" max="100" value="80"></label>
               </div>
-              <p class="logo-upload-hint">Để trống cores/RAM: node mới lấy theo host lớn nhất của từng cluster. Điều kiện đủ năng lực: ≤ mục tiêu % ngưỡng overcommit và vẫn ≤ 100&nbsp;% khi mất 1 host (N+1). Phạm vi vCenter / Owner lấy theo thanh phạm vi phía trên.</p>
+              <p class="logo-upload-hint">Để trống cores/RAM: host mới lấy theo host lớn nhất của từng cluster. Điều kiện đủ năng lực: ≤ mục tiêu % ngưỡng overcommit và vẫn ≤ 100&nbsp;% khi mất 1 host (N+1). Phạm vi vCenter / Owner lấy theo thanh phạm vi phía trên.</p>
               <div class="sim-actions">
                 <button class="btn btn-primary" id="btnPlanPreview" type="button"><i data-lucide="play"></i>Xem kết quả</button>
                 <button class="btn btn-secondary" id="btnExportPdfPlan" type="button"><i data-lucide="file-text"></i>Xuất PDF</button>
@@ -625,10 +625,10 @@
           <aside class="side-card">
             <h3>Nội dung báo cáo</h3>
             <ul class="lic-list planning-outline">
-              <li>Tóm tắt: cluster nào cần bổ sung node và khi nào, theo kịch bản cơ sở.</li>
+              <li>Tóm tắt: cluster nào cần bổ sung host và khi nào, theo kịch bản cơ sở.</li>
               <li>Dự phóng CPU/RAM theo ba kịch bản tăng trưởng (thấp, cơ sở, cao).</li>
               <li>Thời điểm phải đặt hàng = thời điểm vượt mục tiêu trừ thời gian mua sắm + triển khai.</li>
-              <li>Số node và cấu hình node đề xuất cho từng cluster, kiểm tra N+1.</li>
+              <li>Số host và cấu hình host đề xuất cho từng cluster, kiểm tra N+1.</li>
             </ul>
             <p class="logo-upload-hint">Báo cáo dùng ngưỡng overcommit và tiêu chí Storage trong Cài đặt; logo lấy từ Trung tâm báo cáo.</p>
           </aside>

@@ -38,7 +38,7 @@ async function renderOutageView() {
   const p = outParams();
   outState.targets = p.targets;
   outState.opts = p.opts;
-  outState.state = '';
+  outState.state = uiHashParams().get('state') || '';
   mount.innerHTML = uiLoading();
   try { if (!outState.options) outState.options = (await api.outage.targets()).items; }
   catch (err) { mount.innerHTML = uiError(err.message); return; }
@@ -166,7 +166,11 @@ function outResultHtml(d) {
   if (outBackup()) cells.push({ label: 'Khôi phục từ backup', value: uiNumber(st.restore_local + st.restore_dr), sub: 'tại site hoặc site dự phòng' });
   cells.push({ label: 'Chờ sửa hạ tầng', value: uiNumber(st.wait_repair) });
   if (outBackup()) cells.push({ label: 'Mất hẳn', value: uiNumber(st.lost), sub: 'không có bản sao lưu' });
-  cells.push({ label: 'Chi phí hạ tầng ước tính', value: k.totalCost || !k.costMissing ? uiMoney(k.totalCost) : '—', sub: k.costMissing ? `${uiNumber(k.costMissing)} VM chưa có đơn giá` : 'showback, không phải thiệt hại' },
+  // VMs stopped but nothing priced: 0 đ would read as "free", say there is no price instead
+  const unpriced = !k.totalCost && outStopped(d) > 0;
+  cells.push({ label: 'Chi phí hạ tầng ước tính', value: unpriced ? '—' : uiMoney(k.totalCost),
+    ...(unpriced ? { subHtml: `Chưa có đơn giá. ${navLink('systems-showback', 'inline-link', 'Xem đơn giá')}` }
+      : { sub: k.costMissing ? `${uiNumber(k.costMissing)} VM chưa có đơn giá` : 'showback, không phải thiệt hại' }) },
     { label: 'Hệ thống vỡ SLA', value: uiNumber(k.slaBreached), sub: 'trong tháng' });
   const sysRows = d.systems.map(s => `<tr><td><b>${esc(s.system)}</b></td><td class="num">${esc(s.criticality ?? '—')}</td><td class="num">${uiNumber(s.vms)}</td>
       <td class="num">${uiNumber(s.recoveryHours, 1)}</td>${outBackup() ? `<td class="num">${s.dataLossHours === null ? 'mất hẳn' : uiNumber(s.dataLossHours, 1)}</td>` : ''}
@@ -262,6 +266,7 @@ document.addEventListener('change', (e) => {
   const sel = e.target.closest && e.target.closest('[data-out-state]');
   if (!sel || !outState.data) return;
   outState.state = sel.value;
+  uiSetHashParams({ state: sel.value });
   $('#outVms').innerHTML = outVmsHtml(outState.data);
   refreshIcons();
 });

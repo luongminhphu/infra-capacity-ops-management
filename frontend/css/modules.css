@@ -2869,6 +2869,28 @@ details.itsm-more>summary{display:flex;flex-wrap:wrap;align-items:center;gap:var
 /* /UI12-P4 */
 
 /* UI12-P5 */
+/* plan: one line with the budget figure, its single action and the method note */
+.plan-budget{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);margin:var(--space-2) 0;}
+/* clusters table: the N+1 reason wraps instead of widening the table */
+.itsm-clusters .itsm-why{white-space:normal;max-width:11rem;display:block;margin-left:auto;}
+.itsm-clusters th,.sz-compare th{white-space:normal;}
+.sz-compare th,.sz-compare td{padding-inline:6px;}
+.sz-compare .pill{letter-spacing:0;}
+.data-table .pv-group th{text-align:left;background:var(--bg-surface-2);}
+.pv-group th .muted-sub{display:inline;margin-left:var(--space-2);}
+@media (max-width:599px){.table-stack tr.pv-group,.table-stack tr.pv-group th{display:block;}}
+/* licence: air under the verdict, expiring key on its own line, shorter folded rows */
+.lic-urgent{margin:0;}
+.lic-urgent+ul{margin-block:0;}
+.lic-fold:not([open]){padding-block:var(--space-1);}
+.lic-fold .lic-rules{border:0;padding-inline:0;}
+.wi-cluster{margin:var(--space-3) 0 var(--space-1);font-size:var(--fs-body);}
+@media (max-width:599px){
+  .itsm-proj.table-stack{min-width:0;}
+  .itsm-clusters .itsm-why{margin-left:0;max-width:none;}
+  .sz-compare.table-stack td.num{white-space:normal;}
+  .sz-compare.table-stack td>span{min-width:0;}
+}
 /* /UI12-P5 */
 
 /* UI12-P6 */

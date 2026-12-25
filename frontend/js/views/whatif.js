@@ -130,6 +130,14 @@ function wiRestoreForm() {
 }
 ['input', 'change', 'click'].forEach(k => document.addEventListener(k, (e) => { if (e.target.closest && e.target.closest('#viewWhatif')) setTimeout(wiSaveForm); }, true));
 
+/* Enter in a box of a simulation form (here, the projection, licence what-if, outage assumptions) runs it. */
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || e.isComposing || !e.target.matches?.('input:not([type="checkbox"])')) return;
+  const run = [['#simFormArea', '#simFormArea .btn-primary'], ['#planForm', '#btnPlanPreview'], ['#licBody .sim-form-grid', '[data-lic-action="whatif-run"]'], ['#outAssume', '[data-out-run]']]
+    .find(([area]) => e.target.closest(area));
+  if (run) { e.preventDefault(); $(run[1])?.click(); }
+});
+
 /* A shown result belongs to the cluster and boxes it was computed from (a template ignores the boxes; a history entry is never "stale"). */
 let wiSig = null;
 const wiSignature = (form) => () => JSON.stringify([appState.whatif.vc || '', appState.whatif.cluster,
@@ -151,26 +159,17 @@ function showSimResult(html, read, action = 'Chạy mô phỏng') {
   area.scrollIntoView({ block: 'nearest' });
 }
 
-function renderSimResult(clusterName, before, after, extraRows, title, template, lossScenario) {
-  if (clusterName === appState.whatif.cluster) {      // show "name · vCenter" when the name repeats
-    const g = buildClusterGroups(), i = g.findIndex(x => inCluster({ cluster: x.name, vcenterKey: x.vcenterKey }, clusterName));
-    if (i >= 0) clusterName = clusterLabels(g)[i];
-  }
-  // the "lose 1 host" template already shows that loss: no second one on top
-  const n1a = lossScenario ? null : wiN1(after), n1b = n1a && wiN1(before);
-  const now = cpuRamStatus(after.cpuPct, after.ramPct).cls;
+/* Before → after of one cluster; n1b / n1a = the "lose 1 host" check of both sides (null = not shown). */
+function wiCompare(before, after, n1b, n1a) {
   const n1Row = (n) => n ? `<div class="metric-row"><span>Khi mất 1 host (N+1)</span><span>${uiN1Pill(n)}</span></div>
         <div class="metric-row"><span>CPU / RAM khi đó</span><span class="mono">${fmtPct(n.cpuPct)} / ${fmtPct(n.ramPct)}</span></div>` : '';
-  const html = `
-    <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">${esc(title)}</div><p class="panel-sub">So sánh trước và sau thay đổi của cluster ${esc(clusterName)}.${template ? ' Kịch bản mẫu, không dùng ô nhập phía trên.' : ''}</p></div>
-      ${template ? '<div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-wi-close>Bỏ kịch bản</button></div>' : ''}</div>
-    ${uiVerdict(n1a ? uiWorst(now, uiN1Status(n1a).cls) : now, 'Sau thay đổi', lossScenario ? lossInsight(clusterName, after) : buildInsight(clusterName, before, after, n1a), [], 'Kết luận mô phỏng')}
-    <div class="compare-grid">
+  const stor = appState.policy.includeStorage;
+  return `<div class="compare-grid">
       <div class="compare-col">
         <h5>Trước</h5>
         ${renderSingleBlock('CPU %', before.cpuPct, '%')}
         ${renderSingleBlock('RAM %', before.ramPct, '%')}
-        ${appState.policy.includeStorage ? renderSingleBlock('Storage %', before.storagePct, '%') : ''}
+        ${stor ? renderSingleBlock('Storage %', before.storagePct, '%') : ''}
         ${renderSingleBlock('CPU overcommit', before.cpuOvercommit, 'x')}
         ${renderSingleBlock('RAM overcommit', before.ramOvercommit, 'x')}
         ${n1Row(n1b)}
@@ -180,12 +179,34 @@ function renderSimResult(clusterName, before, after, extraRows, title, template,
         <h5>Sau</h5>
         ${renderCompareBlock('CPU %', before.cpuPct, after.cpuPct, '%')}
         ${renderCompareBlock('RAM %', before.ramPct, after.ramPct, '%')}
-        ${appState.policy.includeStorage ? renderCompareBlock('Storage %', before.storagePct, after.storagePct, '%') : ''}
+        ${stor ? renderCompareBlock('Storage %', before.storagePct, after.storagePct, '%') : ''}
         ${renderCompareBlock('CPU overcommit', before.cpuOvercommit, after.cpuOvercommit, 'x')}
         ${renderCompareBlock('RAM overcommit', before.ramOvercommit, after.ramOvercommit, 'x')}
         ${n1Row(n1a)}
       </div>
-    </div>
+    </div>`;
+}
+
+/* Worse of normal running and "lose 1 host" (the level of the verdict). */
+const wiLevel = (after, n1) => { const now = cpuRamStatus(after.cpuPct, after.ramPct).cls; return n1 ? uiWorst(now, uiN1Status(n1).cls) : now; };
+
+/* `other` = the second cluster of a move ({name, before, after}); `clusterName` is then the worse one. */
+function renderSimResult(clusterName, before, after, extraRows, title, template, lossScenario, other) {
+  if (clusterName === appState.whatif.cluster) {      // show "name · vCenter" when the name repeats
+    const g = buildClusterGroups(), i = g.findIndex(x => inCluster({ cluster: x.name, vcenterKey: x.vcenterKey }, clusterName));
+    if (i >= 0) clusterName = clusterLabels(g)[i];
+  }
+  // the "lose 1 host" template already shows that loss: no second one on top
+  const n1a = lossScenario ? null : wiN1(after), n1b = n1a && wiN1(before);
+  const o1a = other && wiN1(other.after), o1b = other && wiN1(other.before);
+  const points = other ? [`Cluster ${other.name}: RAM ${fmtPct(other.before.ramPct)} → ${fmtPct(other.after.ramPct)}, CPU ${fmtPct(other.before.cpuPct)} → ${fmtPct(other.after.cpuPct)} ngưỡng (${uiLevelWord(wiLevel(other.after, o1a))}).`] : [];
+  const head = (name) => other ? `<h3 class="wi-cluster">Cluster ${esc(name)}</h3>` : '';
+  const html = `
+    <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">${esc(title)}</div><p class="panel-sub">So sánh trước và sau thay đổi của ${other ? 'cluster cho và cluster nhận' : `cluster ${esc(clusterName)}`}.${template ? ' Kịch bản mẫu, không dùng ô nhập phía trên.' : ''}</p></div>
+      ${template ? '<div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-wi-close>Bỏ kịch bản</button></div>' : ''}</div>
+    ${uiVerdict(wiLevel(after, n1a), 'Sau thay đổi', lossScenario ? lossInsight(clusterName, after) : buildInsight(clusterName, before, after, n1a), points, 'Kết luận mô phỏng')}
+    ${head(clusterName)}${wiCompare(before, after, n1b, n1a)}
+    ${other ? head(other.name) + wiCompare(other.before, other.after, o1b, o1a) : ''}
     ${extraRows || ''}
   `;
   showSimResult(html, wiSignature(!template), template ? 'kịch bản mẫu' : 'Chạy mô phỏng');
@@ -593,7 +614,7 @@ function renderSimForm() {
     const idleVms = appState.vms.filter(v => inCluster(v, cluster) && ((v.isPoweredOn && isFinite(v.lastActivityDays) && v.lastActivityDays >= appState.policy.idleDays) || (!v.isPoweredOn && isFinite(v.powerOffDays) && v.powerOffDays >= appState.policy.idleDays)));
     area.innerHTML = `
       <p class="panel-sub">Tìm thấy <strong>${idleVms.length}</strong> VM idle/tắt lâu (≥ ${appState.policy.idleDays} ngày) trong cluster ${esc(cluster)}.</p>
-      <div class="sim-actions"><button class="btn btn-primary" id="btnRunDecom" type="button" ${idleVms.length ? '' : 'disabled'}>Thu hồi toàn bộ VM idle</button></div>
+      <div class="sim-actions"><button class="btn btn-primary" id="btnRunDecom" type="button" ${idleVms.length ? '' : 'disabled'}>Mô phỏng thu hồi VM idle</button></div>
     `;
     $('#btnRunDecom').onclick = () => {
       const before = baseModelForCluster(cluster);
@@ -645,13 +666,15 @@ function runScenarioTemplate(id) {
     const moving = new Set(vmsToMove.slice(0, moveCount).map(v => v.vm));
     const eff = getEffectiveData({});
     eff.vms = eff.vms.map(v => (same(v, highest) && moving.has(v.vm)) ? { ...v, cluster: lowest.name, vcenterKey: lowest.vcenterKey } : v);
-    const target = inCluster({ cluster: lowest.name, vcenterKey: lowest.vcenterKey }, cluster) ? lowest : highest;   // selected cluster, else the busiest
-    after = wiModel(eff.hosts.filter(h => same(h, target)), eff.vms.filter(v => same(v, target)));
-    const beforeTarget = wiModel(appState.hosts.filter(h => same(h, target)), appState.vms.filter(v => same(v, target)));
+    // donor and receiver: the receiver is where the risk usually lies, the verdict takes the worse of the two
+    const side = (row) => ({ name: row.label, before: wiModel(appState.hosts.filter(h => same(h, row)), appState.vms.filter(v => same(v, row))),
+      after: wiModel(eff.hosts.filter(h => same(h, row)), eff.vms.filter(v => same(v, row))) });
+    const from = side(highest), to = side(lowest);
+    const bad = (s) => wiLevel(s.after, wiN1(s.after));
+    const [main, second] = uiWorst(bad(to), bad(from)) === bad(to) ? [to, from] : [from, to];
     title = `Kịch bản: di chuyển VM ${esc(highest.label)} → ${esc(lowest.label)}`;
-    extra = `<p class="panel-sub wi-note">Di chuyển ${moveCount} VM từ cluster tải cao nhất (${esc(highest.label)}) sang cluster tải thấp nhất (${esc(lowest.label)}). Kết quả hiển thị cho cluster ${esc(target.label)}.</p>`;
-    const targetCluster = target.label;
-    renderSimResult(targetCluster, beforeTarget, after, extra, title, true);
+    extra = `<p class="panel-sub wi-note">Di chuyển ${moveCount} VM từ cluster tải cao nhất (${esc(highest.label)}) sang cluster tải thấp nhất (${esc(lowest.label)}).</p>`;
+    renderSimResult(main.name, main.before, main.after, extra, title, true, false, second);
     return;
   } else if (id === 'costOpt') {
     const P = appState.policy;

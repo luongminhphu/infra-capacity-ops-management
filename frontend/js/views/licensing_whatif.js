@@ -29,7 +29,7 @@ function renderLicWhatif() {
   }[w.type];
 
   return `<section class="table-card">
-    <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Mô phỏng license gắn với capacity</div><p class="panel-sub">Mỗi kịch bản được tính lại cả license (VMware per-core, Windows Server Standard/Datacenter) lẫn capacity (overcommit CPU/RAM theo chính sách, khả năng chịu lỗi N+1 của cluster). Kịch bản vi phạm capacity/HA sẽ bị đánh dấu ${uiTag('Không đề xuất')} dù có tiết kiệm license.</p></div></div>
+    <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Mô phỏng license gắn với capacity ${uiInfo('Kịch bản vi phạm capacity/HA bị đánh dấu Không đề xuất dù có tiết kiệm license.', 'Cách đánh giá')}</div><p class="panel-sub">Mỗi kịch bản tính lại cả license lẫn capacity (overcommit, N+1).</p></div></div>
     <div class="hm-views sim-modes" role="group" aria-label="Kịch bản license">${LIC_SCENARIOS.map(s => `<button class="hm-view" data-lic-wtype="${s.type}" type="button" aria-pressed="${w.type === s.type}">${s.label}</button>`).join('')}</div>
     <p class="muted-sub">${hint}</p>
     <div class="sim-form-grid lic-form-5">${fields}</div>
@@ -80,7 +80,8 @@ function renderLicWhatifResult(r) {
   return `<section class="sim-card sim-result">
     ${uiVerdict(verdict[0], 'Mức của capacity', `${licAnswer}; ${capAnswer}.`, [], 'Kết luận mô phỏng license')}
     <div class="lic-opt-head"><b>${esc(r.description)}${vcs ? ` · ${esc(vcs)}` : ''}</b></div>
-    <div class="insight-box">${r.insights.map(x => `<div>• ${esc(x.replace(/(?<![.,\d])\d{4,}(?![.,\d])/g, (n) => szNum(Number(n))))}</div>`).join('')}${reasons.length ? `<div class="lic-reasons">${reasons.map(x => `<div>⚠ ${esc(x)}</div>`).join('')}</div>` : ''}</div>
+    ${reasons.length ? `<div class="insight-box"><div class="lic-reasons">${reasons.map(x => `<div>⚠ ${esc(x)}</div>`).join('')}</div></div>` : ''}
+    ${r.insights.length ? `<details class="rpt-opts"><summary>Diễn giải (${szNum(r.insights.length)})</summary>${r.insights.map(x => `<div>• ${esc(x.replace(/(?<![.,\d])\d{4,}(?![.,\d])/g, (n) => szNum(Number(n))))}</div>`).join('')}</details>` : ''}
     <div class="lic-2col lic-wi-stack">
       <div><h3 class="lic-h4">License trước → sau</h3><div class="table-scroll" role="region" tabindex="0" aria-label="License trước và sau"><table class="data-table table-stack table-stack-inline lic-table"><thead><tr><th>Chỉ số</th><th class="num">Trước</th><th class="num">Sau</th><th class="num">Chênh lệch</th></tr></thead><tbody>
         ${dRow('Host', d.hosts, 'host')}${dRow('Core vật lý', d.physicalCores)}${dRow('VM Windows Server', d.windowsServerVms, 'VM')}
