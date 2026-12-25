@@ -143,7 +143,7 @@ function uiRowFold() {
   document.querySelectorAll('table.table-stack[data-fold] > tbody > tr:not([data-folded])').forEach((/** @type {HTMLTableRowElement} */ tr) => {
     tr.dataset.folded = '';
     const rest = [...tr.cells].slice(Number(tr.closest('table').dataset.fold)).filter(td => !td.matches('[data-fold-keep], .stack-actions') && td.textContent.trim()
-      && !td.querySelector('.status-pill:not(.ok), input, select, textarea, button'));      // a bad level or something to fill in is never folded away
+      && !td.querySelector('.pill.warn, .pill.bad, .pill.crit, input, select, textarea, button'));      // a bad level or something to fill in is never folded away
     if (rest.length < 2) return;      // hiding one line saves nothing
     rest.forEach(td => td.classList.add('fold-x'));
     const b = document.createElement('button');
