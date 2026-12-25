@@ -766,6 +766,8 @@ def restore_asset(asset_id: int, request: Request, user: User = Depends(require_
         live = {i for (i,) in db.query(CapexProject.id).filter(CapexProject.id.in_([r["project_id"] for t, r in kept["rows"] if t == "capex_asset"]))}
         undo.put_back(db, [[t, r] for t, r in kept["rows"] if t != "capex_asset" or r["project_id"] in live])
         a = db.get(DcAsset, asset_id)
+        if not a.rack_id:                                     # the rack is gone: unplaced, as delete_rack leaves it
+            a.u_start = a.u_height = a.face = a.feed = None
         parent = db.get(DcAsset, a.parent_id) if a.parent_id else None
         if parent and parent.parent_id:                       # one level only: the parent became a component meanwhile
             a.parent_id = parent = None

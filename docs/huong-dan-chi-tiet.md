@@ -954,7 +954,7 @@ vCenter cùng lần đồng bộ kiểm kê, chỉ đọc, và đối chiếu v�
   - Chi tiết thiết bị cha có bảng *Thành phần*; chi tiết thiết bị con ghi *Thuộc thiết bị*. Sổ CI nối con —thuộc (member_of)→ cha, nên tìm Ctrl + K theo serial nào cũng ra hệ thống; chassis chưa ghép được mảng storage thì nhận liên kết qua serial của controller. Cửa sổ bảo trì và gom sự cố trên chassis phủ cả thành phần.
   - Nhập lại Excel giữ quan hệ (không có trong file); khoá thiết bị đổi (vd thêm asset tag) thì quan hệ chuyển sang dòng mới. Xoá thiết bị cha thì con thành thiết bị độc lập. Giới hạn: chưa nhập quan hệ từ Excel; blade trong chassis (con không U) không cộng điện vào tủ.
 - **Hoàn tác xoá** (UI13): xoá thiết bị hoặc xoá kế hoạch năm sau có thông báo kèm nút *Hoàn tác*. Bản ghi về đúng như cũ (vị trí tủ, thành phần,
-  liên kết Capex; các dòng kế hoạch), một lần, trong 24 giờ; dữ liệu trùng phát sinh sau đó thì báo lý do và không ghi đè.
+  liên kết Capex; các dòng kế hoạch), một lần, chừng nào thông báo còn hiện; dữ liệu trùng phát sinh sau đó thì báo lý do và không ghi đè.
 - **Bản vẽ tủ** gập từ 6 U trống liền nhau ở đầu tủ; bấm dòng *U… trống* để hiện đủ.
 - **Điện còn dùng được và điện kẹt** (RD-5): *Điện còn dùng được* = W của thêm một máy A+B mà tủ còn nhận dưới 90 %, tính theo nhánh chật nhất, sau chỗ giữ. *Điện kẹt*: tủ không còn 1 U liền nào (sau chỗ giữ) mà điện còn dùng được ≥ 500 W. *U kẹt*: còn ≥ 2 U trống mà điện còn dùng được < 300 W. Thẻ số đầu trang cộng hai số này cho cả site.
 - **Đầu trang** (gọn lại 21/12): câu kết luận nêu tủ xấu nhất và lý do (lỗi vị trí U, hoặc U / công suất / tải trọng ở đúng mức của tủ), khớp nhãn mức; thẻ số luôn có *Rack*, các thẻ khác (chưa đặt rack, OME thiếu, lỗi phần cứng, điện kẹt, chỗ giữ quá / sắp hết hạn) chỉ hiện khi khác 0. Thanh nút có *Thêm tủ rack*, *Xuất báo cáo* và *Khác* (*Mẫu thiết bị theo model*, *Nhập vị trí thiết bị từ Excel*, *Tải lại*); Thêm / Sửa / Xoá khu vực nằm trong nút **⋯** cạnh ô chọn khu vực.
@@ -2563,7 +2563,7 @@ Trong hộp thoại ghi diễn tập, VM và bản backup dùng được điền
 API: `GET /api/dr`, `POST /api/dr/drills`, `DELETE /api/dr/drills/{id}` (ghi: admin), `GET /api/dr/report.pdf|xlsx`.
 
 **Lệch job và catalog** (UI13): VM có bản trong catalog nhưng không khớp job thành công gần nhất trong 30 ngày — bản catalog cũ hơn job quá
-36 giờ, mới hơn job quá 12 giờ, hoặc không có job thành công nào — được ghi trên dòng hệ thống, dòng VM và ở kết luận. Kiểm tra trên NetBackup
+36 giờ hoặc mới hơn job quá 12 giờ — được ghi trên dòng hệ thống, dòng VM và ở kết luận. Kiểm tra trên NetBackup
 trước khi dựa vào bản đó. Chỉ có ở trang, không ở PDF / Excel.
 
 #### Điểm khôi phục của một VM và giả định policy mới

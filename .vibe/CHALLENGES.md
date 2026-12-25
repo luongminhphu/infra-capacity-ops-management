@@ -8,3 +8,8 @@ Gate 1: PASS WITH CONCERNS, 0 Blocker / 5 Major / 3 Minor
 - C-06 [Minor] Dọn bản chụp + audit khôi phục: Accepted → job retention.
 - C-07 [Minor] Hạn 24 giờ trong chính câu DELETE: Accepted.
 - C-08 [Minor] Ghi chú trống giữ ghi chú cũ: chấp nhận. Sự kiện một lần (HA restart) đóng không cần lý do vì không còn lỗi đang mở.
+## Gate 2 (PASS WITH CONCERNS, 0 Blocker / 0 Major / 6 Minor); rà bảo mật: không có lỗi khai thác được
+- F2 VM ngừng backup > 30 ngày bị báo "lệch": Accepted → không có job thành công thì để RPO lo, không báo lệch.
+- F5 Tủ đã xoá mà còn vị trí U khi hoàn tác: Accepted → về chưa đặt + test.
+- F1 Nút Hoàn tác chỉ hiện theo toast, server giữ 24 giờ: chấp nhận, ghi rõ trong tài liệu.
+- F3 API chưa bắt lý do từ chối: Deferred tới bản sau (trang cũ còn mở lúc rollout). F4 hai pod: ghi ở PR. F6 tên hàm riêng của `config_backup`: bỏ qua.

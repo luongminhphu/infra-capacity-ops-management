@@ -37,8 +37,9 @@ const drReason = (r) => { const t = String(r).replace(/^([a-z]+): (đỏ|cam|và
 const drReasons = (list) => esc((list || []).map(drReason).join('; ') || '—');
 
 /* VMs whose last good job and newest catalog image disagree (same check as Client & RPO); only VMs with an image are compared. */
-const drGaps = (s) => (s.vmRows || []).filter(v => v.lastBackupAt && drGap(v));
-function drGap(v) { return v.lastSuccessAt === undefined ? '' : bkCatalogGap({ lastSuccessAt: v.lastSuccessAt, catalogAt: v.lastBackupAt }); }
+const drGaps = (s) => (s.vmRows || []).filter(drGap);
+/* No good job in the last 30 days is a late backup (RPO), not a mismatch. */
+function drGap(v) { return !v.lastSuccessAt ? '' : bkCatalogGap({ lastSuccessAt: v.lastSuccessAt, catalogAt: v.lastBackupAt }); }
 
 function drSystemRow(s, i) {
   return `<li class="hm-row" role="option" id="dr-r-${i}" data-dr-sys="${esc(s.id)}" aria-selected="${drState.sel === String(s.id)}">
@@ -148,7 +149,7 @@ function drVmTable(s, lead = true) {
     <div class="table-scroll"><table class="data-table"><thead><tr><th>VM</th><th>Backup · immutable${uiInfo('Immutable (WORM): bản backup không sửa, không xoá được trước khi hết hạn, kể cả bằng tài khoản quản trị. Cần để khôi phục sau ransomware.', 'Immutable')}</th></tr></thead>
     <tbody>${s.vmRows.map(v => `<tr><td>${uiEntityLink('vm', v.vm, v.vcenterKey, false)}<span class="muted-sub mono">${esc(v.ip || '—')}</span></td>
       <td>${v.lastBackupAt ? `${uiDateTime(v.lastBackupAt, 'short')}<span class="muted-sub">cách đây ${uiNumber(v.hoursSince, 1)} giờ · ${uiNumber(v.copies)} bản${v.hoursSince > s.rpoHours ? ' — quá RPO' : ''}</span>` : `${uiLevelPill('bad')}<span class="muted-sub">Không có trong catalog</span>`}
-        ${v.immutable ? uiTag('WORM') : (v.lastBackupAt ? uiPill('warn', 'THEO DÕI', 'Không có bản bất biến') : '')}${v.lastBackupAt && drGap(v) ? `<span class="muted-sub">${uiPill('warn', UI_LEVELS.warn[1])} Job và catalog không khớp: ${esc(drGap(v))}</span>` : ''}</td></tr>`).join('') || uiEmptyRow(2, 'Hệ thống chưa có VM.')}</tbody></table></div>`;
+        ${v.immutable ? uiTag('WORM') : (v.lastBackupAt ? uiPill('warn', 'THEO DÕI', 'Không có bản bất biến') : '')}${drGap(v) ? `<span class="muted-sub">${uiPill('warn', UI_LEVELS.warn[1])} Job và catalog không khớp: ${esc(drGap(v))}</span>` : ''}</td></tr>`).join('') || uiEmptyRow(2, 'Hệ thống chưa có VM.')}</tbody></table></div>`;
 }
 
 /* Hệ thống & Owner → system pane: the DR block of system `id` from a DR report `d` ('' when it is not in it). */

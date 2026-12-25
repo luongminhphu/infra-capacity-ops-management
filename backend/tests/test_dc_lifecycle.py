@@ -355,7 +355,7 @@ def test_deleted_device_comes_back_once_with_its_links(world, app_, admin, edito
     assert admin.post(f"/api/assets/dc/{aid}/restore").json() == {"ok": True, "id": aid}
     db.expire_all()
     a = db.get(DcAsset, aid)
-    assert (a.device_id, a.notes, a.decision, a.power_w, a.u_start, a.u_height, a.rack_id) == ("ua", "Giữ cho dự án X", "extend", 750, 5, 2, None)
+    assert (a.device_id, a.notes, a.decision, a.power_w, a.u_start, a.u_height, a.rack_id) == ("ua", "Giữ cho dự án X", "extend", 750, None, None, None)
     assert (db.get(DcAsset, kid_id).parent_id, db.get(DcAsset, moved_id).parent_id) == (aid, other_id)
     assert [x["deviceId"] for x in editor.get(f"/api/spend/capex/{code}").json()["assets"]["replaced"]] == ["ua"]
     assert db.query(CapexAsset).filter_by(asset_id=aid).count() == 1

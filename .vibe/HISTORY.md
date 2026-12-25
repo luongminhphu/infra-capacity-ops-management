@@ -5,9 +5,10 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
-## UI13 — Làm nốt 6 góp ý từ lượt chấm UI12 (PR này, 25/12/2026)
+## UI13 — Làm nốt 6 góp ý từ lượt chấm UI12 (PR UI13, 25/12/2026)
 **M** Thẻ 25/12 18:33: một PR nhỏ, không chấm lại. Lý do từ chối tờ trình; hoàn tác xoá kế hoạch / thiết bị DC; lệch job ↔ catalog ở trang DR; đếm NCC mời / nhận; gập Cài đặt (người dùng, AI, MCP, cảnh báo); lý do khi đóng sự cố; giữ lượt Mất điện; gập U trống; nhãn timeline.
 **QĐ** `app/undo.py` (`keep` / `take` / `put_back`, `cache_entry` `undo.<loại>.<id>`, một lần, 24 giờ) là chỗ duy nhất cho hoàn tác xoá; sự cố `peak_level = crit` còn lỗi ở nguồn thì API đòi ghi chú khi đóng (400); báo giá "trống" định nghĩa một chỗ (`spend_quotes._placeholder`); lệch job ↔ catalog chỉ ở `dr.page_report`, PDF / Excel giữ `report`.
+**Mở** API bắt buộc lý do khi từ chối tờ trình (đang chỉ bắt ở trang, chờ trang cũ hết lúc rollout).
 
 ## UI12 — Đợt nâng điểm giao diện thứ 12 (#435 + UI12-b sửa lỗi người chấm tìm ra, 25/12/2026)
 **M** Thẻ 25/12 16:44: sửa thứ làm mỗi tiêu chí mắc ở 3 trên mọi phần, mục tiêu trung bình 35/40 (đang 30,6), rồi chấm lại đúng một lần. KHÔNG đạt: 30,6 → 30,9 (18 lượt: P1 32 · P2 31,5 · P3 29,5 · P4 30,5 · P5 29,5 · P6 31,5 · P7 32 · P8 30,5 · P9 31; hai lượt cùng bản lệch tới 3 điểm). Báo cáo: `/mnt/project-files/critique/2026-12-25-ui12/tong-ket.md`.
