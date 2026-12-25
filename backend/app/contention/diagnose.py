@@ -20,7 +20,6 @@ LABELS = {"cpu_limit": "CPU limit giữ lại", "too_many_vcpu": "Quá nhiều v
 HOST_CPU_HIGH = 80.0
 HOT_DAYS = 5
 GUEST_RAM_HIGH = 90.0
-KERNEL_MS = 2.0             # like DROP, a threshold ICO chose
 VNUMA_MIN_VCPU = 8          # above it ESXi builds a virtual NUMA topology, unless CPU hot-add is on (hardware version < 20)
 RECLAIM = "owners/reclaim"
 
@@ -108,18 +107,29 @@ def _memory(c: Dict[str, Any], out) -> None:
 
 
 def _storage(c: Dict[str, Any], out) -> None:
-    ms, lun = (c.get("row") or {}).get("latencyMs"), c.get("lun")
+    ms, hops = (c.get("row") or {}).get("latencyMs"), c.get("hops") or []
     if ms is None or ms < R.LATENCY[0]:
         return
-    ds = (c.get("vm") or {}).get("datastore")
-    device, kernel = lun or (0.0, 0.0)
+    hop = next((h for h in hops if h["deviceMs"] is not None), None)          # storage/chain.py sorts the slowest first
+    device, kernel = (hop["deviceMs"], hop["queueMs"]) if hop else (0.0, 0.0)
     acts = []
-    if kernel >= KERNEL_MS:
+    if kernel >= R.QUEUE_MS:
         acts.append("Lệnh chờ trong host: kiểm tra queue depth, số VM trên LUN và số đường đi")
     if device >= R.LATENCY[0]:
-        acts.append("Mảng hoặc đường SAN trả lời chậm: kiểm tra tải của mảng, cổng và switch SAN")
-    out("storage", True, f"Độ trễ disk {vn_num(ms, 1)} ms" + (f"; LUN của {ds}: thiết bị {vn_num(device, 1)} ms, hàng đợi host {vn_num(kernel, 1)} ms" if lun else "; không có số đo theo LUN nên chưa tách được host hay mảng"),
-        ". ".join(acts or ["LUN của datastore chính không chậm ở lần đo này: kiểm tra các disk khác của VM" if lun else "Kiểm tra tải của mảng, đường SAN / NFS và hàng đợi của host"]) + ".")
+        acts.append({"array": "Chậm tại mảng: kiểm tra tải của volume và của mảng",
+                     "qos": "Mảng đang giới hạn QoS của volume: xem lại hạn mức QoS",
+                     "path": "Chậm giữa host và mảng: kiểm tra cổng và đường kết nối, mảng xử lý không chậm",
+                     **({"unclear": "Chưa tách được mảng hay đường kết nối: đọc lại số đo của mảng khi VM đang chậm, xem cả cổng và đường nối"} if hop["arrayMs"] is not None else {}),
+                     }.get(hop["at"], "Mảng hoặc đường SAN trả lời chậm: kiểm tra tải của mảng, cổng và switch SAN"))
+    evidence = f"Độ trễ disk {vn_num(ms, 1)} ms"
+    if hop:
+        evidence += f"; LUN của {hop['datastore']}: thiết bị {vn_num(device, 1)} ms, hàng đợi host {vn_num(kernel, 1)} ms"
+        if hop["arrayMs"] is not None and device >= R.LATENCY[0]:
+            evidence += f"; mảng {hop['arrayName']} đo {vn_num(hop['arrayMs'], 1)} ms"
+    else:
+        evidence += "; không có số đo theo LUN nên chưa tách được host hay mảng"
+    out("storage", True, evidence, ". ".join(acts or ["Các LUN đo được của VM không chậm khi tính trung bình cả host: chưa tách được đoạn chậm, xem lại ở lần đo sau" if hop
+                                                      else "Kiểm tra tải của mảng, đường SAN / NFS và hàng đợi của host"]) + ".")
 
 
 def causes(c: Dict[str, Any]) -> List[Dict[str, Any]]:

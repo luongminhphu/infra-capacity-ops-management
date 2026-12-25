@@ -701,7 +701,7 @@ def dr_items(db: Session) -> List[Dict[str, Any]]:
 def storage_items(db: Session) -> List[Dict[str, Any]]:
     from . import infra
     out = []
-    for a in infra.storage(db)["arrays"]:
+    for a in infra.storage_arrays(db):
         if a["level"] == "ok":
             continue
         out.append(item("storage", a["level"], _key("st", a["sourceKey"], a["level"]),

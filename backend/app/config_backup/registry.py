@@ -79,7 +79,7 @@ def _x(reason: str, names: str) -> Dict[str, str]:
 
 EXCLUDED: Dict[str, str] = {
     **_x("thu thập vCenter / hypervisor: dựng lại sau lần đồng bộ đầu",
-         "snapshot_runs vm_snapshots host_snapshots cluster_aggregates compliance_findings datastore_states "
+         "snapshot_runs vm_snapshots host_snapshots cluster_aggregates compliance_findings datastore_states vm_datastore_state "
          "host_health_states vm_snapshot_states vc_alarm_states vc_product_state tls_cert_state vcsa_state "
          "contention_state vm_cpu_day cfg_fact_state vc_access_state vc_perm_state vc_license_state vc_license_assign ds_scan_state ds_file_finding vlcm_source_state vlcm_host_state"),
     **_x("thu thập backup NetBackup",

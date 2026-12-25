@@ -240,6 +240,32 @@ def _demo_ds_key(i: int) -> str:
     return f"datastore-{1000 + i}"
 
 
+def _demo_ds_type(i: int) -> str:
+    return "NFS" if i % 4 == 3 else "VMFS"
+
+
+def _demo_vm_datastores(cfg: VCenterConfig, vm_rows: List[Dict[str, Any]], by_ds: Dict[str, Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """VM → datastore rows (vcenter/extras.vm_datastores shape). About 1 VM in 7 (by name) also has a disk on a second datastore of
+    its cluster, on the other vendor when there is one; sets its datastoreCount and the datastore's VM count."""
+    names = sorted(by_ds)
+    keys = {n: _demo_ds_key(i) for i, n in enumerate(names)}
+    vendor = {n: (demo_backing(cfg.key, n, _demo_ds_type(i))["naa"] or ["nfs"])[0][:12] for i, n in enumerate(names)}
+    out = []
+    for v in vm_rows:
+        first, used = v["datastore"], v["diskUsedGB"]
+        h = int(hashlib.sha256(f"ds2/{cfg.key}/{v['vm']}".encode()).hexdigest(), 16)
+        others = [n for n in names if n != first and by_ds[n]["cluster"] == v["cluster"]]
+        others = [n for n in others if vendor[n] != vendor[first]] or others
+        hops = [(first, used)]
+        if h % 7 == 0 and others:
+            second = others[(h >> 8) % len(others)]
+            hops = [(first, used * 0.7), (second, used * 0.3)]
+            by_ds[second]["vms"] += 1
+        v["datastoreCount"] = len(hops)
+        out += [{"vm": v["vm"], "instanceUuid": v.get("instanceUuid"), "key": keys[n], "usedGB": round(gb, 1)} for n, gb in hops]
+    return out
+
+
 def collect_extras(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows: List[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
     """Datastores sized from the demo VMs (one nearly full and growing, one at the watch level), VM snapshots
     of various ages (incl. short-lived backup snapshots), a few triggered alarms and two hosts with sensor issues."""
@@ -257,6 +283,7 @@ def collect_extras(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows:
     hosts_by_cluster: Dict[str, int] = {}
     for h in host_rows:
         hosts_by_cluster[h["cluster"]] = hosts_by_cluster.get(h["cluster"], 0) + 1
+    vm_datastores = _demo_vm_datastores(cfg, vm_rows, by_ds) if getattr(cfg, "platform", "vmware") == "vmware" else None
     datastores = []
     order = sorted(by_ds, key=lambda n: -by_ds[n]["used"])          # the busiest datastores carry the story
     full_name, watch_name = (order + [None, None])[:2]
@@ -264,7 +291,7 @@ def collect_extras(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows:
         # target fill: the busiest datastore nearly full and growing with the drift cycle, the next at ~86 %
         fill = 0.905 + drift * 0.0015 if name == full_name else 0.86 if name == watch_name else rnd.uniform(0.45, 0.78)
         cap = round(d["used"] / fill, 1)
-        ds_type = "NFS" if i % 4 == 3 else "VMFS"
+        ds_type = _demo_ds_type(i)
         datastores.append({
             "key": _demo_ds_key(i), "name": name, "type": ds_type, **demo_backing(cfg.key, name, ds_type),
             "capacityGB": cap, "freeGB": round(max(0.0, cap - d["used"]), 1), "uncommittedGB": round(max(0.0, d["prov"] - d["used"]), 1),
@@ -332,6 +359,7 @@ def collect_extras(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows:
     access = ({"permissions": collect_permissions(cfg, host_rows, vm_rows), "licenses": collect_licenses(cfg, host_rows)}
               if vmware else {})
     return {"datastores": datastores, "snapshots": snapshots, "alarms": alarms, "health": health, **agent, **access,
+            "vmDatastores": vm_datastores,
             "vcenterUuid": _vc_uuid(cfg), "config": collect_config(host_rows, vm_rows, spbm),
             "product": {"version": "7.0.3", "build": "21477706", "fullName": "VMware vCenter Server 7.0.3 build-21477706"},
             "perf": {**collect_perf(cfg, host_rows, vm_rows), "cpu": collect_cpu(vm_rows) if vmware else {}}}
@@ -381,7 +409,7 @@ def collect_perf(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows: L
     lagging = [v["datastore"] for v, p in zip((v for v in vm_rows if v.get("isPoweredOn")), vms) if p["latencyMs"] >= 20]
     luns: Dict[str, Dict[str, List[float]]] = {}
     for i, name in enumerate(sorted({v["datastore"] for v in vm_rows})):
-        for naa in demo_backing(cfg.key, name, "NFS" if i % 4 == 3 else "VMFS")["naa"]:
+        for naa in demo_backing(cfg.key, name, _demo_ds_type(i))["naa"]:
             ms = [31.5, 0.3] if name in lagging[:1] else [6.0, 24.5] if name in lagging else [round(1.5 + i % 4, 1), 0.1]
             luns.setdefault(next(v["cluster"] for v in vm_rows if v["datastore"] == name), {})[norm_naa(naa)] = ms
     hosts = [{"host": h["host"], "cluster": h["cluster"], "balloonMB": 0.0, "latencyMs": round(3 + (i % 4) * 1.5, 1),

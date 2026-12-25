@@ -14,8 +14,9 @@ from sqlalchemy.orm import Session
 from . import metrics
 from .config import get_settings
 from .models import (DatastoreState, HostHealthState, StorageAlertState, StorageArrayState, StorageVolumeState, VcAlarmState,
-                     VmSnapshotState)
+                     VmDatastoreState, VmSnapshotState)
 from .scope import Scope
+from .storage import parent_name
 from .timeutil import to_vn_date, iso_z
 
 from .shared.levels import LEVEL_RANK, LEVEL_TEXT, worst  # noqa: F401  (re-exported: hardware, reports)
@@ -53,6 +54,11 @@ def store(db: Session, vcenter_key: str, extras: Dict[str, Any], now: Optional[d
         "clusters": json.dumps(d.get("clusters") or []), "host_count": d.get("hostCount") or 0, "vm_count": d.get("vmCount") or 0,
         "backing": json.dumps({"naa": d.get("naa") or [], "nfsHost": d.get("nfsHost"), "nfsPath": d.get("nfsPath")}),
         "captured_at": now} for d in ds])
+    if extras.get("vmDatastores") is not None:          # None / absent (Proxmox, Nutanix): keep what is there
+        db.query(VmDatastoreState).filter(VmDatastoreState.vcenter_key == vcenter_key).delete(synchronize_session=False)
+        db.bulk_insert_mappings(VmDatastoreState, [{
+            "vcenter_key": vcenter_key, "vm": str(r["vm"])[:255], "instance_uuid": r.get("instanceUuid"), "ds_key": r["key"][:64],
+            "used_gb": r.get("usedGB"), "captured_at": now} for r in extras["vmDatastores"]])
     db.bulk_insert_mappings(VmSnapshotState, [{
         "vcenter_key": vcenter_key, "vm": s["vm"][:255], "instance_uuid": s.get("instanceUuid"), "cluster": s.get("cluster"),
         "host": s.get("host"), "snapshot_count": s.get("count") or 0, "oldest_at": _parse(s.get("oldestAt")),
@@ -288,7 +294,7 @@ def host_health(db: Session, scope: Optional[Scope] = None) -> List[Dict[str, An
 
 
 def summary(db: Session, scope: Optional[Scope] = None) -> Dict[str, Any]:
-    return summary_from(datastores(db, scope), snapshots(db, scope), alarms(db, scope), host_health(db, scope), storage(db))
+    return summary_from(datastores(db, scope), snapshots(db, scope), alarms(db, scope), host_health(db, scope), {"arrays": storage_arrays(db)})
 
 
 def summary_from(ds: List[Dict[str, Any]], sn: List[Dict[str, Any]], al: List[Dict[str, Any]], hh: List[Dict[str, Any]],
@@ -320,19 +326,25 @@ def _configured() -> Optional[set]:
         return None
 
 
-def _correlation(db: Session):
-    """(by_naa, by_nfs, ips, arrays): volume rows keyed by NAA and by (array, NFS path); NFS LIF IP → array.
-    Only arrays still configured (and enabled) in Cài đặt → Nguồn dữ liệu."""
+def _arrays(db: Session) -> Dict[str, StorageArrayState]:
+    """Only arrays still configured (and enabled) in Cài đặt → Nguồn dữ liệu."""
     keys = _configured()
-    arrays = {a.source_key: a for a in db.query(StorageArrayState) if keys is None or a.source_key in keys}
+    return {a.source_key: a for a in db.query(StorageArrayState) if keys is None or a.source_key in keys}
+
+
+def _correlation(db: Session):
+    """(by_naa, by_nfs, ips, arrays): volume rows keyed by NAA (a list) and by (array, NFS path); NFS LIF IP → array."""
+    arrays = _arrays(db)
     by_naa, by_nfs = {}, {}
     for v in db.query(StorageVolumeState):
         if v.source_key not in arrays:
             continue
         if v.naa:
-            by_naa[v.naa] = v
+            by_naa.setdefault(v.naa, []).append(v)
         if v.nfs_path:
             by_nfs[(v.source_key, v.container or "", v.nfs_path.rstrip("/") or "/")] = v
+    for hits in by_naa.values():                        # same NAA on two arrays (ActiveCluster): fixed order
+        hits.sort(key=lambda v: (v.source_key, v.id))
     ips = {}                                            # data LIF IP → (array, SVM): two SVMs may export the same path
     for key, a in arrays.items():
         for ep in json.loads(a.nfs_endpoints or "[]"):
@@ -341,19 +353,28 @@ def _correlation(db: Session):
     return by_naa, by_nfs, ips, arrays
 
 
-def _match(backing_json: Optional[str], by_naa, by_nfs, ips):
-    """The array volume behind one datastore: VMFS by an extent's NAA, NFS by (array of the LIF IP, junction
-    path); an NFS datastore mounted by host name matches on the path when only one array exports it."""
+def _matches(backing_json: Optional[str], by_naa, by_nfs, ips):
+    """(array volumes behind one datastore, number of VMFS extents found on no array): every extent's NAA in order, or
+    for NFS (array of the LIF IP, junction path); an NFS datastore mounted by host name matches on the path when only
+    one array exports it."""
     b = json.loads(backing_json or "{}") if backing_json else {}
-    vol = next((by_naa[n] for n in b.get("naa") or [] if n in by_naa), None)
-    if vol is None and b.get("nfsPath"):
+    naas = b.get("naa") or []
+    vols = list(dict.fromkeys(v for n in naas for v in by_naa.get(n, ())))
+    unmatched = sum(1 for n in naas if n not in by_naa)
+    if not vols and b.get("nfsPath"):
         path = b["nfsPath"].rstrip("/") or "/"
         src = ips.get(b.get("nfsHost") or "")
         vol = by_nfs.get((src[0], src[1], path)) if src else None
         if vol is None and not src:                    # mounted by host name: the path alone, when unambiguous
             hits = [v for (_, _, p), v in by_nfs.items() if p == path]
             vol = hits[0] if len(hits) == 1 else None
-    return vol
+        vols = [vol] if vol is not None else []
+    return vols, unmatched
+
+
+def _match(backing_json: Optional[str], by_naa, by_nfs, ips):
+    """The first of `_matches` (showback, outage, CI registry)."""
+    return next(iter(_matches(backing_json, by_naa, by_nfs, ips)[0]), None)
 
 
 def datastore_keys(db: Session) -> Dict[tuple, str]:
@@ -416,23 +437,17 @@ def _array_level(a: StorageArrayState, alerts: List[StorageAlertState], now: dt.
     return level, reasons, pct
 
 
-def storage(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
-    """Arrays (level, capacity, performance, hardware, alerts) and their volumes with the VMware datastore
-    each one backs (NAA / NFS correlation) and that datastore's VM count."""
+def _pct(v: StorageVolumeState) -> Optional[float]:
+    return v.used_gb * 100 / v.size_gb if v.size_gb and v.used_gb is not None else None
+
+
+def storage_arrays(db: Session, now: Optional[dt.datetime] = None, arrays: Optional[Dict[str, StorageArrayState]] = None) -> List[Dict[str, Any]]:
+    """Arrays: level, capacity, performance, hardware, alerts — without the volumes (Inbox, summary)."""
     now = now or dt.datetime.utcnow()
-    by_naa, by_nfs, ips, arrays = _correlation(db)
+    arrays = _arrays(db) if arrays is None else arrays
     alerts: Dict[str, List[StorageAlertState]] = {}
     for x in db.query(StorageAlertState).order_by(StorageAlertState.raised_at.desc()):
         alerts.setdefault(x.source_key, []).append(x)
-    ds_by_vol: Dict[int, List[Dict[str, Any]]] = {}
-    ds_rows = [(r, vol) for r in db.query(DatastoreState) if (vol := _match(r.backing, by_naa, by_nfs, ips)) is not None]
-    hist = metrics.series(db, "datastore", [ds_entity(r.vcenter_key, r.ds_key) for r, _ in ds_rows], "usedGB",
-                          now - dt.timedelta(days=FORECAST_DAYS), now)
-    ds_level: Dict[int, List[tuple]] = {}
-    for r, vol in ds_rows:
-        ds_level.setdefault(vol.id, []).append((r.name, *datastore_assess(r, hist.get(ds_entity(r.vcenter_key, r.ds_key), []))[5:]))
-        ds_by_vol.setdefault(vol.id, []).append({"vcenterKey": r.vcenter_key, "datastore": r.name, "vmCount": r.vm_count,
-                                                 "clusters": json.loads(r.clusters or "[]")})
     out_arrays = []
     for key, a in sorted(arrays.items(), key=lambda kv: kv[1].name or kv[0]):
         level, reasons, pct = _array_level(a, alerts.get(key, []), now)
@@ -447,21 +462,62 @@ def storage(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
             "lastOkAt": iso_z(a.last_ok_at), "lastError": a.last_error, "lastErrorAt": iso_z(a.last_error_at),
             "level": level, "levelText": LEVEL_TEXT[level], "reasons": reasons,
         })
+    return out_arrays
+
+
+def storage(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
+    """The arrays and their volumes with the VMware datastore
+    each one backs (NAA / NFS correlation) and that datastore's VM count."""
+    now = now or dt.datetime.utcnow()
+    by_naa, by_nfs, ips, arrays = _correlation(db)
+    ds_by_vol: Dict[int, Dict[tuple, Dict[str, Any]]] = {}
+    ds_rows = [(r, vols) for r in db.query(DatastoreState) if (vols := _matches(r.backing, by_naa, by_nfs, ips)[0])]
+    hist = metrics.series(db, "datastore", [ds_entity(r.vcenter_key, r.ds_key) for r, _ in ds_rows], "usedGB",
+                          now - dt.timedelta(days=FORECAST_DAYS), now)
+    ds_vms: Dict[tuple, set] = {}                       # (vc, ds key) → VMs on it
+    listed = set()                                      # vCenters that report VM → datastore rows
+    for vc, key, uuid, vm in db.query(VmDatastoreState.vcenter_key, VmDatastoreState.ds_key, VmDatastoreState.instance_uuid,
+                                      VmDatastoreState.vm):
+        listed.add(vc)
+        ds_vms.setdefault((vc, key), set()).add((vc, uuid or vm))
+    volumes = [v for v in db.query(StorageVolumeState).order_by(StorageVolumeState.source_key, StorageVolumeState.name) if v.source_key in arrays]
+    flexvols = {(v.source_key, v.container or "", v.name): v for v in volumes if v.kind == "volume"}
+
+    def parent_of(v):
+        name = parent_name(v.name) if v.kind == "lun" else None
+        return flexvols.get((v.source_key, v.container or "", name)) if name else None
+
+    ds_level: Dict[int, List[tuple]] = {}
+    for r, vols in ds_rows:
+        ident = (r.vcenter_key, r.ds_key)
+        item = {"vcenterKey": r.vcenter_key, "dsKey": r.ds_key, "datastore": r.name,
+                "vmCount": len(ds_vms.get(ident, ())) if r.vcenter_key in listed else r.vm_count,
+                "clusters": json.loads(r.clusters or "[]")}
+        lv = (r.name, *datastore_assess(r, hist.get(ds_entity(*ident), []))[5:])
+        for vol in vols:
+            ds_level.setdefault(vol.id, []).append(lv)
+            ds_by_vol.setdefault(vol.id, {})[ident] = item
+            if parent := parent_of(vol):                # the FlexVol holds what its LUNs hold (its level does not follow)
+                ds_by_vol.setdefault(parent.id, {})[ident] = item
     vols = []
-    for v in db.query(StorageVolumeState).order_by(StorageVolumeState.source_key, StorageVolumeState.name):
-        if v.source_key not in arrays:
-            continue
-        mapped = ds_by_vol.get(v.id, [])
-        pct = v.used_gb * 100 / v.size_gb if v.size_gb and v.used_gb is not None else None
+    for v in volumes:
+        mapped = list(ds_by_vol.get(v.id, {}).values())
+        pct = _pct(v)
         own = datastore_level(pct, True, None, None)[0]
         level = worst(own, *(lv for _, lv, _ in ds_level.get(v.id, [])))      # never calmer than the Datastore page
         why = "" if level == own else "; ".join(f"{n}: {', '.join(rs)}" for n, lv, rs in ds_level[v.id] if lv == level)
-        vols.append({"sourceKey": v.source_key, "array": arrays[v.source_key].name if v.source_key in arrays else v.source_key,
+        parent = parent_of(v)
+        vms = set().union(*(ds_vms.get((d["vcenterKey"], d["dsKey"]), set()) for d in mapped))
+        vols.append({"sourceKey": v.source_key, "array": arrays[v.source_key].name,
                      "name": v.name, "container": v.container, "kind": v.kind, "sizeGB": v.size_gb, "usedGB": v.used_gb,
                      "usedPct": round(pct, 1) if pct is not None else None, "level": level, "levelWhy": why,
                      "physicalGB": v.physical_gb, "naa": v.naa, "nfsPath": v.nfs_path,
-                     "datastores": mapped, "vmCount": sum(d["vmCount"] for d in mapped)})
-    return {"arrays": out_arrays, "volumes": vols}
+                     "latencyReadMs": v.latency_read_ms, "latencyWriteMs": v.latency_write_ms, "iops": v.iops,
+                     "parent": {"name": parent.name, "usedPct": round(_pct(parent), 1) if _pct(parent) is not None else None} if parent else None,
+                     "stretched": len({x.source_key for x in by_naa.get(v.naa, ())}) > 1,
+                     "datastores": mapped,
+                     "vmCount": len(vms) + sum(d["vmCount"] for d in mapped if d["vcenterKey"] not in listed)})
+    return {"arrays": storage_arrays(db, now, arrays), "volumes": vols}
 
 
 

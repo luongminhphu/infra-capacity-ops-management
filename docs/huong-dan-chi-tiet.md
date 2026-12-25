@@ -1457,12 +1457,35 @@ snapshot hay xác nhận alarm — thao tác trên vCenter.
   - VMFS: mã NAA của extent (`naa.624a9370` + serial volume Pure; `naa.600a0980` + serial LUN ONTAP dạng hex);
   - NFS: IP data LIF (theo SVM) + đường dẫn export của volume ONTAP; mount bằng tên host thì ghép theo đường
     dẫn khi chỉ có một volume khớp.
+  Bảng có thêm độ trễ và IOPS của từng volume do mảng tự đo; LUN NetApp ghi kèm FlexVol chứa nó và mức đầy của FlexVol. *Không khớp datastore nào* nghĩa là ICO
+  chưa nối được volume với vCenter nào đã khai, không có nghĩa là volume không ai dùng.
 - Tab **Datastore** thêm cột **Storage** (mảng + LUN / volume phía sau từng datastore).
 - Mảng ở mức CẢNH BÁO trở lên vào Inbox Trang chủ và cảnh báo Discord (nguồn "Storage" ở Cài đặt → Cảnh báo).
 - Đồng bộ chạy cùng chu kỳ vCenter; admin bấm **Đồng bộ storage** để đọc ngay (kết quả ghi cạnh nút). Chuỗi dung lượng / độ trễ / IOPS
   lưu theo tầng thời gian như các chỉ số khác (`GET /api/infra/storage/{mã}/history`).
 - Đã kiểm với FlashArray//X20R3, FlashArray//RC20 (dòng Refurbished, Purity REST 2.x giống //C) và NetApp
   AFF A300 (ONTAP 9.6+ REST). Model hiển thị lấy từ API của mảng.
+
+### Đường đi storage: từ VM tới mảng và ngược lại
+
+**Từ mảng xuống VM.** Ở tab **Mảng lưu trữ**, bấm **VM trên mảng này** trên thẻ mảng, hoặc bấm số VM của một volume. Danh sách gồm VM kèm IP, host, datastore, dung lượng
+VM dùng ở đó, độ trễ disk và hệ thống; VM chậm mà nơi này có thể là nguyên nhân đứng đầu; VM chậm vì một mảng khác không được đếm vào đây. VM có dữ liệu trên nhiều datastore được tính ở mọi datastore của nó. Danh sách không theo bộ lọc Owner vì
+volume dùng chung. Đĩa RDM, vVol và ổ mount thẳng trong hệ điều hành (iSCSI, NFS) không đi qua datastore nên không có ở đây.
+
+**Từ VM lên mảng.** Mở thẻ VM → **Đường đi storage**: mỗi datastore là một đường Host ESXi → Datastore → Volume / LUN, có số đo của từng chặng và đoạn đang chậm.
+
+| Kết luận | Dấu hiệu |
+|---|---|
+| Hàng đợi ESXi | Thiết bị trả lời dưới 20 ms nhưng lệnh chờ trong host ≥ 2 ms |
+| Mảng giới hạn QoS | Thiết bị ≥ 20 ms, ít nhất một nửa do QoS của volume (Pure) |
+| Tại mảng | Thiết bị ≥ 20 ms, mảng tự đo ít nhất một nửa số đó |
+| Giữa host và mảng | Thiết bị ≥ 20 ms, mảng xử lý nhanh nhưng thời gian truyền chiếm ít nhất một nửa (Pure tự đo) |
+| Chưa kết luận | Thiết bị ≥ 20 ms nhưng mảng không có số đo, hai lần đo cách nhau quá 15 phút, hoặc mảng không chậm lúc đọc |
+| LUN không chậm | Thiết bị dưới 20 ms, tính trung bình mọi VM trên host |
+| Chưa đủ số đo | Host không trả số đo theo LUN: datastore NFS, vVol, LUN ít tải |
+
+Kết luận nói **đoạn nào chậm ở lần đo gần nhất**, chưa phải nguyên nhân gốc. Số của ESXi là trung bình 15 phút, số của mảng là lúc đọc. ICO không đọc SAN switch, nên
+với NetApp đoạn giữa host và mảng chỉ dừng ở *Chưa kết luận*. Volume có dưới 1 IOPS không hiện độ trễ.
 
 ### IPAM — nguồn GestióIP
 
@@ -2468,7 +2491,7 @@ cấu hình) · *Thừa tài nguyên* (có đề xuất giảm vCPU / RAM, đún
 | Chờ CPU của host | CPU ready còn ≥ 5 % sau khi trừ phần do limit; số đo rõ khi đo được phần limit và CPU host ≥ 80 % |
 | Thiếu vCPU | ≥ 5 ngày trong 30 ngày có từ hai khung 30 phút CPU VM ≥ 80 %, không phải chờ host |
 | Thiếu RAM | Balloon / swap ≥ 3 lần đồng bộ liên tiếp, memory limit thấp hơn RAM cấp, hoặc RAM trong HĐH đỉnh ≥ 90 % (Zabbix) |
-| Storage chậm | Độ trễ disk ≥ 20 ms; tách mảng / SAN và hàng đợi trong host (≥ 2 ms) theo LUN của datastore chính |
+| Storage chậm | Độ trễ disk ≥ 20 ms; đoạn chậm (mảng, QoS, giữa host và mảng, hàng đợi trong host ≥ 2 ms) lấy từ datastore chậm nhất của VM, xem *Đường đi storage* |
 | Snapshot | VM đang chậm và có snapshot cũ hơn 7 ngày, hoặc vCenter báo disk cần gộp |
 | Mạng rớt gói | ≥ 0,1 % gói rớt trong ≥ 3 lần đồng bộ liên tiếp |
 | Vượt một NUMA node | vCPU nhiều hơn số core của một NUMA node, và VM đang chậm hoặc CPU hot-add che NUMA |
@@ -3701,6 +3724,7 @@ ngoại lệ duy nhất là `POST /api/2.x/login` và `/logout` của Pure để
 1. Tạo user cục bộ role **readonly** (Settings → Access → Users, hoặc `pureadmin create --role readonly ico_ro`).
 2. Đăng nhập bằng user đó, tạo API token (`pureadmin create --api-token`; đặt thời hạn theo chính sách).
 3. Trên ICO: máy chủ = IP / FQDN quản trị của mảng, cổng 443, dán **API token**. Token lưu mã hoá; chỉ hiện "đã có".
+4. Số đo từng volume đọc bằng `GET /api/2.x/volumes/performance`, cùng quyền readonly.
 
 **NetApp ONTAP** (AFF A300 và cụm ONTAP 9.6+):
 
@@ -3708,6 +3732,7 @@ ngoại lệ duy nhất là `POST /api/2.x/login` và `/logout` của Pure để
    `security login create -user-or-group-name ico_ro -application http -authentication-method password -role readonly`.
 2. Trên ICO: máy chủ = LIF quản trị cụm, cổng 443, tài khoản `ico_ro` + mật khẩu.
 3. Đọc: cluster, node, aggregate, volume (rw), LUN, data LIF NFS, ổ hỏng, sự kiện EMS mức error trở lên trong 24 giờ.
+   Số đo từng volume / LUN lấy từ field `metric` của chính hai lời gọi đó; bản ONTAP không có field này thì cột độ trễ để trống.
 
 Cả hai: bật kiểm tra chứng chỉ và dán CA PEM khi mảng dùng chứng chỉ nội bộ; bấm **Kiểm tra kết nối** trước khi lưu.
 Nguồn storage chỉ khai báo trên giao diện (không có biến môi trường `PURE_i_*` / `NETAPP_i_*`). Chế độ DEMO

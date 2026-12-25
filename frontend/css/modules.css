@@ -3127,3 +3127,15 @@ i.dp-after{width:14px;height:14px;background:var(--chart-s1);box-shadow:0 0 0 2p
 /* Not .chart-table: the table plugin of the chart above would take it for its own box. */
 .ct-flat{margin-block:var(--space-2);}
 .ct-flat>summary{cursor:pointer;min-height:24px;color:var(--text-secondary);}
+/* LK-1: VM → datastore → volume → array on the VM card */
+.en-hop+.en-hop{margin-top:var(--space-4);padding-top:var(--space-4);border-top:1px solid var(--border-subtle);}
+.en-hop-path{list-style:none;margin:var(--space-2) 0 0;padding:0;display:grid;gap:var(--space-2) var(--space-5);grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));}
+.en-hop-path>li{position:relative;display:flex;flex-direction:column;min-width:0;padding:var(--space-3);border:1px solid var(--border-subtle);border-radius:var(--radius-md);overflow-wrap:anywhere;}
+.en-hop-path>li.is-slow{border-color:var(--status-bad);background:var(--status-bad-bg);}
+.en-hop-path>li+li::before{content:"→";position:absolute;left:calc(-1 * var(--space-5));width:var(--space-5);text-align:center;top:var(--space-3);color:var(--text-secondary);}
+.en-hop-path>li.is-more::before{content:"+";}
+@media (max-width:639px){.en-hop-path{grid-template-columns:minmax(0,1fr);}.en-hop-path>li+li::before{content:none;}}
+@media (min-width:640px){#infraVolTable td:first-child{max-width:19rem;white-space:normal;overflow-wrap:anywhere;}}
+#infraVolTable th.num{min-width:5rem;}
+#infraVolTable th.num:last-child{min-width:3rem;}
+#infraVolTable .infra-use .bullet,#infraVolTable .infra-use>:first-child{max-width:56px;}

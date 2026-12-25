@@ -19,6 +19,12 @@ def to_gb(v: Any) -> Optional[float]:
         return None
 
 
+def parent_name(lun_name: Optional[str]) -> Optional[str]:
+    """ONTAP LUN path /vol/<volume>/… → <volume> (the FlexVol holding it); None for any other name."""
+    parts = (lun_name or "").split("/")
+    return parts[2] or None if len(parts) > 3 and parts[:2] == ["", "vol"] else None
+
+
 class StorageError(RuntimeError):
     """Connection / API error, message written for the admin (Vietnamese). `status` = HTTP status when the server answered."""
 
@@ -44,3 +50,9 @@ class StorageConfig:
     demo: bool = False
     timeout: int = 30
     origin: str = "ui"
+
+
+def weighted(parts) -> Optional[float]:
+    """(ms, op/s) of the read and write directions → their average over the operations, as ESXi averages a device. None = not measured."""
+    known = [(ms, ops) for ms, ops in parts if ms is not None and ops]
+    return round(sum(ms * ops for ms, ops in known) / sum(ops for _, ops in known), 2) if known else None

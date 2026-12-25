@@ -8,6 +8,7 @@ import random
 import time
 from typing import Any, Dict, List
 
+from ..shared.identity import norm_naa
 from . import StorageConfig
 
 DEMO_NFS_HOST = "10.20.0.11"
@@ -30,6 +31,37 @@ def _datastores() -> List[Dict[str, Any]]:
         return []
 
 
+def _slow_luns() -> List[str]:
+    """NAAs the demo hosts measure as slow at the device (contention counters of the last vCenter sync)."""
+    try:
+        from ..contention.models import ContentionState
+        from ..contention.rules import LATENCY
+        from ..database import SessionLocal
+        with SessionLocal() as db:
+            return sorted({norm_naa(n) for (js,) in db.query(ContentionState.luns).filter(ContentionState.luns.isnot(None))
+                           for n, ms in json.loads(js).items() if ms[0] >= LATENCY[0]})
+    except Exception:  # noqa: BLE001 — tables not ready: every volume quiet
+        return []
+
+
+def _volume_perf(vendor: str, vol: Dict[str, Any], slow: List[str]) -> Dict[str, Any]:
+    """Stable per volume (own hash, the seeded stream is not touched). A slow LUN is slow on the array too, except the last slow
+    Pure one when there are several: array fine, time lost between host and array (sanMs)."""
+    h = int(hashlib.sha1(vol["name"].encode()).hexdigest()[:8], 16)
+    pure = vendor == "pure"
+    read = round((0.3 if pure else 0.9) + (h % 10) / 10 * (0.5 if pure else 1.4), 2)
+    san, iops = 0.2 if pure else None, 200 + h % 5800
+    naa = norm_naa(vol.get("naa"))
+    if naa in slow:
+        between = [n for n in slow if n.startswith("624a9370")][-1:] if len(slow) > 1 else []
+        if naa in between:
+            san = 24.0
+        else:
+            read = 26.4
+    return {"latencyReadMs": read, "latencyWriteMs": round(read * 0.9, 2), "latencyMs": round(read * 0.97, 2), "sanMs": san, "qosMs": 0.0 if pure else None,
+            "iops": float(iops)}
+
+
 def collect(cfg: StorageConfig, peers: List[str]) -> Dict[str, Any]:
     """peers: keys of every demo source of the same vendor (Pure datastores are spread over them)."""
     rnd = random.Random(hashlib.sha1(cfg.key.encode()).hexdigest())
@@ -49,15 +81,21 @@ def collect(cfg: StorageConfig, peers: List[str]) -> Dict[str, Any]:
         seen.add(ident)
         naa = (b.get("naa") or [None])[0]
         mine = False
+        label = d["name"].lower()
+        if any(label in v["name"] for v in vols):          # the same datastore name in another vCenter: names are unique on an array
+            label = f"{label}-{d['vc'].lower()}"
         if cfg.vendor == "pure" and naa and naa.startswith("naa.624a9370"):
             mine = owner.get(naa) == cfg.key
             if mine:
-                vols.append({"name": d["name"].lower(), "container": "", "kind": "volume", "sizeGB": round(d["cap"], 1),
+                vols.append({"name": label, "container": "", "kind": "volume", "sizeGB": round(d["cap"], 1),
                              "usedGB": round(d["used"], 1), "physicalGB": round(d["used"] / 3.2, 1), "naa": naa, "nfsPath": None})
         elif cfg.vendor == "netapp" and naa and naa.startswith("naa.600a0980"):
             mine = True
-            vols.append({"name": f"/vol/{d['name'].lower()}_vol/{d['name'].lower()}.lun", "container": "svm_vmware", "kind": "lun",
+            vols.append({"name": f"/vol/{label}_vol/{label}.lun", "container": "svm_vmware", "kind": "lun",
                          "sizeGB": round(d["cap"], 1), "usedGB": round(d["used"], 1), "physicalGB": None, "naa": naa, "nfsPath": None})
+            # the FlexVol holding the LUN (thin); not added to the array's used / provisioned
+            vols.append({"name": f"{label}_vol", "container": "svm_vmware", "kind": "volume", "sizeGB": round(d["cap"] * 1.1, 1),
+                         "usedGB": round(d["used"] * 1.02, 1), "physicalGB": None, "naa": None, "nfsPath": None})
         elif cfg.vendor == "netapp" and b.get("nfsPath"):
             mine = True
             vols.append({"name": b["nfsPath"].strip("/"), "container": "svm_vmware", "kind": "volume", "sizeGB": round(d["cap"], 1),
@@ -73,6 +111,9 @@ def collect(cfg: StorageConfig, peers: List[str]) -> Dict[str, Any]:
                      "naa": None, "nfsPath": None})
         used += vols[-1]["usedGB"] / (3.0 if cfg.vendor == "pure" else 1.4)
         prov += size
+    slow = _slow_luns()
+    for v in vols:
+        v.update(_volume_perf(cfg.vendor, v, slow))
     model = _model(cfg)
     physical_used = used / (3.0 if cfg.vendor == "pure" else 1.4)
     capacity = max(20480.0, round(physical_used / (0.62 + drift * 0.003) / 1024) * 1024)

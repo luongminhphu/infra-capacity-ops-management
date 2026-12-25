@@ -823,6 +823,20 @@ class DatastoreState(Base):
     captured_at = Column(DateTime, nullable=False, default=utcnow)
 
 
+class VmDatastoreState(Base):
+    """Every datastore of every VM, one row per pair (replaced at each sync) — the VM → datastore hop."""
+    __tablename__ = "vm_datastore_state"
+    __table_args__ = (Index("ix_vm_datastore_ds", "vcenter_key", "ds_key"), Index("ix_vm_datastore_vm", "vcenter_key", "vm"))
+
+    id = Column(Integer, primary_key=True)
+    vcenter_key = Column(String(64), nullable=False)
+    vm = Column(String(255), nullable=False)
+    instance_uuid = Column(String(64))
+    ds_key = Column(String(64), nullable=False)               # DatastoreState.ds_key
+    used_gb = Column(Float)                                   # NULL = per-datastore usage not reported
+    captured_at = Column(DateTime, nullable=False, default=utcnow)
+
+
 class VmSnapshotState(Base):
     """VMs that currently have snapshots (replaced at each sync)."""
     __tablename__ = "vm_snapshot_states"
@@ -919,6 +933,12 @@ class StorageVolumeState(Base):
     physical_gb = Column(Float)
     naa = Column(String(64), index=True)
     nfs_path = Column(String(512))
+    latency_read_ms = Column(Float)                 # array-side figures of this volume; NULL = not measured
+    latency_write_ms = Column(Float)
+    latency_ms = Column(Float)                      # both directions, averaged over the operations (what ESXi's average compares to)
+    san_ms = Column(Float)                          # Pure only
+    qos_ms = Column(Float)                          # Pure only
+    iops = Column(Float)
     captured_at = Column(DateTime, nullable=False, default=utcnow)
 
 

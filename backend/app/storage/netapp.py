@@ -8,11 +8,14 @@ VMware sees an ONTAP LUN as naa.600a0980 + hex(serial_number ASCII).
 """
 import base64
 import datetime as dt
+import logging
 from typing import Any, Dict, List, Optional
 
 from ..timeutil import iso_z
-from . import StorageConfig, StorageError, to_gb
+from . import StorageConfig, StorageError, to_gb, weighted
 from .http import JsonClient
+
+logger = logging.getLogger(__name__)
 
 NAA_PREFIX = "naa.600a0980"
 MAX_PAGES = 50
@@ -52,6 +55,22 @@ class OntapClient:
         return out
 
 
+def volume_perf(metric: Any) -> Dict[str, Any]:
+    """`metric` of a volume / LUN → ms / IOPS; nothing when ONTAP marks the sample not ok. A direction with 0 op/s says
+    nothing; under 1 IOPS no latency at all."""
+    if not isinstance(metric, dict) or metric.get("status", "ok") != "ok":
+        return {}
+    num = lambda *p: v if isinstance(v := _get(metric, *p), (int, float)) else None   # noqa: E731
+    ops = {d: num("iops", d) for d in ("read", "write")}
+    total = num("iops", "total")
+    if total is None and None not in ops.values():
+        total = sum(ops.values())
+    lat = lambda d: (round(us / 1000, 2) if (total or 0) >= 1 and ops.get(d) != 0    # noqa: E731
+                     and (us := num("latency", d)) is not None else None)
+    r, w, both = lat("read"), lat("write"), lat("total")          # total includes the "other" operations
+    return {"latencyReadMs": r, "latencyWriteMs": w, "latencyMs": weighted([(r, ops["read"]), (w, ops["write"])]) or both, "iops": total}
+
+
 def parse(cluster, nodes, aggregates, volumes, luns, lifs, disks, events) -> Dict[str, Any]:
     cap = sum(_get(a, "space", "block_storage", "size", default=0) for a in aggregates or [])
     used = sum(_get(a, "space", "block_storage", "used", default=0) for a in aggregates or [])
@@ -89,10 +108,10 @@ def parse(cluster, nodes, aggregates, volumes, luns, lifs, disks, events) -> Dic
                            "at": e.get("time")})
     vols = [{"name": v.get("name"), "container": _get(v, "svm", "name", default=""), "kind": "volume",
              "sizeGB": to_gb(_get(v, "space", "size")), "usedGB": to_gb(_get(v, "space", "used")), "physicalGB": None,
-             "naa": None, "nfsPath": _get(v, "nas", "path")} for v in volumes or [] if v.get("state") in ("online", None)]
+             "naa": None, "nfsPath": _get(v, "nas", "path"), **volume_perf(v.get("metric"))} for v in volumes or [] if v.get("state") in ("online", None)]
     vols += [{"name": l.get("name"), "container": _get(l, "svm", "name", default=""), "kind": "lun",
               "sizeGB": to_gb(_get(l, "space", "size")), "usedGB": to_gb(_get(l, "space", "used")), "physicalGB": None,
-              "naa": naa_of(l.get("serial_number")), "nfsPath": None} for l in luns or []]
+              "naa": naa_of(l.get("serial_number")), "nfsPath": None, **volume_perf(l.get("metric"))} for l in luns or []]
     lat = lambda us: round(us / 1000, 2) if isinstance(us, (int, float)) else None   # noqa: E731
     m = (cluster or {}).get("metric") or {}
     return {
@@ -108,6 +127,17 @@ def parse(cluster, nodes, aggregates, volumes, luns, lifs, disks, events) -> Dic
     }
 
 
+def _with_metric(c: OntapClient, path: str, params: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Records with `metric`; an ONTAP that refuses the field, or fails on it, is read again without it — capacity must not be lost."""
+    try:
+        return c.records(path, {**params, "fields": params["fields"] + ",metric"})
+    except StorageError as exc:
+        if exc.status in (401, 403):
+            raise
+        logger.warning("No volume performance from %s: %s", path, exc)
+        return c.records(path, params)
+
+
 def collect(cfg: StorageConfig, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
     c = OntapClient(cfg)
     since = iso_z((now or dt.datetime.utcnow()) - dt.timedelta(hours=EMS_HOURS))
@@ -115,8 +145,8 @@ def collect(cfg: StorageConfig, now: Optional[dt.datetime] = None) -> Dict[str, 
         c.http.get("/api/cluster", {"fields": "name,version,metric"}),
         c.records("/api/cluster/nodes", {"fields": "name,model,state,serial_number,controller.failed_fan,controller.failed_power_supply,controller.over_temperature"}),
         c.records("/api/storage/aggregates", {"fields": "name,state,space,node.name"}),
-        c.records("/api/storage/volumes", {"fields": "name,svm.name,space.size,space.used,nas.path,state", "type": "rw"}),
-        c.records("/api/storage/luns", {"fields": "name,svm.name,serial_number,space.size,space.used"}),
+        _with_metric(c, "/api/storage/volumes", {"fields": "name,svm.name,space.size,space.used,nas.path,state", "type": "rw"}),
+        _with_metric(c, "/api/storage/luns", {"fields": "name,svm.name,serial_number,space.size,space.used"}),
         c.records("/api/network/ip/interfaces", {"fields": "ip.address,svm.name", "services": "data_nfs"}),
         c.records("/api/storage/disks", {"fields": "name,state,node.name", "state": "broken"}),
         c.records("/api/support/ems/events", {"fields": "index,time,message.name,message.severity,log_message,node.name",

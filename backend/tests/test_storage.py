@@ -62,6 +62,9 @@ def test_pure_client_session_and_pagination(monkeypatch):
             if "continuation_token" not in (params or {}):
                 return {"items": [PURE_VOLS[0]], "continuation_token": "c1"}, {}
             return {"items": [{**PURE_VOLS[0], "name": "vmfs-prod-02", "serial": "B"}]}, {}
+        if path.endswith("/volumes/performance"):
+            assert params["destroyed"] == "false"
+            return {"items": []}, {}
         key = path.rsplit("/", 2)[-2] + "/" + path.rsplit("/", 1)[-1] if path.endswith("/performance") else path.rsplit("/", 1)[-1]
         return {"items": {"arrays": PURE_ARRAYS, "arrays/performance": PURE_PERF, "controllers": PURE_CTL, "hardware": PURE_HW,
                           "alerts": PURE_ALERTS}[key]}, {}

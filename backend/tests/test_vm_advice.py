@@ -9,6 +9,7 @@ from app.contention import advice, diagnose, service
 from app.contention import rules as R
 from app.contention.models import ContentionState
 from app.showback import reclaim
+from app.storage import chain
 from test_cmdb import db  # noqa: F401  (fixture: private SQLite)
 
 QUIET = {"readyPct": 0.5, "costopPct": 0.0, "limitedPct": 0.0, "balloonMB": 0.0, "swappedMB": 0.0, "latencyMs": 2.0, "dropPct": 0.0,
@@ -86,15 +87,29 @@ def test_ram_signs_and_actions():
     assert _run(mem={"peakPct": 89.9}) == []
 
 
+def _hop(lun, vol=None, gap=5):
+    return {"datastore": "DS1", "deviceMs": lun[0], "queueMs": lun[1], "arrayMs": (vol or {}).get("latencyMs"), "arrayName": "FA-01", **chain.locate(lun, vol, gap)}
+
+
 def test_storage_host_or_array():
-    array = _run({"latencyMs": 25.0}, lun=[31.5, 0.3])[0]
+    array = _run({"latencyMs": 25.0}, hops=[_hop([31.5, 0.3])])[0]
     assert (array["strength"], array["action"]) == ("strong", "Mảng hoặc đường SAN trả lời chậm: kiểm tra tải của mảng, cổng và switch SAN.")
     assert "LUN của DS1: thiết bị 31,5 ms, hàng đợi host 0,3 ms" in array["evidence"]
-    queue = _run({"latencyMs": 25.0}, lun=[6.0, 24.5])[0]
+    queue = _run({"latencyMs": 25.0}, hops=[_hop([6.0, 24.5])])[0]
     assert "queue depth" in queue["action"] and "Mảng" not in queue["action"]
     assert "chưa tách được" in _run({"latencyMs": 25.0})[0]["evidence"]
-    assert "các disk khác" in _run({"latencyMs": 25.0}, lun=[3.0, 0.1])[0]["action"]
+    assert "chưa tách được đoạn chậm" in _run({"latencyMs": 25.0}, hops=[_hop([3.0, 0.1])])[0]["action"]
     assert _run({"latencyMs": 19.9}) == []
+
+
+def test_storage_names_the_hop_the_array_measured():
+    at_array = _run({"latencyMs": 40.0}, hops=[_hop([31.5, 3.0], {"latencyMs": 26.0})])[0]
+    assert at_array["evidence"].endswith("mảng FA-01 đo 26,0 ms")
+    assert "queue depth" in at_array["action"] and "Chậm tại mảng" in at_array["action"]            # both are said: the queue may only follow
+    assert "giới hạn QoS" in _run({"latencyMs": 40.0}, hops=[_hop([31.5, 0.3], {"latencyMs": 0.6, "qosMs": 28.0})])[0]["action"]
+    assert "Chậm giữa host và mảng" in _run({"latencyMs": 40.0}, hops=[_hop([31.5, 0.3], {"latencyMs": 0.6, "sanMs": 25.0})])[0]["action"]
+    # a fast array without its own transfer time proves nothing about the path
+    assert "Chưa tách được mảng hay đường kết nối" in _run({"latencyMs": 40.0}, hops=[_hop([31.5, 0.3], {"latencyMs": 0.6})])[0]["action"]
 
 
 def test_snapshot_and_change_only_when_slow():

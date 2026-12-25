@@ -1,7 +1,13 @@
-# BD-3
-- Gate 1: 0 Blocker, 5 Major (F1–F5), 3 Minor (F6–F8), nhận hết, đã đưa vào thiết kế.
-- Gate 2: 0 Blocker, 1 Major, 5 Minor, nhận hết và đã sửa:
-  - F1 [Major] nhóm đường "gần như không đổi" có thể trái với số hiện tại của VM → xét thêm số hiện tại, có test.
-  - F2 ô không áp dụng cùng nền với 100 % → không nền. F3 sắp cột khi còn dòng ẩn → chỉ sắp khi hiện đủ. F4 ô và bảng KPI khác chuỗi → dùng chung `kpiLine`.
-  - F5 đề xuất không vừa NUMA vẫn đứng đầu → xét `szPicked`. F6 nhãn trục chồng khi mục tiêu > 90 % → bỏ nhãn 100.
-  - Q1 (biểu đồ trong khối gập) và A1 (bấm hệ thống ở bảng nhiệt) đã thử bằng trình duyệt ở 1440 và 390 px: đạt. A2 chấp nhận, ghi ở HISTORY "Mở".
+# Challenges — LK-1
+Gate 1 (fable-critic, 25/12): PASS WITH CONCERNS.
+- C-01 [Blocker] `locate` so hai số khác nghĩa / khác cửa sổ → Accepted: D6 viết lại, đọc thêm `san_` / `queue_` / `qos_`; đã đối chiếu SDK, đúng như phản biện.
+- C-02 [Major] mở rộng link CI đổi gom sự cố / SLA / X04 → Accepted: dời sang LK-4 (D10).
+- C-03 [Major] ONTAP từ chối `metric` làm hỏng cả dung lượng → Accepted: đọc lại không có `metric`.
+- C-04 [Major] hai mảng cùng NAA → Accepted: `by_naa` là danh sách.
+- C-05 [Major] ba con số VM → Accepted: D9, D10.
+- C-06 [Minor] None giữ dòng cũ, fallback từng VM, chỉ path con → Accepted.
+- C-07 [Minor] RDM / vVol / mount trong guest; FlexVol offline mất dòng cha → chữ trên giao diện nói đúng; FlexVol offline Deferred LK-4.
+Gate 2 vòng 1 (fable-critic, 26/12): PASS WITH CONCERNS.
+- F1 [Major] test demo FlexVol đỏ sau khi đổi demo → Accepted. F2 [Major] đếm VM chậm cho cả mảng không chậm → Accepted: `slow` xét chặng ở mảng đó. F3 [Major] so trung bình của host với hướng xấu hơn của mảng → Accepted: `latency_ms`.
+- F4 [Minor] ONTAP lỗi khác 400, F5 số VM ≠ danh sách, F6 đọc hai lần, F7 lặt vặt → Accepted. Riêng NAA trùng hai mảng: `_match` nay cố định theo nguồn, có thể đổi mảng hiển thị một lần sau deploy → giữ.
+- Q1 lệch giờ đo giữa hai phía → chưa đo được ở demo, hai giờ đọc hiện trên thẻ VM. Q2 cắt danh sách ở máy chủ → Rejected: trang cắt 500, số đếm cần đủ.
