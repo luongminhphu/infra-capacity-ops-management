@@ -126,7 +126,7 @@ function renderHistoryVerdict(mountId, data) {
   const d = data.overall.summary.delta || {};
   // today's "lose one host" failures lead: a calm trend must not read as all clear
   const inScope = new Set(getFilteredHosts().map(h => clusterKey(h.vcenterKey, h.cluster)));
-  const lost = capLost(evaluateHaHeadroom()).filter(h => inScope.has(clusterKey(h.vcenterKey, h.cluster)));
+  const lost = evaluateHaHeadroom().filter(h => capIsLost(h) && inScope.has(clusterKey(h.vcenterKey, h.cluster)));
   const days = fmtInt(historyDays(data));
   const highest = `Cao nhất: ${top.label} ${what} ${fmtPct(peak(top))} ngưỡng.`;
   const n1 = lost.length ? `${fmtInt(lost.length)} cluster không chịu được mất 1 host (${lost.slice(0, 2).map(h => capLabel(h.label, h.vcenterKey)).join(', ')}${lost.length > 2 ? ', …' : ''})` : '';
@@ -198,7 +198,6 @@ function renderHistoryCharts(mountId, data) {
     const key = `${mountId}${k}`;
     destroyChart(key);
     const canvasId = `${mountId}Chart${k}`;
-    if (typeof toggleChartEmptyState === 'function') toggleChartEmptyState(canvasId, true, '');
     const canvas = document.getElementById(canvasId);
     if (!canvas) return;
     const datasets = data.groups.map((g, i) => ({

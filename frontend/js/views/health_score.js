@@ -24,14 +24,19 @@ function hsMatrix(rows, available, weights) {
 }
 const HS_SHORT = { capacity: 'Capa\u00adcity', contention: 'Nghẽn', config: 'Cấu hình', lifecycle: 'Vòng đời', backup: 'Backup', hardware: 'Phần cứng', incidents: 'Sự cố' };      // phone column heads
 
+/* The issue that leads: worst level, then the component that lost most; one VM's old snapshot never leads over another issue of that level. */
+function hsLeadIssue(x) {
+  const issues = [...x.components].sort((a, b) => b.deduction - a.deduction).flatMap(c => c.issues.map(i => ({ ...i, area: c.label })));
+  const lv = uiWorst(...issues.map(i => i.level)), at = issues.filter(i => i.level === lv);
+  return at.find(i => i.page !== 'infra-snap') || at[0];
+}
+
 /* Block title: the lowest cluster and its heaviest open event (plain text). */
 function hsHeadline(clusters) {
   const x = clusters[0];
   if (!x) return 'Điểm sức khoẻ';
-  const issues = [...x.components].sort((a, b) => b.deduction - a.deduction).flatMap(c => c.issues);
-  if (!issues.length) return 'Không cluster nào bị trừ điểm';
-  const lv = uiWorst(...issues.map(i => i.level));
-  const at = issues.filter(i => i.level === lv), top = at.find(i => i.page !== 'infra-snap') || at[0];      // as the verdict above: a lone old snapshot never leads
+  const top = hsLeadIssue(x);
+  if (!top) return 'Không cluster nào bị trừ điểm';
   return `${x.name} (${x.vcenterKey}) thấp nhất, ${uiNumber(x.score, 1)}: ${homeCleanTitle(top.title)}`;
 }
 
@@ -56,7 +61,7 @@ async function renderHealthScores() {
   hsState.data = d; hsState.error = false;
   const HS_ROWS = 5;      // lowest scores first; the rest on demand
   // the score leaves N+1 out (the verdict adds it), so a cluster that cannot lose a host is always listed and marked
-  const lost = new Set(capLost(evaluateHaHeadroom()).map(h => `${h.vcenterKey}|${h.cluster}`));
+  const lost = new Set(evaluateHaHeadroom().filter(capIsLost).map(h => `${h.vcenterKey}|${h.cluster}`));
   const vc = historyVcenterParam();
   // [row, index in the report]: data-hs-open points into the unfiltered list
   const clusters = d.clusters.map((x, i) => [x, i]).filter(([x]) => vc === 'all' || x.vcenterKey === vc), systems = d.systems.map((x, i) => [x, i]);

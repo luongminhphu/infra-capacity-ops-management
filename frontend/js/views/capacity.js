@@ -151,8 +151,8 @@ function capHa(h) {      // N+1 row of one cluster -> { label, level, cpuPct, ra
   return { label: h.label, level: lost ? 'crit' : cpuRamStatus(h.cpuPctAfter, h.ramPctAfter).cls, cpuPct: h.cpuPctAfter, ramPct: h.ramPctAfter };
 }
 
-/* Clusters (rows of evaluateHaHeadroom) that cannot lose one host — the one test behind every "không chịu được mất 1 host". */
-function capLost(ha) { return ha.filter(h => h.eligible && !h.survives); }
+/* A cluster (row of evaluateHaHeadroom) that cannot lose one host — the one test behind every "không chịu được mất 1 host". */
+function capIsLost(h) { return h.eligible && !h.survives; }
 
 /* One status per cluster: the worse of today and "after losing one host" (table and strip alike). ha = its evaluateHaHeadroom row. */
 function capLevel(today, ha) { return ha && ha.eligible ? uiWorst(today, capHa(ha).level) : today; }
@@ -174,7 +174,7 @@ function capStrip(rows, ha, hosts) {
     const other = metric === 'RAM' ? 'CPU' : 'RAM', key = metric === 'RAM' ? 'ramPct' : 'cpuPct';
     return { name: r.name, vcenterKey: r.vcenterKey, label: r.label, metric, now: now[metric], after: after ? after[metric] : null,
       otherText: `${other} ${capPct(by[other])}`, hosts: (hostsOf.get(k) || []).map(x => ({ ...x, pct: x[key] })),
-      level: capLevel(r.overall.cls, h), lost: !!h && capLost([h]).length > 0 };
+      level: capLevel(r.overall.cls, h), lost: !!h && capIsLost(h) };
   });
   const value = (x) => { const v = x.after ?? x.now; return Number.isNaN(v) ? -1 : v; };
   items.sort((a, b) => uiLevelCmp(a.level, b.level) || value(b) - value(a) || 0);
@@ -309,6 +309,7 @@ function renderCapStrip() {
   const { axisMax, items } = capStrip(capScopeClusters().map(r => ({ ...r, label: capLabel(r.label, r.vcenterKey) })), evaluateHaHeadroom(), buildHostRows());
   box.classList.toggle('hidden', !items.length);
   if (!items.length) { box.innerHTML = ''; return; }
+  const picked = (h) => h.host === appState.filters.host;      // the host of the scope filter
   const ROWS = 5;      // the rest on demand; a cluster that cannot lose a host is always shown
   const at = (v) => (Math.min(v, axisMax) / axisMax) * 100;      // Infinity lands on the edge
   const mark = (cls, v) => (Number.isNaN(v) ? '' : `<i class="${cls}" style="left:${at(v)}%"></i>`);
@@ -321,11 +322,11 @@ function renderCapStrip() {
       : `<span class="sr-only">hiện tại </span>${capPct(x.now)} <span aria-hidden="true">→</span><span class="sr-only">, khi mất 1 host </span> ${capPct(x.after)}`;
     return `<li class="dp-row"${i >= ROWS && !x.lost ? ' hidden' : ''}>
       <div class="dp-name">${uiEntityLink('cluster', x.name, x.vcenterKey, false)}<span class="muted-sub">${esc(uiVcName(x.vcenterKey))}</span></div>
-      <div class="dp-tr" aria-hidden="true">${zones}${x.hosts.map(h => mark('dp-host', h.pct)).join('')}${seg}${mark('dp-now', x.now)}${single ? '' : mark('dp-after', x.after)}</div>
+      <div class="dp-tr" aria-hidden="true">${zones}${x.hosts.map(h => mark(`dp-host${picked(h) ? ' on' : ''}`, h.pct)).join('')}${seg}${mark('dp-now', x.now)}${single ? '' : mark('dp-after', x.after)}</div>
       <div class="dp-v"><b>${x.metric}</b> <span class="num">${figures}</span><span class="muted-sub">${esc(x.otherText)}</span></div>
       <div class="dp-pill">${uiLevelPill(x.level)}</div>
       <details class="dp-hosts"><summary>${fmtInt(x.hosts.length)} host<span class="sr-only"> của ${esc(x.label)}</span></summary><ul class="hu-list">${
-        x.hosts.slice().sort((a, b) => uiLevelCmp(a.overall.cls, b.overall.cls) || (b.pct || 0) - (a.pct || 0)).map(h => `<li><span class="hu-name">${uiEntityLink('host', h.host, h.vcenterKey, false)}</span>
+        x.hosts.slice().sort((a, b) => uiLevelCmp(a.overall.cls, b.overall.cls) || (b.pct || 0) - (a.pct || 0)).map(h => `<li><span class="hu-name">${uiEntityLink('host', h.host, h.vcenterKey, false)}${picked(h) ? ` ${uiTag('đang chọn')}` : ''}</span>
           <span class="num">CPU ${fmtPct(h.cpuPct)} · RAM ${fmtPct(h.ramPct)}</span>${uiPill(h.overall.cls, h.overall.text)}</li>`).join('')}</ul></details>
     </li>`;
   };
@@ -526,7 +527,7 @@ const cpSort = (rows, pct) => rows.slice().sort((a, b) => FINDING_ORDER[findingL
 /* Clusters that cannot lose one host, inside the top-bar scope (shown here, not a finding: no code). */
 function cpLost() {
   if (appState.filters.host !== 'all') return [];
-  return capLost(evaluateHaHeadroom()).filter(h => appState.filters.cluster === 'all' || h.cluster === appState.filters.cluster);
+  return evaluateHaHeadroom().filter(h => capIsLost(h) && (appState.filters.cluster === 'all' || h.cluster === appState.filters.cluster));
 }
 /* "Cannot lose one host" as rows of the list (kind n1). Not a core.js finding: no reconciliation code, not in the PDF. */
 function cpN1() {

@@ -155,6 +155,7 @@ Don't:
 - Don't thêm mã màu hay px mới ngoài token, và đừng chép màu web vào báo cáo PDF / Excel (giữ HSC).
 - Don't dùng pill 4 mức cho trạng thái quy trình hay ưu tiên, và đừng viết `<span class="pill …">` bằng tay.
 - Don't dùng màu trạng thái cho series biểu đồ.
+- Do dùng thang một sắc `--chart-seq-1…5` cho ma trận đậm nhạt, chữ trên nền nấc lấy đúng `--chart-seq-ink-1…5` cùng số (≥ 4,5 : 1 ở hai theme).
 - Don't dùng `input type="date"`; dùng `input[data-date]` (`uiDateUpgrade` tự nâng cấp: gõ dd/mm/yyyy, ô ẩn giữ id + giá trị ISO).
 - Don't cắt chữ thiết yếu bằng "…" hay để trang cuộn ngang ở 390 px.
 - Don't dùng chữ < 12 px (trừ nhãn rail 11 px), viết hoa toàn bộ nhãn nhóm, hay trộn Anh – Việt trên nhãn (giữ thuật ngữ ngành: VM, host, RPO, Opex).

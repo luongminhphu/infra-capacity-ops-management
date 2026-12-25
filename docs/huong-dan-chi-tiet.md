@@ -2799,7 +2799,7 @@ Khối *RAM vật lý…* vẽ % RAM và CPU đã cấp so với **công suất 
 
 - Nét đứt nối điểm cuối tới 100 % theo `daysTo100Pct` của `GET /api/dashboard/trend`; chỉ vẽ khi lịch sử trải từ 30 ngày và mốc trong 12 tháng.
   Ngoài ra tiêu đề nói rõ: chưa đủ lịch sử, đi ngang hoặc giảm, chưa chạm trong 12 tháng, hoặc đã vượt.
-- Chỉ dự phóng RAM: CPU được cấp vượt nhiều lần số core nên 100 % core vật lý không phải mốc hết CPU.
+- Chỉ dự phóng RAM: CPU được cấp vượt nhiều lần số core nên 100 % core vật lý không phải mốc hết CPU. Đường CPU chỉ vẽ khi mọi điểm ≤ 150 %; cao hơn thì ghi số hiện tại bằng chữ.
 - Tính trên toàn bộ vCenter. Đang lọc vCenter hoặc owner thì tiêu đề ghi “Toàn bộ vCenter” và khối không tự mở.
 - Mốc có thể khác thẻ đề xuất (kịch bản tăng trưởng giả định) và phần lịch sử (so đầu kỳ với cuối kỳ).
 

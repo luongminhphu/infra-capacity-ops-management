@@ -1,13 +1,6 @@
-# Gate 1 (25/12/2026): PASS WITH CONCERNS, 1 Blocker · 7 Major · 4 Minor
-- F1 [Blocker] CPU vượt 100 % vật lý làm tiêu đề sai → Accepted, D8 + D9 (dự phóng chỉ RAM, tách ca null)
-- F2 [Major] Ba mốc 100 % → Accepted một phần, D12 (ghi cách tính; không sửa câu dùng chung với PDF)
-- F3 [Major] Thẻ dự báo trái biểu đồ → Accepted, D9 (bỏ hai thẻ)
-- F4 [Major] Toàn tổ chức dưới bộ lọc → Accepted, D10
-- F5 [Major] Pill trái bảng → Accepted, D5 (mỗi dòng vẽ chỉ số xấu hơn, pill chung mức với bảng)
-- F6 [Major] Chấm host 24 px → Accepted, D7
-- F7 [Major] Nhãn "Dung lượng" → Accepted, D2 + D11
-- F8 [Major] Thiếu DESIGN.md → Accepted, D4 + T-04
-- F9 [Minor] Lọc vCenter → Accepted, D2
-- F10 [Minor] Cột theo available, chia nấc → Accepted, D2; ca hỗn hợp Deferred
-- F11 [Minor] Lặp N+1, trần dòng → Accepted, D6 + D7
-- F12 [Minor] Dọn dẹp, tài liệu, helper → Accepted, D13 + T-04
+# BD-1, Gate 2 (25/12/2026): PASS WITH CONCERNS, không Blocker
+- F1 [Major] Chú giải hiện số thứ tự ngày → Accepted, tiêu đề lấy ngày từ nhãn (đã rê chuột thử)
+- F2 [Major] CPU 300–600 % ép bẹt đường RAM → Accepted, trên 150 % thì ghi chữ, không vẽ
+- F3, F4 [Minor] Câu sai khi thiếu số RAM / `daysTo100Pct` → Accepted, có test
+- F5 [Minor] Khối không tự mở / gập theo dữ liệu mới → Accepted, theo dữ liệu tới khi người đọc tự bấm
+- F6 [Minor] Không thấy host đang chọn → Accepted, vòng viền + nhãn "đang chọn"

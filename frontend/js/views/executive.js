@@ -7,30 +7,12 @@
    investment forecast, per-vCenter split, and top-risk clusters.
    ========================================================= */
 
-/** Toggle a canvas + its sibling empty-state note without ever removing the
- *  canvas node, so repeated renders (toggling perspective back and forth)
- *  keep working. `hasData` controls which one is visible. Used by history.js. */
-function toggleChartEmptyState(canvasId, hasData, emptyMessage) {
-  const canvas = document.getElementById(canvasId);
-  if (!canvas) return;
-  const wrap = canvas.closest('.chart-wrap');
-  let note = wrap.querySelector('.chart-empty-note');
-  if (!note) {
-    note = document.createElement('div');
-    note.className = 'empty-state chart-empty-note hidden';
-    wrap.appendChild(note);
-  }
-  note.textContent = emptyMessage || '';
-  canvas.classList.toggle('hidden', !hasData);
-  note.classList.toggle('hidden', hasData);
-}
-
 function renderExecutiveKpis() {
   const clusters = buildClusterRows();
   const model = buildCapacityModel(appState.hosts, appState.vms);
   const findings = buildComplianceFindings();
   const critCount = findings.filter(f => f.severity === 'critical').length;
-  const noHa = new Set(capLost(evaluateHaHeadroom()).map(h => `${h.vcenterKey}|${h.cluster}`));      // same test as the decision "Bổ sung host dự phòng"
+  const noHa = new Set(evaluateHaHeadroom().filter(capIsLost).map(h => `${h.vcenterKey}|${h.cluster}`));      // same test as the decision "Bổ sung host dự phòng"
   const over = clusters.filter(c => c.overall.cls === 'crit' || c.overall.cls === 'bad'), lost = clusters.filter(c => noHa.has(`${c.vcenterKey}|${c.name}`));
   const overCount = new Set([...over, ...lost]).size;
 
@@ -68,10 +50,10 @@ function renderExecutiveTopRisk() {
 /* The physical-capacity section: headline, explanation and chart rows. Pure (no DOM / appState), run by tests in node.
    trend = [{date, usedVcpu, totalLogicalCores, usedRamGB, totalRamGB}] (null when the request failed); forecast = the backend's,
    its slope is never recomputed here. RAM only is projected (CPU may exceed 100 % of physical cores by design).
-   Returns {title, note, empty, open, points: [{x: day number (UTC), date, cpu, ram, proj}], axisMax}. */
+   Returns {title, note, empty, open, points: [{x: day number (UTC), date, cpu, ram, proj}], cpuDrawn, axisMax}. */
 function execProjection(trend, forecast, scoped) {
   const DAY = 864e5, MIN_DAYS = 30, HORIZON = 365;      // MIN_DAYS = report_pdf.HISTORY_MIN_DAYS
-  const n = (v) => v.toLocaleString('vi-VN', { maximumFractionDigits: 1 });
+  const n = (v) => uiNumber(v, 1);
   const share = (used, total) => (total ? used / total * 100 : null);
   const points = (trend || []).map(t => ({ x: Date.parse(t.date) / DAY, date: String(t.date).slice(0, 10),
     cpu: share(t.usedVcpu, t.totalLogicalCores), ram: share(t.usedRamGB, t.totalRamGB), proj: null }));
@@ -83,8 +65,9 @@ function execProjection(trend, forecast, scoped) {
     title = 'RAM vật lý: chưa đủ lịch sử để dự phóng';
     empty = `Cần ít nhất 2 ngày dữ liệu để vẽ xu hướng; hiện có ${points.length}. Dữ liệu tích luỹ sau mỗi lần đồng bộ vCenter hoặc import.`;
   } else if (ram && ram.currentPct >= 100) { title = `RAM vật lý đã cấp ${n(ram.currentPct)} %, vượt công suất`; open = !scoped; }
-  else if (span < MIN_DAYS || !ram || !now) title = `RAM vật lý: chưa đủ lịch sử để dự phóng (${n(span)} ngày, cần ${MIN_DAYS})`;
-  else if (ram.daysTo100Pct === null) title = `RAM vật lý đi ngang hoặc giảm, hiện ${n(ram.currentPct)} %`;
+  else if (span >= MIN_DAYS && (!ram || !now)) title = 'RAM vật lý: chưa đủ số đo để dự phóng';
+  else if (span < MIN_DAYS) title = `RAM vật lý: chưa đủ lịch sử để dự phóng (${n(span)} ngày, cần ${MIN_DAYS})`;
+  else if (!Number.isFinite(ram.daysTo100Pct)) title = `RAM vật lý đi ngang hoặc giảm, hiện ${n(ram.currentPct)} %`;
   else if (ram.daysTo100Pct > HORIZON) title = `RAM vật lý chưa chạm 100 % trong 12 tháng tới, hiện ${n(ram.currentPct)} %`;
   else {
     const x = now.x + ram.daysTo100Pct, date = new Date(x * DAY).toISOString().slice(0, 10);
@@ -93,9 +76,11 @@ function execProjection(trend, forecast, scoped) {
     points.push({ x, date, cpu: null, ram: null, proj: 100 });
     drawn = true; open = !scoped;
   }
-  const max = Math.max(0, ...points.map(p => Math.max(p.cpu || 0, p.ram || 0)));
-  return { title: (scoped ? 'Toàn bộ vCenter: ' : '') + title, empty, open, points, axisMax: Math.max(110, Math.ceil(max / 10) * 10),
-    note: `Nét liền là số đo${drawn ? ', nét đứt là dự phóng RAM' : ''}, vạch đỏ là 100 % công suất vật lý. Mốc ở đây theo xu hướng đo được 90 ngày qua; thẻ đề xuất dùng kịch bản tăng trưởng giả định và phần lịch sử so đầu kỳ với cuối kỳ, nên ba mốc có thể khác nhau.` };
+  // CPU may run at several times the physical cores: past 150 % it would squeeze the RAM line, so it is said instead of drawn
+  const top = (k) => Math.max(0, ...points.map(p => p[k] || 0)), cpuMax = top('cpu'), cpuDrawn = cpuMax <= 150;
+  const max = Math.max(top('ram'), cpuDrawn ? cpuMax : 0), cpuNow = [...points].reverse().find(p => p.cpu !== null);
+  return { title: (scoped ? 'Toàn bộ vCenter: ' : '') + title, empty, open, points, cpuDrawn, axisMax: Math.max(110, Math.ceil(max / 10) * 10),
+    note: `Nét liền là số đo${drawn ? ', nét đứt là dự phóng RAM' : ''}, vạch đỏ là 100 % công suất vật lý.${cpuDrawn ? '' : ` CPU đã cấp ${n(cpuNow.cpu)} % số core logic, được phép vượt 100 % nên không vẽ.`} Mốc ở đây theo xu hướng đo được 90 ngày qua; thẻ đề xuất dùng kịch bản tăng trưởng giả định và phần lịch sử so đầu kỳ với cuối kỳ, nên ba mốc có thể khác nhau.` };
 }
 
 /* trendData: the `trend` piece of /dashboard/executive (null when that request failed). */
@@ -107,8 +92,9 @@ function renderExecutiveTrendChart(trendData, scoped) {
   $('#execTrendEmpty').textContent = view.empty;
   $('#execTrendEmpty').classList.toggle('hidden', !view.empty);
   canvas.parentElement.classList.toggle('hidden', !!view.empty);
-  // opened on the first draw only; afterwards the reader's choice stays
-  if (trendData && !box.dataset.drawn) { box.dataset.drawn = '1'; if (view.open) box.open = true; }
+  // follows the data until the reader opens or closes it
+  $('#execTrendTitle').onclick = () => { box.dataset.touched = '1'; };
+  if (!box.dataset.touched) box.open = view.open;
   destroyChart('execTrend');
   if (view.empty) return;
 
@@ -128,7 +114,7 @@ function renderExecutiveTrendChart(trendData, scoped) {
         datasets: [
           line('RAM % công suất vật lý', 'ram', colors.series[0]),
           ...(end < 0 ? [] : [line('RAM dự phóng', 'proj', colors.series[0], { borderDash: [6, 4], spanGaps: true, pointStyle: 'rectRot', pointRadius: (c) => (c.dataIndex === end ? 4 : 0) })]),
-          line('CPU % công suất vật lý', 'cpu', colors.other, { borderWidth: 1.5, borderDash: [2, 3], pointStyle: 'triangle' }),
+          ...(view.cpuDrawn ? [line('CPU % công suất vật lý', 'cpu', colors.other, { borderWidth: 1.5, borderDash: [2, 3], pointStyle: 'triangle' })] : []),
         ],
       },
       options: {
@@ -141,7 +127,7 @@ function renderExecutiveTrendChart(trendData, scoped) {
         },
         plugins: {
           legend: { labels: { color: colors.text, usePointStyle: true, boxHeight: 7 } },     // the point shape names the series
-          tooltip: { callbacks: { title: (items) => (items.length ? items[0].label : ''), label: (c) => `${c.dataset.label}: ${uiNumber(c.parsed.y, 1)} %` },
+          tooltip: { callbacks: { title: (items) => (items.length ? items[0].chart.data.labels[items[0].dataIndex] : ''), label: (c) => `${c.dataset.label}: ${uiNumber(c.parsed.y, 1)} %` },
             filter: (c) => !(end >= 0 && c.dataset.label === 'RAM dự phóng' && c.dataIndex === now) },
           annotationThreshold: { value: 100 },
         },
@@ -208,20 +194,18 @@ function execClusterLevel(name, vc) {
   const cap = buildClusterRows().find(r => r.name === name && r.vcenterKey === vc);
   const n1 = evaluateHaHeadroom().find(h => h.eligible && h.cluster === name && h.vcenterKey === vc);
   const score = ((hsState.data || {}).clusters || []).find(x => x.name === name && x.vcenterKey === vc);
-  const parts = [score && score.level, cap && cap.overall.cls, n1 && capHa(n1).level].filter(Boolean);
+  const parts = [score && score.level, cap && capLevel(cap.overall.cls, n1)].filter(Boolean);
   return { lv: parts.length ? uiWorst(...parts) : 'na', parts: [score && `theo điểm: ${uiLevelWord(score.level)}`, cap && `overcommit: ${uiLevelWord(cap.overall.cls)}`,
-    n1 && capLost([n1]).length && 'không chịu được mất 1 host'].filter(Boolean).join(' · ') };
+    n1 && capIsLost(n1) && 'không chịu được mất 1 host'].filter(Boolean).join(' · ') };
 }
 
 /* The objects behind the worst level, heaviest first: clusters / systems by score, then what no score counts.
    {name, kind, reason (plain text), link (HTML)} */
 function execWorstItems(sv) {
-  const lone = (i) => i.page === 'infra-snap';      // one VM's old snapshot never leads over a cluster or a service
   const scored = sv.at.map(({ x, kind }) => {
-    const issues = [...x.components].sort((a, b) => b.deduction - a.deduction).flatMap(c => c.issues.map(i => ({ ...i, area: c.label })));
-    const lv = uiWorst(...issues.map(i => i.level)), at = issues.filter(i => i.level === lv), top = at.find(i => !lone(i)) || at[0];
+    const top = hsLeadIssue(x);
     const reason = top ? `${top.area}: ${homeCleanTitle(top.title)}` : hsTop(x);
-    const minor = !!top && lone(top);
+    const minor = !!top && top.page === 'infra-snap';
     if (kind === 'cluster') return { minor, name: `${x.name} (${x.vcenterKey})`, kind: `Cluster · ${x.vcenterKey}`, reason, link: uiEntityLink('cluster', x.name, x.vcenterKey) };
     return { minor, name: x.name, kind: 'Hệ thống', reason, link: uiSystemLink(x.id, `${x.code} ${x.name}`) };
   }).sort((a, b) => a.minor - b.minor);
@@ -283,7 +267,7 @@ function renderExecutiveBriefCard(brief) {
   }
   // capacity includes "lose one host", from the same rows as the Capacity page
   const rows = evaluateHaHeadroom().filter(h => h.eligible), ha = rows.map(capHa);
-  const lostRows = capLost(rows).map(h => ({ ...h, cpuPct: h.cpuPctAfter, ramPct: h.ramPctAfter }))
+  const lostRows = rows.filter(capIsLost).map(h => ({ ...h, cpuPct: h.cpuPctAfter, ramPct: h.ramPctAfter }))
     .sort((a, b) => Math.max(b.cpuPct || 0, b.ramPct || 0) - Math.max(a.cpuPct || 0, a.ramPct || 0));
   const lost = lostRows.length;
   const cap = ha.length ? uiWorst(UI_LEVELS[brief.health_cls] ? brief.health_cls : 'info', ...ha.map(h => h.level)) : UI_LEVELS[brief.health_cls] ? brief.health_cls : 'na';

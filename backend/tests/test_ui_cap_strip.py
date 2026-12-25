@@ -24,7 +24,7 @@ def _node(body):
         "const fmtInt = (v) => String(Math.round(v)); const fmtPct = (v) => (isFinite(v) ? v.toFixed(1).replace('.', ',') + ' %' : 'NA');",
         _src("core.js", "getStatusForPct", "combineStatus", "cpuRamStatus", "buildCapacityModel", "haHeadroomOf", "clusterKey"),
         _src("ui.js", "UI_LEVEL_RANK", "uiLevelCmp", "uiWorst"),
-        _src("views/capacity.js", "capHa", "capLost", "capLevel", "capPct", "capStrip", "capStripTitle"),
+        _src("views/capacity.js", "capHa", "capIsLost", "capLevel", "capPct", "capStrip", "capStripTitle"),
         body,
     ])
     return json.loads(subprocess.run([node, "-e", code], capture_output=True, text=True, check=True).stdout)
@@ -99,7 +99,7 @@ def test_lost_helper_equals_the_old_crit_level():
       for (const cores of [0, 16]) for (const ram of [0, 256]) for (const vcpu of [0, 8, 64, 200]) for (const used of [0, 200, 300]) {
         appState.policy = { cpuOvercommitMax: cpuMax, ramOvercommitMax: ramMax, htFactor: 2 };
         const h = haHeadroomOf([{ host: 'a', cores, ramGB: ram }, { host: 'b', cores, ramGB: ram }], [{ isPoweredOn: true, vcpu, ramGB: used, diskProvGB: 0, diskUsedGB: 0 }]);
-        out.push([capLost([h]).length === 1, capHa(h).level === 'crit']);
+        out.push([capIsLost(h), capHa(h).level === 'crit']);
       }
     console.log(JSON.stringify(out));""")
     assert len(out) == 192 and all(a == b for a, b in out) and any(a for a, _ in out) and not all(a for a, _ in out)

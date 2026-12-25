@@ -27,7 +27,7 @@ def run(*cases):
     if not node:
         pytest.skip("node is not on PATH")
     fn = re.search(r"^function execProjection\(.*?^}", JS.read_text(encoding="utf-8"), re.S | re.M).group(0)
-    out = subprocess.run([node, "-e", f"{fn}\nconsole.log(JSON.stringify({json.dumps(cases)}.map(a => execProjection(...a))))"],
+    out = subprocess.run([node, "-e", f"const uiNumber = (v) => String(v);\n{fn}\nconsole.log(JSON.stringify({json.dumps(cases)}.map(a => execProjection(...a))))"],
                          capture_output=True, text=True, check=True, env={"TZ": "America/New_York"}).stdout
     return json.loads(out)
 
@@ -47,7 +47,10 @@ def test_full_flat_and_cpu_above_100():
                           [trend(60, cpu=200), fc(), False])
     assert "đã cấp 104 %" in full["title"] and full["open"] and full["axisMax"] == 110 and len(full["points"]) == 2
     assert "đi ngang hoặc giảm" in flat["title"] and not flat["open"] and all(p["proj"] is None for p in flat["points"])
-    assert cpu["axisMax"] == 200 and cpu["points"][0]["cpu"] == 200
+    assert cpu["axisMax"] == 110 and not cpu["cpuDrawn"] and "CPU đã cấp 200 %" in cpu["note"]      # said, not drawn: the RAM line stays readable
+    over, sparse, undef = run([trend(60, cpu=133), fc(), False], [trend(46), {"available": False}, False],
+                              [trend(60), {"ram": {"currentPct": 60}}, False])
+    assert over["axisMax"] == 140 and over["cpuDrawn"] and "chưa đủ số đo" in sparse["title"] and "đi ngang" in undef["title"]
 
 
 def test_scoped_and_no_data():
