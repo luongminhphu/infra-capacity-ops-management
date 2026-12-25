@@ -206,7 +206,7 @@
 
         <section class="panel" id="execRecommendationsPanel">
           <div class="panel-head">
-            <div><div class="panel-title" role="heading" aria-level="2">Nhận định &amp; đề xuất</div><p class="panel-sub">Đề xuất cần cho ý kiến đứng trước. Mỗi đề xuất gồm ý nghĩa, việc cần làm, rủi ro nếu chưa hành động và nội dung cần phê duyệt; System Owner của từng cluster chịu trách nhiệm xử lý.</p></div>
+            <div><div class="panel-title" role="heading" aria-level="2">Nhận định &amp; đề xuất</div><p class="panel-sub">Đề xuất cần duyệt đứng trước. System Owner của từng cluster chịu trách nhiệm xử lý.</p></div>
           </div>
           <div id="execRecommendations"></div>
         </section>
@@ -235,7 +235,7 @@
         </section>
 
         <section class="card panel-flush">
-          <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Cluster gần ngưỡng overcommit nhất</div><p class="panel-sub">Xếp theo % ngưỡng overcommit CPU / RAM, cao nhất trước. Chỉ xét capacity; mức chung của cluster ở bảng Điểm sức khoẻ.</p></div></div>
+          <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Cluster gần ngưỡng overcommit nhất</div><p class="panel-sub">Xếp theo % ngưỡng overcommit CPU / RAM, cao nhất trước. Mức ghi trên thẻ là mức chung của cluster (overcommit, mất 1 host, điểm sức khoẻ).</p></div></div>
           <div id="execTopRisk"></div>
         </section>
 

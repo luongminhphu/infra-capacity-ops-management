@@ -25,7 +25,7 @@ def test_lone_snapshot_never_leads():
     cluster = lambda name, *issues: {"kind": "cluster", "x": {"name": name, "vcenterKey": "vc1", "components": [
         {"label": "K", "deduction": 10 - n, "issues": [i]} for n, i in enumerate(issues)]}}
     at = [cluster("only-snapshot", snap), cluster("snapshot-and-alarm", snap, alarm)]
-    out = _run(f"""const UI_LEVEL = ['crit'], uiWorst = () => 'crit', uiEntityLink = () => '', hsTop = () => '';
+    out = _run(f"""const UI_LEVEL = ['crit'], uiWorst = () => 'crit', uiEntityLink = () => '', hsTop = () => '', homeCleanTitle = (t) => t;
 {fn}
 console.log(JSON.stringify(execWorstItems({{ at: {json.dumps(at)}, parts: [] }}).map(i => [i.name, i.reason])))""")
     assert out == [["snapshot-and-alarm (vc1)", "K: Alarm datastore"], ["only-snapshot (vc1)", "K: 1 snapshot"]]

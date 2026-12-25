@@ -40,10 +40,12 @@ function renderExecutiveKpis() {
   const allowed = (total, max) => total * (max || 0);
   box.innerHTML = uiKpiStrip([
     { label: 'CPU so với ngưỡng overcommit', value: isFinite(model.cpuPct) ? `${fmtNum(model.cpuPct, 0)}\u00a0%` : 'NA',
-      sub: `${fmtInt(model.usedVcpu)} / ${fmtInt(allowed(model.totalLogicalCores, appState.policy.cpuOvercommitMax))} vCPU cho phép (${fmtInt(model.totalCores)} core × HT ${model.htFactor}x × ${uiNumber(appState.policy.cpuOvercommitMax, 2)})`,
+      tip: `vCPU cho phép = ${fmtInt(model.totalCores)} core × Hyper-Threading ${model.htFactor} × ngưỡng overcommit ${uiNumber(appState.policy.cpuOvercommitMax, 2)}.`,
+      sub: `${fmtInt(model.usedVcpu)} / ${fmtInt(allowed(model.totalLogicalCores, appState.policy.cpuOvercommitMax))} vCPU cho phép`,
       pct: model.cpuPct, status: getStatusForPct(model.cpuPct, 80, 100) },
     { label: 'RAM so với ngưỡng overcommit', value: isFinite(model.ramPct) ? `${fmtNum(model.ramPct, 0)}\u00a0%` : 'NA',
-      sub: `${fmtNum(model.usedRamGB, 0)} / ${fmtNum(allowed(model.totalRamGB, appState.policy.ramOvercommitMax), 0)} GB cho phép (vật lý ${fmtNum(model.totalRamGB, 0)} GB × ${uiNumber(appState.policy.ramOvercommitMax, 2)})`, pct: model.ramPct, status: getStatusForPct(model.ramPct, 80, 100) },
+      tip: `RAM cho phép = ${fmtNum(model.totalRamGB, 0)} GB vật lý × ngưỡng overcommit ${uiNumber(appState.policy.ramOvercommitMax, 2)}.`,
+      sub: `${fmtNum(model.usedRamGB, 0)} / ${fmtNum(allowed(model.totalRamGB, appState.policy.ramOvercommitMax), 0)} GB cho phép`, pct: model.ramPct, status: getStatusForPct(model.ramPct, 80, 100) },
     // only lost-a-host clusters: the headline already carries that number
     ...(overCount && !over.length ? [] : [{ label: 'Cluster cần đầu tư / mở rộng', value: String(overCount), unit: `/ ${clusters.length} cluster`,
       sub: overCount ? [`${fmtInt(over.length)} quá tải`, lost.length ? `${fmtInt(lost.length)} không chịu được mất 1 host` : ''].filter(Boolean).join(' · ') : 'Đủ tải và chịu được mất 1 host' }]),
@@ -58,9 +60,9 @@ function renderExecutiveTopRisk() {
     .sort((a, b) => Math.max(b.model.cpuPct || 0, b.model.ramPct || 0) - Math.max(a.model.cpuPct || 0, a.model.ramPct || 0))
     .slice(0, 6);
 
-  $('#execTopRisk').innerHTML = uiSmallMultiples(clusters.map(c => ({
-    name: c.label, status: c.overall, sub: `${c.hosts} host · ${c.vms} VM`,
-    metrics: [{ label: 'CPU', pct: c.model.cpuPct }, { label: 'RAM', pct: c.model.ramPct }] })), { empty: 'Chưa có dữ liệu cluster.' });
+  $('#execTopRisk').innerHTML = uiSmallMultiples(clusters.map(c => { const all = execClusterLevel(c.name, c.vcenterKey); return {
+    name: c.label, status: all.lv === 'na' ? null : { cls: all.lv, text: UI_LEVELS[all.lv][1] }, sub: `${c.hosts} host · ${c.vms} VM · ${all.parts}`,
+    metrics: [{ label: 'CPU', pct: c.model.cpuPct }, { label: 'RAM', pct: c.model.ramPct }] }; }), { empty: 'Chưa có dữ liệu cluster.' });
 }
 
 function renderExecutiveForecastCard(elId, label, forecast, unavailableReason) {
@@ -150,7 +152,7 @@ function execScoreVerdict(capCls) {
   const items = cl.map(x => ({ x, kind: 'cluster' })).concat(d && vc === 'all' ? (d.systems || []).map(x => ({ x, kind: 'hệ thống' })) : []);
   const others = [];
   if (vc === 'all') {
-    if (d) (d.outside || []).forEach(o => others.push({ lv: o.level, name: o.label, source: o.source, reason: `${o.sample}${o.count > 1 ? ` (và ${uiNumber(o.count - 1)} sự kiện khác)` : ''}` }));
+    if (d) (d.outside || []).forEach(o => others.push({ lv: o.level, name: o.label, source: o.source, reason: `${homeCleanTitle(o.sample)}${o.count > 1 ? ` (và ${uiNumber(o.count - 1)} sự kiện khác)` : ''}` }));
     // an owner-scoped report has no infrastructure-wide parts
     // same families as the top-bar chips (summary.families); items only when the summary is missing
     const sc = d && d.ownerScope ? null : (typeof sourceStatusCache !== 'undefined' ? sourceStatusCache : null);
@@ -167,6 +169,16 @@ function execScoreVerdict(capCls) {
     scored: !!(d && ((d.clusters || []).length || (d.systems || []).length)) };
 }
 
+/* One overall level per cluster: capacity, "lose one host" and the health score, the same parts as the verdict above. */
+function execClusterLevel(name, vc) {
+  const cap = buildClusterRows().find(r => r.name === name && r.vcenterKey === vc);
+  const n1 = evaluateHaHeadroom().find(h => h.eligible && h.cluster === name && h.vcenterKey === vc);
+  const score = ((hsState.data || {}).clusters || []).find(x => x.name === name && x.vcenterKey === vc);
+  const parts = [score && score.level, cap && cap.overall.cls, n1 && capHa(n1).level].filter(Boolean);
+  return { lv: parts.length ? uiWorst(...parts) : 'na', parts: [score && `theo điểm: ${uiLevelWord(score.level)}`, cap && `overcommit: ${uiLevelWord(cap.overall.cls)}`,
+    n1 && capHa(n1).level === 'crit' && 'không chịu được mất 1 host'].filter(Boolean).join(' · ') };
+}
+
 /* The objects behind the worst level, heaviest first: clusters / systems by score, then what no score counts.
    {name, kind, reason (plain text), link (HTML)} */
 function execWorstItems(sv) {
@@ -174,7 +186,7 @@ function execWorstItems(sv) {
   const scored = sv.at.map(({ x, kind }) => {
     const issues = [...x.components].sort((a, b) => b.deduction - a.deduction).flatMap(c => c.issues.map(i => ({ ...i, area: c.label })));
     const lv = uiWorst(...issues.map(i => i.level)), at = issues.filter(i => i.level === lv), top = at.find(i => !lone(i)) || at[0];
-    const reason = top ? `${top.area}: ${top.title}` : hsTop(x);
+    const reason = top ? `${top.area}: ${homeCleanTitle(top.title)}` : hsTop(x);
     const minor = !!top && lone(top);
     if (kind === 'cluster') return { minor, name: `${x.name} (${x.vcenterKey})`, kind: `Cluster · ${x.vcenterKey}`, reason, link: uiEntityLink('cluster', x.name, x.vcenterKey) };
     return { minor, name: x.name, kind: 'Hệ thống', reason, link: uiSystemLink(x.id, `${x.code} ${x.name}`) };
@@ -263,6 +275,7 @@ function renderExecutiveBriefCard(brief) {
     <h2>${nowrap(head)}</h2>
     ${below ? `<p class="verdict-decision">${nowrap(below)}</p>` : ''}
     ${decision ?`<p class="verdict-decision">${esc(decision)}</p>` : ''}
+    ${decisions.length ? '<p class="verdict-decision"><button class="btn btn-primary btn-sm" type="button" data-nav-link="planning">Xem số host cần bổ sung</button></p>' : ''}
     ${items.length ? execOverList(items, first.length ? 'Cần xử lý' : `Đang ${uiLevelWord(lvShown)}`) : ''}
     ${capDetail(`${bad ? 'Báo cáo PDF Điều hành chỉ xét capacity. ' : ''}${items.length ? '<button class="link-btn" type="button" data-scroll-to="execScoreMount">Xem bảng Điểm sức khoẻ</button>. ' : ''}`, lost)}</div>`;
 }
@@ -279,9 +292,10 @@ function renderExecutiveRecommendations(brief) {
       <div class="rec-head"><span class="rec-num">${i + 1}</span><div class="rec-title">${esc(r.title)}</div></div>
       <div class="rec-meta">${briefPriorityPill(r)}${uiTag(r.timeframe || '')}</div>
       ${r.needsDecision && several ? `<div class="rec-block"><span class="rec-label">Cần quyết định</span><strong>${esc(r.decision)}</strong></div>` : ''}
-      <div class="rec-block"><span class="rec-label">Tình hình</span>${esc(r.meaning)}</div>
       <div class="rec-block"><span class="rec-label">Đề xuất thực hiện</span>${esc(r.action)}</div>
-      <div class="rec-block"><span class="rec-label">Ảnh hưởng nếu chưa xử lý</span>${esc(r.impact)}</div>
+      <details class="rec-refs"><summary>Tình hình và rủi ro</summary>
+        <div class="rec-block"><span class="rec-label">Tình hình</span>${esc(r.meaning)}</div>
+        <div class="rec-block"><span class="rec-label">Ảnh hưởng nếu chưa xử lý</span>${esc(r.impact)}</div></details>
       ${recRefsHtml(r)}
     </article>`).join('')}</div>`;
 }

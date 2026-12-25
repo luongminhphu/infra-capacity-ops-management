@@ -2312,7 +2312,6 @@ details.lic-editor[open] > summary{margin-bottom:var(--space-3);}
 @media (max-width:599px){#itsmPvTable td[colspan]{display:block;text-align:left;} #itsmMount .table-stack td select{min-width:0;width:100%;flex:1;}}
 
 /* UI9-R2 P1 */
-.hm-now-inc{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);margin:var(--space-2) 0 0;font-size:var(--fs-body-sm);}
 .home-item-title.inline-link{display:inline-block;min-height:24px;line-height:24px;color:var(--text-brand);}
 .kpi-now td{white-space:normal;}
 .kpi-now .kpi-name{white-space:normal;text-align:left;}
@@ -2857,6 +2856,13 @@ details.itsm-more>summary{display:flex;flex-wrap:wrap;align-items:center;gap:var
 /* Site / storage unit rows on phones: name, then one labelled control per line. */
 @media (max-width:599px){.oc-table.table-stack td{display:block;text-align:left;}.oc-table.table-stack td::before{text-align:left;}}
 /* UI12-P1 */
+#viewHome #homeMount .hm-views{flex-wrap:wrap;overflow:visible;}                              /* "Xong / ẩn" was off-screen at 1100 px with no cue */
+body:has(#uiToast:not([hidden])) #homeMount .hm-rows{padding-bottom:calc(var(--space-6) * 2);}      /* the toast covers no row */
+#entityMount .en-dl .entity-link{border-bottom:0;text-decoration:underline dotted var(--text-tertiary);text-underline-offset:3px;}   /* underline under the words, not under the tap padding */
+#agendaMount .panel-toolbar .field{flex:1 1 140px;min-width:0;}
+#agendaMount .panel-toolbar .field select{width:100%;}
+#execHistoryMount .chart-grid>*{min-width:0;}                 /* a wide data table scrolls inside its card, the phone page does not grow */
+#execHistoryMount .chart-grid .table-scroll{overflow-x:auto;}
 /* /UI12-P1 */
 
 /* UI12-P2 */
