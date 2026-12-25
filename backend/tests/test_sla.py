@@ -37,6 +37,13 @@ def test_month_range():
         sla.month_range("2026-13")
 
 
+def test_data_days_counts_recorded_vietnam_days():
+    end = M0 + dt.timedelta(days=25)                                        # 01/11 .. 25/11 Vietnam
+    assert sla.data_days(dt.datetime(2026, 11, 24, 5), M0, end) == (2, 25)
+    assert sla.data_days(dt.datetime(2026, 9, 1), M0, end) == (25, 25)
+    assert sla.data_days(None, M0, end) == (0, 25)
+
+
 @pytest.fixture()
 def db(tmp_path):
     eng = create_engine(f"sqlite:///{tmp_path / 'sla.db'}")

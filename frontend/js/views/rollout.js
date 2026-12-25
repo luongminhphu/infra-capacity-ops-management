@@ -10,7 +10,8 @@ const RO_MARKS = { planned: 'Đang chờ', skipped: 'Bỏ qua', failed: 'Lỗi' 
 const roState = { dseq: 0, items: [], error: null, q: '', sel: '', link: '', detail: null, preview: null, previewKey: '', parallel: {}, lines: null, openWaves: {}, skipTaken: false, tab: 'next' };
 
 const roNote = (n) => (n ? `<details class="ro-wave-d"><summary>vLCM (quản lý image của vSphere): chỗ chưa kiểm được</summary>${n.replace(/^vLCM — /, '').split(' | ').map(x => `<p class="panel-sub">${esc(x)}</p>`).join('')}</details>` : '');
-/* Upgrade reasons are shared by most hosts of a wave: said once per wave (with level and host count), the rows carry the fact only. */
+/* Upgrade reasons are shared by most hosts of a wave: said once per wave (worst first, with the host count) as neutral tags, so a level
+   pill on a wave only ever means capacity. The rows carry what differs. */
 const roShort = (r) => r.text.split(' — ')[0];
 const roReasonTags = (xs) => (xs.length ? xs.map(r => uiTag(roShort(r))).join(' ') : UI_DASH);      // the full text is in the wave summary
 function roReasonSum(items) {
@@ -19,8 +20,17 @@ function roReasonSum(items) {
     const x = all.get(k) || { level: r.level, text: k, n: 0 };
     x.level = uiWorst(x.level, r.level); x.n++; all.set(k, x);
   }));
-  return all.size ? `<ul class="pc-reasons">${[...all.values()].sort((a, b) => uiLevelCmp(a.level, b.level)).map(r => uiReasonItem({ level: r.level, text: `${r.text} (${fmtInt(r.n)} / ${fmtInt(items.length)} host)` })).join('')}</ul>` : '';
+  return all.size ? `<p class="ro-why"><b>Lý do nâng cấp</b> ${[...all.values()].sort((a, b) => uiLevelCmp(a.level, b.level)).map(r => uiTag(`${r.text} (${fmtInt(r.n)} / ${fmtInt(items.length)} host)`)).join(' ')}</p>` : '';
 }
+const roShared = (items) => new Set(items.length ? items[0].reasons.map(roShort).filter(k => items.every(i => i.reasons.some(r => roShort(r) === k))) : []);
+/* One labelled line for "can this wave run?": the shortfalls, or one plain sentence. */
+function roCapLine(cells) {
+  const short = [...new Map(cells.filter(c => c.level !== 'ok' && c.level !== 'info').map(c => [c.text, c])).values()].sort((a, b) => uiLevelCmp(a.level, b.level));
+  const calm = short.length ? '' : cells.length ? 'Đủ khi các host của đợt cùng vắng.' : 'Chưa tính (kế hoạch đã đóng hoặc host đã xong).';
+  return `<p class="ro-why"><b>Sức chứa</b> ${uiInfo('Tính khi các host cùng giờ vắng mặt. Overcommit: cấp nhiều vCPU / RAM hơn phần cứng thật; ngưỡng đặt ở trang Capacity.', 'Sức chứa của đợt')} ${calm}</p>${short.length ? `<ul class="pc-reasons">${short.map(uiReasonItem).join('')}</ul>` : ''}`;
+}
+/* Pre-change check of several hosts over one window (a whole wave). */
+const roCheckHref = (items) => `#/incidents/prechange?${new URLSearchParams([...items.map(i => ['t', `host:${i.vcenterKey}:${i.currentHost || i.host}`]), ['from', roMin(items, 'startsAt')], ['to', roMax(items, 'endsAt')]])}`;
 const roSpan = (a, b) => esc(`${uiDateTime(a, 'short')} → ${uiDateTime(b, 'short')}`);
 const roReasons = (xs) => (xs.length ? `<ul class="pc-reasons">${xs.map(uiReasonItem).join('')}</ul>` : UI_DASH);
 const roMin = (items, k) => items.reduce((m, i) => (i[k] < m ? i[k] : m), items[0][k]), roMax = (items, k) => items.reduce((m, i) => (i[k] > m ? i[k] : m), '');
@@ -239,7 +249,7 @@ function roTakenHtml(d) {
 }
 function roPreviewHtml(d) {
   if (!d.totals.hosts) return (roTakenHtml(d) || uiNote('Không có host nào cần nâng cấp theo phạm vi này. Đổi phạm vi hoặc dòng ESXi đích rồi xem trước lại.')) + roNote(d.vlcmNote);
-  const groups = d.groups.map(g => `<tr><td>${esc(g.label)}<span class="muted-sub"> · ${esc(g.vcenter)}</span></td><td class="num">${uiNumber(g.hosts.length)}</td><td class="num">${uiNumber(g.safeParallel)}</td>
+  const groups = d.groups.map(g => `<tr><td>${esc(g.label)}<span class="muted-sub"> · ${esc(uiVcName(g.vcenter))}</span></td><td class="num">${uiNumber(g.hosts.length)}</td><td class="num">${uiNumber(g.safeParallel)}</td>
       <td><select data-commit data-ro-par="${esc(g.key)}" aria-label="Số host song song của ${esc(g.label)}">${Array.from({ length: g.safeParallel }, (_, i) => `<option${i + 1 === g.parallel ? ' selected' : ''}>${i + 1}</option>`).join('')}</select></td>
       <td>${roReasons(g.reasons)}</td></tr>`).join('');
   const waves = d.waves.map(w => {
@@ -287,7 +297,8 @@ async function roPreview() {
 /* Marking is a menu of buttons: a mark is made only by choosing an item, never by moving through a list with the arrow keys. */
 const roMarkMenu = (attr, states, label, text) => uiMoreMenu(states.map(k => ({ attr: `${attr} data-state="${k}"`, label: RO_MARKS[k] })), label, { text, icon: 'check' });
 
-function roItemRow(it, canMark) {
+function roItemRow(it, canMark, shared) {
+  const own = it.reasons.filter(r => !shared.has(roShort(r)));
   const hostName = it.currentHost || it.host;
   const q = new URLSearchParams({ t: `host:${it.vcenterKey}:${hostName}`, from: it.startsAt, to: it.endsAt });
   const newR = it.newReasons || [];
@@ -298,7 +309,7 @@ function roItemRow(it, canMark) {
     <td class="stack-actions" data-label="Thao tác"><div class="ro-ops"><a class="btn btn-ghost btn-sm" href="#/incidents/prechange?${esc(q)}">Kiểm tra trước</a>
       ${canMark ? roMarkMenu(`data-ro-mark="${it.id}"`, Object.keys(RO_MARKS).filter(k => k !== it.manualState), `Đánh dấu ${it.host}`, 'Đánh dấu…') : ''}</div></td>
     <td data-label="Giờ">${roSpan(it.startsAt, it.endsAt)}${it.maintWindowId ? `<span class="muted-sub">Đã có cửa sổ bảo trì</span>` : ''}</td>
-    <td data-label="Lý do lúc lập">${roReasonTags(it.reasons)}${it.targetText ? `<span class="muted-sub">Đích: ${esc(it.targetText)}</span>` : ''}</td></tr>`;
+    <td data-label="Đích, lý do riêng">${own.length ? roReasonTags(own) : ''}${it.targetText ? `<span class="muted-sub">Đích: ${esc(it.targetText)}</span>` : ''}</td></tr>`;
 }
 
 /* Night grid (cluster × night). A wave's night is the local day of its earliest start; before noon it still belongs to the evening before. */
@@ -310,7 +321,7 @@ function roNight(from) {
 /* Glyph-only mark with the word for screen readers; skipped keeps a short tag so it differs from pending. */
 function roStateMark(state) {
   const [word, lv] = RO_STATES[state] || [state];
-  return state === 'skipped' ? uiTag(word) : `<span class="pill ${lv || 'na'}"><span class="sr-only">${esc(word)}</span></span>`;
+  return state === 'skipped' || state === 'overdue' ? uiTag(state === 'skipped' ? word : 'Quá giờ') : `<span class="pill ${lv || 'na'}"><span class="sr-only">${esc(word)}</span></span>`;
 }
 const RO_ORDER = ['failed', 'overdue', 'unconfirmed', 'pending', 'done', 'skipped'];
 /* One cell = host counts per state (glyph + number); the host names live in the title / aria-label. */
@@ -337,7 +348,7 @@ function roGridHtml(its, byWave) {
     <p class="muted-sub">Hàng là cluster, cột là đêm chạy theo đợt; mỗi ô là số host theo trạng thái đêm đó, bấm ô để xem các host đó.</p>
     <p>${esc(sum)}</p>
     <div class="table-scroll ro-gridwrap" role="region" tabindex="0" aria-label="Lịch nâng cấp theo cluster và đêm"><table class="data-table ro-grid"><thead><tr><th scope="col">Cluster</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>
-    <p class="ro-legend">${Object.entries(RO_STATES).map(([k, [word]]) => `<span class="ro-leg">${roStateMark(k)}${k === 'skipped' ? '' : esc(word)}</span>`).join('')}</p>`;
+    <p class="ro-legend">${Object.entries(RO_STATES).map(([k, [word]]) => `<span class="ro-leg">${roStateMark(k)}${k === 'skipped' || k === 'overdue' ? '' : esc(word)}</span>`).join('')}</p>`;
 }
 
 /* Waves a whole-wave mark would change: not yet in that state, and (skip / fail) not already confirmed done. */
@@ -355,20 +366,22 @@ function roStatsHtml(pr) {
 
 /* The wave to act on: the running / next one (tonight's), with its hosts and buttons. */
 function roWaveHtml({ w, g: its, from, to }, canAct, open, tag) {
-  const planned = canAct && its.some(i => i.manualState === 'planned' && Date.parse(i.endsAt) > Date.now());      // a window for a slot already over cannot be opened
+  const ahead = its.filter(i => i.manualState === 'planned' && i.state !== 'done' && Date.parse(i.endsAt) > Date.now());      // a window for a slot already over cannot be opened
+  const planned = canAct && ahead.some(i => !i.maintWindowId);
+  const over = canAct && !ahead.length && its.some(i => i.state === 'pending'), shared = roShared(its);
   const marks = canAct ? Object.keys(RO_MARKS).filter(k => roMarkable(its, k).length) : [];
-  const cap = [...new Map(its.flatMap(i => i.capacity || []).map(c => [c.text, c])).values()].sort((a, b) => uiLevelCmp(a.level, b.level));      // the shortfall first
   const done = its.filter(i => i.state === 'done').length;
-  const unfit = its.find(i => (i.capacity || []).some(c => c.level === 'bad' || c.level === 'crit'));
-  const check = unfit && canAct ? `<a class="btn btn-primary btn-sm" href="#/incidents/prechange?${esc(new URLSearchParams({ t: `host:${unfit.vcenterKey}:${unfit.currentHost || unfit.host}`, from: unfit.startsAt, to: unfit.endsAt }))}">Kiểm tra trước ${esc(unfit.currentHost || unfit.host)}</a>` : '';
+  const check = canAct && ahead.length ? `<a class="btn btn-primary btn-sm" href="${esc(roCheckHref(ahead))}">Kiểm tra trước ${ahead.length > 1 ? `cả đợt (${uiNumber(ahead.length)} host)` : esc(ahead[0].currentHost || ahead[0].host)}</a>` : '';
   return `<details class="ro-wave-d" id="ro-wave-${w}" data-ro-wd="${w}"${open ? ' open' : ''}>
       <summary><b>Đợt ${w}</b>${tag ? ` ${uiTag(tag)}` : ''} <span class="muted-sub">${roSpan(from, to)} · ${uiNumber(done)} / ${uiNumber(its.length)} host xong</span></summary>
-      ${cap.length ? `<ul class="pc-reasons">${cap.map(uiReasonItem).join('')}</ul>` : ''}${roReasonSum(its)}
-      ${planned || marks.length ? `<p class="ro-wave-ops">${check}${planned ? `<button class="btn btn-${check ? 'secondary' : 'primary'} btn-sm" type="button" data-ro-window="${w}"><i data-lucide="wrench"></i>Mở cửa sổ bảo trì</button>` : ''}
+      ${roCapLine(its.flatMap(i => i.capacity || []))}${roReasonSum(its)}
+      ${over ? `<p>${uiTag('Quá giờ')} Khung giờ đã qua nên không mở được cửa sổ bảo trì. Đánh dấu Bỏ qua / Lỗi, hoặc lập kế hoạch mới cho các host còn lại.</p>` : ''}
+      ${canAct && ahead.length && !planned ? '<p class="muted-sub">Mọi host còn lại của đợt đã có cửa sổ bảo trì.</p>' : ''}
+      ${check || planned || over || marks.length ? `<p class="ro-wave-ops">${check}${over ? '<button class="btn btn-primary btn-sm" type="button" data-ro-new><i data-lucide="plus"></i>Lập kế hoạch mới</button>' : ''}${planned ? `<button class="btn btn-${check ? 'secondary' : 'primary'} btn-sm" type="button" data-ro-window="${w}"><i data-lucide="wrench"></i>Mở cửa sổ bảo trì</button>` : ''}
         ${marks.length ? roMarkMenu(`data-ro-mark-wave="${w}"`, marks, `Đánh dấu cả đợt ${w}`, 'Đánh dấu cả đợt…') : ''}</p>` : ''}
-      <div class="table-scroll table-full" role="region" tabindex="0" aria-label="Host của đợt ${w}"><table class="data-table table-stack table-stack-prose"><thead><tr>
-        <th>Host</th><th>Trạng thái</th><th>Thao tác</th><th>Giờ</th><th>Lý do lúc lập</th></tr></thead>
-        <tbody>${its.map(i => roItemRow(i, canAct)).join('')}</tbody></table></div></details>`;
+      <div class="table-scroll table-full" role="region" tabindex="0" aria-label="Host của đợt ${w}"><table class="data-table table-stack table-stack-prose" data-fold="3"><thead><tr>
+        <th>Host</th><th>Trạng thái</th><th>Thao tác</th><th>Giờ</th><th>Đích, lý do riêng</th></tr></thead>
+        <tbody>${its.map(i => roItemRow(i, canAct, shared)).join('')}</tbody></table></div></details>`;
 }
 
 function roDetailHtml(d) {
@@ -413,7 +426,7 @@ async function roOpenForm() {
    state and note — not offered when the mark dropped a host's maintenance window, which undo would not bring back. */
 async function roMark(items, state, btn) {
   const what = items.length === 1 ? items[0].host : `${uiNumber(items.length)} host`;
-  const note = await uiPrompt(`Ghi chú cho trạng thái “${RO_MARKS[state]}” của ${what} (có thể để trống):`, '', { title: items.length === 1 ? 'Đánh dấu host' : 'Đánh dấu cả đợt', okLabel: `Đánh dấu ${RO_MARKS[state]}`, maxLength: 500 });
+  const note = await uiPrompt(`Ghi chú cho trạng thái “${RO_MARKS[state]}” của ${what} (có thể để trống):${state !== 'planned' && items.some(it => it.maintWindowId) ? ' Cửa sổ bảo trì đã mở của host sẽ bị gỡ, không hoàn tác được.' : ''}`, '', { title: items.length === 1 ? 'Đánh dấu host' : 'Đánh dấu cả đợt', okLabel: `Đánh dấu ${RO_MARKS[state]}`, maxLength: 500 });
   if (note === null) return;
   const back = btn.dataset.roMark ? `[data-ro-mark="${btn.dataset.roMark}"]` : `[data-ro-mark-wave="${btn.dataset.roMarkWave}"]`;
   const done = [];
@@ -434,17 +447,16 @@ async function roMark(items, state, btn) {
 /* Windows mute alerts: say which hosts and when first; "Hoàn tác" deletes exactly the windows made. */
 async function roWindows(id, wave, btn) {
   const todo = (roState.detail ? roState.detail.det.items : []).filter(i => i.wave === wave && i.manualState === 'planned' && !i.maintWindowId && i.state !== 'done' && Date.parse(i.endsAt) > Date.now());
+  if (!todo.length) { uiToast('Không có host nào của đợt cần mở cửa sổ: đã xong, đã có cửa sổ hoặc đã quá giờ.'); return; }
   btn.disabled = true;
   try {
-    if (todo.length) {
-      await uiRequire('sla');      // mwSlaMonths
-      const months = mwSlaMonths(todo.map(i => [i.startsAt, i.endsAt]));
-      const lines = todo.slice(0, 10).map(i => `${i.currentHost || i.host}: ${uiDateTime(i.startsAt, 'short')} → ${uiDateTime(i.endsAt, 'short')}`);
-      if (todo.length > lines.length) lines.push(`và ${uiNumber(todo.length - lines.length)} host khác`);
-      const short = [...new Set(todo.flatMap(i => i.capacity || []).filter(c => c.level === 'bad' || c.level === 'crit').map(c => c.text))];
-      if (!(await uiConfirm(`${short.length ? `Đợt này không đủ sức chứa: ${short.join(' ')}\n\n` : ''}Mở cửa sổ bảo trì cho ${uiNumber(todo.length)} host của đợt ${wave}? Trong khung giờ này cảnh báo của các host được giữ im và không tính vào SLA.\n\n${lines.join('\n')}${months.length ? `\n\nĐã quá giờ bắt đầu: SLA tháng ${months.join(', ')} sẽ tính lại.` : ''}`,
-        { okLabel: `Mở ${uiNumber(todo.length)} cửa sổ`, danger: false }))) { btn.disabled = false; return; }
-    }
+    await uiRequire('sla');      // mwSlaMonths
+    const months = mwSlaMonths(todo.map(i => [i.startsAt, i.endsAt]));
+    const lines = todo.slice(0, 10).map(i => `${i.currentHost || i.host}: ${uiDateTime(i.startsAt, 'short')} → ${uiDateTime(i.endsAt, 'short')}`);
+    if (todo.length > lines.length) lines.push(`và ${uiNumber(todo.length - lines.length)} host khác`);
+    const short = [...new Set(todo.flatMap(i => i.capacity || []).filter(c => c.level === 'bad' || c.level === 'crit').map(c => c.text))];
+    if (!(await uiConfirm(`${short.length ? `Đợt này không đủ sức chứa: ${short.join(' ')}\n\n` : ''}Mở cửa sổ bảo trì cho ${uiNumber(todo.length)} host của đợt ${wave}? Trong khung giờ này cảnh báo của các host được giữ im và không tính vào SLA.\n\n${lines.join('\n')}${months.length ? `\n\nĐã quá giờ bắt đầu: SLA tháng ${months.join(', ')} sẽ tính lại.` : ''}`,
+      { okLabel: `Mở ${uiNumber(todo.length)} cửa sổ`, danger: false }))) { btn.disabled = false; return; }
     const r = await api.rollout.openWaveWindows(id, wave);
     const skip = [r.skippedPast ? `${uiNumber(r.skippedPast)} host đã quá giờ` : '', r.skippedDone ? `${uiNumber(r.skippedDone)} host đã xong` : '', r.noCi ? `${uiNumber(r.noCi)} host chưa có trong sổ CI` : ''].filter(Boolean);
     await roReload();
