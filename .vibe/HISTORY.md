@@ -5,7 +5,7 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
-## LK-1 — Chuỗi VM ↔ datastore ↔ volume ↔ mảng hai chiều (PR này, 26/12/2026)
+## LK-1 — Chuỗi VM ↔ datastore ↔ volume ↔ mảng hai chiều (#443, 26/12/2026)
 **M** Từ mảng / volume thấy đúng VM và hệ thống bị ảnh hưởng; từ VM thấy mọi datastore, volume, mảng và đoạn đang chậm kèm số đo. Bước đầu của chuỗi LK (LK-2…4 trong PLAN.md); bỏ tầng SAN switch / Xormon (chủ sản phẩm 25/12): app nói quan hệ, tác động, nguyên nhân, không thành hệ thống monitoring.
 **QĐ** bảng `vm_datastore_state` thay theo vCenter, None = giữ cũ; `infra._matches` = mọi volume; `chain.locate` nói đoạn chậm, không nói nguyên nhân, thiếu số hoặc lệch > 15 phút → "Chưa kết luận"; so với ESXi bằng `latency_ms` (trung bình theo op), không bằng hướng xấu hơn; VM chậm chỉ tính cho mảng khi chặng ở đó không "clear"; `VmSnapshot.datastore`, `DatastoreState.vm_count`, link sổ CI giữ nghĩa cũ.
 **Mở** (1) chưa đo trên vCenter / Pure / ONTAP thật: khoảng lệch giờ đo giữa hai phía, `metric` trên cụm nhiều volume; (2) `chain.hops` của một VM vẫn đọc mọi volume (~1.000 dòng); (3) các việc của LK-2…4 trong PLAN.md.
