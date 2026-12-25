@@ -14,6 +14,7 @@ GROUP_LABELS = {"capacity": "Capacity", "backup": "Backup", "license": "License"
                 "infra": "Sức khoẻ hạ tầng", "cmdb": "Sổ CI", "demand": "Nhu cầu hạ tầng", "compliance": "Tuân thủ"}
 
 # area: feature area of the role matrix, the same value as the route (access/routes.py; tests/test_access.py compares them)
+# copy_area: what a saved copy (Kho báo cáo) needs when its content depended on more rights of the exporter than `area`
 # role: None = the area decides · "spend:viewer" = spend role at least viewer
 # center: where the export sits in Tài liệu → Báo cáo (Trung tâm báo cáo) — CLAUDE.md rule 10:
 #   "<key>"          = button data-report="<key>" (action RPT_ACTIONS[key] in frontend/js/views/reports.js)
@@ -186,7 +187,7 @@ EXPORTS: List[Dict[str, Any]] = [
      "method": "GET", "path": "/api/spend/quotes/{code}/evaluation.xlsx", "rx": r"^/api/spend/quotes/[^/]+/evaluation\.xlsx$",
      "feature": "spend", "role": "spend:viewer", "archive": False, "center": ["record:spend-quotes"]},
     {"id": "systems-vm-pdf", "group": "owners", "area": "owners", "label": "Danh sách VM theo hệ thống (PDF)", "format": "pdf",
-     "method": "GET", "path": "/api/systems/report.pdf", "rx": r"^/api/systems/report\.pdf$", "feature": None, "role": None, "archive": True, "center": ["sys-pdf"]},
+     "method": "GET", "path": "/api/systems/report.pdf", "rx": r"^/api/systems/report\.pdf$", "feature": None, "role": None, "archive": True, "copy_area": frozenset({"owners", "backup"}), "center": ["sys-pdf"]},
     {"id": "systems-vm-xlsx", "group": "owners", "area": "owners", "label": "Danh sách VM theo hệ thống (Excel)", "format": "xlsx",
      "method": "GET", "path": "/api/systems/report.xlsx", "rx": r"^/api/systems/report\.xlsx$", "feature": None, "role": None, "archive": False, "center": ["sys-xlsx"]},
     {"id": "review-pdf", "group": "owners", "area": "owners", "label": "Kết quả rà soát owner (PDF)", "format": "pdf",

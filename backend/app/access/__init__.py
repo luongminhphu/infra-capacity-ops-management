@@ -102,7 +102,7 @@ def prune(user: User, payload: Dict[str, Any], areas: Optional[Dict[str, Any]] =
 
 def can_manage_windows(user: User) -> bool:
     """Maintenance windows: "Thao tác" on change, or the owner-admin flag (it had this right before the matrix)."""
-    return can(user, "change", "edit") or (bool(user.owner_admin) and can(user, "change"))
+    return can(user, "change", "edit") or bool(user.owner_admin)
 
 
 def areas_of(user: User) -> Dict[str, str]:

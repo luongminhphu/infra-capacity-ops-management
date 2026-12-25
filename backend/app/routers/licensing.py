@@ -352,7 +352,8 @@ def _sees_prices(user: User) -> bool:
 
 
 def _stored_result(s: LicenseAssessment, user: User) -> Dict[str, Any]:
-    """The saved result; without the prices it is computed again from the saved inputs."""
+    """The saved result; without the prices it is computed again from the saved inputs (safer than stripping every money key;
+    after a change of the engine the two readers of an old snapshot can differ)."""
     result = json.loads(s.result_json)
     if _sees_prices(user):
         return result

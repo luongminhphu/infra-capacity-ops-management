@@ -140,14 +140,15 @@ def _apply_diff(db: Session, out: List[Dict[str, Any]], base: ReviewCampaign, ci
 
 
 def build(db: Session, osc=None, include_unowned: bool = True, owner: Optional[str] = None,
-          systems: Optional[Sequence[str]] = None, compare: Union[bool, str, None] = None) -> Dict[str, Any]:
-    """owner (e-mail, lower case): only the systems of that owner — one e-mail draft, no rebuild of every system.
+          systems: Optional[Sequence[str]] = None, compare: Union[bool, str, None] = None, show_backup: bool = True) -> Dict[str, Any]:
+    """show_backup: False for a reader without the Backup area — no backup state of any VM.
+    owner (e-mail, lower case): only the systems of that owner — one e-mail draft, no rebuild of every system.
     systems (codes): only those systems, applied before any total is computed.
     compare: True = against the newest review period before the current one, "<label>" = that period; adds "baseline"
     ({id, label, openedAt} | None) and the per-system diff fields (see _apply_diff). None / False = output unchanged."""
     picked = set(systems or ())
     by_name, _ = review._vm_rows(db)
-    backup = review._backup_states(db)
+    backup = review._backup_states(db) if show_backup else None
     active = bool(osc is not None and osc.active)
     systems = service.scope_systems(db, osc if active else None).order_by(System.code).all()
     if owner:
@@ -173,7 +174,7 @@ def build(db: Session, osc=None, include_unowned: bool = True, owner: Optional[s
     totals = {**_totals(all_vms), "systems": len(out), "noOwner": sum(1 for s in out if not s["ownerEmail"]),
               "noVm": sum(1 for s in out if not s["vms"]), "unowned": len(unowned) if unowned is not None else None}
     res = {"systems": out, "unowned": unowned, "totals": totals, "scope": osc.describe(db) if active else "",
-           "backupMonitored": backup is not None}
+           "backupMonitored": backup is not None, "backupHidden": not show_backup}
     if compare:
         found = _baseline(db, compare)
         base, cids = found or (None, [])

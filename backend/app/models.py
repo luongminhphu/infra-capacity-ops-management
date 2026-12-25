@@ -17,7 +17,7 @@ def utcnow():
 class User(Base):
     __tablename__ = "users"
     __table_args__ = (CheckConstraint("access_scope IN ('full', 'owner')", name="ck_user_access_scope"),
-                      CheckConstraint("app_role IN ('operator', 'engineer', 'auditor', 'finance')", name="ck_user_app_role"))
+                      CheckConstraint(in_check("app_role", ("operator", "engineer", "auditor", "finance")), name="ck_user_app_role"))
 
     id = Column(Integer, primary_key=True)
     username = Column(String(255), unique=True, nullable=False, index=True)   # UPN can exceed 64 chars
@@ -722,7 +722,7 @@ class ReportArchive(Base):
     id = Column(Integer, primary_key=True)
     kind = Column(String(32), nullable=False, index=True)        # capacity | backup | license | sizing | spend | renovation | other
     scope = Column(String(8), nullable=False, default="general")  # general | spend (needs a spend role to read) | admin (area audit)
-    area = Column(String(40))                                    # role-matrix area(s) needed to read it (report_archive._area_text); NULL = saved before the matrix
+    export_id = Column(String(40))                               # exports.EXPORTS id: its area decides who may read the copy; NULL = saved before the role matrix
     title = Column(String(255), nullable=False)
     filename = Column(String(255), nullable=False)
     params = Column(String(1000))                                # query string of the export (without secrets)

@@ -201,19 +201,11 @@ async function renderAuthSettings(force) {
 }
 
 let usersSettingsAt = 0;
-/* Một vai trò module: chọn được, trừ tài khoản admin (toàn quyền) và vai trò lấy từ app role Entra. */
-function usersRoleCell(u, roles) {
-  if (u.isAdmin) return uiTag('Quản trị — toàn quyền');
-  const locked = u.spendRoleSource === 'entra';
-  const opts = roles.map(r => `<option value="${esc(r.value)}" ${r.value === u.spendRole ? 'selected' : ''}>${esc(r.label)}</option>`).join('');
-  return `<select class="select-sm" data-commit data-au-role="${esc(u.id)}" ${locked ? 'disabled' : ''} aria-label="Vai trò Chi phí của ${esc(u.username)}">${opts}</select>${locked ? '<span class="muted-sub">Từ app role Entra</span>' : ''}`;
-}
-
-/* Role in the matrix: chosen here, except an administrator (every right) and a role that comes from an Entra app role. */
-function usersAppRoleCell(u, roles) {
-  if (u.isAdmin) return uiTag('Quản trị');
-  const locked = u.roleSource === 'entra';
-  return `<select class="select-sm" data-commit data-au-approle="${esc(u.id)}" data-was="${esc(u.role)}"${locked ? ' disabled' : ''} aria-label="Vai trò của ${esc(u.username)}">${roles.map(r => uiOption(r.value, r.label, u.role)).join('')}</select>${locked ? '<span class="muted-sub">Từ app role Entra</span>' : ''}`;
+/* One role select of an account: chosen here, except an administrator (every right) and a role that comes from an Entra app role. */
+function usersRoleCell(u, roles, attr, value, source, label) {
+  if (u.isAdmin) return uiTag(attr === 'approle' ? 'Quản trị' : 'Quản trị — toàn quyền');
+  const locked = source === 'entra';
+  return `<select class="select-sm" data-commit data-au-${attr}="${esc(u.id)}" data-was="${esc(value)}"${locked ? ' disabled' : ''} aria-label="${label} của ${esc(u.username)}">${roles.map(r => uiOption(r.value, r.label, value)).join('')}</select>${locked ? '<span class="muted-sub">Từ app role Entra</span>' : ''}`;
 }
 
 /* Role × area matrix: one select per cell, saved together. `cells` as read is sent back as `expect`, so two administrators
@@ -289,7 +281,7 @@ async function renderUsersSettings(force) {
     <div class="table-scroll"><table class="data-table table-stack" id="auTable" data-ui-sort><thead><tr><th>Tài khoản</th><th>Đăng nhập bằng</th><th data-nosort>Vai trò</th>${spendCol ? '<th data-nosort>Chi phí &amp; HĐ</th>' : ''}<th data-nosort>Hệ thống &amp; Owner${uiInfo('Quản trị Hệ thống & Owner: tạo / sửa hệ thống, gán VM, nhập Excel.' + (spendCol ? ' Chi phí: Xem = đọc dữ liệu, Biên tập = tạo / sửa / gia hạn, Duyệt = xác nhận khoản dự kiến. Tài khoản Entra lấy vai trò từ app role ICO.Spend.*.' : ''), 'Vai trò')}</th><th>Đăng nhập gần nhất</th><th data-nosort><span class="sr-only">Thao tác</span></th></tr></thead><tbody>
       ${users.items.map(u => `<tr data-au-row data-locked="${u.disabledAt ? '1' : ''}"${lockedOnly && !u.disabledAt ? ' class="hidden"' : ''}><td><b>${esc(u.username)}</b>${u.isAdmin ? ' <span class="badge-admin">Admin</span>' : ''}${u.displayName ? `<span class="muted-sub">${esc(u.displayName)}</span>` : ''}${u.disabledAt ? `<span class="muted-sub">${uiTag('Đang khoá')} từ ${esc(spTimeSafe(u.disabledAt))}</span>` : ''}${u.inviteExpiresAt ? `<span class="muted-sub">Link mời hạn ${esc(spTimeSafe(u.inviteExpiresAt))}</span>` : ''}</td>
         <td data-label="Đăng nhập bằng">${esc(src[u.source] || u.source)}${u.source === 'local' ? `<span class="muted-sub">${esc([u.hasPassword && 'mật khẩu', u.passkeys && `${uiNumber(u.passkeys)} passkey`].filter(Boolean).join(', ') || 'chưa có cách đăng nhập')}</span>` : ''}</td>
-        <td data-label="Vai trò">${usersAppRoleCell(u, users.roles)}</td>${spendCol ? `<td data-label="Chi phí &amp; HĐ">${usersRoleCell(u, users.spend.roles)}</td>` : ''}<td data-label="Hệ thống &amp; Owner">${ownerCell(u)}</td>
+        <td data-label="Vai trò">${usersRoleCell(u, users.roles, 'approle', u.role, u.roleSource, 'Vai trò')}</td>${spendCol ? `<td data-label="Chi phí &amp; HĐ">${usersRoleCell(u, users.spend.roles, 'role', u.spendRole, u.spendRoleSource, 'Vai trò Chi phí')}</td>` : ''}<td data-label="Hệ thống &amp; Owner">${ownerCell(u)}</td>
         <td data-label="Đăng nhập gần nhất" data-v="${esc(u.lastLoginAt || '')}">${esc(u.lastLoginAt ? spTimeSafe(u.lastLoginAt) : '—')}</td>
         <td class="stack-actions au-actions">${u.source === 'local' ? `${u.disabledAt ? '' : `<button class="btn btn-ghost btn-sm" type="button" data-au-invite="${esc(u.id)}">Link mời passkey</button>`}
           ${u.inviteExpiresAt ? `<button class="btn btn-ghost btn-sm" type="button" data-au-cancel="${esc(u.id)}">Huỷ link mời</button>` : ''}

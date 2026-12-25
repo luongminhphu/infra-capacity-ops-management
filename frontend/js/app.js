@@ -71,11 +71,10 @@ function applyFeatures(features) {
 
 let rptAllowed = null;      // buttons of Trung tâm báo cáo this user may press; null = all (an administrator, who also switches modules on)
 async function loadFeatures() {
-  if (uiIsAdmin()) rptAllowed = null;
-  else try { rptAllowed = new Set((await api.exports.listExports()).items.flatMap(e => e.center)); }
-  catch (err) { rptAllowed = new Set(); }
-  try { const r = await api.appConfig.listFeatures(); applyFeatures(r.features); }
-  catch (err) { applyFeatures({}); }
+  const [exp, r] = await Promise.all([uiIsAdmin() ? null : api.exports.listExports().catch(() => ({ items: [] })),
+    api.appConfig.listFeatures().catch(() => ({ features: {} }))]);
+  rptAllowed = exp && new Set(exp.items.flatMap(e => e.center));
+  applyFeatures(r.features);
 }
 
 function refreshIcons() {

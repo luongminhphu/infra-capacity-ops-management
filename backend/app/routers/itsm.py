@@ -379,15 +379,9 @@ def annual_inputs(plan_year: int, data: Dict[str, Any] = Body(...), user: User =
     return jsonable_encoder(annual.build(db, year))
 
 
-def _need_quotes(user: User) -> None:
-    if not has_role(user, "viewer"):
-        raise HTTPException(403, "Cần quyền xem Chi phí để lấy cấu hình và giá từ báo giá.")
-
-
-@router.get("/annual/{plan_year}/standard-config/options", summary="Cấu hình máy chủ chuẩn lấy từ báo giá đã kiểm")
+@router.get("/annual/{plan_year}/standard-config/options", dependencies=[Depends(require_spend("viewer"))], summary="Cấu hình máy chủ chuẩn lấy từ báo giá đã kiểm")
 def annual_standard_options(plan_year: int, user: User = Depends(require_operate), db: Session = Depends(get_db)):
     """Server configurations of checked vendor quotes that can be the standard host."""
-    _need_quotes(user)
     from ..itsm import standard_config
     return {"items": standard_config.options(db)}
 
@@ -403,10 +397,9 @@ def annual_standard_status(plan_year: int, user: User = Depends(get_current_user
     return {"standardConfig": std, **st}
 
 
-@router.post("/annual/{plan_year}/standard-config", summary="Sao chép cấu hình máy chủ từ báo giá vào tham số năm")
+@router.post("/annual/{plan_year}/standard-config", dependencies=[Depends(require_spend("viewer"))], summary="Sao chép cấu hình máy chủ từ báo giá vào tham số năm")
 def annual_standard_config(plan_year: int, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db)):
     """Copy a quote's server configuration (sockets / cores / RAM / price of ONE host × rate) into the parameters of the year."""
-    _need_quotes(user)
     from ..itsm import annual, standard_config
     year = _year(plan_year - 1)
     try:

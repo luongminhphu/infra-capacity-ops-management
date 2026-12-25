@@ -315,9 +315,10 @@ def test_costs_need_the_spend_role(by_role):
 def test_saved_reports_follow_the_matrix(by_role):
     s = SessionLocal()
     rows = {}
-    for key, kind, scope, area, name in (("cap", "capacity", "general", "capacity", "ICO_Capacity_a.pdf"), ("old", "capacity", "general", None, "ICO_Capacity_b.pdf"),
-                                         ("audit", "compliance", "admin", "audit", "ICO_ISO_c.pdf"), ("both", "infra", "general", "backup+security", "ICO_R_d.pdf")):
-        r = ReportArchive(kind=kind, scope=scope, area=area, title=key, filename=name, size_bytes=4, sha256="0" * 64, content=b"%PDF", created_by="someone")
+    for key, kind, scope, eid, name in (("cap", "capacity", "general", "capacity-pdf", "ICO_Capacity_a.pdf"), ("old", "capacity", "general", None, "ICO_Capacity_b.pdf"),
+                                         ("audit", "compliance", "admin", "evidence-pdf", "ICO_ISO_c.pdf"), ("both", "owners", "general", "systems-vm-pdf", "ICO_R_d.pdf"),
+                                         ("gone", "owners", "general", "no-such-export", "ICO_R_e.pdf")):
+        r = ReportArchive(kind=kind, scope=scope, export_id=eid, title=key, filename=name, size_bytes=4, sha256="0" * 64, content=b"%PDF", created_by="someone")
         s.add(r)
         s.flush()
         rows[key] = r.id
@@ -331,7 +332,7 @@ def test_saved_reports_follow_the_matrix(by_role):
             for k, i in rows.items():                      # the list and the file agree
                 assert (c.get(f"/api/report-archive/{i}/file").status_code == 200) == (k in got[role]), (role, k)
         assert got == {"operator": {"cap", "old", "both"}, "engineer": {"cap", "old", "both"},
-                       "auditor": set(rows), "finance": set()}
+                       "auditor": set(rows) - {"gone"}, "finance": set()}
     finally:
         s.query(ReportArchive).filter(ReportArchive.id.in_(rows.values())).delete(synchronize_session=False)
         s.commit()
@@ -410,3 +411,29 @@ def test_entra_role_counts_as_allowed_in(app_, entra, monkeypatch):  # noqa: F81
     assert c.get("/api/auth/me").json()["role"] == "auditor"
     entra.claims["roles"] = ["Nobody"]
     assert _error(_finish(TestClient(app_), _start(c, entra)))
+
+
+def test_inbox_opens_for_a_role_without_owners(by_role):
+    s = SessionLocal()
+    s.add(RolePermission(role="finance", area="owners", level="none"))
+    s.commit()
+    try:
+        r = by_role("finance").get("/api/inbox")
+        assert r.status_code == 200 and "system" not in r.json()["sources"]
+    finally:
+        s.query(RolePermission).delete()
+        s.commit()
+        s.close()
+
+
+def test_systems_report_leaves_out_backup_without_the_right(by_role, monkeypatch):
+    from app.owners import inventory
+    seen = []
+    real = inventory.build
+    monkeypatch.setattr(inventory, "build", lambda *a, **k: seen.append(real(*a, **k)) or seen[-1])
+    for role in ("finance", "engineer"):
+        for path in ("/api/systems/report.pdf", "/api/systems/report.xlsx"):
+            assert by_role(role).get(path).status_code == 200
+    assert [d["backupHidden"] for d in seen] == [True, True, False, False]
+    for d in seen[:2]:
+        assert not any(v["backup"] for x in d["systems"] for v in x["vms"]) and d["totals"]["unprotected"] == d["totals"]["failing"] == 0

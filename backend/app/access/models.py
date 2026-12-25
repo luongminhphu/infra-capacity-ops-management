@@ -3,12 +3,13 @@ from sqlalchemy import CheckConstraint, Column, DateTime, Integer, String, Uniqu
 
 from ..database import Base
 from ..models import utcnow
+from ..shared.schema import in_check
 
 
 class RolePermission(Base):
     __tablename__ = "role_permission"
     __table_args__ = (UniqueConstraint("role", "area", name="uq_role_permission"),
-                      CheckConstraint("level IN ('none', 'view', 'edit')", name="ck_role_permission_level"))
+                      CheckConstraint(in_check("level", ("none", "view", "edit")), name="ck_role_permission_level"))
 
     id = Column(Integer, primary_key=True)
     role = Column(String(16), nullable=False)

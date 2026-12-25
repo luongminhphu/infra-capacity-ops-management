@@ -7,8 +7,8 @@ from fastapi import HTTPException
 from sqlalchemy import func, or_, select, true
 from sqlalchemy.orm import Session, aliased
 
-from ..access import can, can_open
-from ..access.routes import ALWAYS, CI_AREA, CI_ATTR_AREA, CI_CARD_AREA
+from ..access import can_open
+from ..access.routes import CI_AREA, CI_ATTR_AREA, CI_CARD_AREA
 from ..features import get_features, is_on
 from ..models import User
 from ..shared.text import like_pattern
@@ -35,11 +35,15 @@ def _brief(c: Ci) -> Dict[str, Any]:
     return {"id": c.id, "type": c.type, "name": c.name, "status": c.status, **({"vcenterKey": vc} if vc is not None else {})}
 
 
-def _out(c: Ci, user: User) -> Dict[str, Any]:
+def _out(c: Ci, closed: Set[str]) -> Dict[str, Any]:
     return {**_brief(c), "sourceKind": c.source_kind, "sourceKey": c.source_key,
             "firstSeen": c.first_seen.isoformat() + "Z" if c.first_seen else None,
             "lastSeen": c.last_seen.isoformat() + "Z" if c.last_seen else None,
-            "attrs": {k: v for k, v in json.loads(c.attrs or "{}").items() if can_open(user, CI_ATTR_AREA.get(k, ALWAYS))}}
+            "attrs": {k: v for k, v in json.loads(c.attrs or "{}").items() if k not in closed}}
+
+
+def _closed_attrs(user: User) -> Set[str]:
+    return {k for k, area in CI_ATTR_AREA.items() if not can_open(user, area)}
 
 
 def list_cis(db: Session, user: User, type_: Optional[str], q: Optional[str], status: str, limit: int,
@@ -65,7 +69,8 @@ def list_cis(db: Session, user: User, type_: Optional[str], q: Optional[str], st
                              Ci.id.in_(select(CiKey.ci_id).where(func.lower(CiKey.value_norm).like(pat, escape="\\")))))
     total = qry.count()
     rows = qry.order_by(Ci.type, Ci.name, Ci.id).limit(max(1, min(int(limit), MAX_LIMIT))).all()
-    return {"items": [_out(c, user) for c in rows], "total": total}
+    closed = _closed_attrs(user)
+    return {"items": [_out(c, closed) for c in rows], "total": total}
 
 
 # not found for this user: wrong / old ID, or a type whose feature is off for them (retired CIs are kept, not deleted)
@@ -73,7 +78,8 @@ CI_MISSING = "Không có đối tượng này: ID sai hoặc link cũ, hoặc t�
 
 
 def get_ci(db: Session, user: User, ci_id: int) -> Dict[str, Any]:
-    c, hidden = visible_ci(db, user, ci_id), hidden_types(db, user)
+    hidden = hidden_types(db, user)
+    c = visible_ci(db, user, ci_id, hidden)
     keys = [{"kind": k, "value": v} for k, v in
             db.query(CiKey.kind, CiKey.value_norm).filter(CiKey.ci_id == ci_id).order_by(CiKey.kind, CiKey.value_norm)]
     peer = aliased(Ci)
@@ -87,7 +93,7 @@ def get_ci(db: Session, user: User, ci_id: int) -> Dict[str, Any]:
         truncated = truncated or len(rows) > MAX_LINKS
         links += [{"direction": direction, "relation": lk.relation, "confidence": lk.confidence, "source": lk.source,
                    "attrs": json.loads(lk.attrs or "{}"), "peer": _brief(p)} for lk, p in rows[:MAX_LINKS]]
-    return {**_out(c, user), "keys": keys, "links": links, "linksTruncated": truncated}
+    return {**_out(c, _closed_attrs(user)), "keys": keys, "links": links, "linksTruncated": truncated}
 
 
 def stats(db: Session, user: User) -> Dict[str, Any]:
@@ -115,9 +121,9 @@ def stats(db: Session, user: User) -> Dict[str, Any]:
             "weakLinks": weak_q.scalar() or 0}
 
 
-def visible_ci(db: Session, user: User, ci_id: int) -> Ci:
+def visible_ci(db: Session, user: User, ci_id: int, hidden: Optional[Set[str]] = None) -> Ci:
     c = db.get(Ci, ci_id)
-    if c is None or c.type in hidden_types(db, user):
+    if c is None or c.type in (hidden_types(db, user) if hidden is None else hidden):
         raise HTTPException(404, CI_MISSING)
     if not can_open(user, CI_CARD_AREA.get(c.type, "inventory")):
         raise HTTPException(403, "Vai trò của bạn không có quyền xem đối tượng này.")
@@ -133,12 +139,13 @@ def impact(db: Session, user: User, ci_id: int, direction: str = "down", depth: 
     from .impact import walk
     if direction not in ("down", "up"):
         raise HTTPException(422, "Hướng không hợp lệ (down, up).")
-    c = visible_ci(db, user, ci_id)
+    hidden = hidden_types(db, user)
+    c = visible_ci(db, user, ci_id, hidden)
     root = _brief(c)
     if c.type == "vm":
         from .. import vm_ip
         root["ip"] = vm_ip.ip_of(vm_ip.index(db), c.name, root.get("vcenterKey"))
-    return {"root": root, **walk(db, c.id, direction, depth, hidden_types(db, user), user)}
+    return {"root": root, **walk(db, c.id, direction, depth, hidden, user)}
 
 
 def card_extras(db: Session, user: User, c: Optional[Ci]) -> Optional[Dict[str, Any]]:
@@ -149,7 +156,7 @@ def card_extras(db: Session, user: User, c: Optional[Ci]) -> Optional[Dict[str, 
     imp = impact(db, user, c.id, "down")
     return {"id": c.id, "status": c.status, "keys": d["keys"], "links": d["links"], "linksTruncated": d["linksTruncated"],
             "impact": {k: imp[k] for k in ("total", "counts", "weak", "truncated")},
-            "sophos": attrs_of(c).get("sophos") if can(user, "security") else None}                        # VM protected by a Sophos agent (đợt E7)
+            "sophos": d["attrs"].get("sophos")}                        # VM protected by a Sophos agent (đợt E7)
 
 
 def attrs_of(c: Optional[Ci]) -> Dict[str, Any]:

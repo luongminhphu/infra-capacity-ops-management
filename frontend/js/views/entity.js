@@ -941,7 +941,7 @@ const PAL_TYPE = { ip: 'IP', page: 'Trang', action: 'Thao tác', host: 'Host', v
 const PAL_ACTIONS = [
   { label: 'Chẩn đoán lỗi backup', page: 'bk-diagnose' },
   { label: 'Kiểm tra trước thay đổi', page: 'prechange' },
-  { label: 'Khai cửa sổ bảo trì', page: 'maintenance', can: () => uiCanEdit('change') || uiCanManageOwners() },
+  { label: 'Khai cửa sổ bảo trì', page: 'maintenance', can: uiCanManageWindows },
   { label: 'Tra IP', page: 'assets-ip' },
   { label: 'Tạo khoản Opex', page: 'spend-opex', run: () => uiRequire('spend').then(() => spOpenForm()), role: 'editor', feature: 'spend' },
   { label: 'Tạo gói báo giá', page: 'spend-quotes', run: () => uiRequire('spend').then(() => qtOpenForm()), role: 'editor', feature: 'spend' },

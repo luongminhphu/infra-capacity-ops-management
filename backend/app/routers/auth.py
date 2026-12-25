@@ -1,5 +1,4 @@
 import datetime as dt
-import json
 import logging
 from typing import Optional
 
@@ -11,8 +10,9 @@ from sqlalchemy.orm import Session
 from .. import access, auth_entra, login_guard, passkeys
 from ..config import get_settings
 from ..database import get_db
-from ..models import ApiToken, AuditLog, User, UserPasskey
+from ..models import ApiToken, User, UserPasskey
 from ..schemas import LoginRequest, UserOut
+from ..spend.service import audit as spend_audit
 from ..spend.roles import apply_entra_roles, effective_role
 from ..security import (COOKIE_NAME, create_access_token, decode_session, get_current_user, get_session_user, is_admin, local_login_allowed,
                         hash_password, recently_authenticated, session_user, verify_password)
@@ -40,7 +40,7 @@ def _set_session(response: Response, user: User, auth_at: Optional[int] = None) 
 
 def _me(user: User) -> UserOut:
     return UserOut(username=user.username, display_name=user.display_name, is_admin=is_admin(user), spend_role=effective_role(user),
-                   owner_admin=access.can(user, "owners", "edit"), access_scope=user.access_scope or "full",
+                   owner_admin=bool(user.owner_admin) or is_admin(user), access_scope=user.access_scope or "full",
                    role=access.role_of(user), areas=access.areas_of(user))
 
 
@@ -143,7 +143,7 @@ def oidc_callback(request: Request, code: Optional[str] = None, state: Optional[
     apply_entra_roles(user, s, claims.get("roles") or [])
     moved = access.apply_entra_role(user, s.entra_app_role_lists(), claims.get("roles") or [])
     if moved:
-        db.add(AuditLog(username=upn, action="auth.role.entra", client_ip=login_guard.client_ip(request), detail=json.dumps({"target": upn, "role": moved})))
+        spend_audit(db, user, request, "auth.role.entra", target=upn, role=moved)
     scope = auth_entra.access_scope_for(s, claims)
     if user.id and (user.access_scope or "full") != scope:
         # full ⇄ owner: every session opened under the old scope ends now (session_version is in the cookie).

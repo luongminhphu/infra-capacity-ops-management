@@ -105,7 +105,8 @@ def search(db: Session, user: User, q: str, full: str = "") -> Dict[str, Any]:
     features = get_features(db)
     show_os = is_on(features, "license") and can_open(user, CARD_AREA["os"])
     out: List[Dict[str, Any]] = []
-    hosts, vms = _latest(db)
+    # without the right no VM hit may stand for a backup client / endpoint of the same name
+    hosts, vms = _latest(db) if can_open(user, HIT_AREA["vm"]) else ([], [])
     cap = lambda typ: FULL_HITS if full == typ else PER_TYPE
     matched = sorted((h for h in hosts if t in (h.get("host") or "").lower()),
                      key=lambda h: (_label_rank(t, h["host"]), h["host"].lower()))

@@ -865,6 +865,8 @@ const uiPartialRole = () => Object.entries((currentUser && currentUser.areas) ||
 const uiCanEdit = (area) => !!(typeof currentUser !== 'undefined' && currentUser) && uiCan(area, 'edit');
 /* Who may write systems / owners: "Thao tác" on Hệ thống và Owner (the "owner admin" flag counts as that). */
 function uiCanManageOwners() { return uiCanEdit('owners'); }
+/* Maintenance windows: "Thao tác" on Thay đổi, or the owner-admin flag (access.can_manage_windows). */
+function uiCanManageWindows() { return uiCanEdit('change') || !!(currentUser && currentUser.ownerAdmin); }
 /* `input[data-datetime]` value (browser time) <-> ISO instant. */
 const uiLocalInput = (iso) => iso ? new Date(new Date(iso).getTime() - new Date().getTimezoneOffset() * 60e3).toISOString().slice(0, 16) : '';
 const uiIsoFromLocal = (v) => v ? new Date(v).toISOString() : '';

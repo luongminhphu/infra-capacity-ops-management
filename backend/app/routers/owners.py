@@ -23,6 +23,7 @@ from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, Reques
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
+from ..access import can
 from ..shared.xlsx_io import read_upload
 from ..database import get_db
 from ..downloads import attachment, stamp
@@ -99,7 +100,7 @@ def export_xlsx(user: User = Depends(get_current_user), db: Session = Depends(ge
 def report_pdf(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from .. import report_systems
     from ..owners import inventory
-    data = report_systems.build_pdf(inventory.build(db, osc), user.display_name or user.username)
+    data = report_systems.build_pdf(inventory.build(db, osc, show_backup=can(user, "backup")), user.display_name or user.username)
     return attachment(data, f"vm-theo-he-thong-{stamp()}.pdf")
 
 
@@ -108,7 +109,7 @@ def report_xlsx(compare: Optional[str] = Query(None, max_length=16), osc: OwnerS
     from .. import excel_systems
     from ..owners import inventory
     cmp: Union[bool, str, None] = None if compare == "0" else (compare or True)
-    res = inventory.build(db, osc, compare=cmp)
+    res = inventory.build(db, osc, compare=cmp, show_backup=can(user, "backup"))
     if isinstance(cmp, str) and res.get("baseline") is None:
         raise HTTPException(404, f"Không có kỳ rà soát {cmp}.")
     data = excel_systems.build_xlsx(res)

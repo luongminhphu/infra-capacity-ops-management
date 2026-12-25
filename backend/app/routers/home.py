@@ -239,12 +239,8 @@ def get_inbox(show: str = Query(default="open", pattern="^(open|all|done)$"), fr
         if s["worst"] is None or inbox.LEVEL_RANK[it["level"]] < inbox.LEVEL_RANK[s["worst"]]:
             s["worst"] = it["level"]
     hidden_inc = {k: v for k, v in hidden_inc.items() if k not in visible_inc}
-    for s in [s for s in sources if not access.can_open(user, SOURCE_AREA.get(s, "settings")) or not is_on(features, FEATURE_AREA.get(s))]:
-        sources.pop(s)
-    if not is_on(features, "spend") or not has_role(user, "viewer"):
-        sources.pop("spend")
-    if not is_admin(user):
-        sources.pop("system")
+    sources = {s: v for s, v in sources.items() if access.can_open(user, SOURCE_AREA.get(s, "settings")) and is_on(features, FEATURE_AREA.get(s))
+               and (s != "spend" or (is_on(features, "spend") and has_role(user, "viewer"))) and (s != "system" or is_admin(user))}
     # capped: sources with more open items than listed, so the page can say "at least"; every count is of this list
     _add_ips(db, out)
     return {"items": out, "total": len(out), "capped":[s for s in sources if shown[s] > inbox.MAX_PER_SOURCE], "hidden": hidden_n, "counts": counts, "sources": sources,

@@ -29,22 +29,13 @@ MAX_PER_USER = 100                  # each user's oldest copies are trimmed beyo
 # the copy and comes from the export's own role: "spend" = spend viewer, "admin" = admins only.
 from . import exports as _exports  # noqa: E402
 
-KINDS = [(e["rx"], e["group"], _exports.GROUP_LABELS[e["group"]], e["feature"], "spend" if (e["role"] or "").startswith("spend:") else "admin" if e["area"] == "audit" else "general", e["area"])
+KINDS = [(e["rx"], e["group"], _exports.GROUP_LABELS[e["group"]], e["feature"], "spend" if (e["role"] or "").startswith("spend:") else "admin" if e["area"] == "audit" else "general", e["id"])
          for e in _exports.EXPORTS if e["archive"]]
-_KIND_RX = [(re.compile(rx), k, s, a) for rx, k, _, _, s, a in KINDS]
+_KIND_RX = [(re.compile(rx), k, s, eid) for rx, k, _, _, s, eid in KINDS]
 KIND_LABELS = {k: lbl for _, k, lbl, _, _, _ in KINDS}
 KIND_FEATURE = {k: f for _, k, _, f, _, _ in KINDS}
-
-
-def _area_text(area) -> str:
-    """Area of an export as stored: "a+b" = all of them, "a|b" = any."""
-    return "+".join(sorted(area)) if isinstance(area, frozenset) else "|".join(area) if isinstance(area, tuple) else area
-
-
+EXPORT_AREA = {e["id"]: e.get("copy_area", e["area"]) for e in _exports.EXPORTS if e["archive"]}
 _PRICED = re.compile(r"ICO_(Showback|License)_")          # reports that carry Opex / Capex totals or unit prices
-
-# A copy saved before the column `area` existed: every area its group ("kind") can hold is needed.
-KIND_AREAS = {k: frozenset(a for x in KINDS if x[1] == k and x[4] == "general" for a in re.split(r"[+|]", _area_text(x[5])) if a != "*") for k in KIND_LABELS}
 
 
 def _areas_ok(row: ReportArchive, user: User) -> bool:
@@ -53,17 +44,17 @@ def _areas_ok(row: ReportArchive, user: User) -> bool:
         return can_open(user, "audit")
     if row.scope == "spend":                              # require_spend decides, as on the page
         return True
-    if not row.area:
-        return can_open(user, KIND_AREAS[row.kind])
-    return can_open(user, tuple(row.area.split("|")) if "|" in row.area else row.area if row.area == "*" else frozenset(row.area.split("+")))
+    if row.export_id is None:                             # saved before the matrix: every report its group ("kind") can hold
+        return all(can_open(user, EXPORT_AREA[eid]) for _, k, _, _, s, eid in KINDS if k == row.kind and s == "general")
+    return can_open(user, EXPORT_AREA.get(row.export_id, "settings"))
 
 
 _SECRET_PARAM = re.compile(r"(token|key|secret|password|logo)", re.IGNORECASE)
 
 
 def _match(path: str) -> Optional[Tuple[str, str, str]]:
-    """(kind, scope, area) of an archivable report route, None for anything else (files, archive downloads…)."""
-    return next(((k, s, _area_text(a)) for rx, k, s, a in _KIND_RX if rx.match(path)), None)
+    """(kind, scope, export id) of an archivable report route, None for anything else (files, archive downloads…)."""
+    return next(((k, s, eid) for rx, k, s, eid in _KIND_RX if rx.match(path)), None)
 
 
 def kind_of(path: str) -> Optional[Tuple[str, str]]:
@@ -108,7 +99,7 @@ def save(username: str, path: str, query: str, content_disposition: str, body: b
     ks = _match(path)
     if ks is None or not body.startswith(b"%PDF") or len(body) > MAX_BYTES:
         return None
-    kind, scope, area = ks
+    kind, scope, export_id = ks
     now = now or dt.datetime.utcnow()
     digest = hashlib.sha256(body).hexdigest()
     fname = _filename(content_disposition, path)
@@ -121,7 +112,7 @@ def save(username: str, path: str, query: str, content_disposition: str, body: b
                 return None                                      # same bytes already archived by this user
             key = blobstore.report_key("archive")
             backend = blobstore.put_quiet(_bucket(), key, body, "application/pdf")
-            row = ReportArchive(kind=kind, scope=scope, area=area,
+            row = ReportArchive(kind=kind, scope=scope, export_id=export_id,
                                 title=f"{KIND_LABELS[kind]} — {fname[:-4]}"[:255], filename=fname, params=params or None,
                                 size_bytes=len(body), sha256=digest, content=body,
                                 created_by=username, created_at=now,
@@ -157,7 +148,7 @@ def can_read(row: ReportArchive, user: User, features: Dict[str, bool]) -> bool:
     if row.scope == "spend":
         return has_role(user, "viewer")
     # money printed for a Chi phí reader stays with them; the exporter keeps their own copy (rendered with their own rights)
-    if _PRICED.match(row.filename) and not has_role(user, "viewer") and (row.area is None or row.created_by != user.username):
+    if _PRICED.match(row.filename) and not has_role(user, "viewer") and (row.export_id is None or row.created_by != user.username):
         return False
     return _areas_ok(row, user)
 

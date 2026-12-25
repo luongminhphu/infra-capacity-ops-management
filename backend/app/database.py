@@ -57,7 +57,7 @@ def ensure_schema() -> None:
         "spend_files": [("blob_backend", "VARCHAR(8)")],
         "opex_items": [("import_batch", "VARCHAR(32)")],
         "capex_projects": [("import_batch", "VARCHAR(32)")],
-        "report_archive": [("area", "VARCHAR(40)"), ("storage_key", "VARCHAR(80)"), ("blob_backend", "VARCHAR(8)")],
+        "report_archive": [("export_id", "VARCHAR(40)"), ("storage_key", "VARCHAR(80)"), ("blob_backend", "VARCHAR(8)")],
         "monthly_report_run": [("storage_key", "VARCHAR(80)"), ("blob_backend", "VARCHAR(8)"), ("sha256", "VARCHAR(64)")],
         "monthly_report_config": [("holidays", "TEXT"), ("weekly_enabled", "BOOLEAN NOT NULL DEFAULT FALSE"),
                                   ("weekly_dry_run", "BOOLEAN NOT NULL DEFAULT TRUE")],

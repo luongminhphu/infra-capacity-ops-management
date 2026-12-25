@@ -3527,6 +3527,8 @@ Không có quyền thì menu, tab, khối trên thẻ, nút và báo cáo của 
   sao lưu cấu hình, ngưỡng, cảnh báo, quy tắc license / đối soát / baseline, báo cáo tháng, mở và đóng kỳ rà soát owner.
 - **Dữ liệu gộp**: thẻ VM, host, hệ thống, kết quả tìm kiếm, Inbox, dòng thời gian và Hỏi ICO bỏ phần thuộc nhóm không được xem. Tên và IP của VM là
   định danh nên có thể xuất hiện ở mọi trang. Điểm sức khoẻ, Sẵn sàng ransomware, Kiểm tra trước thay đổi, báo cáo tháng và trang Sự cố tổng hợp từ nhiều nhóm; ai mở được trang thì thấy đủ.
+  Bốn báo cáo ghép theo đúng nhóm của trang chứa nó, kể cả khi có số liệu của nhóm khác: Dọn rác hệ thống (Hệ thống & Owner), đối soát phiếu cấp VM
+  (Nhu cầu hạ tầng), tổng hợp tài sản & license (Kiểm kê hoặc License) và gói bằng chứng ISO 27001 (Kiểm toán).
 - **Email và kênh cảnh báo** do quản trị viên chọn người nhận, không theo ma trận.
 - **Khi nâng cấp**: tài khoản đang có nhận vai trò Kỹ thuật, bằng quyền trước đây, trừ hai số tiền nêu trên. Đợi mọi pod chạy bản mới rồi mới
   giao vai trò hẹp hơn; nếu lùi về bản cũ, mọi tài khoản trở lại quyền cũ vì bản cũ không đọc ma trận.
