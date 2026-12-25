@@ -462,6 +462,7 @@ def test_policy_partial_every_night_is_not_ok():
                              "startTime": "20:00", "endTime": "04:00"})
     jobs = [j for d in range(2, 9) for j in (
         _sjob(d, "a1", 1, _vn_utc(2026, 11, d, 20), _vn_utc(2026, 11, d, 21), stype="FULL", policy="OTBK-A"),
+        _sjob(200 + d, "a2", 0, _vn_utc(2026, 11, d, 20), _vn_utc(2026, 11, d, 21), stype="FULL", policy="OTBK-A"),
         _sjob(100 + d, "b1", 0, _vn_utc(2026, 11, d, 20), _vn_utc(2026, 11, d + 1, 8), stype="FULL", policy="OTBK-B"))]
     pols = [{"nbuKey": "n1", "name": n, "policyType": "Standard", "active": True, "clients": [], "schedules": []} for n in ("OTBK-A", "OTBK-B")]
     r = analysis.analyze(jobs, pols, [], [], None, analysis.BackupThresholds(), _vn_utc(2026, 11, 9, 10), days=7, schedules=[rule])

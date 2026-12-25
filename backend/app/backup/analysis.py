@@ -422,6 +422,7 @@ def analyze(jobs: List[Dict[str, Any]], policies: List[Dict[str, Any]], storage:
         k = (j["nbuKey"], j["policyName"])
         if j["startTime"] and (k not in last_run or j["startTime"] > last_run[k]):
             last_run[k] = j["startTime"]
+    nights = lambda js: {bs.backup_day(j["startTime"], cutoff) for j in js}
     policy_rows = []
     for k in sorted(set(pol_by_name) | set(pol_jobs)):
         p = pol_by_name.get(k, {"nbuKey": k[0], "name": k[1], "policyType": None, "active": None, "clients": [], "schedules": []})
@@ -439,7 +440,7 @@ def analyze(jobs: List[Dict[str, Any]], policies: List[Dict[str, Any]], storage:
             st, lbl = "crit", "Lỗi nhiều"
         elif f:
             st, lbl = "warn", "Có lỗi"
-        elif js and partial == len(js) and night_pct.get(covered.get(k[1])) == 0:
+        elif night_pct.get(covered.get(k[1])) == 0 and nights(js) == nights(j for j in js if j["status"] == 1) != set():
             st, lbl = "warn", "Không đêm nào đạt"      # jobs end "partial" every night: no failure, yet no good night either
         else:
             st, lbl = "ok", "Đạt"
