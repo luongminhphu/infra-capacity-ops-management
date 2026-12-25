@@ -17,6 +17,7 @@ from ..config import get_settings
 from ..database import get_db
 from ..models import AuditLog, DataSource, User
 from ..security import get_current_user, require_admin, client_ip
+from ..shared import neterr
 from ..shared.errors import FieldError
 
 router = APIRouter(prefix="/api/admin/sources", tags=["sources"])
@@ -332,7 +333,8 @@ def test_source(request: Request, data: Dict[str, Any] = Body(...), user: User =
         existing.last_test_at, existing.last_test_ok, existing.last_test_message = dt.datetime.utcnow(), ok, message[:1000]
         _audit(db, user, "source.test", request, existing, ok=ok, targetHost=probe.host, targetPort=probe.port)
         db.commit()
-    return {"ok": ok, "message": message, "field": field}
+    plain = None if ok else neterr.explain(message)
+    return {"ok": ok, "message": plain or message, "detail": message if plain else None, "field": field}
 
 
 @router.post("/import-env", summary="Chép nguồn khai báo bằng biến môi trường vào Cài đặt")

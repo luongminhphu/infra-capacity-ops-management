@@ -42,6 +42,8 @@ class User(Base):
     # "full" = the app; "owner" = only the owner portal (Entra app role ICO.Owner alone). get_current_user refuses
     # "owner" (403), so every existing endpoint stays closed to them by default (ico-v2-plan.md §7).
     access_scope = Column(String(8), nullable=False, default="full")
+    # Local accounts only: set = locked by an admin (security.local_login_allowed refuses every way in). Entra: disable it there.
+    disabled_at = Column(DateTime, nullable=True)
 
 
 class ApiToken(Base):

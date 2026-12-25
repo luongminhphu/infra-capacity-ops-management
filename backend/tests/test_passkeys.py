@@ -3,6 +3,7 @@
 A software authenticator (P-256 key, "none" attestation, CBOR as the spec) plays the iPhone, so the
 whole flow runs without a browser: admin invite → passkey creation → usernameless sign-in → revoke."""
 import base64
+import datetime as dt
 import hashlib
 import json
 import os
@@ -15,7 +16,8 @@ from fastapi.testclient import TestClient
 
 from app.config import get_settings
 from app.database import SessionLocal
-from app.models import PasskeyInvite, User, UserPasskey
+from app.models import ApiToken, PasskeyInvite, User, UserPasskey
+from app.security import hash_password
 
 from test_spend_opex import ADMIN, _login, admin, app_  # noqa: F401  (fixtures)
 
@@ -246,3 +248,43 @@ def test_revoke_ends_sessions_and_public_url_required(app_, admin, _settings):
     _settings.public_url = ""
     assert admin.post(f"/api/admin/users/{_uid('phu.iphone')}/passkey-invite").status_code == 503
     assert admin.post("/api/auth/passkey/register/options", json={}).status_code == 503
+
+
+def test_lock_account_and_cancel_invite(app_, admin, _settings):
+    token, uid = _invite(admin), _uid("phu.iphone")
+    url = f"/api/admin/users/{uid}"
+    # a pending link can be cancelled once, then it registers nothing
+    assert admin.delete(f"{url}/passkey-invite").status_code == 200 and admin.delete(f"{url}/passkey-invite").status_code == 404
+    assert TestClient(app_).post("/api/auth/passkey/invite", json={"token": token}).status_code == 400
+    phone, c = SoftAuthenticator(), TestClient(app_)
+    token = admin.post(f"{url}/passkey-invite").json()["inviteUrl"].split("=", 1)[1]
+    assert _register(c, phone, invite=token).status_code == 200 and c.get("/api/auth/me").status_code == 200
+    # locked: the open session, a new passkey sign-in, a new invite and the roles that follow from signing in all stop
+    assert c.put(f"{url}/lock", json={"locked": True}).status_code == 403                 # not an admin
+    db = SessionLocal()
+    db.add(ApiToken(user_id=uid, name="t", token_hash="h" * 64, prefix="ico", expires_at=dt.datetime.utcnow() + dt.timedelta(days=1)))
+    db.commit()
+    db.close()
+    assert admin.put(f"{url}/lock", json={"locked": "yes"}).status_code == 422
+    assert admin.put(f"{url}/lock", json={"locked": True}).json()["disabledAt"]
+    assert c.get("/api/auth/me").status_code == 401
+    db = SessionLocal()
+    assert db.query(ApiToken).filter(ApiToken.user_id == uid, ApiToken.revoked_at.is_(None)).count() == 0
+    db.query(User).filter(User.id == uid).update({User.password_hash: hash_password("Khoa-12345!")})
+    db.commit()
+    db.close()
+    _settings.auth_local_method = "both"
+    assert TestClient(app_).post("/api/auth/login", json={"username": "phu.iphone", "password": "Khoa-12345!"}).status_code == 403
+    o = c.post("/api/auth/passkey/login/options").json()
+    assert c.post("/api/auth/passkey/login/verify", json={"credential": phone.get(o)}).status_code == 403
+    assert admin.post(f"{url}/passkey-invite").status_code == 409
+    row = next(u for u in admin.get("/api/admin/users").json()["items"] if u["id"] == uid)
+    assert row["disabledAt"] and row["inviteExpiresAt"] is None
+    # unlocked: the same passkey works again, the old session does not come back
+    assert admin.put(f"{url}/lock", json={"locked": False}).json()["disabledAt"] is None
+    o = c.post("/api/auth/passkey/login/options").json()
+    assert c.post("/api/auth/passkey/login/verify", json={"credential": phone.get(o)}).status_code == 200
+    # nobody locks themselves out, nor the break-glass account
+    assert admin.put(f"/api/admin/users/{_uid(ADMIN['username'])}/lock", json={"locked": True}).status_code == 409
+    _settings.auth_breakglass_users = "phu.iphone"
+    assert admin.put(f"{url}/lock", json={"locked": True}).status_code == 409

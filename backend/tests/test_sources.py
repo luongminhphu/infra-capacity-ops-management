@@ -108,7 +108,8 @@ def test_netbackup_source_with_api_key(client):
 
 def test_connection_test_reports_failures_without_saving(client):
     r = client.post("/api/admin/sources/test", json=_vc(host="127.0.0.1", port=9))
-    assert r.status_code == 200 and r.json()["ok"] is False and "Không kết nối được" in r.json()["message"]
+    assert r.status_code == 200 and r.json()["ok"] is False and "từ chối kết nối" in r.json()["message"]
+    assert "Không kết nối được" in r.json()["detail"]      # the raw reason stays, second
     assert client.post("/api/admin/sources/test", json=_vc(demo=True)).json()["ok"] is True
     assert client.get("/api/admin/sources").json()["items"] == [i for i in client.get("/api/admin/sources").json()["items"]
                                                                if i["origin"] == "env"]

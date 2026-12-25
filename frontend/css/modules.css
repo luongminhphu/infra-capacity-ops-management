@@ -1154,6 +1154,7 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
   .hm-d-actions kbd{display:none;}
   .hm-split.hm-open .hm-d-actions{grid-template-columns:repeat(2,minmax(0,1fr));}
 }
+td.fold-cell{display:none;}
 /* Tables that stack as cards under 600 px (backup storage, Dell OME) (label from data-label). */
 @media (max-width:599px){
   .table-stack thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);}
@@ -1170,6 +1171,9 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
   .table-scroll:has(.table-stack){max-height:none;overflow:visible;border:0;}
   .table-stack td.stack-actions{display:block;text-align:left;}
   .table-stack td.stack-actions:empty{display:none;}
+  .table-stack tr:not(.fold-open)>td.fold-x{display:none;}
+  .table-stack td.fold-cell{display:block;text-align:left;}
+  .fold-btn{min-height:2.75rem;padding:0;}
   /* Long-text cells: label above, text below, left-aligned; the row number is dropped. */
   .table-stack-prose td{display:block;text-align:left;}
   .table-stack-prose td::before{display:block;margin-bottom:var(--space-1);}
@@ -2852,3 +2856,29 @@ details.itsm-more>summary{display:flex;flex-wrap:wrap;align-items:center;gap:var
 @media (max-width:640px){.pal-top>[data-pal-close]{display:inline-flex;flex:none;min-height:44px;}}
 /* Site / storage unit rows on phones: name, then one labelled control per line. */
 @media (max-width:599px){.oc-table.table-stack td{display:block;text-align:left;}.oc-table.table-stack td::before{text-align:left;}}
+/* UI12-P1 */
+/* /UI12-P1 */
+
+/* UI12-P2 */
+/* /UI12-P2 */
+
+/* UI12-P3 */
+/* /UI12-P3 */
+
+/* UI12-P4 */
+/* /UI12-P4 */
+
+/* UI12-P5 */
+/* /UI12-P5 */
+
+/* UI12-P6 */
+/* /UI12-P6 */
+
+/* UI12-P7 */
+/* /UI12-P7 */
+
+/* UI12-P8 */
+/* /UI12-P8 */
+
+/* UI12-P9 */
+/* /UI12-P9 */

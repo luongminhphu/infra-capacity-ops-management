@@ -77,11 +77,11 @@ function uiListBar({ qAttr, q = '', placeholder = '', issuesAttr = '', issues = 
   return `<div class="ui-listbar"><label class="field"><span>Tìm</span><input type="search" ${qAttr} value="${esc(q)}" maxlength="120" placeholder="${esc(placeholder)}"></label>
     ${issuesAttr ? `<label class="infra-check"><input type="checkbox" ${issuesAttr}${issues ? ' checked' : ''}> Chỉ mục cần xử lý</label>` : ''}${extra}</div>`;
 }
-/* Phones: secondary filters, export and refresh sit in one closed "Lọc và xuất" row, so the list starts on the first screen. Wide
+/* Phones: secondary filters, export and refresh sit in one closed "Bộ lọc và thao tác" row, so the list starts on the first screen. Wide
    screens get the HTML as it is. `active` = how many filters are on (shown on the row). Stays open across redraws of the same page. */
 const uiFoldsOpen = new Set();
 const uiFoldKey = (label) => `${location.hash.split('?')[0]}|${label}`;
-function uiPhoneFold(html, { label = 'Lọc và xuất', active = 0 } = {}) {
+function uiPhoneFold(html, { label = 'Bộ lọc và thao tác', active = 0 } = {}) {
   if (!html || !uiPhone()) return html || '';
   return `<details class="ui-fold" data-ui-fold="${esc(label)}"${uiFoldsOpen.has(uiFoldKey(label)) ? ' open' : ''}><summary>${esc(label)}${active ? ` <span class="ui-fold-n">${uiNumber(active)} đang bật</span>` : ''}</summary><div class="ui-fold-body">${html}</div></details>`;
 }
@@ -134,8 +134,33 @@ function uiNavSync() {
   });
 }
 let uiNavTimer = 0;
-new MutationObserver(() => { cancelAnimationFrame(uiNavTimer); uiNavTimer = requestAnimationFrame(uiNavSync); })
+new MutationObserver(() => { cancelAnimationFrame(uiNavTimer); uiNavTimer = requestAnimationFrame(() => { uiNavSync(); uiRowFold(); }); })
   .observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-selected'] });
+/* Phones: `<table class="table-stack" data-fold="3">` shows the first 3 cells of a row, the rest open with "Xem thêm" (a row of 9
+   labelled lines was 200-300 px tall). `td[data-fold-keep]` always shows. Nothing is hidden on wide screens. */
+function uiRowFold() {
+  if (!matchMedia('(max-width: 599px)').matches) return;      // the width at which .table-stack stacks
+  document.querySelectorAll('table.table-stack[data-fold] > tbody > tr:not([data-folded])').forEach((/** @type {HTMLTableRowElement} */ tr) => {
+    tr.dataset.folded = '';
+    const rest = [...tr.cells].slice(Number(tr.closest('table').dataset.fold)).filter(td => !td.matches('[data-fold-keep], .stack-actions') && td.textContent.trim()
+      && !td.querySelector('.status-pill:not(.ok), input, select, textarea, button'));      // a bad level or something to fill in is never folded away
+    if (rest.length < 2) return;      // hiding one line saves nothing
+    rest.forEach(td => td.classList.add('fold-x'));
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'btn-link fold-btn'; b.dataset.uiFoldRow = ''; b.setAttribute('aria-expanded', 'false');
+    b.textContent = 'Xem thêm';
+    b.insertAdjacentHTML('beforeend', `<span class="sr-only"> ${esc(tr.cells[0].textContent.trim().slice(0, 60))}</span>`);
+    tr.append(Object.assign(document.createElement('td'), { className: 'fold-cell' }));      // last: column indexes (sorting) stay as they were
+    tr.lastElementChild.append(b);
+  });
+}
+document.addEventListener('click', (e) => {
+  const b = /** @type {Element} */ (e.target).closest('[data-ui-fold-row]');
+  if (!b) return;
+  e.stopPropagation();
+  const open = b.closest('tr').classList.toggle('fold-open');
+  b.setAttribute('aria-expanded', String(open)); b.firstChild.nodeValue = open ? 'Thu gọn' : 'Xem thêm';
+}, true);
 /* pill (HTML, optional): the level / warning words of the head, under the title. A blank code leaves the sub line out. */
 function uiPaneOrDialog(paneSel, title, code, body, actions, pill, selParam = '') {
   const pane = $(paneSel);

@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from .. import passkeys
 from ..config import get_settings
 from ..database import get_db
-from ..models import AuditLog, PasskeyInvite, User, UserPasskey
+from ..models import ApiToken, AuditLog, PasskeyInvite, User, UserPasskey
 from ..security import is_admin, require_admin, client_ip
 from ..features import get_features, is_on
 from ..spend import service
@@ -39,7 +39,7 @@ def _user_out(u: User, n_keys: int, invite) -> Dict[str, Any]:
             "inviteExpiresAt": to_iso_utc(invite.expires_at) if invite else None,
             # Module roles on the same page (changed through /api/spend/admin/users/{id}/role, audited there).
             "spendRole": u.spend_role or "none", "spendRoleSource": u.spend_role_source,
-            "ownerAdmin": bool(u.owner_admin)}
+            "ownerAdmin": bool(u.owner_admin), "disabledAt": to_iso_utc(u.disabled_at) if u.disabled_at else None}
 
 
 @router.get("/users", summary="Danh sách tài khoản kèm số passkey")
@@ -82,10 +82,45 @@ def _local(db: Session, user_id: int) -> User:
 @router.post("/users/{user_id}/passkey-invite", summary="Tạo liên kết mời đăng ký passkey")
 def new_invite(user_id: int, request: Request, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
     u = _local(db, user_id)
+    if u.disabled_at is not None:
+        raise HTTPException(409, "Tài khoản đang khoá: mở khoá trước khi tạo link mời.")
     token, exp = passkeys.create_invite(db, u, admin.username)
     service.audit(db, admin, request, "auth.passkey.invite", target=u.username)
     db.commit()
     return {"inviteUrl": _invite_url(request, token), "expiresAt": to_iso_utc(exp)}
+
+
+@router.delete("/users/{user_id}/passkey-invite", summary="Huỷ liên kết mời đăng ký passkey")
+def cancel_invite(user_id: int, request: Request, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    u = _local(db, user_id)
+    if not passkeys.drop_invites(db, u):
+        raise HTTPException(404, "Tài khoản này không có link mời đang chờ.")
+    service.audit(db, admin, request, "auth.passkey.invite_cancel", target=u.username)
+    db.commit()
+    return {"ok": True}
+
+
+@router.put("/users/{user_id}/lock", summary="Khoá hoặc mở khoá tài khoản cục bộ")
+def set_lock(user_id: int, request: Request, data: Dict[str, Any] = Body(...), admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """Locked: every sign-in is refused, open sessions, pending invites and MCP tokens end. Passkeys and roles stay for unlocking."""
+    on = data.get("locked")
+    if not isinstance(on, bool):
+        raise HTTPException(422, "locked phải là true / false.")
+    u = _local(db, user_id)
+    if on and u.id == admin.id:
+        raise HTTPException(409, "Không tự khoá tài khoản đang đăng nhập.")
+    if on and u.username.lower() in get_settings().breakglass():
+        raise HTTPException(409, "Đây là tài khoản dự phòng khẩn cấp (AUTH_BREAKGLASS_USERS), không khoá được ở đây.")
+    if on != (u.disabled_at is not None):
+        u.disabled_at = dt.datetime.utcnow() if on else None
+        if on:
+            u.session_version = (u.session_version or 0) + 1
+            passkeys.drop_invites(db, u)
+            db.query(ApiToken).filter(ApiToken.user_id == u.id, ApiToken.revoked_at.is_(None)).update(
+                {ApiToken.revoked_at: u.disabled_at}, synchronize_session=False)      # unlocking must not bring an old token back
+        service.audit(db, admin, request, "auth.user.lock" if on else "auth.user.unlock", target=u.username)
+        db.commit()
+    return {"ok": True, "disabledAt": to_iso_utc(u.disabled_at) if u.disabled_at else None}
 
 
 @router.get("/users/{user_id}/passkeys", summary="Passkey của một tài khoản")

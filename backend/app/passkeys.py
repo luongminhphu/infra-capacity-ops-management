@@ -99,9 +99,14 @@ def _hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def drop_invites(db: Session, user: User) -> int:
+    """Pending links stop working (cancelled, replaced by a new one, or the account is locked)."""
+    return db.query(PasskeyInvite).filter(PasskeyInvite.user_id == user.id, PasskeyInvite.used_at.is_(None)).delete(synchronize_session=False)
+
+
 def create_invite(db: Session, user: User, by: str, now: Optional[dt.datetime] = None) -> Tuple[str, dt.datetime]:
     now = now or dt.datetime.utcnow()
-    db.query(PasskeyInvite).filter(PasskeyInvite.user_id == user.id, PasskeyInvite.used_at.is_(None)).delete(synchronize_session=False)
+    drop_invites(db, user)
     token = secrets.token_urlsafe(32)
     exp = now + dt.timedelta(hours=INVITE_HOURS)
     db.add(PasskeyInvite(user_id=user.id, token_hash=_hash(token), expires_at=exp, created_by=by, created_at=now))

@@ -69,6 +69,8 @@ def login(payload: LoginRequest, request: Request, response: Response, db: Sessi
         login_guard.failed(ip, payload.username or "")
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Sai tên đăng nhập hoặc mật khẩu")
     login_guard.succeeded(ip, payload.username or "")
+    if user.disabled_at is not None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Tài khoản đang bị khoá. Liên hệ quản trị viên ICO.")
     if not local_login_allowed(user):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Đăng nhập bằng mật khẩu đã bị tắt — dùng tài khoản Microsoft")
     user.last_login_at = dt.datetime.utcnow()

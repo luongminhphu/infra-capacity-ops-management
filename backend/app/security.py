@@ -107,6 +107,8 @@ def get_current_user(user: User = Depends(get_session_user)) -> User:
 
 
 def local_login_allowed(user: User) -> bool:
+    if user.disabled_at is not None:
+        return False
     s = get_settings()
     return s.local_enabled() or user.username.lower() in s.breakglass()
 
