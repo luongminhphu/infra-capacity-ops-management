@@ -252,6 +252,7 @@
           <div class="panel-head">
             <div><div class="panel-title" role="heading" aria-level="2" data-tip="CPU / RAM theo % ngưỡng overcommit. Vạch mảnh = 80 % (bắt đầu THEO DÕI), vạch đậm = 100 % (ngưỡng).">Phân bổ theo cluster</div></div>
             <div class="panel-toolbar">
+              <span class="muted-sub">Vạch mảnh 80 %, vạch đậm 100 % ngưỡng</span>
               <button class="btn btn-secondary btn-sm" type="button" data-nav-link="history"><i data-lucide="trending-up"></i>Xem xu hướng</button>
             </div>
           </div>
@@ -269,14 +270,10 @@
           </div>
         </section>
 
-        <section class="chart-grid chart-grid-host">
+        <section class="chart-grid">
           <article class="card chart-card">
             <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">10 host dùng nhiều nhất</div><p class="panel-sub">CPU / RAM theo % ngưỡng overcommit của từng host.</p></div></div>
             <div class="chart-wrap chart-wrap-tall"><canvas id="chartHostUtil" aria-label="10 host dùng nhiều nhất, CPU và RAM theo phần trăm ngưỡng" role="img"></canvas></div>
-          </article>
-          <article class="card chart-card">
-            <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Trạng thái nguồn VM</div><p class="panel-sub">Bật / tắt trong phạm vi đang xem.</p></div></div>
-            <div id="powerStateBox"></div>
           </article>
         </section>
 
@@ -320,9 +317,10 @@
                 <option value="vm_overprovision">VM cấp dư vCPU</option>
                 <option value="reclaim">VM thu hồi được (tắt, idle, cấp dư)</option>
               </select>
-              <button class="btn btn-secondary btn-sm" id="btnExportComplianceXlsx" type="button" title="Tải các dòng đang lọc"><i data-lucide="sheet"></i>Xuất danh sách</button>
-              <button class="btn btn-ghost btn-sm" id="btnCopyCompliance" type="button" title="Chép tên và IP các dòng đang lọc"><i data-lucide="copy"></i>Chép danh sách</button>
-              <button class="btn btn-secondary btn-sm" type="button" data-nav-link="settings" title="Ngưỡng đánh giá nằm trong Cài đặt"><i data-lucide="settings-2"></i>Ngưỡng</button>
+              <span class="ui-more"><button class="btn btn-secondary btn-sm ui-more-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Xuất: danh sách đang lọc"><i data-lucide="download"></i>Xuất<i data-lucide="chevron-down"></i></button>
+                <span class="ui-more-list" role="menu" hidden><button class="ui-more-item" type="button" role="menuitem" id="btnExportComplianceXlsx">Danh sách đang lọc (Excel)</button>
+                  <button class="ui-more-item" type="button" role="menuitem" id="btnCopyCompliance">Chép tên và IP</button></span></span>
+              <button class="btn btn-ghost btn-sm" type="button" id="btnCpThresholds"><i data-lucide="settings-2"></i>Ngưỡng đang dùng</button>
             </div>
           </div>
           <!-- pages/danh-sach.md: findings list → detail (was a 7-column table) -->
