@@ -399,3 +399,24 @@ def test_infra_report_pdf_excel_and_scope(db, admin, editor):  # noqa: F811
     assert admin.get("/api/infra/report.pdf").headers["content-type"] == "application/pdf"
     exports = {e["id"] for e in admin.get("/api/exports").json()["items"]}
     assert {"infra-pdf", "infra-xlsx", "ci-xlsx"} <= exports
+
+
+def test_snapshot_rows_name_the_system_and_owner(db, editor):
+    from app.cmdb.models import Ci
+    from app.owners.models import System, SystemMember
+    infra.store(db, "vc-own", _extras(), dt.datetime.utcnow())
+    ci = Ci(type="vm", source_kind="vcenter", source_key="vc-own:own-app-01", name="APP-01", attrs='{"vcenterKey": "vc-own"}', status="active")
+    system = System(code="SNAPOWN", name="Snapshot owner", name_norm="snapshot owner", owner_email="lead@example.com", owner_name="Lead A", status="active")
+    db.add_all([ci, system])
+    db.flush()
+    db.add(SystemMember(system_id=system.id, ci_id=ci.id, source="manual"))
+    db.commit()
+    try:
+        rows = {r["vm"]: r for r in editor.get("/api/infra/snapshots").json() if r["vcenterKey"] == "vc-own"}
+        assert (rows["app-01"]["system"], rows["app-01"]["owner"]) == ("Snapshot owner", "Lead A")
+        assert (rows["db-01"]["system"], rows["db-01"]["owner"]) == (None, None)
+    finally:
+        db.query(SystemMember).filter(SystemMember.system_id == system.id).delete()
+        db.delete(system)
+        db.delete(ci)
+        db.commit()

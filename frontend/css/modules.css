@@ -729,7 +729,6 @@ th .info-tip,.kpi-cell .info-tip{margin-left:var(--space-1);}
 .hm-chip.active{background:var(--selected-bg);border-color:var(--brand);}
 .hm-chip .hm-lv{grid-row:auto;margin-top:0;}
 /* Wide tables: the status column leads and keeps room for its pill + reasons instead of being squeezed off the edge. */
-.infra-table td.infra-st{min-width:14rem;max-width:22rem;white-space:normal;}
 /* KPI strip of exactly 6 cells: 3 + 3 instead of 5 + one orphan on desktop widths. */
 .kpi-strip[data-n="6"]{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));}
 /* Reports center: report entries are rows of the group panel, not cards inside a card. */
@@ -765,7 +764,6 @@ th .info-tip,.kpi-cell .info-tip{margin-left:var(--space-1);}
 .en-links .muted-sub{white-space:normal;overflow-wrap:anywhere;}
 /* Health → datastore: numeric headers wrap and the status cell is narrower, so the table fits a 1440 px screen. */
 .infra-table th.num{white-space:normal;min-width:5.5rem;vertical-align:bottom;}
-.infra-table td.infra-st{min-width:10rem;max-width:16rem;}
 /* Reading width of panel intros. */
 .rpt-intro .panel-sub,.panel-sub{max-width:75ch;}
 /* Descriptions and hints: no lone word on the last line. */
@@ -2421,18 +2419,14 @@ details.lic-editor[open] > summary{margin-bottom:var(--space-3);}
 
 /* UI9-R3 P2 — phones: compact cluster / snapshot / volume rows, short fields side by side. */
 @media (max-width:640px){
-  #clusterTable.table-stack tbody tr,#infraSnapTable.table-stack tbody tr,#infraVolTable.table-stack tbody tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:var(--space-3);align-items:start;}
-  #clusterTable.table-stack tbody tr[hidden],#infraSnapTable.table-stack tbody tr[hidden],#infraVolTable.table-stack tbody tr[hidden]{display:none;}
-  #clusterTable.table-stack td,#infraSnapTable.table-stack td,#infraVolTable.table-stack td{min-width:0;max-width:none;width:auto;gap:var(--space-2);}
+  #clusterTable.table-stack tbody tr,#infraVolTable.table-stack tbody tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:var(--space-3);align-items:start;}
+  #clusterTable.table-stack tbody tr[hidden],#infraVolTable.table-stack tbody tr[hidden]{display:none;}
+  #clusterTable.table-stack td,#infraVolTable.table-stack td{min-width:0;max-width:none;width:auto;gap:var(--space-2);}
   #clusterTable.table-stack td[data-label="CPU %"],#clusterTable.table-stack td[data-label="RAM %"],#clusterTable.table-stack td[data-label^="Mất"],#clusterTable.table-stack td[data-label="Thu hồi được"]{display:block;text-align:left;}
   #clusterTable.table-stack td[data-label="CPU %"]::before,#clusterTable.table-stack td[data-label="RAM %"]::before,#clusterTable.table-stack td[data-label^="Mất"]::before,#clusterTable.table-stack td[data-label="Thu hồi được"]::before{display:block;}
   #clusterTable.table-stack td:first-child{grid-area:1 / 1;}
   #clusterTable.table-stack td[data-label="Trạng thái"]{grid-area:1 / 2;display:block;text-align:right;}
   #clusterTable.table-stack td[data-label="Trạng thái"]::before{display:none;}
-  /* snapshot rows: level, VM, age and size; host, count and names open with the VM name (dialog) */
-  #infraSnapTable.table-stack td:nth-child(-n+2){grid-column:1 / -1;}
-  #infraSnapTable.table-stack td:nth-child(3),#infraSnapTable.table-stack td:nth-child(4),#infraSnapTable.table-stack td:nth-child(7){display:none;}
-  #infraSnapTable.table-stack td:nth-child(5) .muted-sub{display:none;}
   #clusterTable.table-stack .cl-n1{justify-content:flex-start;text-align:left;}
   #infraVolTable.table-stack td:first-child,#infraVolTable.table-stack td[data-label="Đã dùng"],#infraVolTable.table-stack td.infra-stack-left{grid-column:1 / -1;}
 }
@@ -2560,6 +2554,10 @@ details.lic-editor[open] > summary{margin-bottom:var(--space-3);}
 /* end UI10-1 */
 
 /* UI10-2 */
+.cap-over{display:flex;flex-wrap:wrap;gap:var(--space-1) var(--space-3);align-items:center;margin:var(--space-2) 0 0;}
+.cap-over .entity-link,.cap-over .link-btn{display:inline-block;min-height:24px;line-height:24px;}
+#viewCompliance .cp-info-toggle{margin-left:0;}
+#viewDashboard #clusterTable td .muted-sub{max-width:none;white-space:nowrap;}
 /* end UI10-2 */
 
 /* UI10-3 */
