@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+from app.models import User
 from app.cmdb.models import Ci
 from app.owners import inventory, review
 from app.owners.models import ReviewCampaign, ReviewItem, System, SystemMember
@@ -211,7 +212,7 @@ def test_report_route_compare_param(db, monkeypatch):  # noqa: F811
     seen = []
     monkeypatch.setattr(inventory, "build", lambda db, osc=None, **kw: seen.append(kw.get("compare")) or {
         "baseline": {"id": 1, "label": "x", "openedAt": ""}, "systems": [], "unowned": None, "scope": "", "totals": {"systems": 0, "vms": 0, "on": 0, "vcpu": 0, "ramGB": 0, "diskGB": 0}})
-    call = lambda c: r.report_xlsx(c, None, None, db)  # noqa: E731
+    call = lambda c: r.report_xlsx(c, None, User(username="u"), db)  # noqa: E731
     call(None), call("0"), call("2026-H1")
     assert seen == [True, None, "2026-H1"]
     assert call("") and seen[-1] is True        # empty = not given
@@ -264,7 +265,7 @@ def test_route_unknown_label_is_404(db):  # noqa: F811
     from fastapi import HTTPException
     from app.routers import owners as r
     with pytest.raises(HTTPException) as e:
-        r.report_xlsx("1999-H1", None, None, db)
+        r.report_xlsx("1999-H1", None, User(username="u"), db)
     assert e.value.status_code == 404
 
 

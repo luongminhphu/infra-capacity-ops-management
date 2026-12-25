@@ -12,9 +12,10 @@ Cách đăng nhập; tự tạo vai trò; quyền theo vCenter / cluster; 4 mứ
 - D7 `/api/auth/me` trả `role`, `areas`; `PAGES[].area` quyết định menu / tab; `uiCan` / `uiCanEdit` cho khối và nút.
 - D8 `GET` / `PUT /api/admin/roles` (`expect` → 409 khi người khác vừa sửa), `PUT /api/admin/users/{id}/app-role`; có audit. Entra: `ENTRA_<VAI>_ROLES`; thu role → `finance`.
 - D9 Tiền: tổng Opex / Capex (`basis`) cần Chi phí ≥ Xem; đơn giá license cần thêm hoặc Thao tác ở License.
+- Uỷ quyền: 25/12/2026 20:00 chủ sản phẩm duyệt tự merge PR của PQ vào main sau khi kiểm chứng xong.
 # Tiêu chí hoàn thành (kiểm chứng được)
 - [x] `tests/test_access.py`: mặc định, mọi route đã khai, kỹ thuật = quyền cũ, từ chối thật theo vai, khối bị chặn = None, tiền, Kho báo cáo, sửa ma trận, Entra
 - [x] Dùng thử 5 vai trò trên trình duyệt ở 1440 + 390 px: không 403 / 500 / lỗi JS ở trang được phép
-- [ ] pytest toàn bộ, pyflakes, node --check, ui_audit, Gate 2, /simplify, /security-review
+- [x] pytest toàn bộ, pyflakes, node --check, ui_audit, Gate 2, /simplify, /security-review
 # Hoãn
 - Tự tạo vai trò, quyền theo vCenter / cluster: khi có nhu cầu thật.
