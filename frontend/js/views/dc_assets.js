@@ -182,10 +182,10 @@ function dcRender(openSheet) {
         <div class="hm-detail" id="dcDetail" aria-live="polite">${uiEmpty('Chọn một thiết bị ở danh sách bên trái.')}</div></section>`;
   mount.innerHTML = `${uiListPage({ verdict: dcVerdict(d.summary, d, dcState.warranty), title: 'Danh sách thiết bị', sub: 'Nhập từ Excel. Tuổi tính từ ngày đưa vào dùng; bảo hành ghép theo serial với Opex.',
       actions: uiPhoneFold(`${dcAddButtons(admin)}
-        ${uiMoreMenu([{ attr: 'data-dc-report="catalogPdf"', label: 'Danh mục PDF', title: 'Danh mục thiết bị theo loại và bản vẽ từng tủ rack' },
-          { attr: 'data-dc-report="catalogXlsx"', label: 'Danh mục Excel', title: 'Danh mục thiết bị theo loại và bản vẽ từng tủ rack' },
-          { attr: 'data-dc-report="agedPdf"', label: `Thiết bị từ ${limitY} năm PDF`, title: 'Đánh giá và đề xuất thay thế' },
-          { attr: 'data-dc-report="agedXlsx"', label: `Thiết bị từ ${limitY} năm Excel`, title: 'Đánh giá và đề xuất thay thế' },
+        ${uiMoreMenu([{ attr: 'data-dc-report="catalogPdf"', label: 'Danh mục thiết bị: tuổi, bảo hành (PDF)', title: 'Danh mục thiết bị theo loại và bản vẽ từng tủ rack' },
+          { attr: 'data-dc-report="catalogXlsx"', label: 'Danh mục thiết bị: tuổi, bảo hành (Excel)', title: 'Danh mục thiết bị theo loại và bản vẽ từng tủ rack' },
+          { attr: 'data-dc-report="agedPdf"', label: `Thiết bị từ ${limitY} năm (PDF)`, title: 'Đánh giá và đề xuất thay thế' },
+          { attr: 'data-dc-report="agedXlsx"', label: `Thiết bị từ ${limitY} năm (Excel)`, title: 'Đánh giá và đề xuất thay thế' },
           { attr: 'data-dc-xlsx', label: `Danh sách đang lọc (Excel)` }], 'Xuất báo cáo', { text: 'Xuất báo cáo', icon: 'download' })}
         ${uiMoreMenu([admin && { attr: 'data-dc-kinds', label: 'Loại & mã tài sản' }, admin && { attr: 'data-dc-suggest', label: 'Đề xuất điền dữ liệu' },
           d.summary.ge5 && { attr: 'data-dc-mail', label: 'Soạn email trình', title: `Hiện trạng, đề xuất và thiết bị dùng từ ${limitY} năm` }, { attr: 'data-dc-reload', label: 'Tải lại' }])}`, { label: 'Thêm, nhập và xuất' }), bar, split })}

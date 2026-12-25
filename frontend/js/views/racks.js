@@ -242,11 +242,11 @@ function rkRender(deep) {
   mount.innerHTML = `${uiListPage({ verdict, title: 'Sơ đồ &amp; tủ', sub: 'Vị trí và công suất khai tay do quản trị viên nhập; số đo công suất đọc qua Dell OME. Mức: U dùng, công suất so với kW dùng được.',
       bar: uiPhoneFold(rkSiteBar(d, admin), { label: 'Site và khu vực', active: rkState.site ? 1 : 0 }),
       actions: `${admin ? '<button class="btn btn-secondary btn-sm" type="button" data-rk-add><i data-lucide="plus"></i>Thêm tủ rack</button>' : ''}
-        ${uiMoreMenu([admin && { attr: 'data-rk-types', label: 'Mẫu thiết bị' }, admin && { attr: 'data-rk-import', label: 'Nhập vị trí từ Excel' },
-          { attr: 'data-rk-dl="reportPdf"', label: 'Xuất PDF' }, { attr: 'data-rk-dl="reportXlsx"', label: 'Xuất Excel' },
-          { attr: 'data-rk-dl="elevationPdf"', label: 'Bản vẽ mặt tủ (PDF)' },
-          { attr: 'data-rk-dl="catalogPdf"', label: 'Danh mục thiết bị và tủ (PDF)' }, { attr: 'data-rk-dl="catalogXlsx"', label: 'Danh mục thiết bị và tủ (Excel)' },
-          { attr: 'data-rk-reload', label: 'Tải lại' }], 'Thao tác trang: mẫu, nhập, xuất')}`,
+        ${uiMoreMenu([{ attr: 'data-rk-dl="reportPdf"', label: 'Rack & điện: U trống, công suất (PDF)' }, { attr: 'data-rk-dl="reportXlsx"', label: 'Rack & điện: U trống, công suất (Excel)' },
+          { attr: 'data-rk-dl="elevationPdf"', label: 'Bản vẽ mặt tủ: mỗi tủ một trang (PDF)' },
+          { attr: 'data-rk-dl="catalogPdf"', label: 'Danh mục thiết bị: tuổi, bảo hành (PDF)' }, { attr: 'data-rk-dl="catalogXlsx"', label: 'Danh mục thiết bị: tuổi, bảo hành (Excel)' }], 'Xuất báo cáo', { text: 'Xuất báo cáo', icon: 'download' })}
+        ${uiMoreMenu([admin && { attr: 'data-rk-types', label: 'Mẫu thiết bị theo model' }, admin && { attr: 'data-rk-import', label: 'Nhập vị trí thiết bị từ Excel' },
+          { attr: 'data-rk-reload', label: 'Tải lại' }])}`,
       split: `<section class="hm-split hm-sheet cp-split rk-split" data-sel-param="id" aria-label="Danh sách tủ rack">
       <div class="hm-list">${rows ? `<ul class="hm-rows" id="rkList" role="listbox" tabindex="0" aria-label="Tủ rack">${rows}</ul>`
         : uiEmpty(admin ? 'Chưa có tủ rack. Bấm “Thêm tủ rack” để khai tủ đầu tiên.' : 'Chưa có tủ rack. Quản trị viên khai tủ trước.')}
@@ -859,7 +859,7 @@ async function rkTypesDialog(tab = 'types', data = null) {
     : '<th>Model</th><th class="num">Thiết bị</th><th class="num">U gợi ý</th><th class="num">W đọc từ OME</th><th><span class="sr-only">Thao tác</span></th>';
   const tabs = [['types', `Mẫu (${fmtInt(d.types.length)})`], ['sugg', `Model chưa có mẫu (${fmtInt(d.suggestions.length)})`]]
     .map(([k, t]) => `<button class="hm-view" type="button" data-rk-types-tab="${k}" aria-pressed="${k === tab}">${esc(t)}</button>`).join('');
-  uiPanelDialog('Mẫu thiết bị', `<div class="hm-views rk-face" role="group" aria-label="Nhóm mẫu">${tabs}</div>
+  uiPanelDialog('Mẫu thiết bị theo model', `<div class="hm-views rk-face" role="group" aria-label="Nhóm mẫu">${tabs}</div>
     <div class="table-scroll"><table class="data-table"><thead><tr>${head}</tr></thead><tbody>${rows || uiEmptyRow(tab === 'types' ? 8 : 5, tab === 'types' ? 'Chưa có mẫu.' : 'Mọi model đã có mẫu.')}</tbody></table></div>`,
   `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>${tab === 'types' ? '<button class="btn btn-primary btn-sm" type="button" id="rkyNew"><i data-lucide="plus"></i>Thêm mẫu</button>' : ''}`);
   if (first) dlg.addEventListener('close', rkReload, { once: true });
@@ -900,7 +900,7 @@ function rkTypeForm(t, tab, fresh = false) {
 /* Bulk placement from Excel (admin): preview never writes, "Ghi" sends the same file + flag again. */
 function rkImportDialog() {
   let file = null;
-  uiPanelDialog('Nhập vị trí từ Excel', `<p class="muted-sub">Điền tủ (cột Rack) và U bắt đầu cho từng thiết bị trong file mẫu; dòng để trống cột Rack bị bỏ qua.</p>
+  uiPanelDialog('Nhập vị trí thiết bị từ Excel', `<p class="muted-sub">Điền tủ (cột Rack) và U bắt đầu cho từng thiết bị trong file mẫu; dòng để trống cột Rack bị bỏ qua.</p>
     <p><button class="btn btn-secondary btn-sm" type="button" id="rkxTpl"><i data-lucide="download"></i>Tải file mẫu</button></p>
     ${uiDropzone('rkxFile', 'Chọn file .xlsx', 'Tối đa 5 MB', '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')}
     <label class="infra-check"><input type="checkbox" id="rkxMove"> Cho phép dời thiết bị đã có vị trí</label>
