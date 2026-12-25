@@ -11,6 +11,17 @@ const RW_NO_DATA = 'Chưa đủ dữ liệu';
 const rwFiles = () => uiMoreMenu([{ attr: 'data-rw-report="pdf"', label: 'Sẵn sàng ransomware (PDF)' }, { attr: 'data-rw-report="xlsx"', label: 'Sẵn sàng ransomware (Excel)' },
   { attr: 'data-rw-list', label: 'Danh sách đang lọc (Excel)' }], 'Xuất báo cáo', { text: 'Xuất báo cáo', icon: 'download' });
 
+/* Where each gap is fixed: component key → [nav id, hash, page name, module]. */
+const RW_FIX = { worm: ['bk-dr', '#/backup/dr', 'Khôi phục & DR', 'backup'], rpo: ['bk-dr', '#/backup/dr', 'Khôi phục & DR', 'backup'],
+  drill: ['bk-dr', '#/backup/dr', 'Khôi phục & DR', 'backup'], sophos: ['infra-endpoint', '#/security/endpoint', 'Bảo vệ endpoint'],
+  patch: ['ops-conform', '#/security/agents', 'Agent tiêu chuẩn'], ssh: ['infra-config', '#/security?rule=esxi_ssh', 'Lệch cấu hình'] };
+function rwFixLink(key, cls) {
+  const [nav, href, page, mod] = RW_FIX[key] || [];
+  return href && (!mod || featureOn(mod)) ? `<a class="${cls}" href="${href}" data-nav-link="${nav}">Mở ${esc(page)}</a>` : '';
+}
+/* The weakest point of a system, the one rwTopReason names. */
+const rwWeakest = (s) => s.unmeasured[0] || s.components.filter(c => c.state === 'measured' && c.p < 1).sort((a, b) => a.p - b.p)[0];
+
 const rwScore = (x) => (x == null ? '' : uiNumber(x, 1));
 const rwGroup = (s, key) => s.groups.find(g => g.key === key) || {};
 /* One score cell of a system or a group ({score, level}): the number with its level when there is one, else the neutral "no data" tag. */
@@ -18,9 +29,9 @@ const rwCell = (x) => (x.score == null ? uiTag(RW_NO_DATA) : `${uiLevelPill(x.le
 const rwOverall = (s) => (s.noVms ? uiTag('Không có VM đang bật') : rwCell(s));
 const rwCover = (s) => `Đo được ${uiNumber(s.coverage.measured)} / ${uiNumber(s.coverage.applicable)}`;
 function rwTopReason(s) {
-  if (s.unmeasured.length) return `${s.unmeasured[0].label}: ${s.unmeasured[0].reason || 'chưa đo được'}`;
-  const weak = s.components.filter(c => c.state === 'measured' && c.p < 1).sort((a, b) => a.p - b.p)[0];
-  return weak ? `${weak.label}: ${uiNumber(weak.p * 100, 0)}\u00a0% đạt` : UI_DASH;
+  const weak = rwWeakest(s);
+  if (!weak) return UI_DASH;
+  return s.unmeasured.length ? `${weak.label}: ${weak.reason || 'chưa đo được'}` : `${weak.label}: ${uiNumber(weak.p * 100, 0)}\u00a0% đạt`;
 }
 
 
@@ -76,7 +87,8 @@ function rwVerdict(d) {
   const worst = d.systems.filter(s => s.score != null).sort((a, b) => uiLevelCmp(rwLevel(a), rwLevel(b)) || a.score - b.score)[0];
   return uiVerdict(lv === 'na' ? 'info' : lv, `${fmtInt(m.systems)} hệ thống`, m.attention && worst
     ? `${fmtInt(m.attention)} / ${fmtInt(m.systems)} hệ thống dưới mức AN TOÀN; yếu nhất: ${worst.name} (${rwScore(worst.score)} điểm, ${rwTopReason(worst)}).`
-    : `${fmtInt(m.ready)} / ${fmtInt(m.systems)} hệ thống sẵn sàng.`, [], 'Kết luận sẵn sàng ransomware');
+    : `${fmtInt(m.ready)} / ${fmtInt(m.systems)} hệ thống sẵn sàng.`, [], 'Kết luận sẵn sàng ransomware',
+    m.attention && worst && rwWeakest(worst) ? rwFixLink(rwWeakest(worst).key, 'btn btn-primary btn-sm') : '');
 }
 
 /* how: 'deep' = entered with ?id= naming another system (keep it, phones open the sheet), 'pick' = keep the open one while it is listed, else the first (wide screens),
@@ -139,7 +151,7 @@ function rwItemsHtml(c) {
 }
 
 function rwGroupHtml(s, g) {
-  const rows = s.components.filter(c => c.group === g.key).map(c => `<tr><td>${esc(c.label)}${rwItemsHtml(c)}</td><td class="num">${uiNumber(c.weight)}</td>
+  const rows = s.components.filter(c => c.group === g.key).map(c => `<tr><td>${esc(c.label)}${c.state === 'unmeasured' || (c.state === 'measured' && c.p < 1) ? ` ${rwFixLink(c.key, 'link-btn rw-fix')}` : ''}${rwItemsHtml(c)}</td><td class="num">${uiNumber(c.weight)}</td>
       <td>${rwStateHtml(c)}</td><td class="num">${c.points == null ? UI_DASH : uiNumber(c.points, 1)}</td></tr>`).join('');
   return `<div class="sp-h" role="heading" aria-level="4">${esc(g.label)} ${rwCell(g)}</div>
     <div class="table-scroll" role="region" tabindex="0" aria-label="${esc(g.label)}"><table class="data-table"><thead><tr><th>Thành phần</th><th class="num">Trọng số</th><th>Trạng thái</th><th class="num">Điểm</th></tr></thead>

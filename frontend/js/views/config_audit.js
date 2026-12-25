@@ -84,19 +84,19 @@ function cfgRender(mount) {
       <td data-label="Mức">${admin ? `<select data-cfg-rule="${esc(r.rule)}" data-k="level" aria-label="Mức của ${esc(r.label)}">${['warn', 'bad', 'crit'].map(l => `<option value="${l}"${l === r.level ? ' selected' : ''}>${esc(UI_LEVELS[l][1])}</option>`).join('')}</select>` : uiLevelPill(r.level)}</td>
       <td data-label="Tham số">${r.paramLabel ? (admin ? `<input data-cfg-rule="${esc(r.rule)}" data-k="param" value="${esc(r.param ?? '')}" inputmode="numeric" aria-label="${esc(r.paramLabel)}">` : esc(r.param)) : '—'}</td>
       <td class="num" data-label="Đã kiểm">${uiNumber(r.checked)}</td><td class="num" data-label="Lệch">${uiNumber(r.findings)}</td><td class="num" data-label="Ngoại lệ">${uiNumber(r.excepted)}</td></tr>`).join('');
-  mount.innerHTML = `${cfgVerdict(d)}<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Lệch cấu hình</div>
-      <p class="panel-sub">So cấu hình đọc từ vCenter (chỉ đọc) với baseline: SSH / ESXi Shell, lockdown, NTP, syslog, HA / DRS, build trong cluster, VMware Tools, phiên bản phần cứng VM, ISO đang gắn, storage policy. Mục không đọc được không tính là lệch.</p>${d.spbmNote ? `<p class="panel-sub">${esc(d.spbmNote)}</p>` : ''}</div>
-      <div class="panel-toolbar">${uiMoreMenu([{ attr: 'data-cfg-dl="pdf"', label: 'Báo cáo baseline (PDF)' }, { attr: 'data-cfg-dl="xlsx"', label: 'Báo cáo baseline (Excel)' },
-        rows.length && { attr: 'data-cfg-list', label: 'Danh sách đang lọc (Excel)' }], 'Xuất báo cáo', { text: 'Xuất báo cáo', icon: 'download' })}</div></div>
-      ${uiKpiStrip([{ label: 'Theo dõi', value: uiNumber(s.byLevel.warn) },
-        { label: 'Ngoại lệ còn hạn', value: uiNumber(s.excepted), tip: 'Lệch đã được admin chấp nhận có thời hạn: không tính vào số lệch và mức trạng thái cho tới khi ngoại lệ hết hạn.' }])}
-      <div class="form-grid-aligned"><label class="field"><span>Quy tắc</span><select data-cfg-filter="rule">${uiOption('', 'Mọi quy tắc', cfgState.rule)}${d.rules.map(r => uiOption(r.rule, r.label, cfgState.rule)).join('')}</select></label>
-        <label class="field"><span>Tìm</span><input type="search" data-cfg-filter="q" value="${esc(cfgState.q)}" maxlength="120" placeholder="host, VM, IP, cluster, mã"></label></div>
+  mount.innerHTML = `${cfgVerdict(d)}<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Lệch cấu hình${uiInfo('So cấu hình đọc từ vCenter (chỉ đọc) với baseline: SSH / ESXi Shell, lockdown, NTP, syslog, HA / DRS, build trong cluster, VMware Tools, phiên bản phần cứng VM, ISO đang gắn, storage policy. Mục không đọc được không tính là lệch.', 'Lệch cấu hình')}</div>
+      ${d.spbmNote ? `<p class="panel-sub">${esc(d.spbmNote)}</p>` : ''}</div></div>
+      <div class="ui-listbar"><label class="field"><span>Tìm</span><input type="search" data-cfg-filter="q" value="${esc(cfgState.q)}" maxlength="120" placeholder="host, VM, IP, cluster, mã"></label>
+      ${uiPhoneFold(`<label class="field"><span>Quy tắc</span><select data-cfg-filter="rule">${uiOption('', 'Mọi quy tắc', cfgState.rule)}${d.rules.map(r => uiOption(r.rule, r.label, cfgState.rule)).join('')}</select></label>
+      ${uiMoreMenu([{ attr: 'data-cfg-dl="pdf"', label: 'Báo cáo baseline (PDF)' }, { attr: 'data-cfg-dl="xlsx"', label: 'Báo cáo baseline (Excel)' },
+        rows.length && { attr: 'data-cfg-list', label: 'Danh sách đang lọc (Excel)' }], 'Xuất báo cáo', { text: 'Xuất báo cáo', icon: 'download' })}`, { active: cfgState.rule ? 1 : 0 })}</div>
       ${admin ? `<div class="dc-bulk bulk-bar" data-cfg-bulk role="status"></div>
       ${rows.length ? '<label class="infra-check sel-all-ph"><input type="checkbox" data-cfg-all> Chọn mọi dòng đang hiện</label>' : ''}` : ''}
       <div class="table-scroll"><table class="data-table table-stack table-stack-prose cfg-table" id="cfgTable"><thead><tr>${admin ? '<th class="cfg-pick"><input type="checkbox" data-cfg-all aria-label="Chọn mọi dòng đang hiện"></th>' : ''}<th data-key="level">Mức · mã</th><th data-key="rule">Quy tắc (yêu cầu) · hiện tại</th><th data-key="object">Đối tượng</th>${admin ? '<th><span class="sr-only">Hành động</span></th>' : ''}</tr></thead>
         <tbody>${findRows || uiNoMatchRow(admin ? 5 : 3, d.findings.length, 'data-cfg-clear', 'lệch cấu hình', 'Không có lệch cấu hình.')}</tbody></table></div>
-      ${rows.length > 500 ? `<p class="muted-sub">Hiện 500 / ${uiNumber(rows.length)} dòng — lọc thêm hoặc xuất Excel.</p>` : ''}</section>
+      ${rows.length > 500 ? `<p class="muted-sub">Hiện 500 / ${uiNumber(rows.length)} dòng — lọc thêm hoặc xuất Excel.</p>` : ''}
+      ${uiKpiStrip([{ label: 'Theo dõi', value: uiNumber(s.byLevel.warn) },
+        { label: 'Ngoại lệ còn hạn', value: uiNumber(s.excepted), tip: 'Lệch đã được admin chấp nhận có thời hạn: không tính vào số lệch và mức trạng thái cho tới khi ngoại lệ hết hạn.' }])}</section>
     ${excRows ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Lệch đã chấp nhận</div>
       <div class="table-scroll"><table class="data-table table-stack"><thead><tr><th>Mã</th><th>Quy tắc</th><th>Đối tượng</th><th>Lý do</th><th><span class="sr-only">Hành động</span></th></tr></thead><tbody>${excRows}</tbody></table></div></section>` : ''}
     ${admin ? `<details class="panel"><summary class="panel-title">Quy tắc (quản trị)</summary>
@@ -134,12 +134,44 @@ function cfgExport(btn) {
     notes: [['Quy tắc', rule ? rule.label : ''], ['Tìm', cfgState.q], ['Chưa gồm', 'Lệch đã chấp nhận (ngoại lệ còn hạn)']] });
 }
 
+async function cfgPutRule(rule, body) {
+  cfgState.data = await api.baseline.saveRule(rule, { body });
+  cfgRender($('#configMount'));
+}
+
 async function cfgSaveRule(rule) {
   const r = cfgState.data.rules.find(x => x.rule === rule);
   const val = (k) => { const el = document.querySelector(`[data-cfg-rule="${CSS.escape(rule)}"][data-k="${k}"]`); return el ? (el.type === 'checkbox' ? el.checked : el.value) : r[k]; };
-  cfgState.data = await api.baseline.saveRule(rule, { body: { enabled: val('enabled'), level: val('level'), param: val('param') } });
-  cfgRender($('#configMount'));
-  uiToast(`Đã lưu quy tắc ${r.label}.`);
+  const body = { enabled: val('enabled'), level: val('level'), param: val('param') };
+  if (r.enabled && !body.enabled) { document.querySelector(`[data-cfg-rule="${CSS.escape(rule)}"][data-k="enabled"]`).checked = true; cfgTurnOff(r, body); return; }
+  await cfgPutRule(rule, body);
+  uiReturnFocus(`[data-cfg-rule="${CSS.escape(rule)}"]`);
+  uiToast(body.enabled && !r.enabled ? `Đã bật quy tắc ${r.label}.` : `Đã đổi mức / tham số quy tắc ${r.label}.`);
+}
+
+/* Turning a control off hides its open findings: say how many, ask why (audit log), offer to turn it back on. */
+function cfgTurnOff(r, body) {
+  const n = r.findings;
+  uiPanelDialog('Tắt quy tắc', `<form id="cfgOffForm" novalidate><p>Tắt <b>${esc(r.label)}</b> sẽ ẩn <b>${fmtInt(n)} lệch đang mở</b> khỏi danh sách, Inbox và báo cáo.</p>
+    <label class="field"><span>Lý do</span><input id="cfgOffReason" data-field="reason" maxlength="500" required placeholder="Ghi vào nhật ký kiểm toán"></label></form>`,
+  `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
+    <button class="btn btn-primary btn-sm" type="button" id="cfgOffSave">Tắt quy tắc, ẩn ${fmtInt(n)} lệch</button>`);
+  const form = $('#cfgOffForm');
+  const save = async () => {
+    const why = $('#cfgOffReason');
+    why.setCustomValidity(why.value && !why.value.trim() ? 'Nhập lý do.' : '');
+    if (!uiFormValid(form)) return;
+    $('#cfgOffSave').disabled = true;
+    try {
+      await cfgPutRule(r.rule, { ...body, enabled: false, reason: why.value.trim() });
+      $('#spDialog').close();
+      uiReturnFocus(`[data-cfg-rule="${CSS.escape(r.rule)}"]`);
+      uiToast(`Đã tắt quy tắc ${r.label}, ẩn ${fmtInt(n)} lệch.`, { undo: () => cfgPutRule(r.rule, { ...body, enabled: true }) });
+    } catch (err) { $('#cfgOffSave').disabled = false; if (!uiFieldError(form, err)) uiSetStatus($('#spDialogMsg'), err.message, 'error'); }
+  };
+  $('#cfgOffSave').onclick = save;
+  form.onsubmit = (e) => { e.preventDefault(); save(); };
+  form.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } };
 }
 
 function cfgException(list) {

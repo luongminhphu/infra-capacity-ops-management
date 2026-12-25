@@ -2601,6 +2601,10 @@ details.lic-editor[open] > summary{margin-bottom:var(--space-3);}
 /* end UI10-6 */
 
 /* UI10-7 */
+.rw-fix,.os-hint{display:block;text-align:left;}
+.lc-tl>[data-lc-tl]{margin-top:var(--space-3);}
+.ag-more>.ag-chips{margin-top:var(--space-3);}
+#ownersMount .verdict-decision{display:flex;flex-wrap:wrap;gap:var(--space-2);}
 /* end UI10-7 */
 
 /* UI10-8 */

@@ -49,7 +49,7 @@ def detect_type(data: bytes, allowed=(PDF, DOCX, XLSX)) -> str:
     elif data[:4] == b"PK\x03\x04":
         mime = office_type(data)
     else:
-        raise FileRejected(415, "Định dạng không được hỗ trợ — chỉ nhận PDF, .docx, .xlsx.")
+        raise FileRejected(415, "Định dạng không được hỗ trợ — chỉ nhận " + ", ".join(EXT[m] for m in allowed) + ".")
     if mime not in allowed:
         raise FileRejected(415, "Định dạng file không được phép ở đây (" + ", ".join(EXT[m] for m in allowed) + ").")
     return mime

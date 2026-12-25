@@ -198,7 +198,7 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str
     since = now - dt.timedelta(days=30)
     ep_alerts = db.query(EpAlert).filter(EpAlert.source_key.in_(keys), EpAlert.raised_at >= since).all()      # no limit: the KPIs count all
     repeats = high_repeats(ep_alerts, now)
-    alerts = []
+    alerts, hot = [], set()                                                   # hot = endpoints with an unhandled threat
     for a in ep_alerts:
         vm = matches.get((a.source_key, a.endpoint_id or ""), PENDING)["vm"]
         if not shown(vm):
@@ -206,6 +206,11 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str
         alerts.append({"alertId": a.alert_id, "at": to_iso_utc(a.raised_at), "severity": a.severity,
                        "level": alert_level(a, repeats.get(a.endpoint_id or a.hostname or a.alert_id, 0)), "blocked": is_blocked(a),
                        "category": a.category, "type": a.type, "description": a.description, "hostname": a.hostname, "vm": vm})
+        if alerts[-1]["level"] == "crit":
+            hot.add((a.source_key, a.endpoint_id))
+    for r in rows:                                  # one severity per agent: an unhandled threat outranks its health
+        if (r["sourceKey"], r["endpointId"]) in hot:
+            r["level"], r["reason"] = "crit", "mã độc chưa xử lý"
     alerts.sort(key=lambda a: a["at"] or "", reverse=True)
     alerts.sort(key=lambda a: LEVEL_RANK[a["level"]])                       # worst first, newest first inside a level
     # D14: the Sophos column of the compliance matrix is the one definition of "VM without Sophos"
