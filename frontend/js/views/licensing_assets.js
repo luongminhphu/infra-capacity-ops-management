@@ -234,7 +234,7 @@ function licOsBulkDialog() {
     try { old = await api.licensing.listOverrides(); } catch (err) { uiSetStatus($('#spDialogMsg'), err.message, 'error'); $('#licBkGo').disabled = false; return; }
     const made = [];
     const r = await uiRunMany(vms, async (v) => {
-      const was = old.find(x => x.vcenterKey === (v.vcenterKey || null) && ((v.instanceUuid && x.instanceUuid === v.instanceUuid) || (!x.instanceUuid && x.vm === v.vm)));
+      const was = old.find(x => x.vcenterKey === (v.vcenterKey || null) && (v.instanceUuid ? x.instanceUuid === v.instanceUuid : !x.instanceUuid && x.vm === v.vm));
       const row = await api.licensing.upsertOverride({ body: { ...id(v), ...data } });
       made.push({ v, was, id: row.id });
     }, { verb: 'Đã ghi đè', noun: 'VM', name: v => v.vm, progress: (done, total) => uiSetStatus($('#spDialogMsg'), `Đang ghi ${szNum(done)}/${szNum(total)}…`) });
@@ -244,8 +244,11 @@ function licOsBulkDialog() {
     await redraw();
     ($('#licOsBulkGo') || $('#licOsAll'))?.focus();
     uiToast(r.text, made.length ? { undo: async () => {
-      for (const m of made) await (m.was ? api.licensing.upsertOverride({ body: { ...id(m.v), category: m.was.category, osVersion: m.was.osVersion, osEdition: m.was.osEdition, note: m.was.note } }) : api.licensing.deleteOverride(m.id));
+      const u = await uiRunMany(made, m => (m.was ? api.licensing.upsertOverride({ body: { ...id(m.v), category: m.was.category, osVersion: m.was.osVersion, osEdition: m.was.osEdition, note: m.was.note } }) : api.licensing.deleteOverride(m.id)),
+        { verb: 'Đã hoàn tác', noun: 'VM', name: m => m.v.vm });
+      st.sel = new Set(u.failed.map(m => licVmKey(m.v)));
       await redraw();
+      if (u.failed.length) throw new Error(u.text);
     } } : {});
   };
 }

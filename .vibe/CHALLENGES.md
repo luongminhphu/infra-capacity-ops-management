@@ -14,3 +14,9 @@
 - C-11 [Minor] Duyệt nhiều đề xuất owner chạy lại bộ gán mỗi lần: Deferred, đã thêm tiến độ; làm khi có hàng trăm đề xuất.
 - C-12 [Minor] Giao > 200 sự cố, nhãn "Nguy cơ mất dữ liệu", câu mức ở kiểm tra trước thay đổi, tiêu đề "Đang vượt ngưỡng", ô tìm mất chữ, radio khi bỏ thay đổi, nhãn nhóm client backup, "Hoàn tác" mất khi đóng sheet: Accepted, đã sửa.
 - Q2 tắt rồi bật lại quy tắc lệch cấu hình mở sự kiện mới: chấp nhận, đúng là quy tắc đã ngừng tính trong khoảng đó.
+## Gate 2b, phần 5, 6, 8, 9 (PASS WITH CONCERNS, 0 Blocker / 3 Major / 10 Minor)
+- C-13 [Major] Ảnh chụp license bỏ qua bản khác phạm vi / khác thời điểm: Accepted → chỉ so với bản mới nhất, cùng phạm vi, không tiêu đề và ghi chú; test A → B → A.
+- C-14 [Major] Dự án chưa có tài liệu / mốc thì mất nút thêm: Accepted, nút luôn có trong mục.
+- C-15 [Major] Liên kết hồ sơ chứng từ từ dự án không mở đúng hồ sơ: Accepted → đi theo `?code=`.
+- C-16 [Minor] Hoàn tác khi đặt từ Kiểm kê tủ, mục menu bị khoá, màu "Chưa bắt đầu" che mức xấu, độ tin cậy ở duyệt lô, ghi đè HĐH trùng tên VM, tên máy có `;`, lời S01 / S05, lý do tủ gồm cả lỗi và số liệu thiếu, giờ im lặng khi tắt: Accepted, đã sửa.
+- C-17 [Minor] "Chưa khai" cả khi quyền sử dụng đã hết hạn: Deferred, cùng dòng đã ghi "n dòng quyền sử dụng đã hết hạn nên không tính".

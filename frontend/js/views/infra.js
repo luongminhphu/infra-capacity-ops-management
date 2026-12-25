@@ -821,8 +821,8 @@ async function renderAlertSettings() {
     if (!setListValid(mount)) return;
     const rules = $$('[data-al-row]').map(tr => ({ source: tr.dataset.alRow, enabled: tr.querySelector('[data-al-on]').checked,
       minLevel: tr.querySelector('[data-al-level]').value, channels: $$(`[data-al-chan="${tr.dataset.alRow}"]:checked`).map(c => c.value) }));
-    const body = { rules, quiet: { enabled: $('#alQuietOn').checked, start: $('#alQuietStart').value, end: $('#alQuietEnd').value } };
-    try { await api.infra.putAlertRules({ body }); uiSetStatus($('#alertMsg'), `Đã lưu: ${rules.filter(r => r.enabled).length} / ${rules.length} nguồn gửi cảnh báo. Áp dụng từ lượt kiểm tra kế tiếp.`, 'ok'); }
+    const body = { rules, quiet: $('#alQuietOn').checked ? { enabled: true, start: $('#alQuietStart').value, end: $('#alQuietEnd').value } : { enabled: false, start: cfg.quiet.start, end: cfg.quiet.end } };
+    try { await api.infra.putAlertRules({ body }); Object.assign(cfg.quiet, body.quiet); uiSetStatus($('#alertMsg'), `Đã lưu: ${rules.filter(r => r.enabled).length} / ${rules.length} nguồn gửi cảnh báo. Áp dụng từ lượt kiểm tra kế tiếp.`, 'ok'); }
     catch (err) { if (!uiFieldError(mount, err)) uiSetStatus($('#alertMsg'), err.message, 'error'); }
   };
 }

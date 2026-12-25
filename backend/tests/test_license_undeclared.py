@@ -31,3 +31,9 @@ def test_same_snapshot_twice_is_not_stored_twice(app_, admin):  # noqa: F811
     assert len(admin.get("/api/licensing/assessments").json()) == before + 1
     named = admin.post("/api/licensing/assessments", json={"vcenter": "all", "title": "Quý 4"}).json()
     assert named["id"] != first["id"]
+    # the title-less result now equals an older snapshot, not the newest one: another scope or a note is stored as well
+    noted = admin.post("/api/licensing/assessments", json={"vcenter": "all", "note": "Trước đấu thầu"}).json()
+    assert noted["id"] != named["id"] and "unchanged" not in noted
+    scoped = admin.post("/api/licensing/assessments", json={"vcenter": "vc-khong-co"}).json()
+    again = admin.post("/api/licensing/assessments", json={"vcenter": "all"}).json()
+    assert again["id"] > scoped["id"] and "unchanged" not in again      # A → B → A keeps the third one

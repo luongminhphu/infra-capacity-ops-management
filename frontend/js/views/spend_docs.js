@@ -140,7 +140,7 @@ document.addEventListener('click', async (e) => {
     return;
   }
   const go = e.target.closest('[data-db-goto]');
-  if (go) goPage('spend-docs', () => { dbState.selected = go.dataset.dbGoto; });
+  if (go) location.hash = `#/contracts/docs?code=${encodeURIComponent(go.dataset.dbGoto)}`;
 });
 
 /* ---------------------------------------------------------------- links picker (shared by the upload dialog and the detail) */

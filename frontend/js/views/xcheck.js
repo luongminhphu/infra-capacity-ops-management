@@ -49,11 +49,11 @@ function xcTitle(f) {
 
 /* What to do about a rule's finding, and the page where it is done (nav id of routes.js). IP rules open Tra IP on that address. */
 const XC_TODO = {
-  S01: ['Thêm máy vào sổ thiết bị (tạo được theo lô).', 'dcim-linkage'],
+  S01: ['Thêm máy vào sổ thiết bị; máy Dell thấy qua OME tạo được theo lô ở Sơ đồ & tủ.', 'assets-racks'],
   S02: ['Kiểm tra máy còn dùng không, rồi cập nhật quyết định trong sổ thiết bị.', 'dc-assets'],
   S03: ['Tắt và thu hồi máy, hoặc sửa lại tình trạng trong sổ thiết bị.', 'dc-assets'],
   S04: ['Sửa model trong sổ thiết bị hoặc ở nguồn ghi sai.', 'dc-assets'],
-  S05: ['Sửa serial bị trùng trong sổ thiết bị.', 'dc-assets'],
+  S05: ['Sửa serial bị trùng trong sổ thiết bị hoặc ở nguồn ghi trùng.', 'dc-assets'],
   S06: ['Rà khoản Opex: dừng trả bảo hành hoặc sửa serial.', 'spend-opex'],
   S07: ['Sửa tên host ghi ở Opex.', 'spend-opex'],
   S08: ['Khai serial ở nguồn; nếu không khai được thì bỏ qua phát hiện.', 'set-sources'],

@@ -207,7 +207,7 @@ const itsmWaiting = () => itsmState.list.items.filter(r => !r.reviewedAt && r.pa
 function itsmBulkDialog() {
   const rows = itsmWaiting();
   uiPanelDialog('Duyệt / bỏ qua nhiều yêu cầu', `<p class="muted-sub">Duyệt dùng đúng các dòng bộ đọc đã đọc. Phiếu chưa đọc được dòng nào sẽ báo lỗi: mở riêng để nhập.</p>
-    <div id="itsmBulk">${rows.map(r => `<label class="finding-filter-item" data-bulk="${r.id}"><input type="checkbox" value="${r.id}"><span>#${esc(r.reqId)} · ${esc(r.subject || '—')}<span class="muted-sub">${esc(`${r.kindLabel} · ${r.parseLabel}`)}</span></span></label>`).join('')}</div>`,
+    <div id="itsmBulk">${rows.map(r => `<label class="finding-filter-item" data-bulk="${r.id}"><input type="checkbox" value="${r.id}"><span>#${esc(r.reqId)} · ${esc(r.subject || '—')}<span class="muted-sub">${esc(`${r.kindLabel} · ${r.parseLabel}${r.confidence == null ? '' : ` · độ tin cậy ${uiNumber(r.confidence * 100)}\u00a0%`}`)}</span></span></label>`).join('')}</div>`,
   `<button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button><span class="src-spacer"></span>
    <button class="btn btn-secondary btn-sm" type="button" data-bulk-run="skip">Bỏ qua đã chọn</button>
    <button class="btn btn-primary btn-sm" type="button" data-bulk-run="approve">Duyệt đã chọn</button>`);

@@ -387,14 +387,14 @@ def _snap_meta(s: LicenseAssessment) -> Dict[str, Any]:
 @license_router.post("/assessments", summary="Lưu bản chụp đánh giá license")
 def create_snapshot(payload: SnapshotIn, db: Session = Depends(get_db), user: User = Depends(require_admin)):
     result, inputs = _run_assess(db, payload.vcenter, payload.cluster, payload.clusters)
-    if not payload.title:      # same result as a saved one and nothing new to name it: point at that one instead of a copy
-        same = db.query(LicenseAssessment).filter(LicenseAssessment.result_hash == result["resultHash"]) \
-            .order_by(LicenseAssessment.id.desc()).first()
-        if same:
-            return {**_snap_meta(same), "unchanged": True}
+    scope_json = json.dumps(result["scope"], ensure_ascii=False, default=str)
+    if not payload.title and not payload.note:      # the newest snapshot already says this: point at it instead of a copy
+        last = db.query(LicenseAssessment).order_by(LicenseAssessment.id.desc()).first()
+        if last and (last.result_hash, last.scope_json) == (result["resultHash"], scope_json):
+            return {**_snap_meta(last), "unchanged": True}
     snap = LicenseAssessment(
         created_by=user.username, title=payload.title or f"Đánh giá {to_vn_str(datetime.utcnow())}",
-        note=payload.note, scope_json=json.dumps(result["scope"], ensure_ascii=False, default=str),
+        note=payload.note, scope_json=scope_json,
         inputs_json=json.dumps(inputs, ensure_ascii=False, default=str),
         result_json=json.dumps(result, ensure_ascii=False, default=str), result_hash=result["resultHash"],
     )

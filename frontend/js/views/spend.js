@@ -464,7 +464,7 @@ function spRenderPage() {
   const maxDays = Math.max(...m.settings.reminderDays);
   const pages = Math.max(1, Math.ceil(l.total / 50));
   const row = (it) => `<li class="sp-li" role="option" id="sp-opt-${esc(it.code)}" data-sp-code="${esc(it.code)}" aria-selected="${it.code === spState.selected}">
-      <span class="hm-lv lv-${it.notStarted ? 'na' : esc(it.tone)}" aria-hidden="true"></span>
+      <span class="hm-lv lv-${it.notStarted && it.tone === 'ok' ? 'na' : esc(it.tone)}" aria-hidden="true"></span>
       <span class="sp-li-t">${spCan('editor') && !SP_CLOSED.includes(it.status) ? `<input type="checkbox" class="sp-pick" tabindex="-1" data-sp-pick aria-label="Chọn ${esc(it.code)}"> ` : ''}${esc(it.title)}</span>
       <span class="sp-li-r"><b class="num">${spMoney(it.amountGross)}</b>${esc(spLeft(it))}</span>
       <span class="sp-li-m">${esc(it.code)} · ${esc(it.vendorName || 'chưa có NCC')}</span>
@@ -961,7 +961,7 @@ async function spOpenDetail(code, focus) {
   const body = `
     ${spFlowHtml(it.workflow)}
     ${it.status === 'active' && !it.notStarted ? `<div class="sp-detail-head">${spPill(it.tone, `${it.displayLabel} · ${it.daysLeft < 0 ? `quá ${-it.daysLeft} ngày` : it.daysLeft === 0 ? 'hôm nay' : `còn ${it.daysLeft} ngày`}`)}</div>`
-      : !it.notStarted && (head.done || it.workflow && it.workflow.terminal) ? '' : `<div class="sp-detail-head">${spStatus(it.notStarted ? 'na' : it.tone, it.displayLabel)}</div>`}
+      : !it.notStarted && (head.done || it.workflow && it.workflow.terminal) ? '' : `<div class="sp-detail-head">${spStatus(it.notStarted && it.tone === 'ok' ? 'na' : it.tone, it.displayLabel)}</div>`}
     <dl class="sp-dl">
       ${dl('Loại chi phí', esc(it.categoryName || '—'))}
       ${dl('Nhà cung cấp', esc(it.vendorName || '—'))}

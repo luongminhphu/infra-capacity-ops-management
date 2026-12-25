@@ -1391,6 +1391,7 @@ button.db-cut:hover,button.db-cut:focus-visible{background:var(--selected-bg);co
 .ui-more-item{display:block;width:100%;min-height:var(--control-h-sm);padding:var(--space-1) var(--space-3);border:0;border-radius:var(--radius-sm);background:transparent;color:var(--text-primary);font:inherit;font-size:var(--fs-body-sm);text-align:start;cursor:pointer;white-space:nowrap;}
 @media (max-width:1023px){.ui-more-item{min-height:44px;}}
 .ui-more-item.btn-danger{color:var(--danger-fg);}
+.ui-more-item[aria-disabled="true"]{color:var(--text-muted);cursor:not-allowed;}
 .ui-more-item:hover,.ui-more-item:focus-visible{background:var(--bg-surface-2);}
 .ui-more-item:focus-visible{outline:2px solid var(--text-brand);outline-offset:-2px;}
 
