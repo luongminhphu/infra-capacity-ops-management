@@ -66,7 +66,21 @@ def storage_history(source_key: str, days: int = 30, user: User = Depends(get_cu
 @router.get("/infra/snapshots", summary="Danh sách snapshot VM")
 def snapshots(vcenter: Optional[str] = "all", clusters: Optional[str] = None, hosts: Optional[str] = None,
               osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return osc.filter_vms(db, infra.snapshots(db, _scope(vcenter, clusters, hosts)))
+    return _with_owner(db, osc.filter_vms(db, infra.snapshots(db, _scope(vcenter, clusters, hosts))))
+
+
+def _with_owner(db: Session, rows: list) -> list:
+    """`system` / `owner` of each VM row, from the active system the VM belongs to (matched by vCenter + name); None = unassigned."""
+    from ..cmdb.models import Ci
+    from ..owners.models import System, SystemMember
+    q = (db.query(Ci.name, Ci.attrs, System.name, System.owner_name, System.owner_email)
+         .join(SystemMember, SystemMember.ci_id == Ci.id).join(System, System.id == SystemMember.system_id)
+         .filter(Ci.type == "vm", Ci.status == "active", System.status == "active"))
+    found = {(json.loads(attrs or "{}").get("vcenterKey") or "", (name or "").lower()): (system, owner or email)
+             for name, attrs, system, owner, email in q}
+    for r in rows:
+        r["system"], r["owner"] = found.get((r["vcenterKey"], r["vm"].lower()), (None, None))
+    return rows
 
 
 @router.get("/infra/alarms", summary="Danh sách alarm vCenter")
