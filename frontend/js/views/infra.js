@@ -684,7 +684,7 @@ async function renderMonthlySettings() {
       <div class="feature-list">${[['mrOn', 'Gửi báo cáo tháng', '', c.enabled], ['mrDry', 'Báo cáo tháng: chạy thử', 'Chỉ lập danh sách, không gửi.', c.dryRun],
         ['mrWkOn', 'Bản tin vận hành tuần', '', c.weeklyEnabled], ['mrWkDry', 'Bản tin tuần: chạy thử', 'Chỉ lập danh sách, không gửi.', c.weeklyDryRun]].map(([id, name, desc, on]) => `<div class="feature-row">
         <div><div class="feature-name" id="${id}Lbl">${name}</div>${desc ? `<div class="feature-desc">${desc}</div>` : ''}</div>
-        <label class="switch"><input type="checkbox" role="switch" id="${id}" aria-labelledby="${id}Lbl"${on ? ' checked' : ''}><span class="slider"></span></label></div>`).join('')}</div>
+        <label class="set-check"><input type="checkbox" id="${id}" aria-labelledby="${id}Lbl"${on ? ' checked' : ''}></label></div>`).join('')}</div>
       <label class="field"><span>Người nhận</span><input id="mrTo" type="text" inputmode="email" value="${esc(c.recipients)}" placeholder="lanh-dao@congty.vn, ha-tang@congty.vn"><small class="muted-sub field-help">Nhiều địa chỉ cách nhau dấu phẩy.</small></label>
       <label class="field"><span>Ngày nghỉ lễ</span><textarea id="mrHol" rows="3" placeholder="01/01/2027&#10;08/02/2027">${esc(c.holidays.map(d => d.split('-').reverse().join('/')).join('\n'))}</textarea>
         <small class="muted-sub">Mỗi dòng một ngày, dd/mm/yyyy. Nhập lại mỗi năm; báo cáo gửi vào ngày làm việc đầu tiên không trùng ngày lễ.</small></label>
@@ -698,6 +698,7 @@ async function renderMonthlySettings() {
       <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Tuần</th><th>Người nhận</th><th>Trạng thái</th><th>Gửi lúc</th><th>Lỗi</th></tr></thead>
         <tbody>${wkRows || uiEmptyRow(5, 'Chưa có bản tin tuần nào.')}</tbody></table></div>`;
     if (note) uiSetStatus($('#mrMsg'), note[0], note[1]);
+    setIdleSave($('#mrSave'));
     $('#mrSave').onclick = async () => {
       const bad = $('#mrHol').value.split('\n').map(x => x.trim()).find(x => x && !/^(\d{1,2}\/\d{1,2}\/\d{4}|\d{4}-\d{2}-\d{2})$/.test(x));
       $('#mrHol').setCustomValidity(bad ? `Không đọc được ngày “${bad}”: nhập dd/mm/yyyy, mỗi dòng một ngày.` : '');
@@ -750,7 +751,7 @@ async function renderXcheckRules() {
   const draw = () => {
     const open = new Set([...mount.querySelectorAll('details[data-set-group][open]')].map(d => d.dataset.name));
     const row = (r) => `<li class="xc-rule" data-rule="${esc(r.rule)}" data-set-item>
-      <span class="xc-rule-on"><label class="switch"><input type="checkbox" role="switch" data-on data-set-on aria-label="Bật quy tắc ${esc(r.rule)}" ${r.on ? 'checked' : ''}><span class="slider"></span></label><span class="mono">${esc(r.rule)}</span></span>
+      <span class="xc-rule-on"><label class="set-check"><input type="checkbox" data-on data-set-on aria-label="Bật quy tắc ${esc(r.rule)}" ${r.on ? 'checked' : ''}></label><span class="mono">${esc(r.rule)}</span></span>
       <span class="xc-rule-name">${esc(r.label)}${r.spend ? ' ' + uiTag('Opex') : ''}<span class="muted-sub">${esc(r.when)}</span></span>
       <span>${uiTag(INFRA_LEVEL[r.level] || 'Thông tin')}</span>
       <span class="xc-rule-params">${Object.entries(r.params).map(([k, v], _, all) => `<span class="field xc-param"><label${all.length > 1 ? '' : ' class="sr-only"'} for="xc-${esc(r.rule)}-${k}">${all.length > 1 ? esc(XC_PARAM_SHORT[k] || k) : `${esc(XC_PARAM[k] || k)} ${esc(r.rule)}`}</label>
@@ -762,6 +763,7 @@ async function renderXcheckRules() {
         ${setGroupButtons(g)}<ul class="xc-rules">${list.map(row).join('')}</ul></details>`;
     }).join('')}${setSaveBar('xcSave', 'Lưu quy tắc', 'xcMsg')}`;
     setListWire(mount);
+    setIdleSave($('#xcSave'));
     $('#xcSave').onclick = async () => {
       if (!setListValid(mount)) return;
       const rules = {};
@@ -784,6 +786,26 @@ async function renderXcheckRules() {
   draw();
 }
 
+/* ---------- Cài đặt → Cảnh báo → Kênh nhận: the block of spend_admin.js; its API belongs to module Chi phí (admin) ---------- */
+const alertCanManageChannels = () => featureOn('spend') && !!currentUser && currentUser.spendRole === 'admin';
+function renderAlertChannels(count) {
+  const list = $('#spChanList'), smtp = $('#spSmtpMount');
+  if (!list) return;
+  // With no channel yet the block sits under the rules (the verdict's button jumps to it): the rules stay on the first screen.
+  const panel = $('#alertChannelsPanel'), rules = $('#alertRulesPanel');
+  if (count) rules.before(panel); else rules.after(panel);
+  $('#alChanCount').textContent = count ? `${uiNumber(count)} kênh đang nhận` : 'chưa có kênh nào nhận';
+  if (!alertCanManageChannels()) {
+    smtp.innerHTML = '';
+    list.innerHTML = featureOn('spend')
+      ? `<p class="panel-sub">Khai kênh cần quyền quản trị module Chi phí.</p><button class="btn btn-secondary btn-sm" type="button" data-nav-link="set-users">Cấp quyền ở Người dùng &amp; quyền</button>`
+      : `<p class="panel-sub">Kênh gửi nằm trong module Chi phí đang tắt: bật module rồi quay lại đây.</p><button class="btn btn-secondary btn-sm" type="button" data-nav-link="set-features">Bật ở Tính năng</button>`;
+    return;
+  }
+  const fail = (e) => { list.innerHTML = uiError(e.message, 'data-al-chan-retry'); list.querySelector('[data-al-chan-retry]').onclick = () => renderAlertChannels(count); };
+  uiRequire('spend').then(() => { if (!smtp.closest('#alertChannelsPanel').classList.contains('is-dirty')) spRenderSmtp(); return spRenderChannels(); }, fail);
+}
+
 /* ---------- Cài đặt → Cảnh báo (admin) ---------- */
 const ALERT_GROUPS = [
   ['Capacity & hạ tầng', ['capacity', 'datastore', 'guestdisk', 'snapshot', 'alarm', 'health', 'storage', 'hardware', 'flex', 'contention']],
@@ -796,36 +818,39 @@ async function renderAlertSettings() {
   if (!mount) return;
   if (!uiIsAdmin()) { mount.innerHTML = uiNote('Chỉ quản trị viên xem và sửa quy tắc cảnh báo.'); return; }
   mount.innerHTML = uiLoading();
-  window.spFromAlerts = false;
   let cfg;
   try { cfg = await api.infra.getAlertRules(); } catch (err) { mount.innerHTML = uiError(err.message); return; }
   const chans = cfg.channels;
   const chanBox = (r) => `<div class="alert-chans">${chans.map(c => `<label class="infra-check"><input type="checkbox" data-al-chan="${esc(r.source)}" value="${esc(c.id)}"${r.channels.includes(c.id) ? ' checked' : ''}> ${esc(c.name)} (${esc(({ discord: 'Discord', teams: 'Teams', slack: 'Slack', telegram: 'Telegram', email: 'email' })[c.kind] || c.kind)})</label>`).join('')}</div>`;
   // the conclusion stands above the panel; no channel = said once here, not on every row
-  $('#alertVerdict').innerHTML = chans.length ? '' : uiVerdict('bad', '', 'Chưa có cảnh báo nào được gửi: chưa có kênh nhận.', ['Bật “Nhận cảnh báo vận hành” cho ít nhất một kênh Discord, Teams, Slack, Telegram hoặc email.'], 'Trạng thái gửi cảnh báo',
-    '<button class="btn btn-primary btn-sm" type="button" data-nav-link="set-spend">Khai kênh nhận</button>');
+  const manage = alertCanManageChannels();
+  $('#alertVerdict').innerHTML = chans.length ? '' : uiVerdict('bad', '', 'Chưa có cảnh báo nào được gửi: chưa có kênh nhận.', ['Cần ít nhất một kênh Discord, Teams, Slack, Telegram hoặc email nhận cảnh báo vận hành.'], 'Trạng thái gửi cảnh báo',
+    manage ? '<button class="btn btn-primary btn-sm" type="button" data-al-add-chan>Thêm kênh nhận</button>'
+      : featureOn('spend') ? '<button class="btn btn-primary btn-sm" type="button" data-nav-link="set-users">Cấp quyền quản trị Chi phí</button>'
+        : '<button class="btn btn-primary btn-sm" type="button" data-nav-link="set-features">Bật module Chi phí</button>');
+  renderAlertChannels(chans.length);
   const row = (r) => `<tr data-al-row="${esc(r.source)}" data-set-item>
         <td><b>${esc(r.label)}</b></td>
-        <td><label class="switch"><input type="checkbox" role="switch" data-al-on data-set-on aria-label="Gửi cảnh báo ${esc(r.label)}"${r.enabled ? ' checked' : ''}><span class="slider"></span></label></td>
+        <td><label class="set-check"><input type="checkbox" data-al-on data-set-on aria-label="Gửi cảnh báo ${esc(r.label)}"${r.enabled ? ' checked' : ''}></label></td>
         <td><select data-al-level aria-label="Mức tối thiểu ${esc(r.label)}">${cfg.levels.map(l => `<option value="${esc(l.key)}"${l.key === r.minLevel ? ' selected' : ''}>${esc(l.label)}</option>`).join('')}</select></td>
         ${chans.length ? `<td>${chanBox(r)}</td>` : ''}</tr>`;
   const known = ALERT_GROUPS.flatMap(g => g[1]);
-  const phone = window.matchMedia('(max-width:640px)').matches;      // phones start with the groups folded
+  const phone = window.matchMedia('(max-width:640px)').matches;      // phones start with every group folded, wide screens with all but the first
   const groupLevel = (name) => `<select class="select-sm" data-al-group-level aria-label="Đặt mức gửi cho cả nhóm ${esc(name)}"><option value="">Đặt mức cả nhóm…</option>${cfg.levels.map(l => `<option value="${esc(l.key)}">${esc(l.label)}</option>`).join('')}</select>`;
   const groups = ALERT_GROUPS.map(([name, keys]) => [name, cfg.rules.filter(r => keys.includes(r.source))])
     .concat([['Khác', cfg.rules.filter(r => !known.includes(r.source))]]).filter(g => g[1].length);
   mount.innerHTML = `
-    ${setFind('Lọc nguồn cảnh báo')}
+    <div class="al-find">${setFind('Lọc nguồn cảnh báo')}${uiInfo('Chọn nguồn nào gửi cảnh báo, từ mức nào và tới kênh nào. Mục cần xử lý luôn hiện ở Inbox Trang chủ, kể cả khi không gửi.', 'Cảnh báo vận hành')}</div>
     <div class="table-scroll table-full"><table class="data-table alert-rules">
       <caption class="sr-only">Quy tắc gửi cảnh báo vận hành theo nguồn</caption>
       <thead><tr><th>Nguồn</th><th>Gửi cảnh báo</th><th>Gửi từ mức</th>${chans.length ? '<th>Kênh</th>' : ''}</tr></thead>
-      ${groups.map(([name, list]) => `<tbody data-set-group${phone ? ' class="al-closed"' : ''}><tr class="set-group-row"><th colspan="4" scope="rowgroup"><button class="al-fold" type="button" data-al-fold aria-expanded="${!phone}">${esc(name)} <span class="muted-sub" data-set-count>${list.filter(r => r.enabled).length} / ${list.length} đang bật</span></button> ${setGroupButtons(name)} ${groupLevel(name)}</th></tr>
+      ${groups.map(([name, list], i) => `<tbody data-set-group${phone || i ? ' class="al-closed"' : ''}><tr class="set-group-row"><th colspan="4" scope="rowgroup"><button class="al-fold" type="button" data-al-fold aria-expanded="${!phone && !i}">${esc(name)} <span class="muted-sub" data-set-count>${list.filter(r => r.enabled).length} / ${list.length} đang bật</span></button> ${setGroupButtons(name)} ${groupLevel(name)}</th></tr>
         ${list.map(row).join('')}</tbody>`).join('')}</table></div>
-    ${chans.length ? `<p class="muted-sub">Kênh nhận: ${esc(chans.map(c => c.name).join(', '))}. Không chọn kênh nào ở một nguồn = gửi tới mọi kênh. <a href="#/settings/spend" data-nav-link="set-spend">Sửa kênh ở Chi phí &amp; nhắc hạn</a>.</p>` : ''}
+    ${chans.length ? `<p class="muted-sub">Kênh nhận: ${esc(chans.map(c => c.name).join(', '))}. Không chọn kênh nào ở một nguồn = gửi tới mọi kênh.</p>` : ''}
     <p class="muted-sub">Capacity / Backup luôn gửi khi chạm mốc 90\u00a0% (quyết định chung), cộng thêm theo mức chọn ở đây. Mỗi cảnh báo gửi một lần cho đến khi hết, kèm tin “Đã hết”.</p>
     <div class="feature-row">
       <div><div class="feature-name" id="alQuietLbl">Giờ im lặng</div><div class="feature-desc">Trong khung giờ này (giờ Việt Nam) chỉ gửi VƯỢT NGƯỠNG; các tin khác gửi khi hết giờ im lặng.</div></div>
-      <label class="switch"><input type="checkbox" role="switch" id="alQuietOn" aria-labelledby="alQuietLbl"${cfg.quiet.enabled ? ' checked' : ''}><span class="slider"></span></label>
+      <label class="set-check"><input type="checkbox" id="alQuietOn" aria-labelledby="alQuietLbl"${cfg.quiet.enabled ? ' checked' : ''}></label>
     </div>
     <div class="form-grid-aligned alert-quiet">
       <label class="field"><span>Bắt đầu</span><input ${UI_TIME_ATTRS} id="alQuietStart" value="${esc(cfg.quiet.start)}"></label>
@@ -844,8 +869,14 @@ async function renderAlertSettings() {
   const quiet = () => ['#alQuietStart', '#alQuietEnd'].forEach(id => { $(id).disabled = !$('#alQuietOn').checked; });
   $('#alQuietOn').onchange = quiet;
   quiet();
-  const chanBtn = $('#alertVerdict [data-nav-link]');
-  if (chanBtn) chanBtn.onclick = () => { window.spOpenGroup = 'channels'; window.spFromAlerts = true; };      // Cài đặt → Chi phí opens and focuses that block
+  const addChan = $('#alertVerdict [data-al-add-chan]');
+  if (addChan) addChan.onclick = () => {
+    const panel = $('#alertChannelsPanel');
+    panel.open = true;
+    panel.scrollIntoView({ block: 'start' });
+    panel.querySelector('[data-ch-add]')?.focus({ preventScroll: true });
+  };
+  setIdleSave($('#btnAlertSave'));
   $('#btnAlertSave').onclick = async () => {
     if (!setListValid(mount)) return;
     const rules = $$('[data-al-row]').map(tr => ({ source: tr.dataset.alRow, enabled: tr.querySelector('[data-al-on]').checked,
@@ -883,6 +914,7 @@ async function renderAnomalySettings() {
         <thead><tr><th>Ví dụ ở độ nhạy Vừa</th><th>Ngày</th><th class="num">Tăng / ghi (GB)</th><th class="num">Thường lệ (GB)</th><th>Mức</th></tr></thead><tbody>${ex}</tbody></table></div>`
     : uiEmpty(p.ready ? 'Độ nhạy Vừa không có cảnh báo nào trong thời gian này.' : 'Chưa đủ lịch sử: cần ít nhất 14 ngày dung lượng hoặc 10 đêm backup.')}
       <p class="muted-sub">Mỗi ngày tính từ 12:00 trưa đến 12:00 trưa hôm sau. Gửi ra kênh: bật dòng “Bất thường” ở bảng trên.</p>`;
+    setIdleSave($('#anSave'));
     $('#anSave').onclick = async () => {
       const btn = $('#anSave');
       btn.disabled = true;

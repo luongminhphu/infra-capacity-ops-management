@@ -32,8 +32,9 @@ async function renderArchiveView() {
       <td class="wrap" data-label="Tham số"><span class="muted-sub">${esc(archParams(x.params)) || '—'}</span></td><td data-label="Người xuất">${esc(x.createdBy)}</td><td class="num" data-label="Dung lượng" data-v="${Number(x.sizeBytes) || 0}">${esc(uiBytes(x.sizeBytes))}</td>
       <td class="stack-actions">${x.createdBy === (currentUser && currentUser.username) || (currentUser && currentUser.isAdmin) ? `<button class="btn btn-ghost btn-sm btn-danger" type="button" data-arch-del="${esc(x.id)}" aria-label="Xoá ${esc(x.filename)}"><i data-lucide="trash-2"></i></button>` : ''}</td></tr>`).join('')}
     </tbody></table></div>` : uiEmpty(archState.kind || archState.mine ? 'Không có báo cáo nào khớp bộ lọc.' : reportArchiveOn() ? 'Chưa có báo cáo nào trong kho. Xuất một PDF ở Trung tâm báo cáo để lưu bản đầu tiên.' : 'Chưa có báo cáo nào trong kho vì “Lưu vào Kho báo cáo” đang tắt.',
-      `<a class="btn btn-secondary btn-sm" href="#/docs">Mở Trung tâm báo cáo</a>`)}</section>`;
+      archState.kind || archState.mine ? '<button class="btn btn-secondary btn-sm" type="button" id="archClear">Bỏ lọc</button>' : '<a class="btn btn-secondary btn-sm" href="#/docs">Mở Trung tâm báo cáo</a>')}</section>`;
   refreshIcons();
+  if ($('#archClear')) $('#archClear').onclick = () => { uiSetHashParams({ kind: '', mine: '' }); renderArchiveView(); };
   $('#archKind').onchange = (e) => { uiSetHashParams({ kind: e.target.value }); renderArchiveView(); };
   $('#archMine').onchange = (e) => { uiSetHashParams({ mine: e.target.checked ? '1' : '' }); renderArchiveView(); };
   mount.querySelectorAll('[data-arch-del]').forEach(b => { b.onclick = async () => {

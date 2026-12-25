@@ -161,7 +161,7 @@ def list_sources(user: User = Depends(require_admin), db: Session = Depends(get_
     items = [sources.public(r) for r in rows] + env
     for it in items:
         st = status.get((FAMILY_OF_KIND.get(it["kind"]), it["key"])) if it.get("enabled") else None
-        it["sync"] = {k: st[k] for k in ("state", "stateText", "level", "lastSyncAt", "lastOkAt", "error")} if st else None
+        it["sync"] = {k: st[k] for k in ("state", "stateText", "level", "lastSyncAt", "lastOkAt", "error", "errorDetail")} if st else None
     return {"secretsKeyConfigured": secrets_box.dedicated_key(), "secrets": secrets_box.status(db),
             "domainTypes": list(sources.NBU_DOMAIN_TYPES), "items": items}
 
