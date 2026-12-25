@@ -410,7 +410,8 @@ def _suggest(db: Session, vms: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         c = votes.get((v["vcenterKey"], v.get("folderPath")))
         if c:
             (sid, code, name), n = max(c.items(), key=lambda x: (x[1], -x[0][0]))
-            v["suggest"] = {"systemId": sid, "code": code, "name": name, "vms": n}
+            v["suggest"] = {"systemId": sid, "code": code, "name": name, "vms": n, "of": sum(c.values()),
+                            "tie": list(c.values()).count(n) > 1}
     return vms
 
 

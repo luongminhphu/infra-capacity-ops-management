@@ -140,7 +140,7 @@ def test_coverage_suggests_the_system_of_the_folder(app_, admin, vms):  # noqa: 
     admin.post(f"/api/systems/{a['id']}/members", json={"ciIds": [vms["own-app-01"], vms["own-app-02"]]})
     admin.post(f"/api/systems/{b['id']}/members", json={"ciIds": [vms["own-db-01"]]})
     (item,) = admin.get("/api/systems/coverage").json()["items"]
-    assert item["suggest"] == {"systemId": a["id"], "code": a["code"], "name": "Core Banking", "vms": 2}       # 2 of 3 in the folder
+    assert item["suggest"] == {"systemId": a["id"], "code": a["code"], "name": "Core Banking", "vms": 2, "of": 3, "tie": False}      # 2 of 3 in the folder
 
 
 # ---------------------------------------------------------------- Excel

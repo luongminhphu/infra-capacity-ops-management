@@ -147,23 +147,23 @@ function lcRender(mount) {
   const tools = (kind, label) => admin ? `<div class="panel-toolbar">
       <button class="btn btn-ghost btn-sm" type="button" data-lc-tpl="${kind}"><i data-lucide="download"></i>File mẫu</button>
       <label class="btn btn-secondary btn-sm"><i data-lucide="upload"></i>Nhập ${label} (.xlsx)<input type="file" accept=".xlsx" data-lc-import="${kind}" hidden></label></div>` : '';
-  mount.innerHTML = `${lcVerdict(d)}<section class="panel" id="lcVmsa" tabindex="-1"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">VMSA chưa vá${uiInfo('Hạn vá theo CVSS: ≥ 9 trong 14 ngày, ≥ 7 trong 30 ngày, còn lại 90 ngày kể từ ngày công bố. Số ngày đã công bố tính từ ngày công bố VMSA (ICO không biết ngày host bắt đầu thiếu bản vá).', 'VMSA chưa vá')}</div></div>
-      <div class="panel-toolbar"><input type="search" data-lc-q value="${esc(lcState.q)}" maxlength="120" placeholder="host, vCenter, VMSA, build" aria-label="Tìm">
-        ${admin ? '<button class="btn btn-ghost btn-sm" type="button" data-lc-scan><i data-lucide="refresh-cw"></i>Đọc lại chứng chỉ</button>' : ''}
-        ${uiMoreMenu([{ attr: 'data-lc-dl="pdf"', label: 'Vòng đời & bản vá (PDF)' }, { attr: 'data-lc-dl="xlsx"', label: 'Vòng đời & bản vá (Excel)' },
-          ...Object.entries(LC_EXPORTS).map(([k, x]) => ({ attr: `data-lc-list="${k}"`, label: `${x.title} đang lọc (Excel)` }))], 'Xuất báo cáo', { text: 'Xuất báo cáo', icon: 'download' })}</div></div>
+  const bar = uiListBar({ qAttr: 'data-lc-q', q: lcState.q, placeholder: 'Host, vCenter, VMSA, build', extra: uiMoreMenu([{ attr: 'data-lc-dl="pdf"', label: 'Vòng đời & bản vá (PDF)' }, { attr: 'data-lc-dl="xlsx"', label: 'Vòng đời & bản vá (Excel)' },
+    ...Object.entries(LC_EXPORTS).map(([k, x]) => ({ attr: `data-lc-list="${k}"`, label: `${x.title} đang lọc (Excel)` }))], 'Xuất báo cáo', { text: 'Xuất báo cáo', icon: 'download' }) });
+  mount.innerHTML = `${lcVerdict(d)}${bar}${osFilterLine([lcState.q && `“${lcState.q}”`], 'data-lc-clear')}<section class="panel" id="lcVmsa" tabindex="-1"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">VMSA chưa vá${uiInfo('Hạn vá theo CVSS: ≥ 9 trong 14 ngày, ≥ 7 trong 30 ngày, còn lại 90 ngày kể từ ngày công bố. Số ngày đã công bố tính từ ngày công bố VMSA (ICO không biết ngày host bắt đầu thiếu bản vá).', 'VMSA chưa vá')}</div></div></div>
       ${lcTable(['Mức|level', 'VMSA · CVSS|cvss', 'Đối tượng|object', '#Build hiện tại → đã vá', 'Hạn vá|due'], vmsa, d.vmsaTable.length ? 'Không có VMSA chưa vá.' : 'Chưa nhập bảng VMSA.', 'lcVmsaTable', d.vmsa.length)}</section>
-    <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Vòng đời &amp; bản vá${uiInfo('Phiên bản ESXi / vCenter so với bảng hết hỗ trợ (EoGS), bản tin VMSA chưa vá theo build, chứng chỉ TLS (đọc bằng TLS handshake, mỗi ngày một lần). Hai bảng EoGS / VMSA do admin nhập, ICO không tải gì từ Internet.', 'Vòng đời & bản vá')}</div></div></div>
-      ${uiKpiStrip([{ label: 'Hết / sắp hết hỗ trợ', tip: 'ESXi / vCenter có ngày hết hỗ trợ chung (EoGS) trong 180 ngày tới hoặc đã qua; trong 1 năm là THEO DÕI. Ngày EoGS lấy từ bảng admin nhập theo dòng phiên bản.', value: uiNumber(bad('lifecycle')), sub: `${uiNumber(s.lifecycle.warn)} hết trong 1 năm · ${uiNumber(s.noLine)} chưa có trong bảng`, status: uiLevelStatus(s.lifecycle) },
-        { label: 'VMSA chưa vá', tip: 'Số bản tin bảo mật VMware (VMSA) mà build hiện tại của host / vCenter còn thấp hơn build đã vá. Lượt = cặp đối tượng × VMSA.', value: uiNumber(s.vmsaDistinct), sub: `${uiNumber(s.vmsaHosts)} đối tượng · ${uiNumber(d.vmsa.length)} lượt`, status: uiLevelStatus(s.vmsa) },
-        { label: 'Lượt vá quá hạn', tip: 'VMSA chưa vá mà số ngày kể từ ngày công bố đã vượt hạn theo CVSS: ≥ 9 trong 14 ngày, ≥ 7 trong 30 ngày, còn lại 90 ngày.', value: uiNumber(s.vmsaOverdue), sub: s.worstOverdueDays === null ? '' : `quá hạn lâu nhất ${uiNumber(s.worstOverdueDays)} ngày` },
-        { label: 'Chứng chỉ ≤ 60 ngày', value: uiNumber(bad('certs')), sub: `${uiNumber(s.certs.warn)} cái hết hạn trong 90 ngày · ${uiNumber(s.certs.na)} chưa đọc được${s.certsCheckedAt ? ` · đọc ${uiDateTime(s.certsCheckedAt, 'short')}` : ''}`, status: uiLevelStatus(s.certs) }])}</section>
     <section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Vòng đời ESXi / vCenter</div>${okBtn(f.life, 'phiên bản')}</div>
       ${lcTable(['Mức|level', 'Đối tượng|object', 'Phiên bản|version', 'Hết hỗ trợ (EoGS)|eogs', '#Còn (ngày)|days'], life, 'Không có host / vCenter khớp.', 'lcLifeTable', d.lifecycle.length)}</section>
-    <section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Chứng chỉ TLS</div>${okBtn(f.certs, 'chứng chỉ')}</div>
+    <section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Chứng chỉ TLS</div><div class="panel-toolbar">${okBtn(f.certs, 'chứng chỉ')}
+        ${admin ? '<button class="btn btn-ghost btn-sm" type="button" data-lc-scan><i data-lucide="refresh-cw"></i>Đọc lại chứng chỉ</button>' : ''}</div></div>
       ${lcTable(['Mức|level', 'Nguồn|name', 'Máy chủ|host', 'Hết hạn|days', 'Bên cấp|issuer'], certs, 'Chưa có chứng chỉ nào được đọc.', 'lcCertTable', d.certs.length)}</section>
+    <details class="panel"><summary class="panel-title">Số liệu tổng hợp</summary><p class="muted-sub">${esc('Phiên bản ESXi / vCenter so với bảng hết hỗ trợ (EoGS), bản tin VMSA chưa vá theo build, chứng chỉ TLS (đọc bằng TLS handshake, mỗi ngày một lần). Hai bảng EoGS / VMSA do admin nhập, ICO không tải gì từ Internet.')}</p>
+      ${uiKpiStrip([{ label: 'Hết / sắp hết hỗ trợ', tip: 'ESXi / vCenter có ngày hết hỗ trợ chung (EoGS) trong 180 ngày tới hoặc đã qua; trong 1 năm là THEO DÕI. Ngày EoGS lấy từ bảng admin nhập theo dòng phiên bản.', value: uiNumber(bad('lifecycle')), sub: `${uiNumber(s.lifecycle.warn)} hết trong 1 năm · ${uiNumber(s.noLine)} chưa có trong bảng`, status: uiLevelStatus(s.lifecycle) },
+        { label: 'VMSA chưa vá', tip: 'Số bản tin bảo mật VMware (VMSA) mà build hiện tại của host / vCenter còn thấp hơn build đã vá. Một đối tượng thiếu một VMSA tính là một lượt.', value: uiNumber(s.vmsaDistinct), sub: `${uiNumber(s.vmsaHosts)} đối tượng · ${uiNumber(d.vmsa.length)} lượt`, status: uiLevelStatus(s.vmsa) },
+        { label: 'Bản vá quá hạn', tip: 'VMSA chưa vá mà số ngày kể từ ngày công bố đã vượt hạn theo CVSS: ≥ 9 trong 14 ngày, ≥ 7 trong 30 ngày, còn lại 90 ngày.', value: uiNumber(s.vmsaOverdue), sub: s.worstOverdueDays === null ? '' : `quá hạn lâu nhất ${uiNumber(s.worstOverdueDays)} ngày` },
+        { label: 'Chứng chỉ ≤ 60 ngày', value: uiNumber(bad('certs')), sub: `${uiNumber(s.certs.warn)} cái hết hạn trong 90 ngày · ${uiNumber(s.certs.na)} chưa đọc được${s.certsCheckedAt ? ` · đọc ${uiDateTime(s.certsCheckedAt, 'short')}` : ''}`, status: uiLevelStatus(s.certs) }])}</details>
     ${tl.html}
-    <details class="panel lc-admin"${(lcState.admin ?? (!d.eogsTable.length && !d.vmsaTable.length)) ? ' open' : ''}><summary class="panel-title">Bảng hết hỗ trợ (EoGS) và VMSA${admin ? ' (quản trị)' : ''}</summary><div class="sr-two">
+    <details class="panel lc-admin"${(lcState.admin ?? (!d.eogsTable.length && !d.vmsaTable.length)) ? ' open' : ''}><summary class="panel-title">Bảng hết hỗ trợ (EoGS) và VMSA${admin ? ' (quản trị)' : ''}</summary>
+      <p class="muted-sub">EoGS (End of General Support): ngày hãng ngừng hỗ trợ chung. EoTG (End of Technical Guidance): ngày ngừng cả tư vấn kỹ thuật.</p>
       <section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Hết hỗ trợ (EoGS)</div>${tools('eogs', 'EoGS')}</div>
         ${lcTable(['Dòng phiên bản', 'Hết hỗ trợ (EoGS)', 'Hết hướng dẫn (EoTG)', 'Ghi chú', ''], eogsRows, 'Chưa có dòng nào.', '', 0, ' data-ui-sort')}
         ${admin ? `<form id="lcEogsForm" data-guard novalidate><div class="form-grid-aligned"><label class="field"><span>Sản phẩm</span><select id="lcProd" data-field="product"><option value="esxi">ESXi</option><option value="vcenter">vCenter</option></select></label>
@@ -173,7 +173,7 @@ function lcRender(mount) {
           <button class="btn btn-primary btn-sm" type="submit">Lưu dòng EoGS</button><p class="src-result" data-lc-msg role="status"></p></form>` : ''}</section>
       <section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Bảng VMSA</div>${tools('vmsa', 'VMSA')}</div>
         ${lcTable(['VMSA', '#CVSS', 'Dòng phiên bản', '#Build đã vá', ''], vmsaRows, 'Chưa có dòng nào.', '', 0, ' data-ui-sort')}</section>
-    </div></details>`;
+    </details>`;
   mount.querySelector('.lc-tl').addEventListener('toggle', (e) => { lcState.tl = e.target.open; });
   mount.querySelector('.lc-admin').addEventListener('toggle', (e) => { lcState.admin = e.target.open; });
   uiSetHashParams({ q: lcState.q });
@@ -260,15 +260,29 @@ function lcBind(mount) {
         return null;
       }
       const del = e.target.closest('[data-lc-del]');
-      if (del && await uiConfirm('Xoá dòng này khỏi bảng?', { okLabel: 'Xoá dòng' })) {
-        const [kind, id] = del.dataset.lcDel.split('|');
+      if (del) {
+        const [kind, id] = del.dataset.lcDel.split('|'), d = lcState.data;
+        const row = (kind === 'eogs' ? d.eogsTable : d.vmsaTable).find(x => String(x.id) === id);
+        if (!row || !await uiConfirm(lcDeleteText(kind, row, d), { okLabel: 'Xoá dòng', danger: true })) return null;
         redraw(await api.lifecycle.deleteRow(kind, id));
-        uiToast('Đã xoá dòng khỏi bảng.');
+        // Only EoGS has a single-row write, so only its delete can be undone (a VMSA row comes back by importing the table).
+        uiToast(`Đã xoá dòng ${lcRowName(kind, row)}.`, { undo: kind === 'eogs' && (async () => redraw(await api.lifecycle.addEogs({ body: row }))) });
         return null;
       }
     } catch (err) { uiFail(dl || tpl ? 'Chưa tải được file' : 'Chưa xoá được dòng', err); }
     return null;
   });
+}
+
+const lcRowName = (kind, r) => (kind === 'eogs' ? `EoGS ${r.product === 'esxi' ? 'ESXi' : 'vCenter'} ${r.version}` : `${r.vmsa} (${r.product === 'esxi' ? 'ESXi' : 'vCenter'} ${r.version})`);
+/* What the row is and what changes when it goes: hosts on that version line lose their end-of-support date, VMSA findings disappear. */
+function lcDeleteText(kind, r, d) {
+  if (kind === 'vmsa') {
+    const n = d.vmsa.filter(v => v.vmsa === r.vmsa && v.product === r.product).length;
+    return `Xoá dòng ${lcRowName(kind, r)}? ${n ? `${uiNumber(n)} phát hiện chưa vá sẽ biến mất khỏi danh sách.` : 'Không phát hiện nào đang dựa vào dòng này.'} Không hoàn tác được: muốn lấy lại thì nhập lại bảng.`;
+  }
+  const n = d.lifecycle.filter(x => x.product === r.product && x.line === r.version).length;
+  return `Xoá dòng ${lcRowName(kind, r)}? ${n ? `${uiNumber(n)} đối tượng dùng dòng này sẽ thành “không xác định” hạn hỗ trợ.` : 'Không đối tượng nào đang dùng dòng này.'}`;
 }
 
 /* Reading the certificates takes a while: the button says so, the result is announced, the focus stays on the button. */
