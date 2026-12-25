@@ -127,7 +127,11 @@ async function licLoad(force = false) {
     st.lastScopeKey = key; st.loadError = null;
     licSetStatus('');
   } catch (e) {
-    if (st.loadingKey === key) { st.loadError = e.message; st.inv = null; st.assess = null; st.lastScopeKey = null; licSetStatus(''); }
+    if (st.loadingKey === key && st.inv && st.lastScopeKey === key) {      // same scope: the figures on screen stay, only the refresh failed
+      licSetStatus('');
+      uiFail('Chưa tải lại được, đang giữ số liệu cũ', e, async () => { await licLoad(true); renderLicBody(); });
+    }
+    else if (st.loadingKey === key) { st.loadError = e.message; st.inv = null; st.assess = null; st.lastScopeKey = null; licSetStatus(''); }
   } finally {
     if (st.loadingKey === key) st.loading = false;
   }
