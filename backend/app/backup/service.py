@@ -164,7 +164,7 @@ def _excluded_vms(db: Session, inp: SummaryInputs) -> List[Dict[str, Any]]:
     """In-scope VMs skipped by `coverage_exclude`; `by` / `at` = the latest audit row that added the matching word."""
     from ..models import AuditLog
     from ..timeutil import to_iso_utc
-    words = [x.strip().lower() for x in (inp.th.coverage_exclude or "").split(",") if x.strip()]
+    words = analysis.exclude_words(inp.th.coverage_exclude)
     rows = []
     for v in inp.vms:
         hit = next((w for w in words if w in (v.get("vm") or "").lower()), None)
@@ -173,12 +173,15 @@ def _excluded_vms(db: Session, inp: SummaryInputs) -> List[Dict[str, Any]]:
     if not rows:
         return rows
     added: Dict[str, Any] = {}
-    for a in db.query(AuditLog).filter(AuditLog.action == "backup.thresholds").order_by(AuditLog.id.desc()).limit(500):
+    used = {r["word"] for r in rows}
+    for a in db.query(AuditLog.username, AuditLog.at, AuditLog.detail).filter(AuditLog.action == "backup.thresholds").order_by(AuditLog.id.desc()).limit(500):
         was, now = (json.loads(a.detail or "{}").get("coverage_exclude") or [None, None])
-        old = {x.strip().lower() for x in (was or "").split(",")}
-        for w in (x.strip().lower() for x in (now or "").split(",")):
-            if w and w not in old:
+        old = analysis.exclude_words(was)
+        for w in analysis.exclude_words(now):
+            if w not in old:
                 added.setdefault(w, (a.username, to_iso_utc(a.at)))
+        if used <= added.keys():
+            break
     for r in rows:
         r["by"], r["at"] = added.get(r["word"], (None, None))
     return sorted(rows, key=lambda r: r["vm"] or "")

@@ -131,7 +131,7 @@ function vaDraw() {
   $('#vaBody').innerHTML = vaRowsHtml();
   uiSetHashParams({ vc: vaState.vc, q: vaState.q, all: vaState.todo ? '' : '1' });
   const vc = vaState.data.vcenters.find(v => v.key === vaState.vc);
-  $('#vaFilterLine').innerHTML = osFilterLine(vaState.q || vc ? [vaState.q && `“${vaState.q}”`, vc && vc.name, vaState.todo && 'chỉ quyền chưa xác nhận'] : [], 'data-va-clear');      // the default tick box speaks for itself
+  $('#vaFilterLine').innerHTML = uiFilterLine(vaState.q || vc ? [vaState.q && `“${vaState.q}”`, vc && vc.name, vaState.todo && 'chỉ quyền chưa xác nhận'] : [], 'data-va-clear');      // the default tick box speaks for itself
   const n = vaState.sel.size, btn = $('#vaConfirm');
   btn.hidden = !n;
   btn.disabled = !n;

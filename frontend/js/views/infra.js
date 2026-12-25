@@ -97,11 +97,7 @@ function infraOpenTarget(t) {
   }
 }
 
-/* vCenter's built-in alarm names, said in Vietnamese; a custom alarm keeps its own name. */
-const INFRA_ALARM_VI = { 'host hardware power status': 'Nguồn điện của host', 'host hardware fan status': 'Quạt của host', 'host hardware temperature status': 'Nhiệt độ host',
-  'host hardware voltage': 'Điện áp host', 'host connection and power state': 'Host mất kết nối', 'host cpu usage': 'CPU host cao', 'host memory usage': 'RAM host cao',
-  'datastore usage on disk': 'Datastore sắp đầy', 'virtual machine cpu usage': 'CPU của VM cao', 'virtual machine memory usage': 'RAM của VM cao' };
-const infraAlarmName = (a) => INFRA_ALARM_VI[String(a.alarm).toLowerCase()] || a.alarm;
+const infraAlarmName = (a) => uiAlarmName(a.alarm);
 
 /* Alarm pane: the alarm, every active alarm on the same object, its host sensors, jumps to the object. */
 async function infraAlarmPane(a) {
@@ -484,7 +480,7 @@ function infraRender(deep) {
       extra: uiPhoneFold((phone ? issuesTick : '') + vmwareTick + (sub === 'guest' ? '' : uiXlsxButton('data-infra-xlsx'))
         + (sub === 'storage' ? '' : '<button class="btn btn-ghost btn-sm" type="button" data-infra-copy title="Chép tên, IP, vCenter và % đã dùng của các dòng đang lọc"><i data-lucide="copy"></i>Chép danh sách</button>') + (phone ? reload : ''),
         { active: (infraState.onlyIssues ? 1 : 0) + (sub === 'storage' && infraState.vmwareOnly ? 1 : 0) }) })
-      + (infraState.q.trim() || infraState.onlyIssues ? `<p class="cap-scope-note">Đang lọc: ${esc([infraState.q.trim() && `“${infraState.q.trim()}”`, infraState.onlyIssues && 'chỉ mục cần xử lý'].filter(Boolean).join(', '))} <button class="btn btn-ghost btn-sm" type="button" data-infra-clear>Bỏ lọc</button></p>` : ''),
+      + uiFilterLine([infraState.q.trim() && `“${infraState.q.trim()}”`, infraState.onlyIssues && 'chỉ mục cần xử lý'], 'data-infra-clear'),
     split: `<div id="infraBody">${sub === 'storage' ? '' : scopeImportNote()}${body}</div>` });
   const tableId = sub === 'storage' ? 'infraVolTable' : '';
   if (tableId) { bindSortableHeaders(tableId, `infra-${sub}`, () => infraRender()); highlightSortHeaders(tableId, `infra-${sub}`); }

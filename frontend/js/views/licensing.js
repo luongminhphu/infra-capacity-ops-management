@@ -269,8 +269,7 @@ async function onLicBodyClick(e) {
     else if (act === 'export-whatif') await licExportWhatif();
     else if (act.startsWith('override') && act !== 'override-save' && uiDirty && !await uiConfirmDiscard()) return;      // a typed note is evidence: ask before another VM / close drops it
     else if (act === 'override') { const vm = st.inv.vms[Number(btn.dataset.idx)]; st.overrides = await api.licensing.listOverrides(); st.editing = vm; renderLicOverrideEditor(vm); $('#licOvCat').focus({ preventScroll: true }); }
-    else if (act === 'goto-cluster') { const row = $('#licBody tr[data-off]'); if (row) { row.scrollIntoView({ block: 'center' }); row.querySelector('button').focus({ preventScroll: true }); } }
-    else if (act === 'override-cancel') { const vm = st.editing; st.editing = null; renderLicOverrideEditor(null); licFocusRow(vm); }
+    else if (act === 'goto-cluster') { const row = $('#licBody tr[data-off]'); if (row) { $$('#licBody tr[data-off]').forEach(r => r.classList.add('is-new')); row.scrollIntoView({ block: 'center' }); row.querySelector('button').focus({ preventScroll: true }); } }
     else if (act === 'override-save') {
       const vm = st.editing;
       if (!licOverrideValid(vm)) return;

@@ -385,7 +385,7 @@ def guestdisk_items(db: Session) -> List[Dict[str, Any]]:
     from .monitoring import service as monitoring
     out = []
     for m in monitoring.vm_metrics(db).values():
-        bad = [d for d in m["disks"] if d["level"] in ("crit", "bad") or (d["daysToFull"] is not None and d["daysToFull"] <= monitoring.FULL_DAYS)]
+        bad = [d for d in m["disks"] if monitoring.needs_action(d)]
         if not bad:
             continue
         top, vc, vm = bad[0], m["vcenterKey"], m["vm"]

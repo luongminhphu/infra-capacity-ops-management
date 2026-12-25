@@ -187,7 +187,7 @@ def send_email(cfg: Optional[SpendSmtpConfig], channel: SpendNotifyChannel, line
                test: bool = False) -> None:
     """Fixed recipients get every line; with include_owner, each owner also gets their own lines."""
     if cfg is None:
-        raise NotifyError("Chưa cấu hình máy chủ SMTP (Cài đặt → Cảnh báo).")
+        raise NotifyError(mailer.SMTP_MISSING)
     recipients = parse_recipients(channel.recipients)
     sends = [(recipients, lines)] if recipients else []
     if channel.include_owner and not test:

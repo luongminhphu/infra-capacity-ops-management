@@ -12,6 +12,8 @@ from email.message import EmailMessage
 from email.utils import formataddr
 from typing import Iterable, Sequence, Tuple
 
+SMTP_MISSING = "Chưa cấu hình máy chủ SMTP (Cài đặt → Cảnh báo)."
+
 TIMEOUT = 15
 
 

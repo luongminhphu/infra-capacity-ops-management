@@ -693,9 +693,13 @@ def size_stats(backup: List[Dict[str, Any]], vms: Optional[List[Dict[str, Any]]]
     }
 
 
+def exclude_words(csv: Optional[str]) -> List[str]:
+    return [x.strip().lower() for x in (csv or "").split(",") if x.strip()]
+
+
 def coverage_excluder(th: BackupThresholds):
     """Predicate on a VM name: the coverage skips names containing any `coverage_exclude` entry (vCLS, template…)."""
-    excl = [x.strip().lower() for x in (th.coverage_exclude or "").split(",") if x.strip()]
+    excl = exclude_words(th.coverage_exclude)
     return lambda name: any(e in (name or "").lower() for e in excl)
 
 

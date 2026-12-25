@@ -21,7 +21,7 @@ function bkState() {
     appState.backup = {
       sub: 'overview', server: 'all', days: 7, servers: null, summary: null, jobs: null, thresholds: null,
       loading: false, error: null, bound: false, charts: {},
-      clientFilter: { status: 'all', q: '' }, clientSel: null, openCauses: new Set(), openJobs: new Set(), covSel: new Set(), showParents: false, jobFilter: { outcome: 'failed', category: 'backup', q: '', night: '', pol: '' }, covFilter: { state: 'unprotected', q: '', vc: 'all', cl: 'all' },
+      clientFilter: { status: 'all', q: '' }, clientSel: null, openCauses: new Set(), openJobs: new Set(), covSel: new Set(), showParents: false, jobFilter: { ...BK_JOB_FILTER }, covFilter: { state: 'unprotected', q: '', vc: 'all', cl: 'all' },
       scope: null, scopeEdit: null, sched: null, schedMsg: '', schedSaved: null, schedDirty: false, nightSel: '', off: { server: null, sel: [], pools: [], nasTB: '', ratio: '1', start: '', growth: '', data: null, error: null, seq: 0 },
       lastKey: null, loadedAt: 0,
     };
@@ -52,13 +52,14 @@ const bkCells = (rows, head) => rows.replace(/<tr[^>]*>[\s\S]*?<\/tr>/g, (tr) =>
 
 /* On a block the Owner filter does not narrow (jobs, pools: server-wide). */
 const bkOrgTag = () => ownerScopeActive() ? ` ${uiTag('Toàn hệ thống')}` : '';
+const BK_JOB_FILTER = { outcome: 'failed', category: 'backup', q: '', night: '', pol: '' };      // the failures the verdict counts
 const bkCutoff = () => ((bkState().summary || {}).schedule || {}).cutoffHour ?? 12;
 
 /* One filter bar (Tìm · select · export): labelled controls, and a line saying what hides rows with one way out. */
 const bkSel = (key, label, options) => `<label class="field"><span>${label}</span><select data-bk-filter="${key}">${options}</select></label>`;
 const bkSearch = (key, value, placeholder, cls = '') => `<label class="field ${cls}"><span>Tìm</span><input type="search" data-bk-filter="${key}" maxlength="120" placeholder="${esc(placeholder)}" value="${esc(value)}"></label>`;
 const bkBar = (filters, extra, active) => uiPhoneFold(`<div class="ui-listbar bk-listbar">${filters}${extra || ''}</div>`, { active });
-const bkFilterLine = (parts, tab) => parts.length ? `<p class="bk-filtering" role="status">Đang lọc: ${parts.map(esc).join(' · ')} <button class="btn btn-secondary btn-sm" type="button" data-bk-clear="${tab}">Bỏ lọc</button></p>` : '';
+const bkFilterLine = (parts, tab) => uiFilterLine(parts, `data-bk-clear="${tab}"`);
 
 /* The last good job and the newest catalog image of a client disagreeing: the restore point may not be what the job history says.
    12 h = a job ending after its image's start; the other way round 36 h = the catalog read once a day. '' when they agree. */
@@ -1340,7 +1341,7 @@ function bindBackupBody() {
       const tab = clr.dataset.bkClear;
       if (tab === 'clients') st.clientFilter = { status: 'all', q: '' };
       else if (tab === 'coverage') st.covFilter = { state: 'all', q: '', vc: 'all', cl: 'all' };
-      else if (tab === 'narrow') { st.jobFilter = { outcome: 'failed', category: 'backup', q: '', night: '', pol: '' }; st.jobs = null; }      // "Bỏ lọc": back to the failures the verdict counts
+      else if (tab === 'narrow') { st.jobFilter = { ...BK_JOB_FILTER }; st.jobs = null; }      // "Bỏ lọc": back to the failures the verdict counts
       else { st.jobFilter = { outcome: 'all', category: 'all', q: '', night: '', pol: '' }; st.jobs = null; }
       renderBackupBody();
       return;
@@ -1478,9 +1479,8 @@ async function bkExclude(names) {
     const list = await bkExcludeWords(), next = [...list, ...names.filter(n => !list.includes(n))];
     if (next.join(',').length > 255) throw new Error('Danh sách loại trừ vượt 255 ký tự: chọn ít VM hơn hoặc dùng một phần tên chung ở Ngưỡng backup.');
     if (!await uiConfirm(`Loại ${what} khỏi độ phủ backup cho mọi người dùng? Mọi VM có tên chứa các chuỗi này (${bkNum(hit)} VM trong danh sách, kể cả VM đang có backup) không còn được đếm hay cảnh báo.`, { okLabel: 'Loại trừ', danger: false })) return;
-    await bkPutExclude(next);
     st.covSel.clear();
-    renderBackupBody();
+    await bkPutExclude(next);
     uiToast(`Đã loại trừ ${what}`, { undo: async () => {      // only these names: others may have edited the list
       const now = await bkExcludeWords();
       names.forEach(n => { const i = now.lastIndexOf(n); if (i >= 0) now.splice(i, 1); });

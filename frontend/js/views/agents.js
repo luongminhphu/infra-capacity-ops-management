@@ -144,7 +144,7 @@ function cmpDrawTable(rows = cmpRows()) {
   const s = cmpState;
   uiSetHashParams({ q: s.q.trim(), st: s.st, vc: s.vc, cl: s.cl, sys: s.sys, own: s.own, miss: s.miss.join(',') });
   $('#cmpTable').innerHTML = cmpTable(rows);
-  $('#cmpFilterLine').innerHTML = osFilterLine([s.q.trim() && `“${s.q.trim()}”`, s.miss.length && `thiếu ${s.miss.map(c => cmpAgents().find(a => a.code === c)?.label || c).join(', ')}`,
+  $('#cmpFilterLine').innerHTML = uiFilterLine([s.q.trim() && `“${s.q.trim()}”`, s.miss.length && `thiếu ${s.miss.map(c => cmpAgents().find(a => a.code === c)?.label || c).join(', ')}`,
     s.st && CMP_STATUS.find(([v]) => v === s.st)?.[1], s.vc, s.cl, s.sys, s.own && `owner ${s.own}`], 'data-cmp-clear');
   uiPhoneRows($('#cmpMatrix'), 10);
   bindSortableHeaders('cmpMatrix', 'cmpMatrix', () => cmpDrawTable());

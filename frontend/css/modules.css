@@ -2742,7 +2742,6 @@ details.itsm-more>summary{display:flex;flex-wrap:wrap;align-items:center;gap:var
 .itsm-save-bar{position:sticky;bottom:0;background:var(--bg-surface);padding-block:var(--space-2);align-items:center;flex-wrap:wrap;z-index:2;}
 @media (max-width:639px){.itsm-save-bar{bottom:56px;}}
 .itsm-year .panel-sub{display:none;}
-.plan-two{margin-block:var(--space-2);}
 /* /UI11-P5 */
 /* UI11-P6 */
 .dl-cover td.num .btn{margin-right:calc(-1 * var(--space-3));}      /* "Thiếu N" lines up with the dashes of the column */
@@ -2881,7 +2880,6 @@ body:has(#uiToast:not([hidden])) #homeMount .hm-rows{padding-bottom:calc(var(--s
 /* UI12-P3 */
 .bk-listbar{margin-bottom:var(--space-3);}
 .ui-listbar.bk-listbar>.field{flex-basis:160px;}
-.bk-filtering{display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:center;margin:0 0 var(--space-3);}
 .bk-cov-bulk{margin-bottom:var(--space-2);}
 .bk-cov-tick{width:32px;}
 .bk-cov-tick input{width:24px;height:24px;}
@@ -2913,7 +2911,6 @@ body:has(#uiToast:not([hidden])) #homeMount .hm-rows{padding-bottom:calc(var(--s
 @media (max-width:599px){#rolloutMount .table-stack-prose td::before{display:none;}}      /* host, state and buttons name themselves */
 @media (min-width:641px){.pc-bar{grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) auto auto;}.pc-bar>[data-pc-add]{grid-column:5;}}
 .ro-why{margin:var(--space-2) 0 0;display:flex;flex-wrap:wrap;gap:var(--space-1) var(--space-2);align-items:center;}
-.inc-on{margin:0 0 var(--space-2);padding:0 var(--space-4);}
 /* /UI12-P4 */
 
 /* UI12-P5 */

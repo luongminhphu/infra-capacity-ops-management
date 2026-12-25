@@ -95,7 +95,7 @@ function cfgRender(mount) {
       <label class="field"><span>Quy tắc</span><select data-cfg-filter="rule">${uiOption('', 'Mọi quy tắc', cfgState.rule)}${d.rules.map(r => uiOption(r.rule, r.label, cfgState.rule)).join('')}</select></label>
       ${uiMoreMenu([{ attr: 'data-cfg-dl="pdf"', label: 'Báo cáo baseline (PDF)' }, { attr: 'data-cfg-dl="xlsx"', label: 'Báo cáo baseline (Excel)' },
         rows.length && { attr: 'data-cfg-list', label: 'Danh sách đang lọc (Excel)' }], 'Xuất báo cáo', { text: 'Xuất báo cáo', icon: 'download' })}`, { active: (cfgState.rule ? 1 : 0) + (cfgState.lv ? 1 : 0) })}</div>
-      ${osFilterLine([cfgState.q && `“${cfgState.q}”`, cfgState.lv && uiLevelText(cfgState.lv), cfgState.rule && d.rules.find(r => r.rule === cfgState.rule)?.label], 'data-cfg-clear')}
+      ${uiFilterLine([cfgState.q && `“${cfgState.q}”`, cfgState.lv && uiLevelText(cfgState.lv), cfgState.rule && d.rules.find(r => r.rule === cfgState.rule)?.label], 'data-cfg-clear')}
       ${admin ? `<div class="dc-bulk bulk-bar" data-cfg-bulk role="status"></div>
       ${rows.length ? '<label class="infra-check sel-all-ph"><input type="checkbox" data-cfg-all> Chọn mọi dòng đang hiện</label>' : ''}` : ''}
       <div class="table-scroll"><table class="data-table table-stack table-stack-prose cfg-table" id="cfgTable"><thead><tr>${admin ? '<th class="cfg-pick"><input type="checkbox" data-cfg-all aria-label="Chọn mọi dòng đang hiện"></th>' : ''}<th data-key="level">Mức · mã</th><th data-key="rule">Quy tắc (yêu cầu) · hiện tại</th><th data-key="object">Đối tượng</th>${admin ? '<th><span class="sr-only">Hành động</span></th>' : ''}</tr></thead>

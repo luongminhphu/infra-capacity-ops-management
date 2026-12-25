@@ -12,6 +12,15 @@
    ========================================================= */
 
 /* Status pill. tone: ok | warn | bad | crit | na (AN TOÀN / THEO DÕI / CẢNH BÁO / VƯỢT NGƯỠNG / không áp dụng). */
+/* "Đang lọc: … · Bỏ lọc" under a filter bar: what hides rows, with one way out. parts = plain words (falsy = skipped), attr = the page's reset hook. */
+const uiFilterLine = (parts, attr) => { const p = parts.filter(Boolean); return p.length ? `<p class="cap-scope-note" role="status">Đang lọc: ${esc(p.join(' · '))} <button class="btn btn-ghost btn-sm" type="button" ${attr}>Bỏ lọc</button></p>` : ''; };
+
+/* vCenter's built-in alarm names, said in Vietnamese; a custom alarm keeps its own name. */
+const UI_ALARMS = { 'host hardware power status': 'Nguồn điện của host', 'host hardware fan status': 'Quạt của host', 'host hardware temperature status': 'Nhiệt độ host',
+  'host hardware voltage': 'Điện áp host', 'host connection and power state': 'Host mất kết nối', 'host cpu usage': 'CPU host cao', 'host memory usage': 'RAM host cao',
+  'datastore usage on disk': 'Datastore sắp đầy', 'virtual machine cpu usage': 'CPU của VM cao', 'virtual machine memory usage': 'RAM của VM cao' };
+const uiAlarmName = (name) => UI_ALARMS[String(name).toLowerCase()] || name;
+
 function uiPill(tone, label, title) {
   const t = /^[a-z][a-z0-9-]*$/.test(String(tone || '')) ? tone : 'na';   // ok | warn | bad | crit | na | prio-*
   return `<span class="pill ${t}">${esc(label)}</span>${uiTipFor(label, title)}`;
@@ -622,6 +631,7 @@ function uiPanelMark(panel) {
   if (on && btn && !panel.querySelector('.ui-dirty')) btn.insertAdjacentHTML('beforebegin', '<span class="ui-dirty"><span role="status">Có thay đổi chưa lưu</span><button class="btn btn-ghost btn-sm" type="button" data-ui-revert>Bỏ thay đổi</button></span>');
   if (!on) panel.querySelector('.ui-dirty')?.remove();
   panel.classList.toggle('is-dirty', on);
+  panel.querySelectorAll('[data-idle-save]').forEach(b => { b.disabled = !on; });
 }
 /* An edit made by a click (a row added or removed) raises no input event; it cannot be taken back box by box, so "Bỏ thay đổi" goes. */
 function uiPanelTouched(el) { const panel = el.closest('[data-guard]'); uiPanelEdits.add(el); uiPanelMark(panel); panel.querySelector('[data-ui-revert]')?.remove(); }

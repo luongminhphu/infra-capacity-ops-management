@@ -233,7 +233,7 @@ def guest_disks(db: Session, scope: Optional[Scope] = None) -> List[Dict[str, An
                 continue
             out.append({**d, "key": f"{m['vm']}|{d['fs']}", "vm": m["vm"], "vcenterKey": m["vcenterKey"], "cluster": vm.get("cluster"),
                         "host": vm.get("host"), "confidence": m.get("confidence"), "levelText": LEVEL_TEXT[d["level"]],
-                        "inbox": d["level"] in ("crit", "bad") or (d["daysToFull"] is not None and d["daysToFull"] <= monitoring.FULL_DAYS)})
+                        "inbox": monitoring.needs_action(d)})
     out.sort(key=lambda r: (LEVEL_RANK[r["level"]], -r["usedPct"]))
     return vm_ip.attach(db, out)
 

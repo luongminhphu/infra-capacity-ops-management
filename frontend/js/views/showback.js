@@ -397,7 +397,7 @@ function rcDraw(mount) {
       </div>
       ${uiListBar({ qAttr: 'id="rcQ"', q: rcState.q, placeholder: 'VM, IP, hệ thống, lý do', extra: uiPhoneFold(`${uiSelectField('rcKind', 'Loại đề xuất', kinds.map(([v, t]) => uiOption(v, t, rcState.kind)).join(''))}
         ${uiMoreMenu([{ attr: 'data-rc-dl', label: 'Toàn bộ đề xuất (Excel)' }, list.length && { attr: 'data-rc-xlsx', label: 'Danh sách đang lọc (Excel)' }], 'Xuất báo cáo', { text: 'Xuất báo cáo', icon: 'download' })}`, { active: rcState.kind ? 1 : 0 }) })}
-      ${osFilterLine([rcState.q.trim() && `“${rcState.q.trim()}”`, rcState.kind && kinds.find(([v]) => v === rcState.kind)?.[1]], 'data-rc-clear')}
+      ${uiFilterLine([rcState.q.trim() && `“${rcState.q.trim()}”`, rcState.kind && kinds.find(([v]) => v === rcState.kind)?.[1]], 'data-rc-clear')}
       ${pickable ? '<div class="dc-bulk bulk-bar" id="rcBulk" role="status"></div>' : ''}
       <div class="table-scroll" role="region" tabindex="0" aria-label="Đề xuất dọn rác"><table class="data-table table-stack rc-table" id="rcItems">
         <thead><tr>${pickable ? `<th class="dc-pick"><input type="checkbox" data-rc-all aria-label="Chọn mọi VM đang hiện"${shownIds.length && shownIds.every(x => rcState.sel.has(x)) ? ' checked' : ''}></th>` : ''}${sth('kind', 'Đề xuất')}${sth('object', 'Đối tượng')}${sth('system', 'Hệ thống · owner')}${sth('why', 'Lý do')}${noPrice ? '' : sth('saving', 'Tiết kiệm / tháng', ' class="num"')}</tr></thead>

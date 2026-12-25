@@ -82,10 +82,6 @@ function renderLicHardware() {
       <div class="row-count">${inv.hosts.length} host · ${Object.keys(groups).length} cluster</div>
       ${uiPhoneFold(`${distChips(inv.distribution.model, 'Model')}${distChips(inv.distribution.esxiVersion, 'Hypervisor')}`, { label: 'Model và phiên bản' })}` })}${strip}`;
 }
-/* "Xem trong bảng" must visibly change something: mark the rows the verdict names (licensing.js scrolls to and focuses the first). */
-document.addEventListener('click', (e) => {
-  if (/** @type {Element} */ (e.target).closest('[data-lic-action="goto-cluster"]')) document.querySelectorAll('#licBody tr[data-off]').forEach(r => r.classList.add('is-new'));
-});
 
 /* =========================================================
    2. Phân loại OS

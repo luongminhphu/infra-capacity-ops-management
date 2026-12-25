@@ -11,9 +11,6 @@ const osState = { sub: 'systems', link: '', list: null, at: 0, total: 0, facets:
   all: [], noOwner: false, askOwner: false, more: false, covMore: false, focusRow: '', hidden: [], names: new Map(),      // all = the unfiltered list (verdict)
   direct: false };      // direct = entered with ?id=: the open system comes first, no page verdict
 
-/* "Đang lọc: … · Bỏ lọc" under a filter bar (also the other list pages of this area). parts = shown words, attr = the page's reset hook. */
-const osFilterLine = (parts, attr) => { const p = parts.filter(Boolean); return p.length ? `<p class="cap-scope-note">Đang lọc: ${esc(p.join(' · '))} <button class="btn btn-ghost btn-sm" type="button" ${attr}>Bỏ lọc</button></p>` : ''; };
-
 const osCan = () => !!((osState.facets && osState.facets.canManage) || uiCanManageOwners());
 
 /* Only the latest call may write the state: a slow answer to an older filter / pre-assign load must not land last. */
@@ -301,7 +298,7 @@ function osSystemsHtml(list) {
      ${uiSelectField('osDept', 'Phòng ban', uiOption('', 'Mọi phòng ban', f.department) + fc.departments.map(d => uiOption(d, d, f.department)).join(''))}
      ${uiSelectField('osCrit', 'Mức quan trọng', uiOption('', 'Mọi mức', f.criticality) + fc.criticality.map(c => uiOption(c.value, c.label, f.criticality)).join(''))}
      ${uiSelectField('osEnv', 'Môi trường', uiOption('', 'Mọi môi trường', f.env) + fc.envs.map(e => uiOption(e.value, e.label, f.env)).join(''))}</div></details>` })}
-    ${osFilterLine([osState.noOwner && 'chỉ hệ thống chưa có owner', f.q && `“${f.q}”`, f.owner && `owner “${f.owner}”`, f.department, f.criticality && `mức ${f.criticality}`, f.env && `môi trường ${f.env}`], 'data-os-nofilter')}`;
+    ${uiFilterLine([osState.noOwner && 'chỉ hệ thống chưa có owner', f.q && `“${f.q}”`, f.owner && `owner “${f.owner}”`, f.department, f.criticality && `mức ${f.criticality}`, f.env && `môi trường ${f.env}`], 'data-os-nofilter')}`;
   const filtered = osState.noOwner || Object.values(f).some(Boolean);
   return uiListPage({ title: `Hệ thống & Owner${uiInfo('Owner là Team Lead đại diện nhóm dự án / phòng ban (email Entra). Mỗi VM thuộc tối đa một hệ thống; gán tay luôn thắng gán tự động. Mức quan trọng 1 = quan trọng nhất.', 'Hệ thống & Owner')}`,
     actions: osActions(list.length), bar,
@@ -338,7 +335,7 @@ function osUnownedHtml() {
       </div></details>
       ${uiXlsxButton('data-os-xlsx="unowned"', c.items.length)}
       ${can && c.itemsTotal ? `<button class="btn btn-ghost btn-sm" type="button" data-os-sel-all>Chọn cả ${fmtInt(c.itemsTotal)} VM khớp lọc</button>` : ''}` })}
-      ${osFilterLine([osState.covQ && `“${osState.covQ}”`, cf.vcenter.length && `vCenter ${cf.vcenter.join(', ')}`, cf.cluster.length && `cluster ${cf.cluster.join(', ')}`,
+      ${uiFilterLine([osState.covQ && `“${osState.covQ}”`, cf.vcenter.length && `vCenter ${cf.vcenter.join(', ')}`, cf.cluster.length && `cluster ${cf.cluster.join(', ')}`,
         cf.power && (cf.power === 'on' ? 'đang bật' : 'đang tắt'), cf.folder && `thư mục “${cf.folder}”`], 'data-os-cov-reset')}
       ${can && c.items.length ? `<label class="infra-check sel-all-ph"><input type="checkbox" data-os-selph${allShown ? ' checked' : ''}> Chọn mọi VM đang hiện</label>` : ''}`;
   return `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">VM chưa thuộc hệ thống (${fmtInt(c.itemsTotal)})${uiInfo('VM đang có trong sổ CI nhưng chưa gán hệ thống. Đánh dấu ô đầu dòng (hoặc ô tiêu đề để chọn mọi VM đang hiện) rồi gán một lần; cũng gán được trên thẻ VM hoặc bằng file Excel (sheet VM). Độ phủ owner tính trên VM đang hoạt động của sổ CI.', 'VM chưa thuộc hệ thống')}</div></div></div>

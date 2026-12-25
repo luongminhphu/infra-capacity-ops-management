@@ -162,13 +162,11 @@ async function renderHomeView(fresh) {
 
 /* Titles from the modules end with " — <object>" even when the object is already named ("47 VM … — 47 VM"):
    show the object once. Display only; the item key and the source text are unchanged. */
-/* vCenter's own alarm names are English. Display only: item keys and the source text are unchanged. */
-const HOME_ALARMS = { 'Datastore usage on disk': 'datastore sắp đầy', 'Host memory usage': 'host dùng RAM cao', 'Host CPU usage': 'host dùng CPU cao',
-  'Host hardware power status': 'nguồn điện của host', 'Virtual machine CPU usage': 'VM dùng CPU cao', 'Virtual machine memory usage': 'VM dùng RAM cao' };
-const HOME_ALARM_RE = new RegExp(`\\bAlarm (${Object.keys(HOME_ALARMS).join('|')})`, 'g');
+/* Display only: item keys and the source text are unchanged. */
+const HOME_ALARM_RE = new RegExp(`\\bAlarm (${Object.keys(UI_ALARMS).join('|')})`, 'gi');
 const homePct = (t) => String(t || '').replace(/(\d)\s?%/g, '$1\u00a0%');
 function homeCleanTitle(raw) {
-  const t = homePct(raw).replace(/\brpo\b/g, 'RPO').replace('ổ / dùng', 'phân vùng gốc (/) dùng').replace(HOME_ALARM_RE, (_, a) => `Cảnh báo vCenter “${HOME_ALARMS[a]}”`);      // the server lowers a status label into the title, and the title is part of the alert key
+  const t = homePct(raw).replace(/\brpo\b/g, 'RPO').replace('ổ / dùng', 'phân vùng gốc (/) dùng').replace(HOME_ALARM_RE, (_, a) => `Cảnh báo vCenter “${uiAlarmName(a)}”`);      // the server lowers a status label into the title, and the title is part of the alert key
   const i = t.lastIndexOf(' — ');
   if (i < 0) return t;
   const head = t.slice(0, i), tail = t.slice(i + 3).trim();

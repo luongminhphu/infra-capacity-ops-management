@@ -194,7 +194,7 @@ function incListHtml(list, openList, ordered, stats, total) {
       ${sel('source', 'Nguồn', [['', 'Mọi nguồn'], ...list.sources.map(s => [s.key, s.label])])}
       ${sel('days', 'Mở trong', [['', 'Mọi thời gian'], ...INC_DAYS])}
       ${sel('sort', 'Xếp trong mỗi mức', INC_SORTS)}</div></details>`, { active: extra + (incState.status !== INC_DEFAULT.status ? 1 : 0) })}</div>
-    ${changed ? `<p class="muted-sub inc-on">Đang lọc: ${esc(on.join(' · '))} · <button class="link-btn" type="button" data-inc-reset>Bỏ lọc</button></p>` : ''}`;
+    ${uiFilterLine(changed ? on : [], 'data-inc-reset')}`;
   const month = stats.byMonth.map(m => `<tr><td data-v="${esc(m.key)}">${esc(m.key.split('-').reverse().join('/'))}</td><td class="num">${uiNumber(m.incidents)}</td>
       <td class="num">${uiNumber(m.crit)}</td><td class="num">${uiNumber(m.open)}</td><td class="num" data-v="${m.mttaMin ?? ''}">${esc(incDuration(m.mttaMin))}</td>
       <td class="num" data-v="${m.mttrMin ?? ''}">${esc(incDuration(m.mttrMin))}</td></tr>`).join('');
@@ -816,7 +816,7 @@ function chgDraw(how, keep) {
     chgState.ci && `CI #${chgState.ci}`, chgState.followed && 'chỉ thay đổi có sự cố sau'].filter(Boolean), gutter = items.some(c => c.followedByIncident === true);
   $('#chgHead').innerHTML = uiVerdict(sum.bad ? 'warn' : 'info', [incDaysText(chgState.days), narrowed.length && 'theo bộ lọc'].filter(Boolean).join(' · '),
     !d.items.length && narrowed.length ? 'Không có thay đổi khớp bộ lọc.' : sum.text, sum.points, 'Kết luận nhật ký thay đổi', action);
-  $('#chgResults').innerHTML = `${narrowed.length ? `<p class="muted-sub inc-on">Đang lọc: ${esc(narrowed.join(' · '))} · <button class="link-btn" type="button" data-chg-clear>Bỏ lọc</button></p>` : ''}<section class="hm-split hm-sheet cp-split" data-sel-param="sel" aria-label="Thay đổi"><div class="hm-list">
+  $('#chgResults').innerHTML = `${uiFilterLine(narrowed, 'data-chg-clear')}<section class="hm-split hm-sheet cp-split" data-sel-param="sel" aria-label="Thay đổi"><div class="hm-list">
         ${items.length ? `<ul class="hm-rows${gutter ? '' : ' no-lv'}" id="chgList" role="listbox" tabindex="0" aria-label="Thay đổi">${items.map(c => chgOptionHtml(c, gutter)).join('')}</ul>` : chgNarrowed() ? uiEmpty('Không có thay đổi khớp bộ lọc.', '<button class="btn btn-secondary btn-sm" type="button" data-chg-clear>Xoá bộ lọc</button>') : uiEmpty('Chưa có thay đổi.')}
         <p class="hm-hint"><span>${fmtInt(items.length)} thay đổi</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span>${uiInfo('Đọc từ event vCenter (chỉ đọc). Người thực hiện là tài khoản vCenter; DRS / HA ghi là hệ thống. Bấm một dòng để xem sự cố đi kèm và thay đổi lân cận.', 'Nhật ký thay đổi')}</p>${d.truncated ? '<p class="muted-sub">Chỉ hiện 1.000 thay đổi mới nhất — thu hẹp bộ lọc.</p>' : ''}</div>
         <div class="hm-detail" id="chgDetail" aria-live="polite">${uiEmpty('Chọn một thay đổi ở danh sách bên trái.')}</div></section>${chgTimelineHtml(d)}`;

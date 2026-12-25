@@ -322,7 +322,7 @@ function epList() {
   tb.innerHTML = rows || uiNoMatchRow(4,d.endpoints.length, 'data-ep-clear', 'agent', 'Chưa có agent.');
   uiPhoneRows($('#epTableEl'), 10);
   const lbl = (id) => uiSelectText($(`#${id}`), { skipEmpty: true });
-  $('#epFilterLine').innerHTML = osFilterLine([epState.q.trim() && `“${epState.q.trim()}”`, lbl('epH'), lbl('epM')], 'data-ep-clear');
+  $('#epFilterLine').innerHTML = uiFilterLine([epState.q.trim() && `“${epState.q.trim()}”`, lbl('epH'), lbl('epM')], 'data-ep-clear');
   bindSortableHeaders('epTableEl', 'ep', epList);
   highlightSortHeaders('epTableEl', 'ep');
   $('#epCount').textContent = `${fmtInt(list.length)} / ${fmtInt(d.endpoints.length)} agent${list.length > 1000 ? ' (hiện 1.000 dòng đầu)' : ''}.`;

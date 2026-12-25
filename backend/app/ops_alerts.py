@@ -125,7 +125,7 @@ def _deliveries(db: Session, ch, to_new, to_resolve, post, mail):
         raise NotifyError("Kênh email chưa có người nhận cố định (email người phụ trách chỉ dùng cho nhắc hạn).")
     cfg = smtp_settings(db, "ICO – Cảnh báo vận hành")
     if cfg is None:
-        raise NotifyError("Chưa cấu hình máy chủ SMTP (Cài đặt → Cảnh báo).")
+        raise NotifyError(mailer.SMTP_MISSING)
     subject = f"[ICO] Cảnh báo vận hành: {len(to_new)} mới, {len(to_resolve)} đã hết"
 
     def send_mail(text):
