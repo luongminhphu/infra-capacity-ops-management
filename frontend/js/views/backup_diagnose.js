@@ -33,7 +33,7 @@ function bkdTimeline(d) {
   const k = timed.filter(e => e.confidence === 'matched').length, later = timed.filter(e => e.confidence === 'current_only').length;
   const note = `${uiNumber(d.jobs)} job lỗi từ ${uiDateTime(d.firstAt, 'short')} đến ${uiDateTime(d.lastAt, 'short')} (cách nhau ${uiDuration(Math.max(6e4, l - f))})${timed.length ? `; ${uiNumber(k)} / ${uiNumber(timed.length)} bằng chứng đo khớp thời điểm lỗi` : ''}.${later ? ` ${uiNumber(later)} bằng chứng đo sau đó (không vẽ).` : ''}`;
   const list = `<ul class="bkd-list">${d.timeline.map(t => `<li>${bkDate(t.at)} — ${esc(t.text)}</li>`).join('')}</ul>`;
-  return `<div class="bkd-tl" data-bkd-tl="${esc(d.id)}">${uiTimelineHtml({ table: list, note, read: 'Mỗi điểm là một mốc; dải mờ nối lỗi đầu với lỗi cuối.', legend: ['Bằng chứng'], changeTag: false })}</div>`;
+  return `<div class="bkd-tl" data-bkd-tl="${esc(d.id)}">${uiTimelineHtml({ table: list, note, read: 'Mỗi điểm là một mốc; dải mờ nối lỗi đầu với lỗi cuối.', legend: ['Bằng chứng'], levels: false, changeTag: false })}</div>`;
 }
 
 function bkdTlDraw(det) {
@@ -73,7 +73,7 @@ function bkdHistory(d) {
     return `<li class="bkd-day${cur ? ' is-current' : ''}" title="${esc(`${uiDateTime(x.day, 'date')}: ${x.failed} / ${x.leafJobs} job lỗi · ${x.failedClients} client${top ? ' · ' + top : ''}`)}"${cur ? ' aria-current="date"' : ''}>
       <span class="bkd-day-plot"><span class="bkd-day-n">${uiNumber(x.failed)}</span><span class="bkd-day-bar" style="height:${Math.round(x.failed * 100 / max)}%"></span></span><span class="bkd-day-l">${esc(x.day.slice(8))}/${esc(x.day.slice(5, 7))}</span></li>`;
   }).join('');
-  return `<section class="table-card"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">14 ngày gần nhất</div>
+  return `<section class="table-card"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Ngày đang xem và ${uiNumber(all.length - 1)} ngày trước</div>
     <p class="panel-sub">Số job lỗi mỗi ngày; ngày đang xem tô đậm.${quiet ? ` ${uiNumber(quiet)} ngày không có job lỗi được ẩn.` : ''}</p></div></div><ol class="bkd-days">${cols}</ol></section>`;
 }
 
@@ -89,7 +89,7 @@ function bkdHeatmap(d) {
   return head(`${h.todayClients ? `<p class="muted-sub">Ngày đang xem: ${uiNumber(h.todayClients)} client lỗi, ${uiNumber(h.newToday)} client mới lỗi (không lỗi ngày nào khác trong 14 ngày). Client lỗi ngày này xếp đầu.</p>` : ''}${h.scopeNote ? uiNote(h.scopeNote) : ''}${narrow ? '' : '<div class="chart-box" data-bkd-hm role="group" aria-label="Bản đồ nhiệt lỗi backup theo client và ngày"></div>'}
     <details class="chart-table"${narrow ? ' open' : ''}><summary>Xem bảng</summary><div class="table-scroll"><table class="data-table table-stack" data-ui-sort><thead><tr><th>Client</th><th>IP</th>
       <th class="num">Lỗi ngày đang xem</th><th class="num">Tổng 14 ngày</th></tr></thead><tbody>${bkCells(rows, ['Client', 'IP', 'Lỗi ngày đang xem', 'Tổng 14 ngày'])}</tbody></table></div></details>
-    ${rest ? `<div class="multi-row-add"><button class="btn btn-ghost btn-sm" type="button" data-bkd-hm-all>Xem thêm ${uiNumber(rest)} client</button></div>` : ''}
+    ${rest ? `<div class="multi-row-add"><button class="btn btn-secondary btn-sm" type="button" data-bkd-hm-all>Xem thêm ${uiNumber(rest)} client</button></div>` : ''}
     ${h.otherFailed ? `<p class="muted-sub">Còn ${uiNumber(h.clientsTotal - h.rows.length)} client khác với ${uiNumber(h.otherFailed)} lần lỗi không hiện.</p>` : ''}`);
 }
 
@@ -144,7 +144,7 @@ function bkdBody(d) {
   const who = bkdState().client, mine = (x) => !!who && x.sampleJobs.some(j => j.client === who);
   const hit = who && d.heatmap && d.heatmap.rows.find(r => r.client === who), cluster = d.diagnoses.find(mine);
   const note = who ? uiNote(`Đang xem cho client ${who}: ${hit && hit.today ? `${uiNumber(hit.today)} job lỗi ngày này` : 'không có job lỗi trong ngày này (hoặc ngoài nhóm client lỗi nhiều nhất)'}${cluster ? `, thuộc cụm “${cluster.cause}” (đã mở bên dưới)` : ''}.`) : '';
-  const diag = d.diagnoses.length ? d.diagnoses.map(x => bkdItem(x, mine(x))).join('')
+  const diag = d.diagnoses.length ? d.diagnoses.map((x, i) => bkdItem(x, cluster ? mine(x) : i === 0 && !uiPhone())).join('')
     : (t.failed ? uiNote('Không có cụm lỗi bất thường — xem mục lỗi rải rác bên dưới.') : uiEmpty(t.leafJobs ? 'Không có job lỗi trong ngày' : 'Không có dữ liệu job trong ngày này. Chọn ngày khác, hoặc kiểm nguồn NetBackup đã đồng bộ chưa.'));
   const scat = sc.jobs ? `<p class="muted-sub">${uiNumber(sc.jobs)} job · ${uiNumber(sc.clients)} client — ${sc.byGroup.map(g => `${esc(g.label)} ${uiNumber(g.jobs)}`).join(' · ')}</p>
     <details class="bkd-item"><summary><span class="bkd-head"><b>Job mẫu lỗi rải rác</b></span></summary><div class="bkd-deep">${bkdJobsTable(sc.sampleJobs, false)}</div></details>` : uiNote('Không có lỗi rải rác.');

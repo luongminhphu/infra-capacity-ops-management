@@ -81,7 +81,7 @@ def _pool_evidence(pool: str, snaps: List[Dict[str, Any]], last_at: dt.datetime,
     hwm = s.get("highWaterPct") or hwm_default
     pct = s["usedBytes"] * 100.0 / s["totalBytes"] if s.get("usedBytes") is not None and s.get("totalBytes") else None
     if pct is not None and pct >= hwm:
-        ev.append({"kind": "pool", "text": f"Pool {pool} đã dùng {pct:.0f}% ≥ ngưỡng {hwm:.0f}%{suffix}", "measuredAt": when, "confidence": conf})
+        ev.append({"kind": "pool", "text": f"Pool {pool} đã dùng {pct:.0f} % ≥ ngưỡng {hwm:.0f} %{suffix}", "measuredAt": when, "confidence": conf})
         facts["full"] = True
     if (s.get("state") or "").upper() == "DOWN":
         ev.append({"kind": "pool", "text": f"Pool {pool} đang DOWN{suffix}", "measuredAt": when, "confidence": conf})

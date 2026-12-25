@@ -278,7 +278,7 @@ function bkaDeep(d, g) {
   const i = d.issue, cj = d.concurrentJobs;
   const tl = d.timeline.length ? bkaTimeline(d)
     : '<p class="muted-sub">Chưa có sự kiện nào của vấn đề này trong kho sự kiện.</p>';
-  const meas = d.measures.length ? bkaKv(d.measures.map(m => [m.label, m.unit === 'bytes' ? esc(bkaBytes(m.value)) : bkaVal(m.value)])) : '<p class="muted-sub">Không có số đo.</p>';
+  const meas = d.measures.length ? bkaKv(d.measures.map(m => [m.label, m.unit === 'bytes' ? esc(bkaBytes(m.value)) : BKA_STATE_VI[m.value] ? `${esc(BKA_STATE_VI[m.value])} <span class="muted-sub">${esc(m.value)}</span>` : bkaVal(m.value)])) : '<p class="muted-sub">Không có số đo.</p>';
   const jobs = !cj ? '' : `
     <p>${uiNumber(cj.total)} job lỗi trên ${esc(cj.mediaServers.join(', '))} từ ${bkDate(cj.from)}; ${cj.baselinePerDay == null ? 'chưa đủ lịch sử để so mức nền.' : `mức nền ${uiNumber(cj.baselinePerDay, 1, 1)} job/ngày trong 14 ngày trước.`}
       <span class="muted-sub bk-wrap">Đây là các job lỗi xảy ra cùng thời gian, chưa chứng minh là do vấn đề này.${cj.ownerScope ? ` ${esc(cj.ownerScope)}.` : ''}</span></p>

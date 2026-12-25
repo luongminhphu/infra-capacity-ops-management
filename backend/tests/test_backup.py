@@ -1,5 +1,6 @@
 """Backup module: NetBackup payload parsing, analysis criteria, demo sync and API."""
 import datetime as dt
+import json
 
 from app.backup import analysis, client, status_codes
 
@@ -928,3 +929,20 @@ def test_coverage_rows_carry_the_vm_system_and_diagnose_says_the_first_day():
         assert c.post("/api/auth/login", json={"username": "admin", "password": "Admin12345!"}).status_code == 200
         assert c.post("/api/backup/servers/nbu-test/sync").json()["ok"]
         assert c.get("/api/backup/diagnose").json()["firstDay"]
+
+
+def test_excluded_vms_name_the_word_and_who_added_it():
+    from types import SimpleNamespace
+    from app.backup.service import _excluded_vms
+    from app.database import SessionLocal, ensure_schema
+    from app.models import AuditLog
+    ensure_schema()
+    db = SessionLocal()
+    for user, was, new in (("lan", "", "tmp"), ("minh", "tmp", "tmp,lab")):      # "tmp" stays lan's after minh's edit
+        db.add(AuditLog(username=user, action="backup.thresholds", detail=json.dumps({"coverage_exclude": [was, new]})))
+        db.flush()
+    vms = [{"vm": n, "ipAddress": "10.0.0.1", "vcenterKey": "vc1", "isPoweredOn": True} for n in ("lab-01", "tmp-02", "app01")]
+    rows = _excluded_vms(db, SimpleNamespace(th=SimpleNamespace(coverage_exclude="tmp,lab"), vms=vms, scope=None))
+    assert [(r["vm"], r["word"], r["by"], r["ip"]) for r in rows] == [("lab-01", "lab", "minh", "10.0.0.1"), ("tmp-02", "tmp", "lan", "10.0.0.1")]
+    db.rollback()
+    db.close()
