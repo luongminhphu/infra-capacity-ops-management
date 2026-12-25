@@ -43,6 +43,13 @@ class SettingsUpdate(BaseModel):
     include_storage: Optional[bool] = None
 
 
+class DocumentUpdate(BaseModel):
+    """One report of the document register (documents/service.py checks the values)."""
+    code: Optional[str] = None
+    version: str
+    classification: str
+
+
 class LogoUpload(BaseModel):
     """Logo submitted as a data URL (e.g. 'data:image/png;base64,iVBORw0...'),
     exactly what FileReader.readAsDataURL() produces in the browser — the

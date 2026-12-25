@@ -78,7 +78,7 @@ function sizingDocPayload() {
   return {
     customerName: doc.customerName || '', customerContact: doc.customerContact || '', preparedOrg: doc.preparedOrg || '',
     preparedBy: doc.preparedBy || '', approvedBy: doc.approvedBy || '', documentCode: doc.documentCode || '',
-    version: doc.version || '1.0', versionNote: doc.versionNote || '', inputSource: doc.inputSource || '', inputDate: doc.inputDate || '',
+    version: doc.version || '', versionNote: doc.versionNote || '', inputSource: doc.inputSource || '', inputDate: doc.inputDate || '',
     outOfScope: lines.length ? lines : null, logoDataUrl: logo ? logo.dataUrl : null,
   };
 }

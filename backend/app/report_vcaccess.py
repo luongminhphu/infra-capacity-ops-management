@@ -2,7 +2,7 @@
 evidence) reads the same dict, so the fixed limitation (`note`) and the "could not check" states are never dropped."""
 from typing import Any, Dict
 
-from .pdf_kit import base_css, data_table as _table, esc, html_to_pdf_bytes, level_pill, now_str, vn as _vn
+from .pdf_kit import data_table as _table, esc, html_to_pdf_bytes, level_pill, now_str, report_page, vn as _vn
 from .timeutil import parse_iso_to_vn_str
 from .vcaccess.text import ASSUMPTIONS, ico_text, principal_text, review_text, scope_text
 
@@ -27,21 +27,14 @@ def render_html(d: Dict[str, Any], username: str) -> str:
         if d["builtin"] else '<p class="small-note">Không có.</p>'
     rules = "".join(f"<li>{esc(k)}: {esc(v)}</li>" for k, v in d["rules"].items())
     notes = "".join(f"<li>{esc(n)}</li>" for n in (d["note"], *ASSUMPTIONS))
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Quyền quản trị vCenter', generated)}</style></head>
-<body>
-  <div class="cover-header"><div>
-    <div class="eyebrow">Infrastructure Capacity Ops · Quyền quản trị vCenter · {esc(generated.split(' ')[-1])}</div>
-    <div class="cover-title" style="margin-bottom:6px;">Quyền quản trị trên các vCenter</div>
-    <div class="meta-row"><span>Lập lúc: <b>{esc(generated)}</b></span><span>Xuất bởi: <b>{esc(username)}</b></span></div>
-  </div></div>
-  <div class="section"><div class="section-title">Tổng quan</div>{kpi}
+    return report_page("vcaccess", "Quyền quản trị trên các vCenter",
+                       f"""<span>Người lập: <b>{esc(username)}</b></span>""", f"""  <div class="section"><div class="section-title">Tổng quan</div>{kpi}
     <div class="small-note">{_vn(sm['vcenters'])} vCenter · {_vn(sm['unread'])} chưa đọc được · {_vn(sm['stale'])} dữ liệu cũ · {_vn(sm['builtin'])} tài khoản hệ thống ({_vn(sm['builtinPending'])} chưa xác nhận).</div></div>
   <div class="section"><div class="section-title">Theo vCenter</div>{vcs}</div>
   <div class="section"><div class="section-title">Quyền cần rà soát</div>{grants}</div>
   <div class="section"><div class="section-title">Phát hiện</div>{found}<ul class="small-note">{rules}</ul></div>
   <div class="section"><div class="section-title">Tài khoản hệ thống của vCenter</div>{builtin}</div>
-  <div class="section"><div class="section-title">Ghi chú</div><ul class="small-note">{notes}</ul></div>
-</body></html>"""
+  <div class="section"><div class="section-title">Ghi chú</div><ul class="small-note">{notes}</ul></div>""", generated)
 
 
 def build_pdf(d: Dict[str, Any], username: str) -> bytes:

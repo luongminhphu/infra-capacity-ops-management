@@ -3,8 +3,8 @@
   Tổng kết → 1 Mức sẵn sàng → 2 Theo hệ thống → 3 VCSA → 4 Sổ diễn tập"""
 from typing import Any, Dict
 
-from .shared.levels import LEVEL_TEXT
-from .pdf_kit import bar_rows_html, base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, level_or_unknown_pill, now_str, short_date, stat_tiles_html, vn as _vn
+from .pdf_kit import (bar_rows_html, data_table as _table, esc, html_to_pdf_bytes, level_or_unknown_pill, now_str, report_page, short_date,
+                      stat_tiles_html, level_pill, vn as _vn)
 
 
 def render_html(d: Dict[str, Any], username: str) -> str:
@@ -12,7 +12,6 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     s = d["summary"]
     lv = [x["level"] for x in d["systems"] + d["vcsa"] if x["level"] != "na"]
     worst = next((x for x in ("crit", "bad", "warn") if x in lv), "ok")
-    word = LEVEL_TEXT[worst]
     headline = (f"{_vn(s['critical'])} hệ thống mức 1–2: {_vn(s['noImmutable'])} thiếu bản backup immutable, {_vn(s['drillDue'])} cần diễn tập "
                 f"khôi phục; {_vn(s['vcsaIssues'])} vCenter có vấn đề backup / sức khoẻ VCSA.")
     tiles = stat_tiles_html([
@@ -39,23 +38,16 @@ def render_html(d: Dict[str, Any], username: str) -> str:
         ("Có bản immutable (WORM)", s["critical"] - s["noImmutable"], s["critical"], "hệ thống mức 1–2"),
         ("Diễn tập khôi phục ≤ 12 tháng", s["critical"] - s["drillDue"], s["critical"], "hệ thống mức 1–2"),
         ("VCSA backup / sức khoẻ ổn", len(d["vcsa"]) - s["vcsaIssues"], len(d["vcsa"]), "vCenter")) if n]
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Khôi phục & DR', generated)}{exec_visual_css()}</style></head>
-<body>
-  <div class="cover-header"><div>
-    <div class="eyebrow">Infrastructure Capacity Ops · Khôi phục &amp; DR · {esc(generated.split(' ')[-1])}</div>
-    <div class="cover-title" style="margin-bottom:6px;">Khôi phục &amp; DR theo mức quan trọng</div>
-    <div class="meta-row"><span>RPO theo mức: <b>{' / '.join(_vn(d['rpo'][k]) for k in sorted(d['rpo']))} giờ</b></span>{f'<span>Phạm vi: <b>{esc(d["ownerScope"])}</b></span>' if d.get('ownerScope') else ''}<span>Lập bởi: <b>{esc(username)}</b></span></div>
-  </div></div>
-  <div class="exec-brief {worst}">
-    <div class="exec-brief-head"><span class="status-pill {worst}">{esc(word)}</span><span class="exec-brief-title">Tổng kết</span></div>
+    return report_page("dr", "Khôi phục &amp; DR theo mức quan trọng",
+                       f"""<span>RPO theo mức: <b>{' / '.join(_vn(d['rpo'][k]) for k in sorted(d['rpo']))} giờ</b></span>{f'<span>Phạm vi: <b>{esc(d["ownerScope"])}</b></span>' if d.get('ownerScope') else ''}<span>Người lập: <b>{esc(username)}</b></span>""", f"""  <div class="exec-brief {worst}">
+    <div class="exec-brief-head">{level_pill(worst)}<span class="exec-brief-title">Tổng kết</span></div>
     <div class="exec-brief-headline">{esc(headline)}</div>
     <div class="stat-row" style="margin-bottom:0;">{tiles}</div>
   </div>
   <div class="section"><div class="section-title">1. Mức sẵn sàng khôi phục</div>{bar_rows_html(ready, 11) if ready else empty}</div>
   <div class="section"><div class="section-title">2. Theo hệ thống</div>{sys_rows if d['systems'] else empty}</div>
   <div class="section"><div class="section-title">3. Backup &amp; sức khoẻ VCSA</div>{vcsa if d['vcsa'] else empty}</div>
-  <div class="section"><div class="section-title">4. Sổ diễn tập khôi phục</div>{drills if d['drills'] else empty}</div>
-</body></html>"""
+  <div class="section"><div class="section-title">4. Sổ diễn tập khôi phục</div>{drills if d['drills'] else empty}</div>""", generated)
 
 
 def build_pdf(d: Dict[str, Any], username: str) -> bytes:

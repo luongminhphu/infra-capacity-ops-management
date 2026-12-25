@@ -5,8 +5,8 @@ Vận hành → Phần cứng and the Excel), so the three always agree.
   Tổng kết → 1 Máy chủ cần xử lý → 2 Bảo hành Dell ↔ Opex → 3 Danh sách máy chủ"""
 from typing import Any, Dict
 
-from .pdf_kit import (base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, level_pill as _pill, now_str,
-                      short_date as _date, stat_tiles_html, vn as _vn)
+from .pdf_kit import (data_table as _table, esc, html_to_pdf_bytes, level_pill as _pill, now_str, report_page, short_date as _date, stat_tiles_html,
+                      vn as _vn)
 from .shared.levels import LEVEL_TEXT
 
 def _server(i: Dict[str, Any]) -> str:
@@ -67,15 +67,9 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     flt = "; ".join(x for x in (f"trạng thái {LEVEL_TEXT[f['status']]}" if f.get("status") else "",
                                 f"model {f['model']}" if f.get("model") else "",
                                 f"hết bảo hành trong {f['warrantyDays']} ngày" if f.get("warrantyDays") is not None else "", scope) if x)
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Sức khoẻ phần cứng', generated)}{exec_visual_css()}</style></head>
-<body>
-  <div class="cover-header"><div>
-    <div class="eyebrow">Infrastructure Capacity Ops · Phần cứng · {esc(generated.split(' ')[-1])}</div>
-    <div class="cover-title" style="margin-bottom:6px;">Sức khoẻ phần cứng — máy chủ</div>
-    <div class="meta-row"><span>Máy chủ: <b>{_vn(s['servers'])}</b></span><span>Phạm vi: <b>{esc(flt or 'toàn bộ')}</b></span>
-      <span>Lập bởi: <b>{esc(username)}</b></span></div>
-  </div></div>
-  <div class="exec-brief {worst}">
+    return report_page("hardware", "Sức khoẻ phần cứng — máy chủ",
+                       f"""<span>Máy chủ: <b>{_vn(s['servers'])}</b></span><span>Phạm vi: <b>{esc(flt or 'toàn bộ')}</b></span>
+      <span>Người lập: <b>{esc(username)}</b></span>""", f"""  <div class="exec-brief {worst}">
     <div class="exec-brief-head">{_pill(worst)}<span class="exec-brief-title">Tổng kết — trạng thái, linh kiện, bảo hành</span></div>
     <div class="exec-brief-headline">{esc(headline)}</div>
     <ol class="rec-sum">{lst}</ol>
@@ -84,8 +78,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
   <div class="section"><div class="section-title">1. Máy chủ cần xử lý</div>{sec1}</div>
   <div class="section"><div class="section-title">2. Bảo hành Dell ↔ Opex</div>
     <div class="section-sub">Chênh lệch giữa bảo hành Dell (OME) và Opex bảo hành phần cứng, cùng các máy hết bảo hành trong 90 ngày.</div>{sec2}</div>
-  <div class="section"><div class="section-title">3. Danh sách máy chủ</div>{sec3}</div>
-</body></html>"""
+  <div class="section"><div class="section-title">3. Danh sách máy chủ</div>{sec3}</div>""", generated)
 
 
 def build_pdf(d: Dict[str, Any], username: str) -> bytes:

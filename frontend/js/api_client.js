@@ -671,6 +671,8 @@
   api.settings = {
     'getCurrentThresholds': _apiFn('GET', '/settings', [], 'settings.getCurrentThresholds'),
     'updateThresholds': _apiFn('PUT', '/settings', [], 'settings.updateThresholds'),
+    'listDocuments': _apiFn('GET', '/settings/documents', [], 'settings.listDocuments'),
+    'updateDocument': _apiFn('PUT', '/settings/documents/{key}', ['key'], 'settings.updateDocument'),
     'deleteLogo': _apiFn('DELETE', '/settings/logo', [], 'settings.deleteLogo'),
     'getLogo': _apiFn('GET', '/settings/logo', [], 'settings.getLogo'),
     'uploadLogo': _apiFn('PUT', '/settings/logo', [], 'settings.uploadLogo'),

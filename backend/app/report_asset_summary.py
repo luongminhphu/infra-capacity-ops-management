@@ -5,7 +5,7 @@ from typing import Any, Dict
 
 from .licensing.os_classify import CATEGORY_LABEL
 from .licensing.summary import undeclared
-from .pdf_kit import base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, name_ip_cell, stat_tiles_html, status_pill, vn as _vn
+from .pdf_kit import data_table as _table, esc, html_to_pdf_bytes, name_ip_cell, report_page, stat_tiles_html, status_pill, vn as _vn
 from .report_license import NOT_DECLARED, STATUS_TXT
 from .timeutil import parse_iso_to_vn_str
 
@@ -68,21 +68,14 @@ def render_html(d: Dict[str, Any], username: str) -> str:
                if ep["configured"] else '<div class="small-note">Chưa khai nguồn Sophos Central.</div>')
     sw_html = (f'<div>{_vn(sw["reported"])} / {_vn(ep["alive"])} máy có dữ liệu phần mềm.</div>' if sw["available"]
                else '<div class="small-note">Chưa có dữ liệu phần mềm từ Sophos XDR.</div>') + (f'<div class="small-note">{esc(sw["note"])}</div>' if sw["note"] else "")
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Tổng hợp tài sản', generated)}{exec_visual_css()}</style></head>
-<body>
-  <div class="cover-header"><div>
-    <div class="eyebrow">Infrastructure Capacity Ops · Tổng hợp tài sản &amp; license · {esc(generated.split(' ')[-1])}</div>
-    <div class="cover-title" style="margin-bottom:6px;">Tổng hợp tài sản &amp; license</div>
-    <div class="meta-row"><span>Lập bởi: <b>{esc(username)}</b></span></div>
-  </div></div>
-  <div class="stat-row">{tiles}</div>
+    return report_page("asset-summary", "Tổng hợp tài sản &amp; license",
+                       f"""<span>Người lập: <b>{esc(username)}</b></span>""", f"""  <div class="stat-row">{tiles}</div>
   <div class="section"><div class="section-title">1. Nhu cầu license</div>{_license_table(d)}</div>
   <div class="section"><div class="section-title">2. Phần cứng</div>{_table(["Hạng mục", "Số lượng", "Ghi chú"], hw_rows, num=(1,))}</div>
   <div class="section"><div class="section-title">3. Ảo hoá &amp; HĐH</div>
     {_table(["Nhóm HĐH", "VM"], cat_rows, num=(1,))}{_table(["Phiên bản", "VM"], ver_rows, num=(1,)) if ver_rows else ""}</div>
   <div class="section"><div class="section-title">4. Endpoint — VM máy chủ thiếu agent</div>{ep_html}{miss_html}</div>
-  <div class="section"><div class="section-title">5. Phần mềm</div>{sw_html}</div>
-</body></html>"""
+  <div class="section"><div class="section-title">5. Phần mềm</div>{sw_html}</div>""", generated)
 
 
 def build_pdf(d: Dict[str, Any], username: str) -> bytes:

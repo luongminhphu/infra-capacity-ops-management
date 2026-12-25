@@ -32,7 +32,7 @@ class DocIn(BaseModel):
     preparedBy: str = Field(default="", max_length=80)
     approvedBy: str = Field(default="", max_length=80)
     documentCode: str = Field(default="", max_length=60)
-    version: str = Field(default="1.0", max_length=20)
+    version: str = Field(default="", max_length=20)
     versionNote: str = Field(default="", max_length=200)
     inputSource: str = Field(default="", max_length=200)
     inputDate: str = Field(default="", max_length=40)

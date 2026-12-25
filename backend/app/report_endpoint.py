@@ -4,8 +4,8 @@ Numbers from endpoint.service.report, the same as the page and the Excel.
   Tổng kết → 1 Mức bảo vệ → 2 VM chưa có agent → 3 Agent cần xử lý → 4 Cảnh báo 30 ngày"""
 from typing import Any, Dict
 
-from .pdf_kit import (bar_rows_html, base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, level_pill as _pill, name_ip_cell,
-                      now_str, stat_tiles_html, vn as _vn)
+from .pdf_kit import (bar_rows_html, data_table as _table, esc, html_to_pdf_bytes, level_pill as _pill, name_ip_cell, now_str, report_page,
+                      stat_tiles_html, vn as _vn)
 
 
 def _vm(v) -> str:
@@ -55,15 +55,9 @@ def render_html(d: Dict[str, Any], username: str) -> str:
                   [[esc((a["at"] or "")[:16].replace("T", " ")), _pill(a["level"]), _vm(a["vm"]) if a["vm"] else esc(a["hostname"] or "—"),
                     esc(a["description"] or a["type"] or "") + (" <i>(đã chặn)</i>" if a.get("blocked") else "")] for a in d["alerts"]]) \
         if d["alerts"] else '<div class="small-note">Không có cảnh báo trong 30 ngày.</div>'
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Bảo vệ endpoint', generated)}{exec_visual_css()}</style></head>
-<body>
-  <div class="cover-header"><div>
-    <div class="eyebrow">Infrastructure Capacity Ops · Bảo vệ endpoint · {esc(generated.split(' ')[-1])}</div>
-    <div class="cover-title" style="margin-bottom:6px;">Bảo vệ endpoint — Sophos Central</div>
-    <div class="meta-row"><span>Agent: <b>{_vn(k['endpoints'])}</b></span><span>Phạm vi: <b>{esc(d.get('ownerScope') or 'toàn bộ')}</b></span>
-      <span>Lập bởi: <b>{esc(username)}</b></span></div>
-  </div></div>
-  <div class="exec-brief {worst}">
+    return report_page("endpoint", "Bảo vệ endpoint — Sophos Central",
+                       f"""<span>Agent: <b>{_vn(k['endpoints'])}</b></span><span>Phạm vi: <b>{esc(d.get('ownerScope') or 'toàn bộ')}</b></span>
+      <span>Người lập: <b>{esc(username)}</b></span>""", f"""  <div class="exec-brief {worst}">
     <div class="exec-brief-head">{_pill(worst)}<span class="exec-brief-title">Tổng kết — độ phủ, sức khoẻ agent, cảnh báo</span></div>
     <div class="exec-brief-headline">{esc(headline)}</div>
     <div class="stat-row" style="margin-bottom:0;">{tiles}</div>
@@ -71,8 +65,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
   <div class="section"><div class="section-title">1. Mức bảo vệ</div>{bar_rows_html(cover, 11) if cover else ''}</div>
   <div class="section"><div class="section-title">2. VM máy chủ chưa có agent</div>{sec1}</div>
   <div class="section"><div class="section-title">3. Agent cần xử lý</div>{sec2}</div>
-  <div class="section"><div class="section-title">4. Cảnh báo 30 ngày</div>{sec3}</div>
-</body></html>"""
+  <div class="section"><div class="section-title">4. Cảnh báo 30 ngày</div>{sec3}</div>""", generated)
 
 
 def build_pdf(d: Dict[str, Any], username: str) -> bytes:

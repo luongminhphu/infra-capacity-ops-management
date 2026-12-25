@@ -6,7 +6,7 @@ Numbers come from itsm.annual.build (the same dict as the web page and the Excel
 from typing import Any, Dict
 
 from .itsm.annual import unmatched_note
-from .pdf_kit import base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, now_str, stat_tiles_html, vn as _vn
+from .pdf_kit import data_table as _table, esc, html_to_pdf_bytes, now_str, report_page, stat_tiles_html, status_pill, vn as _vn
 
 
 def _pct(v) -> str:
@@ -94,16 +94,10 @@ def render_html(d: Dict[str, Any], username: str) -> str:
                       [[esc(x["label"]), "Thu hồi" if x["decision"] == "decommission" else "Giảm cấu hình", esc(x.get("systemCode") or "—"),
                         esc(x["cluster"]), _vn(x["vcpu"]), _vn(x["ramGB"])] for x in fc["reclaims"]], (4, 5))
     empty = '<div class="small-note">Không có.</div>'
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Nhu cầu hạ tầng — tổng kết & kế hoạch', generated)}{exec_visual_css()}</style></head>
-<body>
-  <div class="cover-header"><div>
-    <div class="eyebrow">Infrastructure Capacity Ops · Nhu cầu hạ tầng · {esc(generated.split(' ')[-1])}</div>
-    <div class="cover-title" style="margin-bottom:6px;">Tổng kết nhu cầu {d['year']} &amp; kế hoạch hạ tầng ảo hoá {d['planYear']}</div>
-    <div class="meta-row"><span>Host chuẩn: <b>{esc(n['name'])}</b></span><span>Mục tiêu: <b>{_vn(fc['targetPct'])}% ngưỡng</b></span>
-      <span>Hệ số dùng thật: <b>{'Bật' if fc['useFactor'] else 'Tắt'}</b></span><span>Lập bởi: <b>{esc(username)}</b></span></div>
-  </div></div>
-  <div class="exec-brief {level}">
-    <div class="exec-brief-head"><span class="status-pill {level}">{esc(word)}</span><span class="exec-brief-title">Kết luận</span></div>
+    return report_page("annual", f"""Tổng kết nhu cầu {d['year']} &amp; kế hoạch hạ tầng ảo hoá {d['planYear']}""",
+                       f"""<span>Host chuẩn: <b>{esc(n['name'])}</b></span><span>Mục tiêu: <b>{_vn(fc['targetPct'])}% ngưỡng</b></span>
+      <span>Hệ số dùng thật: <b>{'Bật' if fc['useFactor'] else 'Tắt'}</b></span><span>Người lập: <b>{esc(username)}</b></span>""", f"""  <div class="exec-brief {level}">
+    <div class="exec-brief-head">{status_pill({"text": word, "cls": level})}<span class="exec-brief-title">Kết luận</span></div>
     <div class="exec-brief-headline">{esc(headline)}</div>
     <ol class="rec-sum">{lst}</ol>
     <div class="stat-row" style="margin-bottom:0;">{tiles}</div>
@@ -118,8 +112,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
   <div class="section"><div class="section-title">Phụ lục C. Tăng tự nhiên theo cluster</div>
     <div class="section-sub">Lịch sử 12 tháng, trừ phần VM tạo theo yêu cầu (đã tính ở nhu cầu đã biết) để không đếm đôi.</div>{organic or empty}</div>
   <div class="section"><div class="section-title">Phụ lục D. Nhu cầu đã biết</div>{known or empty}</div>
-  <div class="section"><div class="section-title">Phụ lục E. Thu hồi đã cam kết (rà soát owner)</div>{reclaims or empty}</div>
-</body></html>"""
+  <div class="section"><div class="section-title">Phụ lục E. Thu hồi đã cam kết (rà soát owner)</div>{reclaims or empty}</div>""", generated)
 
 
 def build_pdf(d: Dict[str, Any], username: str) -> bytes:

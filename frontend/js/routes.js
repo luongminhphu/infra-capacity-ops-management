@@ -424,6 +424,7 @@ const VIEWS = {
     // Settings tabs whose panel is built by a view module when shown.
     tabRender: { alerts: () => uiRequire('infra').then(() => { callIf('renderAlertSettings'); callIf('renderAnomalySettings'); callIf('renderMonthlySettings'); }, openFail),
       xcheck: () => { uiRequire('infra').then(() => callIf('renderXcheckRules'), openFail); callIf('renderOutageSettings'); }, ai: () => callIf('renderAiSettings'), auth: () => callIf('renderAuthSettings'), users: () => callIf('renderUsersSettings'), owners: () => callIf('renderOwnerSettings'), reviews: () => callIf('renderReviewSettings'), retention: () => uiRequire('retention').then(() => callIf('renderRetentionSettings'), openFail),
+      brand: () => callIf('renderDocumentSettings'),
       cfgbackup: () => uiRequire('cfgbackup').then(() => callIf('renderBackupSettings'), openFail),
       spend: () => { if (currentUser && currentUser.spendRole && currentUser.spendRole !== 'none') uiRequire('spend').then(() => callIf('initSpendSettings', currentUser), openFail); } } },
 };

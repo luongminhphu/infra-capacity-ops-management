@@ -4,9 +4,9 @@
 Numbers come from infra.report_data (same rows as the Sức khoẻ hạ tầng pages and the Excel)."""
 from typing import Any, Dict
 
-from .pdf_kit import (base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, level_pill as _pill, now_str,
-                      short_date as _date, stat_tiles_html, vn as _vn)
-from .shared.levels import LEVEL_TEXT, worst as _worst
+from .pdf_kit import (data_table as _table, esc, html_to_pdf_bytes, level_pill, level_pill as _pill, now_str, report_page, short_date as _date,
+                      stat_tiles_html, vn as _vn)
+from .shared.levels import worst as _worst
 
 MAX_ROWS = 60                     # per section; the Excel has every row
 
@@ -92,15 +92,9 @@ def render_html(d: Dict[str, Any], username: str, scope_label: str = "") -> str:
         if bad_hosts else f'<div class="small-note">{_vn(len(hh))} host, không host nào có cảm biến bất thường.</div>'
 
     scope = f"<span>Phạm vi: <b>{esc(scope_label)}</b></span>" if scope_label else "<span>Phạm vi: <b>toàn bộ</b></span>"
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Sức khoẻ hạ tầng', generated)}{exec_visual_css()}</style></head>
-<body>
-  <div class="cover-header"><div>
-    <div class="eyebrow">Infrastructure Capacity Ops · Sức khoẻ hạ tầng · {esc(generated.split(' ')[-1])}</div>
-    <div class="cover-title" style="margin-bottom:6px;">Sức khoẻ hạ tầng</div>
-    <div class="meta-row">{scope}<span>Lập bởi: <b>{esc(username)}</b></span><span>Lúc: <b>{esc(generated)}</b></span></div>
-  </div></div>
-  <div class="exec-brief {worst}">
-    <div class="exec-brief-head"><span class="status-pill {worst}">{esc(LEVEL_TEXT.get(worst, ''))}</span><span class="exec-brief-title">Tổng kết — vấn đề &amp; việc cần làm</span></div>
+    return report_page("infra", "Sức khoẻ hạ tầng",
+                       f"""{scope}<span>Người lập: <b>{esc(username)}</b></span>""", f"""  <div class="exec-brief {worst}">
+    <div class="exec-brief-head">{level_pill(worst)}<span class="exec-brief-title">Tổng kết — vấn đề &amp; việc cần làm</span></div>
     <div class="exec-brief-headline">{esc(headline)}</div>
     <ol class="rec-sum">{lst}</ol>
     <div class="stat-row" style="margin-bottom:0;">{tiles}</div>
@@ -112,8 +106,7 @@ def render_html(d: Dict[str, Any], username: str, scope_label: str = "") -> str:
     <div class="section-sub">Snapshot tồn lâu làm đầy datastore và chậm I/O; snapshot của phần mềm backup đánh dấu “Của backup”.</div>{sn_html}</div>
   <div class="section"><div class="section-title">4. Alarm vCenter</div>{al_html}</div>
   <div class="section"><div class="section-title">5. Cảm biến host</div>
-    <div class="section-sub">Chỉ host có vấn đề (mất kết nối, cảm biến vàng / đỏ).</div>{hh_html}</div>
-</body></html>"""
+    <div class="section-sub">Chỉ host có vấn đề (mất kết nối, cảm biến vàng / đỏ).</div>{hh_html}</div>""", generated)
 
 
 def build_pdf(d: Dict[str, Any], username: str, scope_label: str = "") -> bytes:

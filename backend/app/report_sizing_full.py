@@ -22,7 +22,7 @@ from . import platforms, sizing
 from .report_view import customer_view
 from .sizing_brief import chart_steps, ranking_rule, waterfall
 from .shared.text import vn_num
-from .pdf_kit import (COLORS, STATUS_COLOR, css_text, _base_css, _exec_visual_css, _now_str, esc,
+from .pdf_kit import (COLORS, STATUS_COLOR, css_text, _base_css, _exec_visual_css, _now_str, esc, frame,
                          svg_bar_chart, svg_donut, svg_gauge)
 from .report_planning import _planning_css
 from .report_sizing import _existing_table, _pick_target, _reuse_summary_box, _summary_box, _target_detail
@@ -148,12 +148,12 @@ def _cover(result, best, params, doc: Dict[str, str], logo_html: str, toc: List[
     customer = doc.get("customer") or ""
     meta = [("Khách hàng", customer or "—"), ("Đầu mối khách hàng", doc.get("contact") or "—"),
             ("Dự án / hệ thống", env or "—"), ("Mã tài liệu", doc.get("code") or "—"),
-            ("Phiên bản", doc.get("version") or "1.0"), ("Ngày lập", doc.get("date") or "—"),
+            ("Phiên bản", doc["version"]), ("Ngày lập", doc.get("date") or "—"),
             ("Người lập", doc.get("preparedBy") or "—"), ("Người duyệt", doc.get("approvedBy") or "—"),
             ("Đơn vị tư vấn", doc.get("org") or "—")]
     meta_html = "".join(f"<tr><td>{esc(k)}</td><td><b>{esc(v)}</b></td></tr>" for k, v in meta)
     toc_html = "".join(f'<li><a href="#{i}"><span class="toc-num">{esc(nm) if nm.isdigit() else ""}</span>{esc(t)}</a></li>' for i, nm, t in toc)
-    hist = (f'<tr><td>{esc(doc.get("version") or "1.0")}</td><td>{esc(doc.get("date") or "—")}</td>'
+    hist = (f'<tr><td>{esc(doc["version"])}</td><td>{esc(doc.get("date") or "—")}</td>'
             f'<td>{esc(doc.get("versionNote") or "Phát hành lần đầu")}</td><td>{esc(doc.get("preparedBy") or "—")}</td></tr>')
     sign = "".join(f'<td><div class="sign-role">{esc(r)}</div><div class="sign-space"></div><div class="sign-name">{esc(nm or "")}</div></td>'
                    for r, nm in (("Người lập", doc.get("preparedBy")), ("Người duyệt", doc.get("approvedBy")),
@@ -881,24 +881,28 @@ def _existing_chart(existing: List[Dict[str, Any]]) -> str:
 # ---------------------------------------------------------------------------
 # CSS
 # ---------------------------------------------------------------------------
-def page_css(header_left: str, header_right: str, date_txt: str) -> str:
+def page_css(doc: Dict[str, Any], date_txt: str, tag: str = "") -> str:
     """@page of both sizing reports: A4, margins 18 / 15 / 16 / 15 mm, running header and footer."""
     c, q = COLORS, css_text
+    header_left = " · ".join(x for x in [doc["org"], "Đề xuất cấu hình máy chủ" + (f" – {doc['customer']}" if doc["customer"] else "")] if x)
+    header_right = " · ".join(x for x in [tag, doc["code"], f"Phiên bản {doc['version']}"] if x)
     return f"""
 @page {{
   size: A4; margin: 18mm 15mm 16mm 15mm;
   @top-left {{ text-transform:none; content: "{q(header_left)}"; font-family:'Inter','Noto Sans',sans-serif; font-size:8px; color:{c['faint']}; letter-spacing:.03em; }}
   @top-right {{ text-transform:none; content: "{q(header_right)}"; font-family:'Inter','Noto Sans',sans-serif; font-size:8px; color:{c['faint']}; }}
   @bottom-left {{ text-transform:none; content: "Ngày lập {q(date_txt)}"; font-family:'Inter','Noto Sans',sans-serif; font-size:8px; color:{c['faint']}; }}
+  @bottom-center {{ content: "{q(doc['classification'])}"; font-family:'Inter','Noto Sans',sans-serif; font-size:8px; font-weight:700; color:{c['ink']}; }}
   @bottom-right {{ text-transform:none; content: "Trang " counter(page) " / " counter(pages); font-family:'Inter','Noto Sans',sans-serif; font-size:8px; color:{c['faint']}; }}
 }}
 @page cover {{ @top-left {{ content:none; }} @top-right {{ content:none; }} @bottom-left {{ content:none; }} @bottom-right {{ content:none; }} }}
 """
 
 
-def _css(header_left: str, header_right: str, date_txt: str) -> str:
+def _css(doc: Dict[str, Any], date_txt: str) -> str:
     c = COLORS
-    return page_css(header_left, header_right, date_txt) + f"""
+    return page_css(doc, date_txt) + f"""
+.eyebrow {{ font-size:8.5px; font-weight:700;   color:{COLORS['accent']}; margin-bottom:4px; }}
 *, *::before, *::after {{ box-sizing:border-box; }}
 html, body {{ margin:0; padding:0; }}
 .section, .chart-card, table, .callout, .section-desc, .exec-brief, .note-line, .sub-h {{ margin-left:0; margin-right:0; }}
@@ -1005,17 +1009,15 @@ def _apply_report_options(result: Dict[str, Any], opts: Dict[str, Any]) -> None:
 def build_doc(date_txt: str, prepared_org: str = "", customer_name: str = "", customer_contact: str = "", document_code: str = "",
               version: str = "", prepared_by: str = "", approved_by: str = "", version_note: str = "", input_source: str = "",
               input_date: str = "", out_of_scope: Optional[List[str]] = None, **_ignored) -> Dict[str, Any]:
-    """Document facts printed by both sizing reports (cover / head block, page header)."""
+    """Document facts printed by both sizing reports (cover / head block, page header): what the preparer typed, else the register."""
+    reg = frame("sizing")
+    if version.strip() == "1.0" and not document_code.strip():      # the old default of the form, still in saved scenarios: nobody typed it
+        version = ""
     return {"org": prepared_org.strip(), "customer": customer_name.strip(), "contact": customer_contact.strip(),
-            "code": document_code.strip(), "version": (version or "1.0").strip(), "date": date_txt,
+            "code": document_code.strip() or reg["code"] or "", "version": version.strip() or reg["version"], "date": date_txt,
+            "classification": reg["classification"], "numbered": True, "logo": reg["logo"],
             "preparedBy": prepared_by.strip(), "approvedBy": approved_by.strip(), "versionNote": version_note.strip(),
             "inputSource": input_source.strip(), "inputDate": input_date.strip(), "outOfScope": out_of_scope or []}
-
-
-def page_header(doc: Dict[str, Any], tag: str = "") -> tuple:
-    """(left, right) text of the running page header of both sizing reports."""
-    left = " · ".join(x for x in [doc["org"], "Đề xuất cấu hình máy chủ" + (f" – {doc['customer']}" if doc["customer"] else "")] if x)
-    return left, " · ".join(x for x in [tag, doc["code"], f"Phiên bản {doc['version']}"] if x)
 
 
 def render_full_html(vms: List[sizing.VmSpec], params: sizing.SizingParams, profiles: List[sizing.HostProfile],
@@ -1116,7 +1118,7 @@ def render_full_html(vms: List[sizing.VmSpec], params: sizing.SizingParams, prof
     for ltr, sid, title, sub, fn in app_items:
         secs.append(_section(sid, "", title, sub, fn(ltr)))
 
-    css = _base_css("Đề xuất cấu hình máy chủ", date_txt) + _exec_visual_css() + _planning_css() + _css(*page_header(doc), date_txt)
+    css = _base_css("Đề xuất cấu hình máy chủ", date_txt, doc) + _exec_visual_css() + _planning_css() + _css(doc, date_txt)
     return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><title>Đề xuất cấu hình máy chủ</title><style>{css}</style></head>
 <body>{cover}{''.join(secs)}</body></html>"""
 

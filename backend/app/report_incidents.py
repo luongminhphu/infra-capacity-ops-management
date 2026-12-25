@@ -5,8 +5,8 @@ from typing import Any, Dict
 
 from .events.models import STATUS_LABELS
 from .events.report import PDF_ROWS, minutes, record_note, sla_pass_pct, vn_time
-from .pdf_kit import base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, level_pill, name_ip_cell, now_str, stat_tiles_html, vn as _vn
-from .shared.levels import LEVEL_TEXT, worst as _worst
+from .pdf_kit import data_table as _table, esc, html_to_pdf_bytes, level_pill, name_ip_cell, now_str, report_page, stat_tiles_html, vn as _vn
+from .shared.levels import worst as _worst
 
 _EMPTY = '<div class="small-note">Không có.</div>'
 
@@ -72,22 +72,15 @@ def render_html(d: Dict[str, Any], username: str) -> str:
         {"label": "Thay đổi vCenter", "value": _vn(d["changes"]["total"]), "sub": "", "cls": "na"},
         {"label": "Hệ thống đạt SLA", "value": "—" if pct is None else f"{_vn(pct, 1)}%", "sub": "" if pct is not None else "chỉ báo cáo tháng", "cls": "na"}])
     scope = f" · {esc(d['ownerScope'])}" if d["ownerScope"] else ""
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Sự cố & SLA', generated)}{exec_visual_css()}</style></head>
-<body>
-  <div class="cover-header"><div>
-    <div class="eyebrow">Infrastructure Capacity Ops · Sự cố &amp; SLA · {esc(generated.split(' ')[-1])}</div>
-    <div class="cover-title" style="margin-bottom:6px;">Sự cố &amp; SLA {esc(d['label'])}{scope}</div>
-    <div class="meta-row"><span>Trạng thái sự cố tính tại thời điểm xuất ({esc(vn_time(d['generatedAt']))}), không phải cuối kỳ</span><span>Lập bởi: <b>{esc(username)}</b></span></div>
-  </div></div>
-  <div class="exec-brief {worst}">
-    <div class="exec-brief-head"><span class="status-pill {worst}">{esc(LEVEL_TEXT[worst])}</span><span class="exec-brief-title">Tổng kết</span></div>
+    return report_page("incidents", f"""Sự cố &amp; SLA {esc(d['label'])}{scope}""",
+                       f"""<span>Trạng thái sự cố tính tại thời điểm xuất ({esc(vn_time(d['generatedAt']))}), không phải cuối kỳ</span><span>Người lập: <b>{esc(username)}</b></span>""", f"""  <div class="exec-brief {worst}">
+    <div class="exec-brief-head">{level_pill(worst)}<span class="exec-brief-title">Tổng kết</span></div>
     <div class="stat-row" style="margin-bottom:0;">{tiles}</div>
   </div>
   <div class="section"><div class="section-title">1. Thống kê theo nguồn, hệ thống, đối tượng</div>{_groups(st)}</div>
   <div class="section"><div class="section-title">2. Danh sách sự cố mở trong kỳ</div>{_incidents(d['incidents'], st['total'])}</div>
   <div class="section"><div class="section-title">3. Thay đổi trên vCenter</div>{_changes(d['changes'])}</div>
-  <div class="section"><div class="section-title">4. SLA hệ thống</div>{_sla(d['sla'])}</div>
-</body></html>"""
+  <div class="section"><div class="section-title">4. SLA hệ thống</div>{_sla(d['sla'])}</div>""", generated)
 
 
 def build_pdf(d: Dict[str, Any], username: str) -> bytes:

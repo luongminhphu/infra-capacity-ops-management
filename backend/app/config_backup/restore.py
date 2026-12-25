@@ -427,8 +427,9 @@ def _reset_sequences(db: Session, names: List[str]) -> None:
 
 def invalidate_caches() -> None:
     from .. import inbox, mcp_config, sources
+    from ..documents import service as documents
     from ..owners import service as owners
-    for fn in (sources.invalidate_cache, inbox.invalidate, mcp_config.invalidate, owners.invalidate_scope_cache):
+    for fn in (sources.invalidate_cache, inbox.invalidate, mcp_config.invalidate, owners.invalidate_scope_cache, documents.invalidate):
         try:
             fn()
         except Exception:  # noqa: BLE001 — a cache that fails to clear only goes stale for its TTL

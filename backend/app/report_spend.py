@@ -11,7 +11,7 @@ from .shared.levels import LEVEL_TEXT
 from .pdf_kit import status_pill as _status_mark  # one status mark for every report (MASTER.md §3)
 from typing import Any, Dict, List, Optional
 
-from .pdf_kit import (COLORS, _base_css, _exec_visual_css, _now_str, _stat_tiles_html, bar_cell, esc,
+from .pdf_kit import (COLORS, _base_css, _exec_visual_css, _now_str, _stat_tiles_html, bar_cell, esc, frame, report_head,
                          html_to_pdf_bytes, level_pill, svg_bar_chart)
 from .spend.service import date_vn, money_vn
 
@@ -190,18 +190,11 @@ td.num, th.num { text-align:right; white-space:nowrap; }
 
 def render_budget_html(r: Dict[str, Any], scope_label: str, logo_data_url: Optional[str] = None) -> str:
     generated = _now_str()
-    logo = f'<img class="cover-logo" src="{logo_data_url}" alt="logo"/>' if logo_data_url else ""
+    doc, title = frame("budget"), "Kế hoạch ngân sách IT"
     body = _summary(r) + _years(r) + _categories(r) + _expiring(r) + _from_capex(r) + _vendors(r)
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{_base_css('Kế hoạch ngân sách IT', generated)}{_exec_visual_css()}{_css()}</style></head>
+    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{_base_css(title, generated, doc)}{_exec_visual_css()}{_css()}</style></head>
 <body>
-  <div class="cover-header">
-    <div>
-      <div class="eyebrow">Infrastructure Capacity Ops · Chi phí &amp; Hợp đồng · {esc(generated.split(' ')[-1])}</div>
-      <div class="cover-title" style="margin-bottom:6px;">Kế hoạch ngân sách IT</div>
-      <div class="meta-row"><span>Phạm vi: <b>{esc(scope_label)}</b></span><span>Số tiền: <b>VND, sau VAT</b></span></div>
-    </div>
-    {logo}
-  </div>
+  {report_head(doc, title, f"{esc(scope_label)} · VND, sau VAT", logo_data_url)}
   {body}
 </body></html>"""
 

@@ -362,7 +362,7 @@ def test_public_error_hides_unknown_exceptions():
 
 def test_sizing_pdf_header_cannot_close_style():
     from app.report_sizing_full import _css
-    css = _css('ACME</style><h1>x</h1>', 'v"1\nnext', "16/11/2026")
+    css = _css({"customer": "", "org": "ACME</style><h1>x</h1>", "code": "A", "version": 'v"1\nnext', "classification": "</style>"}, "16/11/2026")
     assert "</style>" not in css and "<h1>" not in css and "\\3C " in css
 
 

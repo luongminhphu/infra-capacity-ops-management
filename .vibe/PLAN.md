@@ -1,4 +1,27 @@
-# LK: liên kết VMware ↔ storage để chẩn đoán (app → VM → ESXi / datastore → volume → mảng)
+# KB: khung chung cho báo cáo và email
+Mọi PDF, Excel, email của ICO dùng một khung: logo, tiêu đề, mã tài liệu + phiên bản, người lập, thời điểm số liệu, mức phân loại, số trang; ô ký cho tài liệu cần ký.
+Uỷ quyền: anh Phú 26/12/2026 00:08 "Toàn bộ, chia 4 PR"; 00:11 "Dùng làm mặc định"; 00:29 "Tự động chạy xuyên suốt đêm thực hiện tất cả các task rồi merge vào main mà không cần chờ tôi phê duyệt".
+Ngoài phạm vi: bố cục Biên bản kiểm kê, tờ trình Word, trang ISO 27001, số liệu trong báo cáo, theme web.
+
+| PR | Nội dung | Trạng thái |
+|---|---|---|
+| KB-1 | Sổ mã tài liệu + phân loại (`documents/`), khung chung cho 48 PDF, bảng ở Cài đặt → Thương hiệu | doing |
+| KB-2 | Khung chung cho mọi Excel (`to_bytes(wb, frame=)`) | — |
+| KB-3 | Khung chung cho mọi email (`shared/mail_frame.py`, logo CID) | — |
+| KB-4 | Báo cáo tháng: Việc cần quyết định, sự cố 6 tháng, danh sách gọn; ô ký theo vai trò | — |
+
+Quyết định
+- D1 Bảng `controlled_document` chỉ giữ dòng admin đã sửa; mặc định ở `documents/registry.py`; `documents.service.listing(db)` gộp hai phần (trang ISO 27001 đọc hàm này, thêm cột sau).
+- D2 `frame(key)` đọc cả bảng + logo một lần, cache 60 giây, lỗi DB thì dùng bản cũ rồi mới tới mặc định: báo cáo không bao giờ hỏng vì sổ. Hàm chạy trong `workers.run` nhận dict, không gọi `frame`.
+- D3 Mã trùng → 409; mã mặc định đã bị admin gán cho tài liệu khác thì in dòng chấm. Mã không ép tiền tố, để HSC đặt mã riêng.
+- D4 Mức phân loại chỉ là nhãn, không đổi quyền tải. Phiên bản 0.1 = chưa ban hành; admin tự tăng, mỗi lần sửa có audit.
+- D5 Mã / phiên bản / logo người dùng nhập ở Sizing và số biên bản kiểm kê thắng sổ.
+- D6 Không ghi "đạt chuẩn ISO 27001" lên tài liệu; dòng "Liên quan ISO/IEC 27001:2022: …" để thread ISO 27001 làm vì họ giữ bảng ánh xạ.
+
+Kiểm: `pytest` cả `-m slow` (mỗi trang ≥ 85 %), mã + phân loại + số trang trên mọi file, Gate 2, /simplify, /security-review mỗi PR.
+
+# Chờ lượt: phần còn lại của LK
+LK: liên kết VMware ↔ storage để chẩn đoán (app → VM → ESXi / datastore → volume → mảng)
 Yêu cầu của anh Phú 25/12/2026: dữ liệu VMware và Pure / NetApp liên thông hai chiều, có hệ quả, chỉ ra điểm nghẽn để tìm nhanh nguyên nhân. Bỏ tầng SAN switch (và Xormon):
 tiêu chí chọn việc là quan hệ, tác động, nguyên nhân để ra quyết định, không thành hệ thống monitoring thuần tuý.
 Uỷ quyền merge: anh Phú viết trong thread này 26/12/2026 00:08 (giờ VN) "Tự duyệt PR và merge vào main mà không cần hỏi lại tôi" → LK-1 tự merge khi test, Gate 2 và security review đạt.

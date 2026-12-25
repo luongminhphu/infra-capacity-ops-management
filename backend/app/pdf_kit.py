@@ -4,8 +4,10 @@ internals; report_pdf.py keeps the capacity reports themselves and implements th
 
 Public names drop the leading underscore (base_css, now_str, stat_tiles_html…); the underscored
 names stay importable during the move."""
+import html
 from typing import Callable, List, NamedTuple, Optional, Tuple
 
+from .documents.service import frame
 from .shared.levels import LEVEL_TEXT
 from .report_pdf import (  # noqa: F401
     _fmt_short_date,
@@ -26,6 +28,7 @@ from .report_pdf import (  # noqa: F401
     fmt_num,
     fmt_pct,
     html_to_pdf_bytes,
+    report_head,
     status_pill,
     svg_bar_chart,
     svg_donut,
@@ -55,6 +58,29 @@ def data_table(head, rows, num: tuple = ()) -> str:
     tr = "".join("<tr>" + "".join(f'<td class="{"num" if i in num else ""}">{c}</td>' for i, c in enumerate(r)) + "</tr>"
                  for r in rows)
     return f'<table class="data-table"><thead><tr>{th}</tr></thead><tbody>{tr}</tbody></table>'
+
+
+def _page_css() -> str:
+    c = COLORS
+    return f"""
+.doc-meta {{ font-size:10px; margin:-3mm 0 4mm; padding:1.6mm 0; border-bottom:0.6px solid {c['border']}; }}
+.doc-meta > span {{ display:inline-block; width:49.5%; padding:0.6mm 3mm 0.6mm 0; vertical-align:top; }}
+.section {{ margin-top:5mm; }} .section-title {{ margin-bottom:1.8mm; }} .section-sub {{ margin:-1mm 0 2mm; }}
+table.data-table {{ font-size:9.4px; }} .data-table th {{ font-size:8.6px; color:{c['ink']}; padding:1.4mm 1.6mm; border-bottom:1px solid #8A97A8; }} .data-table td {{ padding:1.2mm 1.6mm; }}
+.data-table .num {{ text-align:right; font-variant-numeric:tabular-nums; }}
+.exec-brief-headline {{ font-size:14.5px; }} .stat-label {{ font-size:8.4px; font-weight:500; }} .stat-value {{ font-size:15.5px; }} .stat-sub {{ font-size:8.2px; }}
+"""
+
+
+def report_page(key: str, title: str, meta: str, body: str, generated: str, css: str = "") -> str:
+    """The whole HTML of a report in the common frame: head (logo, title, code), the facts of this file, `body`, page foot.
+    `key` = documents/registry.py; `title`, `meta` (one <span>Nhãn: <b>giá trị</b></span> each) and `body` are HTML, already escaped."""
+    doc = frame(key)
+    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css(html.unescape(title), generated, doc)}{exec_visual_css()}{_page_css()}{css}</style></head><body>
+{report_head(doc, title)}
+<div class="doc-meta">{meta}<span>Lập lúc: <b>{esc(generated)}</b></span><span>Phân loại thông tin: <b>{esc(doc['classification'])}</b></span></div>
+{body}
+</body></html>"""
 
 
 def name_ip_cell(name, ip=None) -> str:

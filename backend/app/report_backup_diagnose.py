@@ -2,7 +2,7 @@
 from typing import Any, Dict
 
 from .backup.status_codes import GROUP_SHORT
-from .pdf_kit import base_css, data_table as _table, esc, html_to_pdf_bytes, level_pill, now_str, short_date, stat_tiles_html, vn as _vn
+from .pdf_kit import data_table as _table, esc, html_to_pdf_bytes, level_pill, now_str, report_page, short_date, stat_tiles_html, vn as _vn
 from .report_pdf import COLORS, svg_bar_chart
 from .timeutil import parse_iso_to_vn_str as vn_time
 
@@ -73,22 +73,14 @@ def render_html(d: Dict[str, Any], username: str, scope_label: str = "") -> str:
     sc = d["scattered"]
     scat = (_table(["Nhóm lỗi", "Job"], [[esc(g["label"]), _vn(g["jobs"])] for g in sc["byGroup"]], (1,)) + _jobs_table(sc["sampleJobs"])
             if sc["jobs"] else '<div class="small-note">Không có.</div>')
-    meta = "".join(f"<span>{x}</span>" for x in (f"Phạm vi: <b>{esc(scope_label)}</b>" if scope_label else "", f"Lập bởi: <b>{esc(username)}</b>", esc(d.get("scopeNote") or "")) if x)
+    meta = "".join(f"<span>{x}</span>" for x in (f"Phạm vi: <b>{esc(scope_label)}</b>" if scope_label else "", f"Người lập: <b>{esc(username)}</b>", esc(d.get("scopeNote") or "")) if x)
     blocks = "".join(_block(x) for x in d["diagnoses"]) or '<div class="small-note">Không có cụm lỗi bất thường.</div>'
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Chẩn đoán lỗi backup', generated)}
-pre{{white-space:pre-wrap;font-size:8pt;margin:2px 0;}}</style></head>
-<body>
-  <div class="cover-header"><div>
-    <div class="eyebrow">Infrastructure Capacity Ops · Backup · {esc(generated.split(' ')[-1])}</div>
-    <div class="cover-title" style="margin-bottom:6px;">Chẩn đoán lỗi backup — ngày {esc(day)}</div>
-    <div class="meta-row">{meta}</div>
-  </div></div>
-  <div class="section"><div class="section-title">{level_pill(worst) if worst else ""} Tổng kết</div><p>{esc(d['headline'])}</p><div class="stat-row">{tiles}</div></div>
+    return report_page("backup-diagnose", f"""Chẩn đoán lỗi backup — ngày {esc(day)}""",
+                       meta, f"""  <div class="section"><div class="section-title">{level_pill(worst) if worst else ""} Tổng kết</div><p>{esc(d['headline'])}</p><div class="stat-row">{tiles}</div></div>
   <div class="section"><div class="section-title">14 ngày gần nhất</div>{_history_html(d)}</div>
   <div class="section"><div class="section-title">Cách đọc</div>{READING}</div>
   {blocks}
-  <div class="section"><div class="section-title">Lỗi rải rác</div>{scat}</div>
-</body></html>"""
+  <div class="section"><div class="section-title">Lỗi rải rác</div>{scat}</div>""", generated, """pre{white-space:pre-wrap;font-size:8pt;margin:2px 0;}""")
 
 
 def build_pdf(d: Dict[str, Any], username: str, scope_label: str = "") -> bytes:

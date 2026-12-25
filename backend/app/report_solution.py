@@ -5,9 +5,8 @@ Numbers come from solution.service.out (the same dict as the page and the Excel)
 from typing import Any, Dict
 
 from .bom import CATEGORY_LABELS
-from .shared.levels import LEVEL_TEXT
-from .pdf_kit import (COLORS, bar_rows_html, base_css, data_table, esc, exec_visual_css, html_to_pdf_bytes, now_str, short_date, stat_tiles_html,
-                      status_pill, svg_bar_chart, vn)
+from .pdf_kit import (bar_rows_html, COLORS, data_table, esc, html_to_pdf_bytes, level_pill, now_str, report_page, short_date, stat_tiles_html,
+                      svg_bar_chart, vn)
 
 TOP_LINES = 6
 
@@ -19,7 +18,6 @@ def render_html(o: Dict[str, Any], username: str) -> str:
     money = lambda v: f"{vn(v, dec)} {cur}"  # noqa: E731
     cfgs, findings = o["configs"], o["findings"]
     level = "ok" if o["state"] == "checked" and not findings else ("warn" if not findings else "bad")
-    word = LEVEL_TEXT[level]
     headline = (f"{esc(o['vendor'] or 'Báo giá hãng')} · {len(cfgs)} cấu hình · tổng {money(o['total'])} (chưa VAT). "
                 + ("Đã kiểm tra." if o["state"] == "checked" else "Chưa kiểm tra.")
                 + (f" {len(findings)} điểm cần xem." if findings else ""))
@@ -42,19 +40,13 @@ def render_html(o: Dict[str, Any], username: str) -> str:
                        [[f"<span class='mono'>{esc(i['pn'] or '—')}</span>", esc(i["desc"][:110]), vn(i["qty"]), vn(i["price"], dec), vn(i["total"], dec),
                          f"{vn(i['discountPct'], 1)}%" if i["discountPct"] else "—"] for i in top], (2, 3, 4, 5))
     issues = "".join(f"<li><b>{esc(f['label'])}</b> — {esc(f['message'])}</li>" for f in findings)
-    meta = " ".join(f"<span>{k}: <b>{esc(v)}</b></span>" for k, v in (
+    meta = "".join(f"<span>{k}: <b>{esc(v)}</b></span>" for k, v in (
         ("Hãng", o["vendor"]), ("Nhà phân phối", o["distributor"]), ("Số báo giá", o["quoteNo"]),
         ("Ngày", short_date(o["quoteDate"]) if o["quoteDate"] else None), ("Hiệu lực đến", short_date(o["validUntil"]) if o["validUntil"] else None),
-        ("Lập bởi", username)) if v)
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Báo giá hãng', generated)}{exec_visual_css()}</style></head>
-<body>
-  <div class="cover-header"><div>
-    <div class="eyebrow">Infrastructure Capacity Ops · Giải pháp &amp; báo giá · {esc(generated.split(' ')[-1])}</div>
-    <div class="cover-title" style="margin-bottom:6px;">{esc(o['title'])}</div>
-    <div class="meta-row">{meta}</div>
-  </div></div>
-  <div class="exec-brief {level}">
-    <div class="exec-brief-head"><span class="status-pill {level}">{word}</span><span class="exec-brief-title">Tóm tắt báo giá</span></div>
+        ("Người lập", username)) if v)
+    return report_page("vendor-quote", f"Báo giá hãng: {esc(o['title'])}",
+                       meta, f"""  <div class="exec-brief {level}">
+    <div class="exec-brief-head">{level_pill(level)}<span class="exec-brief-title">Tóm tắt báo giá</span></div>
     <div class="exec-brief-headline">{headline}</div>
     <div class="stat-row" style="margin-bottom:0;">{tiles}</div>
   </div>
@@ -63,8 +55,7 @@ def render_html(o: Dict[str, Any], username: str) -> str:
     {data_table(["Cấu hình · thông số chính (mỗi thiết bị)", "Đầu mục", "SL", f"Thành tiền ({cur})"], rows, (2, 3))}</div>
   <div class="section"><div class="section-title">3. Theo loại chi phí — đầu vào TCO</div>{by_class}</div>
   {f'<div class="section"><div class="section-title">4. Hạng mục giá trị lớn nhất</div>{lines}</div>' if top else ''}
-  {f'<div class="section"><div class="section-title">5. Cần kiểm tra</div><ul>{issues}</ul></div>' if issues else ''}
-</body></html>"""
+  {f'<div class="section"><div class="section-title">5. Cần kiểm tra</div><ul>{issues}</ul></div>' if issues else ''}""", generated)
 
 
 def build_pdf(o: Dict[str, Any], username: str) -> bytes:
@@ -97,7 +88,7 @@ def case_html(c: Dict[str, Any], username: str) -> str:
             [f"Mất {vn(c['params'].get('redundancy', 1))} host", *[cell(o, lambda k: "Gánh được" if k["failure"]["ok"] else "Không gánh được") for o in opts]],
             ["Phải mở rộng", *[cell(o, lambda k: "Không trong kỳ" if k["expandYear"] is None else ("Thiếu ngay" if k["expandYear"] == 0 else f"Năm thứ {k['expandYear']}")) for o in opts]],
             ["Storage cần / có", *[f"{vn(o['storage']['neededGB'] / 1000, 1)} / {vn((o['storage']['haveGB'] or 0) / 1000, 1) if o['storage']['haveGB'] else '—'} TB" for o in opts]],
-            ["Kết luận", *[status_pill({"text": LEVEL_TEXT[o["check"]["level"]], "cls": o["check"]["level"]}) if o["check"] else "—" for o in opts]]]
+            ["Kết luận", *[level_pill(o["check"]["level"]) if o["check"] else "—" for o in opts]]]
     cost = [["Một lần (năm 1)", *[money(o["tco"].get("capex")) for o in opts]],
             ["Hằng năm (năm cuối)", *[money(o["tco"].get("recurring")) for o in opts]],
             [f"TCO {years} năm", *[f"<b>{money(o['tco'].get('tco'))}</b>" if o["tco"].get("tco") is not None else esc(o["tco"].get("missing") or "—") for o in opts]],
@@ -119,16 +110,10 @@ def case_html(c: Dict[str, Any], username: str) -> str:
                     "core / năm khi không có trong báo giá, Windows Server Datacenter; không gồm điện, rack, vận hành."))]
     quotes = [[esc(o["label"]), esc(q["title"]), esc(q["vendor"] or "—"), f"{vn(q['total'], 2 if q['currency'] == 'USD' else 0)} {esc(q['currency'])}", esc(q["stateLabel"])]
               for o in opts for q in o["quotes"]]
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('So sánh phương án & TCO', generated)}{exec_visual_css()}</style></head>
-<body>
-  <div class="cover-header"><div>
-    <div class="eyebrow">Infrastructure Capacity Ops · Giải pháp &amp; báo giá · {esc(generated.split(' ')[-1])}</div>
-    <div class="cover-title" style="margin-bottom:6px;">{esc(c['name'])}</div>
-    <div class="meta-row">{f"<span>Khách hàng / dự án: <b>{esc(c['customer'])}</b></span>" if c['customer'] else ''}<span>Kỳ: <b>{years} năm</b></span>
-      <span>Phương án: <b>{len(opts)}</b></span><span>Lập bởi: <b>{esc(username)}</b></span></div>
-  </div></div>
-  <div class="exec-brief {level}">
-    <div class="exec-brief-head"><span class="status-pill {level}">{LEVEL_TEXT[level]}</span><span class="exec-brief-title">Kết luận</span></div>
+    return report_page("solution", f"So sánh phương án: {esc(c['name'])}",
+                       f"""{f"<span>Khách hàng / dự án: <b>{esc(c['customer'])}</b></span>" if c['customer'] else ''}<span>Kỳ: <b>{years} năm</b></span>
+      <span>Phương án: <b>{len(opts)}</b></span><span>Người lập: <b>{esc(username)}</b></span>""", f"""  <div class="exec-brief {level}">
+    <div class="exec-brief-head">{level_pill(level)}<span class="exec-brief-title">Kết luận</span></div>
     <div class="exec-brief-headline">{esc(cmp_['text'])}</div>
     <ol class="rec-sum">{''.join(f'<li class="rec-sum-item"><span class="rec-num">{esc(o["label"])}</span><span class="rec-sum-text">{esc(o["verdict"])}</span></li>' for o in opts)}</ol>
   </div>
@@ -136,8 +121,7 @@ def case_html(c: Dict[str, Any], username: str) -> str:
   <div class="section"><div class="section-title">2. Chi phí &amp; TCO {years} năm (VND)</div>{data_table(head, cost, tuple(range(1, len(opts) + 1)))}
     <div class="section-sub">Chi phí luỹ kế theo năm (tỷ đồng)</div>{chart}{yearly}</div>
   <div class="section"><div class="section-title">3. Nhu cầu &amp; giả định</div>{data_table(["Hạng mục", "Giá trị"], assum)}</div>
-  {f'<div class="section"><div class="section-title">4. Báo giá hãng gắn với phương án</div>{data_table(["Phương án", "Báo giá", "Hãng", "Tổng (chưa VAT)", "Trạng thái"], quotes, (3,))}</div>' if quotes else ''}
-</body></html>"""
+  {f'<div class="section"><div class="section-title">4. Báo giá hãng gắn với phương án</div>{data_table(["Phương án", "Báo giá", "Hãng", "Tổng (chưa VAT)", "Trạng thái"], quotes, (3,))}</div>' if quotes else ''}""", generated)
 
 
 def build_case_pdf(c: Dict[str, Any], username: str) -> bytes:

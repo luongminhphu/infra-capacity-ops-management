@@ -11,7 +11,7 @@ upper bound, so a wrong estimate costs a little white space, never a page (tests
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple
 
 from .bom import COST_CLASS_LABELS
-from .pdf_kit import (COLORS, _base_css, _exec_visual_css, _now_str, _stat_tiles_html, bar_rows_html, esc, html_to_pdf_bytes,
+from .pdf_kit import (COLORS, _base_css, _exec_visual_css, _now_str, _stat_tiles_html, bar_rows_html, esc, frame, report_head, html_to_pdf_bytes,
                       level_pill, lines as n_lines, pad_cell, short_date, vn)
 from .procurement.dossier import QUOTE_NEEDED, usable
 from .report_pdf import _svg_mm, svg_as_is_to_be
@@ -98,7 +98,7 @@ def _need_count(d: Dict[str, Any]) -> int:
     return sum(1 for it in d["items"] for l in it["lines"] if not usable(l["price"]))
 
 
-def _header(d: Dict[str, Any], username: str) -> Unit:
+def _header(d: Dict[str, Any], username: str, doc: Dict[str, Any]) -> Unit:
     plan, tot, items = d["plan"], d["totals"], d["items"]
     net, gross = tot["itemsNet"], tot["itemsGross"]
     need = _need_count(d)
@@ -147,13 +147,9 @@ def _header(d: Dict[str, Any], username: str) -> Unit:
                 f'<div class="pc-panel" style="min-height:{panel:.1f}mm">{bars}</div></div>'
                 f'<div class="section"><div class="section-title">2. Cảnh báo cần xử lý</div>{wl}{more}</div>') if items else ""   # empty plan: just the status
         return f"""
-  <div class="cover-header"><div>
-    <div class="eyebrow">Infrastructure Capacity Ops · Chi phí &amp; Hợp đồng</div>
-    <div class="cover-title" style="margin-bottom:6px;">Tờ trình kế hoạch mua sắm năm {plan['fiscalYear']}</div>
-    <div class="meta-row"><span>Mã: <b>{esc(plan['code'])}</b></span><span>Trạng thái: <b>{esc(plan['statusLabel'])}</b></span>
-      <span>Xuất lúc: <b>{esc(parse_iso_to_vn_str(plan['generatedAt']))}</b></span><span>Lập bởi: <b>{esc(username)}</b></span>
-      <span>Số tiền: <b>VND, trước VAT</b></span></div>
-  </div></div>
+  {report_head(doc, f"Tờ trình kế hoạch mua sắm năm {plan['fiscalYear']}", "VND, trước VAT")}
+    <div class="meta-row"><span>Mã kế hoạch: <b>{esc(plan['code'])}</b></span><span>Trạng thái: <b>{esc(plan['statusLabel'])}</b></span>
+      <span>Xuất lúc: <b>{esc(parse_iso_to_vn_str(plan['generatedAt']))}</b></span><span>Người lập: <b>{esc(username)}</b></span></div>
   <div class="exec-brief {level}">
     <div class="exec-brief-head">{level_pill(level)}<span class="exec-brief-title">Tổng kết — đề xuất &amp; việc cần làm</span></div>
     <div class="exec-brief-headline">{esc(headline)}</div>
@@ -315,7 +311,8 @@ def _pack(units: List[Unit]) -> List[List[Unit]]:
 
 def render_html(d: Dict[str, Any], username: str) -> str:
     items = d["items"]
-    units = [_header(d, username)] + [_card(i, it, i == 1) for i, it in enumerate(items, 1)] + _bom_units(d) + _device_units(d)
+    doc = frame("procurement")
+    units = [_header(d, username, doc)] + [_card(i, it, i == 1) for i, it in enumerate(items, 1)] + _bom_units(d) + _device_units(d)
     pages = _pack(units)
     out = []
     for n, page in enumerate(pages):
@@ -323,7 +320,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
         extra = max(TARGET - used, 0.0) if (n < len(pages) - 1 or len(pages) == 1) else 0.0
         out.append(f'<div style="{"page-break-before:always" if n else ""}">' + "".join(u.draw(extra * u.nat / used) for u in page) + "</div>")
     title = f"Tờ trình kế hoạch mua sắm {d['plan']['fiscalYear']}"
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{_base_css(title, _now_str())}{_exec_visual_css()}{_css()}</style></head>
+    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{_base_css(title, _now_str(), doc)}{_exec_visual_css()}{_css()}</style></head>
 <body>{"".join(out)}</body></html>"""
 
 

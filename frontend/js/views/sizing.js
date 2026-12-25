@@ -90,7 +90,7 @@ function sizingApplyPlatform(platform) {
 }
 
 const SIZING_DEFAULT_DOC = { customerName: '', customerContact: '', preparedOrg: '', preparedBy: '', approvedBy: '', documentCode: '',
-  version: '1.0', versionNote: '', inputSource: '', inputDate: '', outOfScope: '' };
+  version: '', versionNote: '', inputSource: '', inputDate: '', outOfScope: '' };
 // Series colours: chartPalette().series (s1–s3) + .other grey; chartSeriesColor(i) greys out series after the 3rd.
 const SIZING_DEFAULT_PROFILES = [
   { name: '2×16C / 512 GB', sockets: 2, coresPerSocket: 16, ramGB: 512, diskGB: 0, unitPrice: null },

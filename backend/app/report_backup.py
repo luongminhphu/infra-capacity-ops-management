@@ -9,7 +9,7 @@ import math
 import re
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from .pdf_kit import (AI_BOX, COLORS, STATUS_COLOR, Block, base_css, exec_visual_css, now_str, esc, fmt_num as vn, glyph_word, html_to_pdf_bytes, lines,
+from .pdf_kit import (AI_BOX, COLORS, STATUS_COLOR, Block, base_css, exec_visual_css, frame, report_head, now_str, esc, fmt_num as vn, glyph_word, html_to_pdf_bytes, lines,
                       pad_cell, status_pill, svg_donut, svg_line_chart, table_html)
 from .report_pdf import (SHEET_MM, _SAFE_MM, _SEC_MM, _ai_box_mm, _card_mm, _exec_compact_css, _exec_tiles_html, _scaled, _share,
                          _svg_mm, _tile, proposal_card_html, svg_as_is_to_be)
@@ -535,14 +535,11 @@ def _brief_html(b: Dict[str, Any]) -> str:
             f'<div class="exec-brief-headline">{esc(b["headline"])}</div><div class="exec-brief-decision">{esc(b["decisionLine"])}</div></div>')
 
 
-def _head_block(b: Dict[str, Any], scope_label: str, days: int, generated: str, logo: str, tiles: str) -> Block:
+def _head_block(b: Dict[str, Any], head: str, tiles: str) -> Block:
     notes = [t for t in b["emptyReasons"] if t != b["systems"]["empty"] and t.rstrip(".") not in b["headline"]]
     extra = "".join(f'<div class="small-note">{esc(t)}</div>' for t in notes)
     mm = 43.0 + 3.6 * -(-len(b["decisionLine"]) // 125) + (5.0 if len(b["headline"]) > 78 else 0) + 3.6 * len(notes)
-    html = f"""<div class="cover-header">
-    <div><div class="cover-title">Báo cáo Backup — Điều hành</div>
-    <div class="cover-sub">Tóm tắt cho lãnh đạo · {esc(scope_label)} · {days} ngày · {esc(generated.split(' ')[-1])}</div></div>{logo}
-  </div>{_brief_html(b)}{tiles}{extra}"""
+    html = head + _brief_html(b) + tiles + extra
     return Block(mm, 0.0, lambda x: html)
 
 
@@ -842,11 +839,12 @@ def render_backup_executive_html(brief: Dict[str, Any], rep: Dict[str, Any], dr:
     next one. `offload` = `backup.service.offload` of a chosen scenario: one more card on sheet 2 while it fits."""
     days = (rep.get("period") or {}).get("days") or 7
     generated = now_str()
-    logo = f'<img class="cover-logo" src="{esc(logo_data_url)}"/>' if logo_data_url else ""
+    doc, title = frame("backup"), "Báo cáo Backup — Điều hành"
+    top = report_head(doc, title, f"Tóm tắt cho lãnh đạo · {esc(scope_label)} · {days} ngày · {esc(generated.split(' ')[-1])}", logo_data_url)
     ai_mm = _ai_box_mm(AI_BOX.get())
     usable = SHEET_MM - _SAFE_MM
     th = rep.get("thresholds") or {}
-    head, vm = _head_block(brief, scope_label, days, generated, logo, _tiles(brief)), _vm_block(brief)
+    head, vm = _head_block(brief, top, _tiles(brief)), _vm_block(brief)
     copy = _copy_block(brief, days)
     p1_fixed = head.nat + vm.nat + (copy.nat if copy else 0.0)
     systems, cut = _systems_block(brief, 3 if ai_mm else 5, usable - ai_mm - p1_fixed)
@@ -864,7 +862,7 @@ def render_backup_executive_html(brief: Dict[str, Any], rep: Dict[str, Any], dr:
     s2 = _compose(usable, [cards], pool, 2)
     pool[:] = [x._replace(eager=True) for x in pool]
     s3 = _compose(usable, [], pool, 3, last=True)
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Báo cáo backup — điều hành', generated)}{exec_visual_css()}{_exec_compact_css()}{_css_exec()}</style></head>
+    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css(title, generated, doc)}{exec_visual_css()}{_exec_compact_css()}{_css_exec()}</style></head>
 <body class="exec-compact">
  <div class="sheet sheet-1">{s1}</div>
  <div class="sheet sheet-2">{s2}</div>
@@ -1086,16 +1084,13 @@ def render_backup_technical_html(brief: Dict[str, Any], rep: Dict[str, Any], dr:
     `brief` = `backup.brief.backup_brief(rep, dr, ...)`, so the headline, tiles and proposals read exactly as in the Executive report."""
     generated = now_str()
     days = (rep.get("period") or {}).get("days") or 7
-    logo = f'<img class="cover-logo" src="{esc(logo_data_url)}" alt="logo"/>' if logo_data_url else ""
+    doc, title = frame("backup"), "Báo cáo Backup — Kỹ thuật"
     notes = "".join(f'<div class="small-note">{esc(t)}</div>' for t in brief["emptyReasons"] if t != brief["systems"]["empty"] and t.rstrip(".") not in brief["headline"])
     body = (_proposals_html(brief) + _daily(rep) + _schedule(rep) + _failures(rep) + _clients(rep) + _coverage(rep, appendix) + _storage(rep) + _sizes(rep)
             + _policies(rep) + _nas_html(offload) + (_dr_html(brief, dr) if brief["systems"]["read"] else "") + _findings(rep) + (_appendix(rep) if appendix else ""))
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Báo cáo backup — kỹ thuật', generated)}{exec_visual_css()}{_css()}</style></head>
+    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css(title, generated, doc)}{exec_visual_css()}{_css()}</style></head>
 <body>
-  <div class="cover-header">
-    <div><div class="cover-title">Báo cáo Backup — Kỹ thuật</div>
-    <div class="cover-sub">Chi tiết kỹ thuật · {esc(scope_label)} · {days} ngày · {esc(generated.split(' ')[-1])}</div></div>{logo}
-  </div>
+  {report_head(doc, title, f"Chi tiết kỹ thuật · {esc(scope_label)} · {days} ngày · {esc(generated.split(' ')[-1])}", logo_data_url)}
   {_brief_html(brief)}{_tiles(brief)}{notes}
   <div class="section"><div class="section-title">Đọc báo cáo này</div>{_read_box(rep, servers or [])}</div>
   {_number_sections(body)}

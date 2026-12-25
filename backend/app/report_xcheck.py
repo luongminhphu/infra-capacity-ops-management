@@ -5,8 +5,7 @@ Excel, so they always agree.
   Tổng kết → 1 Phát hiện theo quy tắc → 2 Cần xử lý (VƯỢT NGƯỠNG / CẢNH BÁO) → 3 Thiết bị × nguồn"""
 from typing import Any, Dict
 
-from .pdf_kit import (base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, level_pill as _pill, name_ip_cell,
-                      now_str, stat_tiles_html, vn as _vn)
+from .pdf_kit import data_table as _table, esc, html_to_pdf_bytes, level_pill as _pill, name_ip_cell, now_str, report_page, stat_tiles_html, vn as _vn
 
 CELL = {"yes": "●", "no": "—", "diff": "≠"}
 
@@ -41,15 +40,9 @@ def render_html(d: Dict[str, Any], username: str) -> str:
                    + [CELL[r["cells"][f]] for f in fams] + [esc(" · ".join(x["code"] for x in r["findings"][:4]) or "—")] for r in d["items"]]) \
         if d["items"] else '<div class="small-note">Chưa có thiết bị trong chỉ mục serial (chờ vòng đồng bộ tới).</div>'
     scope = "; ".join(x for x in (d.get("ownerScope") or "", *(f"{k2} {v}" for k2, v in (d.get("filters") or {}).items() if v)) if x)
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Đối soát dữ liệu hạ tầng', generated)}{exec_visual_css()}</style></head>
-<body>
-  <div class="cover-header"><div>
-    <div class="eyebrow">Infrastructure Capacity Ops · Đối soát · {esc(generated.split(' ')[-1])}</div>
-    <div class="cover-title" style="margin-bottom:6px;">Đối soát dữ liệu hạ tầng — serial, IP, tài sản</div>
-    <div class="meta-row"><span>Thiết bị: <b>{_vn(k['devices'])}</b></span><span>Phạm vi: <b>{esc(scope or 'toàn bộ')}</b></span>
-      <span>Lập bởi: <b>{esc(username)}</b></span></div>
-  </div></div>
-  <div class="exec-brief {worst}">
+    return report_page("xcheck", "Đối soát dữ liệu hạ tầng",
+                       f"""<span>Thiết bị: <b>{_vn(k['devices'])}</b></span><span>Phạm vi: <b>{esc(scope or 'toàn bộ')}</b></span>
+      <span>Người lập: <b>{esc(username)}</b></span>""", f"""  <div class="exec-brief {worst}">
     <div class="exec-brief-head">{_pill(worst)}<span class="exec-brief-title">Tổng kết — các nguồn có khớp nhau không</span></div>
     <div class="exec-brief-headline">{esc(headline)}</div>
     <div class="stat-row" style="margin-bottom:0;">{tiles}</div>
@@ -57,8 +50,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
   <div class="section"><div class="section-title">1. Phát hiện theo quy tắc</div>{sec1}</div>
   <div class="section"><div class="section-title">2. Cần xử lý (VƯỢT NGƯỠNG / CẢNH BÁO)</div>{sec2}</div>
   <div class="section"><div class="section-title">3. Thiết bị × nguồn</div>
-    <div class="section-sub">● có · — không có · ≠ có nhưng lệch model giữa nguồn.</div>{sec3}</div>
-</body></html>"""
+    <div class="section-sub">● có · — không có · ≠ có nhưng lệch model giữa nguồn.</div>{sec3}</div>""", generated)
 
 
 def build_pdf(d: Dict[str, Any], username: str) -> bytes:

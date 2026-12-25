@@ -4,7 +4,7 @@
   → 7 Đã dọn trong tháng"""
 from typing import Any, Dict
 
-from .pdf_kit import base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, level_pill, now_str, stat_tiles_html, vn as _vn
+from .pdf_kit import data_table as _table, esc, html_to_pdf_bytes, level_pill, now_str, report_page, stat_tiles_html, vn as _vn
 from .shared.levels import LEVEL_TEXT, worst as _worst
 
 _NA = '<div class="small-note">Không đọc được dữ liệu của phần này.</div>'
@@ -102,15 +102,9 @@ def render_html(d: Dict[str, Any], username: str) -> str:
         {"label": "Sự cố trong tháng", "value": _vn(inc.get("incidents") or 0), "sub": f"MTTR {_min(inc.get('mttrMin'))}", "cls": "na"},
         {"label": "Thay đổi vCenter", "value": _vn((d.get("changes") or {}).get("total") or 0), "sub": "", "cls": "na"},
         {"label": "Mục mức cao đang mở", "value": _vn(sum(s["counts"]["crit"] + s["counts"]["bad"] for s in items.values())), "sub": "", "cls": "na"}])
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Báo cáo vận hành tháng', generated)}{exec_visual_css()}</style></head>
-<body>
-  <div class="cover-header"><div>
-    <div class="eyebrow">Infrastructure Capacity Ops · Báo cáo tháng · {esc(generated.split(' ')[-1])}</div>
-    <div class="cover-title" style="margin-bottom:6px;">Báo cáo vận hành tháng {esc(d['label'])}</div>
-    <div class="meta-row"><span>Sự cố, thay đổi, nhu cầu: trong tháng; việc đang mở, DR, vòng đời: lúc lập báo cáo</span><span>Lập bởi: <b>{esc(username)}</b></span></div>
-  </div></div>
-  <div class="exec-brief {worst}">
-    <div class="exec-brief-head"><span class="status-pill {worst}">{esc(LEVEL_TEXT[worst])}</span><span class="exec-brief-title">Tổng kết</span></div>
+    return report_page("monthly", f"""Báo cáo vận hành tháng {esc(d['label'])}""",
+                       f"""<span>Sự cố, thay đổi, nhu cầu: trong tháng; việc đang mở, DR, vòng đời: lúc lập báo cáo</span><span>Người lập: <b>{esc(username)}</b></span>""", f"""  <div class="exec-brief {worst}">
+    <div class="exec-brief-head">{level_pill(worst)}<span class="exec-brief-title">Tổng kết</span></div>
     <div class="exec-brief-headline">{esc(d['headline'])}</div>
     <div class="stat-row" style="margin-bottom:0;">{tiles}</div>
   </div>
@@ -120,8 +114,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
   <div class="section"><div class="section-title">4. Việc đang mở theo nguồn (capacity, backup, phần cứng…)</div>{_items(d.get('items'))}</div>
   <div class="section"><div class="section-title">5. Khôi phục &amp; DR, vòng đời &amp; bảo mật</div>{_dr_lifecycle(d.get('dr'), d.get('lifecycle'))}</div>
   <div class="section"><div class="section-title">6. Nhu cầu hạ tầng (ServiceDesk)</div>{_demand(d.get('demand'))}</div>
-  <div class="section"><div class="section-title">7. Đã dọn trong tháng</div>{_cleaned(d.get('cleaned'))}</div>
-</body></html>"""
+  <div class="section"><div class="section-title">7. Đã dọn trong tháng</div>{_cleaned(d.get('cleaned'))}</div>""", generated)
 
 
 def build_pdf(d: Dict[str, Any], username: str) -> bytes:

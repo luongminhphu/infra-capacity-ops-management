@@ -973,32 +973,44 @@ def css_text(text: str) -> str:
     """User text inside a CSS string (@page header): quotes / backslash, and `<` `>` + newlines as CSS hex escapes so `</style>` in a
     customer name cannot leave the <style> element (SEC2-07)."""
     out = str(text or "").replace("\\", "\\\\").replace('"', '\\"')
-    for ch, rep_ in (("<", "\\3C "), (">", "\\3E "), ("\n", " "), ("\r", " ")):
+    for ch, rep_ in (("<", "\\3C "), (">", "\\3E "), ("\n", " "), ("\r", " "), ("\f", " ")):
         out = out.replace(ch, rep_)
     return out
 
 
-def _base_css(report_title: str, generated_at: str) -> str:
+_FOOT = "font-family:'Inter','Noto Sans',sans-serif; font-size:8.5px;"
+
+
+def _base_css(report_title: str, generated_at: str, doc: Dict[str, Any]) -> str:
+    """Page boxes and shared styles. `doc` = documents.service.frame(key): the code runs at the head of every page after the first
+    (which has `report_head`), the classification at the foot of every page."""
+    short = report_title if len(report_title) <= 90 else report_title[:89].rstrip() + "…"      # one line of the page margin
+    run = css_text(" · ".join(x for x in (short, doc["code"]) if x))
     return f"""
 @page {{
   size: A4;
   margin: 16mm 14mm 18mm 14mm;
-  @top-left {{ content: "Infra Capacity Ops Management"; font-family:'Inter','Noto Sans',sans-serif; font-size:8.5px; color:{COLORS['faint']};   }}
-  @top-right {{ content: "{css_text(report_title)}"; font-family:'Inter','Noto Sans',sans-serif; font-size:8.5px; color:{COLORS['faint']};   }}
-  @bottom-left {{ content: "Tạo lúc {generated_at}"; font-family:'Inter','Noto Sans',sans-serif; font-size:8px; color:{COLORS['faint']}; }}
-  @bottom-right {{ content: "Trang " counter(page) " / " counter(pages); font-family:'Inter','Noto Sans',sans-serif; font-size:8px; color:{COLORS['faint']}; }}
+  @top-right {{ content: "{run}"; {_FOOT} color:{COLORS['faint']}; }}
+  @bottom-left {{ content: "Tạo từ ICO lúc {generated_at}"; {_FOOT} color:{COLORS['faint']}; }}
+  @bottom-center {{ content: "{css_text(doc['classification'])}"; {_FOOT} font-weight:700; color:{COLORS['ink']}; }}
+  @bottom-right {{ content: "Trang " counter(page) " / " counter(pages); {_FOOT} color:{COLORS['faint']}; }}
 }}
+@page :first {{ @top-right {{ content: none; }} }}
+table.hd {{ table-layout:fixed; margin-bottom:3mm; border-bottom:1.5px solid {COLORS['primary_dark']}; }}
+.hd td {{ border:0; padding:0 0 2.5mm; background:none; vertical-align:middle; }}
+.hd .cover-logo {{ max-height:14mm; max-width:40mm; }}
+.hd h1 {{ font-size:19px; line-height:1.2; text-align:center; color:{COLORS['primary_dark']}; }}
+.hd .sub {{ font-size:11px; text-align:center; color:{COLORS['muted']}; margin-top:1mm; }}
+.hd .code {{ font-size:9px; line-height:1.7; padding-left:3mm; overflow-wrap:anywhere; }}
+.dots {{ color:{COLORS['faint']}; }}
 * {{ box-sizing:border-box; }}
-body {{ font-family:'Inter','Noto Sans',sans-serif; color:{COLORS['ink']}; font-size:10.3px; line-height:1.5; }}
+body {{ margin:0; font-family:'Inter','Noto Sans',sans-serif; color:{COLORS['ink']}; font-size:10.3px; line-height:1.5; }}
 h1,h2,h3,h4 {{ font-family:'Inter','Noto Sans',sans-serif; font-weight:700; color:{COLORS['ink']}; margin:0; }}
-.cover-title {{ font-size:22px; font-weight:800; color:{COLORS['primary_dark']}; margin-bottom:2px; }}
-.cover-sub {{ font-size:12px; color:{COLORS['muted']}; margin-bottom:14px; }}
-.eyebrow {{ font-size:8.5px; font-weight:700;   color:{COLORS['accent']}; margin-bottom:4px; }}
 .meta-row {{ display:flex; gap:18px; font-size:9px; color:{COLORS['muted']}; margin-bottom:16px; flex-wrap:wrap; }}
 .meta-row b {{ color:{COLORS['ink']}; }}
 .section {{ margin-top:16px; }}
-.section-title {{ font-size:13px; font-weight:700; color:{COLORS['ink']}; border-left:3px solid {COLORS['primary']}; padding-left:8px; margin-bottom:8px; break-after:avoid; page-break-after:avoid; }}
-.section-sub {{ font-size:9px; color:{COLORS['muted']}; margin:-4px 0 8px 11px; }}
+.section-title {{ font-size:13px; font-weight:700; color:{COLORS['primary_dark']}; margin-bottom:8px; break-after:avoid; page-break-after:avoid; }}
+.section-sub {{ font-size:9px; color:{COLORS['muted']}; margin:-4px 0 8px; }}
 .kpi-grid {{ display:flex; gap:8px; margin-bottom:4px; }}
 .kpi-card {{ flex:1; background:{COLORS['surface']}; border:1px solid {COLORS['border']}; border-radius:6px; padding:9px 11px; }}
 .kpi-label {{ font-size:8px;   color:{COLORS['muted']}; font-weight:700; margin-bottom:4px; }}
@@ -1021,8 +1033,7 @@ tbody tr:nth-child(even) {{ background:#F7F8FA; }}
 .legend .dot {{ width:7px; height:7px; border-radius:2px; display:inline-block; margin-right:4px; vertical-align:middle; }}
 .small-note {{ font-size:8px; color:{COLORS['faint']}; margin-top:6px; }}
 .chip {{ display:inline-block; padding:1px 6px; border-radius:99px; background:{COLORS['surface2']}; color:{COLORS['muted']}; font-size:8px; font-weight:600; margin-right:4px; }}
-.cover-header {{ display:flex; justify-content:space-between; align-items:flex-start; gap:14px; }}
-.cover-logo {{ max-height:42px; max-width:150px; object-fit:contain; }}
+.cover-logo {{ object-fit:contain; }}
 .gauge-row {{ display:flex; gap:6px; margin-bottom:10px; }}
 .gauge-card {{ flex:1; background:{COLORS['surface']}; border:1px solid {COLORS['border']}; border-radius:6px; padding:8px 4px 4px; text-align:center; }}
 .chart-row {{ display:flex; gap:14px; align-items:flex-start; }}
@@ -1097,6 +1108,17 @@ td.code-cell {{ font-family:'DejaVu Sans Mono', monospace; font-size:7.5px; font
 .stat-value {{ font-size:13.5px; font-weight:800; color:{COLORS['ink']}; line-height:1.25; margin-top:1px; }}
 .stat-sub {{ font-size:7.3px; color:{COLORS['muted']}; margin-top:1px; }}
 """
+
+
+def report_head(doc: Dict[str, Any], title: str, sub: str = "", logo: Optional[str] = None) -> str:
+    """First-page head of every report: company logo, title, document code and version. `title` / `sub` are HTML (already escaped);
+    `logo` given for this very file wins over the common one. A code nobody gave yet is a dotted line to fill in."""
+    logo = logo or doc["logo"]
+    blank = lambda v: f"<b>{esc(v)}</b>" if v else f'<span class="dots">{"." * 22}</span>'  # noqa: E731
+    mark = f'Mã tài liệu: {blank(doc["code"])}<br>Phiên bản: {blank(doc["version"])}' if doc["numbered"] else ""
+    img = f'<img class="cover-logo" src="{esc(logo)}" alt="logo"/>' if logo else ""
+    return (f'<table class="hd"><tr><td style="width:24%">{img}</td><td><h1>{title}</h1>{f"<div class=sub>{sub}</div>" if sub else ""}</td>'
+            f'<td class="code" style="width:24%">{mark}</td></tr></table>')
 
 
 def _now_str() -> str:
@@ -1683,11 +1705,9 @@ def _exec_compact_css() -> str:
     AI box); page 2 = proposal cards; page 3 = usage, 12-month trend, owner work."""
     return f"""
 body.exec-compact {{ font-size:9.4px; line-height:1.42; }}
-body.exec-compact .cover-title {{ font-size:19px; }}
-body.exec-compact .cover-sub {{ margin-bottom:6px; font-size:10.5px; }}
 body.exec-compact .section {{ margin-top:9px; }}
 body.exec-compact .section-title {{ font-size:11.5px; margin-bottom:4px; }}
-body.exec-compact .section-sub {{ font-size:8.2px; margin:-2px 0 5px 11px; }}
+body.exec-compact .section-sub {{ font-size:8.2px; margin:-2px 0 5px; }}
 body.exec-compact .exec-brief {{ padding:1px 0 1px 10px; margin-bottom:6px; }}
 body.exec-compact .exec-brief-headline {{ font-size:15px; margin-bottom:4px; }}
 body.exec-compact .exec-brief-decision {{ font-size:9px; }}
@@ -1702,7 +1722,7 @@ body.exec-compact .chart-card-title {{ font-size:8.2px; margin-bottom:2px; }}
 .sheet {{ height:{SHEET_MM}mm; overflow:hidden; }}
 .sheet-2, .sheet-3 {{ break-before:page; page-break-before:always; }}
 .cb-row {{ display:flex; gap:6px; margin-bottom:6px; }}
-.cb {{ flex:0 0 31.9%; width:31.9%; box-sizing:border-box; padding:0 7px; display:flex; flex-direction:column; justify-content:center; }}
+.cb {{ flex:0 0 30.3%; width:30.3%; padding:0 7px; display:flex; flex-direction:column; justify-content:center; }}
 .panel {{ border:1px solid {COLORS['border']}; border-radius:6px; padding:6px 9px; background:#fff; }}
 .dc-grid {{ display:block; }}
 .dc-card {{ display:flex; align-items:center; margin-bottom:6px; width:100%; box-sizing:border-box; border:1px solid {COLORS['border']}; border-left:4px solid {COLORS['primary']}; border-radius:0 6px 6px 0; padding:5px 8px 5px; break-inside:avoid; background:#fff; }}
@@ -2223,7 +2243,7 @@ _CARD_MM = 46.0         # a proposal card when there is none to measure
 _BLOCK_MM, _BLOCK_MAX_MM = 24.0, 50.0       # a cluster block at its natural height / the tallest a row of blocks gets
 _ALL_MM = 62.0                              # 'Nếu duyệt tất cả đề xuất'
 _CARD_GROW_MM = 70.0                        # most a card grows beyond its natural height
-_SAFE_MM = 6.0                              # slack so an under-estimate never opens a 4th page
+_SAFE_MM = 5.0                              # slack so an under-estimate never opens a 4th page
 _AI_BASE_MM, _AI_LINE_MM, _AI_CHARS = 19.0, 3.4, 150       # measured: 29 mm for 3 one-line items, 50 mm for 9
 
 
@@ -2342,7 +2362,8 @@ def render_executive_html(hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]]
     brief = _management_brief(model, cluster_rows, findings, policy, vms, headroom, growth, ha_rows, hosts)
     reclaim = _reclaimable_from_findings(findings, vms)
 
-    logo_html = f'<img class="cover-logo" src="{esc(logo_data_url)}"/>' if logo_data_url else ''
+    from .documents.service import frame        # not at the top: a PDF worker process imports this module and must stay free of the database
+    doc = frame("capacity")
     storage_line = (f"Storage đã dùng {fmt_pct(model.get('storagePct'), 0)} dung lượng cấp." if include_storage
                     else "Storage quản lý riêng ở tầng SAN, không tính trong báo cáo này.")
     ai_mm = _ai_box_mm(AI_BOX.get())
@@ -2424,16 +2445,10 @@ def render_executive_html(hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]]
         mid += _tile("Máy chủ theo mức dùng", host_heatmap_html(sorted(host_rows, key=lambda h: (str(h.get("cluster")), str(h.get("host"))))), sh3[2])
     owner_x = sh3[3]
 
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{_base_css('Báo cáo vận hành', generated_at)}{_exec_visual_css()}{_exec_compact_css()}</style></head>
+    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{_base_css('Báo cáo Capacity — Điều hành', generated_at, doc)}{_exec_visual_css()}{_exec_compact_css()}</style></head>
 <body class="exec-compact">
  <div class="sheet sheet-1">
-  <div class="cover-header">
-    <div>
-      <div class="cover-title">Báo cáo Vận hành — Capacity Ops</div>
-      <div class="cover-sub">Tóm tắt cho lãnh đạo · {esc(scope_label)} · {esc(generated_at.split(' ')[-1])}</div>
-    </div>
-    {logo_html}
-  </div>
+  {report_head(doc, "Báo cáo Capacity — Điều hành", f"Tóm tắt cho lãnh đạo · {esc(scope_label)} · {esc(generated_at.split(' ')[-1])}", logo_data_url)}
 
   <div class="exec-brief {brief['health_cls']}">
     <div class="exec-brief-head">{status_pill({"text": brief['health_word'], "cls": brief['health_cls']})}</div>
@@ -2608,7 +2623,8 @@ def render_technical_html(hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]]
     growth = capacity.estimate_growth_scenarios(model)
     ha_rows = capacity.evaluate_ha_headroom(hosts, vms, policy)
     brief = _management_brief(model, cluster_rows, findings, policy, vms, headroom, growth, ha_rows, hosts)
-    logo_html = f'<img class="cover-logo" src="{esc(logo_data_url)}"/>' if logo_data_url else ''
+    from .documents.service import frame        # not at the top: a PDF worker process imports this module and must stay free of the database
+    doc = frame("capacity")
     storage_note = (f"Storage đã dùng {fmt_pct(model.get('storagePct'), 0)} dung lượng cấp." if include_storage
                     else "Storage quản lý riêng ở tầng SAN, không tính trong báo cáo này.")
     skipped = [r["label"] for r in ha_rows if not r.get("eligible")]
@@ -2628,15 +2644,9 @@ def render_technical_html(hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]]
     decision = f'<div class="exec-brief-decision">{esc(brief["decision_line"])}</div>'
     growth_note = "100% CPU/RAM, 90% Storage" if include_storage else "100% CPU/RAM"
 
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{_base_css('Báo cáo kỹ thuật', generated_at)}{_exec_visual_css()}{_technical_css()}</style></head>
+    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{_base_css('Báo cáo Capacity — Kỹ thuật', generated_at, doc)}{_exec_visual_css()}{_technical_css()}</style></head>
 <body>
-  <div class="cover-header">
-    <div>
-      <div class="cover-title">Báo cáo Kỹ thuật — Capacity Ops</div>
-      <div class="cover-sub">Chi tiết kỹ thuật · {esc(scope_label)} · {esc(generated_at.split(' ')[-1])}</div>
-    </div>
-    {logo_html}
-  </div>
+  {report_head(doc, "Báo cáo Capacity — Kỹ thuật", f"Chi tiết kỹ thuật · {esc(scope_label)} · {esc(generated_at.split(' ')[-1])}", logo_data_url)}
   <div class="exec-brief {brief['health_cls']}">
     <div class="exec-brief-head">{status_pill({"text": brief['health_word'], "cls": brief['health_cls']})}</div>
     <div class="exec-brief-headline">{esc(brief['headline'])}</div>

@@ -9,7 +9,7 @@ from typing import Any, Dict, List, Optional
 from . import planning
 from .shared.text import vn_num
 from .capacity import Policy, _finite
-from .pdf_kit import (COLORS, PRIORITY_LABEL_VI, STATUS_COLOR, _base_css, _exec_visual_css, _now_str,
+from .pdf_kit import (COLORS, PRIORITY_LABEL_VI, STATUS_COLOR, _base_css, _exec_visual_css, _now_str, frame, report_head,
                          _stat_tiles_html, esc, fmt_int, fmt_num, fmt_pct, html_to_pdf_bytes, status_pill,
                          svg_bar_chart)
 
@@ -314,7 +314,7 @@ def render_planning_html(hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]],
     plan = planning.build_plan(hosts, vms, policy, params, history)
     rec = planning.plan_recommendations(plan)
     generated_at = _now_str()
-    logo_html = f'<img class="cover-logo" src="{logo_data_url}" alt="logo"/>' if logo_data_url else ""
+    doc, title = frame("capacity"), "Báo cáo Quy hoạch tài nguyên"
     if not plan["clusters"]:
         body = '<div class="small-note" style="font-size:10px;">Không có host trong phạm vi đã chọn — không có gì để quy hoạch.</div>'
     else:
@@ -328,15 +328,9 @@ def render_planning_html(hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]],
   {_projection_section(plan)}
   {_roadmap_section(plan)}
   {_proposals_section(plan)}"""
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{_base_css('Báo cáo quy hoạch tài nguyên', generated_at)}{_exec_visual_css()}{_planning_css()}</style></head>
+    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{_base_css(title, generated_at, doc)}{_exec_visual_css()}{_planning_css()}</style></head>
 <body>
-  <div class="cover-header">
-    <div>
-      <div class="eyebrow">Infrastructure Capacity Ops · Resource Planning · {esc(scope_label)} · {esc(generated_at.split(' ')[-1])}</div>
-      <div class="cover-title" style="margin-bottom:6px;">Báo cáo Quy hoạch tài nguyên — Capacity Ops</div>
-    </div>
-    {logo_html}
-  </div>
+  {report_head(doc, title, f"{esc(scope_label)} · {esc(generated_at.split(' ')[-1])}", logo_data_url)}
   {body}
 </body></html>"""
 

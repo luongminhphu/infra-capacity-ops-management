@@ -2,7 +2,7 @@
 from typing import Any, Dict, List
 
 from .flex.service import fmt_bytes
-from .pdf_kit import base_css, data_table as _table, esc, html_to_pdf_bytes, level_pill, now_str, short_date, stat_tiles_html, vn as _vn
+from .pdf_kit import data_table as _table, esc, html_to_pdf_bytes, level_pill, now_str, report_page, short_date, stat_tiles_html, vn as _vn
 from .report_backup_diagnose import CONF_LABEL
 from .report_pdf import COLORS
 from .timeutil import parse_iso_to_vn_str as vn_time
@@ -105,16 +105,8 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     generated = now_str()
     srcs: List[Dict[str, Any]] = d["sources"]
     body = "".join(_source_html(s) for s in srcs) or '<div class="section"><div class="small-note">Chưa khai nguồn Flex Appliance.</div></div>'
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Flex Appliance', generated)}
-.warn-box{{border:1px solid {COLORS['warn']};background:{COLORS['warn_bg']};padding:4px 8px;margin:4px 0;}}</style></head>
-<body>
-  <div class="cover-header"><div>
-    <div class="eyebrow">Infrastructure Capacity Ops · Backup · {esc(generated.split(' ')[-1])}</div>
-    <div class="cover-title" style="margin-bottom:6px;">Flex Appliance — phần cứng và dung lượng</div>
-    <div class="meta-row"><span>Lập bởi: <b>{esc(username)}</b></span><span>{_vn(len(srcs))} nguồn</span></div>
-  </div></div>
-  {body}
-</body></html>"""
+    return report_page("flex", "Flex Appliance — phần cứng và dung lượng",
+                       f"""<span>Người lập: <b>{esc(username)}</b></span><span>{_vn(len(srcs))} nguồn</span>""", f"""  {body}""", generated, f""".warn-box{{border:1px solid {COLORS['warn']};background:{COLORS['warn_bg']};padding:4px 8px;margin:4px 0;}}""")
 
 
 def build_pdf(d: Dict[str, Any], username: str) -> bytes:

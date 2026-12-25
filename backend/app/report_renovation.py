@@ -7,8 +7,7 @@ Numbers come from routers.spend_renovations.build_detail (the same dict as the w
 from typing import Any, Dict, Optional
 
 from .shared.levels import LEVEL_TEXT
-from .pdf_kit import (_base_css, bar_rows_html, _exec_visual_css, _now_str, _stat_tiles_html, data_table, esc, html_to_pdf_bytes,
-                      short_date, vn)
+from .pdf_kit import bar_rows_html, data_table, esc, html_to_pdf_bytes, _now_str, report_page, short_date, _stat_tiles_html, vn
 from .report_spend import _css, _pill, _table, money_short
 from .spend import renovation as rv
 from .spend.service import money_vn
@@ -167,16 +166,9 @@ def progress_html(d: Dict[str, Any], n: int) -> str:
 
 def render_it_html(d: Dict[str, Any], username: str) -> str:
     generated = _now_str()
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{_base_css('Hồ sơ dự án IT', generated)}{_exec_visual_css()}{_css()}</style></head>
-<body>
-  <div class="cover-header"><div>
-    <div class="eyebrow">Infrastructure Capacity Ops · Chi phí &amp; Hợp đồng · {esc(generated.split(' ')[-1])}</div>
-    <div class="cover-title" style="margin-bottom:6px;">Hồ sơ dự án IT — {esc(d['name'])}</div>
-    <div class="meta-row"><span>Mã: <b>{esc(d['code'])}</b> · năm {d['year']}</span><span>Trạng thái: <b>{esc(d['statusLabel'])}</b></span>
-      <span>Capex: <b>{esc(d['capex']['code']) if d['capex'] else 'không gắn'}</b></span><span>Lập bởi: <b>{esc(username)}</b></span></div>
-  </div></div>
-  {_it_body(d)}{progress_html(d, 4)}
-</body></html>"""
+    return report_page("project", f"""Hồ sơ dự án IT — {esc(d['name'])}""",
+                       f"""<span>Mã: <b>{esc(d['code'])}</b> · năm {d['year']}</span><span>Trạng thái: <b>{esc(d['statusLabel'])}</b></span>
+      <span>Capex: <b>{esc(d['capex']['code']) if d['capex'] else 'không gắn'}</b></span><span>Người lập: <b>{esc(username)}</b></span>""", f"""  {_it_body(d)}{progress_html(d, 4)}""", generated, _css())
 
 
 def render_html(d: Dict[str, Any], username: str) -> str:
@@ -186,16 +178,9 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     scale = " · ".join(x for x in [f"{d['nodes']} node" if d["nodes"] else "", f"{d['headcount']} NS" if d["headcount"] else "",
                                    f"{d['vcRooms']} phòng VC" if d["vcRooms"] else ""] if x) or "chưa nhập quy mô"
     body = _summary(d) + _structure(d) + _vendors(d) + _history(d) + _groups(d) + progress_html(d, 5)
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{_base_css('Cải tạo văn phòng — chi phí IT', generated)}{_exec_visual_css()}{_css()}</style></head>
-<body>
-  <div class="cover-header"><div>
-    <div class="eyebrow">Infrastructure Capacity Ops · Chi phí &amp; Hợp đồng · {esc(generated.split(' ')[-1])}</div>
-    <div class="cover-title" style="margin-bottom:6px;">Cải tạo văn phòng {esc(d['floor'])} — chi phí IT</div>
-    <div class="meta-row"><span>Dự án: <b>{esc(d['code'])}</b> · {esc(d['name'])}</span><span>Quy mô: <b>{esc(scale)}</b></span>
-      <span>Số tiền: <b>VND, trước VAT</b></span><span>Lập bởi: <b>{esc(username)}</b></span></div>
-  </div></div>
-  {body}
-</body></html>"""
+    return report_page("project", f"""Cải tạo văn phòng {esc(d['floor'])} — chi phí IT""",
+                       f"""<span>Dự án: <b>{esc(d['code'])}</b> · {esc(d['name'])}</span><span>Quy mô: <b>{esc(scale)}</b></span>
+      <span>Số tiền: <b>VND, trước VAT</b></span><span>Người lập: <b>{esc(username)}</b></span>""", f"""  {body}""", generated, _css())
 
 
 def build_pdf(d: Dict[str, Any], username: str) -> bytes:

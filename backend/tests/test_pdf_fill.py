@@ -20,7 +20,7 @@ pytestmark = pytest.mark.slow       # PDF layout tests: skipped on pull requests
 HERE = os.path.dirname(os.path.abspath(__file__))
 FILL = 0.85
 # (top, bottom) margin in mm where a report does not use report_pdf._base_css (16 / 18)
-MARGINS = {"sizing-pdf": (18, 16), "outage-pdf": (18, 14), "dc-inventory-pdf": (13, 14)}
+MARGINS = {"sizing-pdf": (18, 16), "dc-inventory-pdf": (13, 14)}
 PENDING = set()
 
 

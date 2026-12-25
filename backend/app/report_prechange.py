@@ -3,7 +3,7 @@ returns it); the Excel file (excel_prechange.py) reads the same dict."""
 from typing import Any, Dict, List
 
 from .report_pdf import status_pill
-from .pdf_kit import base_css, data_table as _table, esc, html_to_pdf_bytes, level_pill, now_str, vn as _vn
+from .pdf_kit import data_table as _table, esc, html_to_pdf_bytes, level_pill, now_str, report_page, vn as _vn
 from .shared.levels import LEVEL_TEXT
 from .timeutil import parse_iso_to_vn_str
 
@@ -73,15 +73,8 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     bk_note = f'<div class="small-note">{esc(d["backup"]["note"])}</div>' if d["backup"].get("note") else ""
     sign = "".join(f'<td style="width:50%;height:60px;vertical-align:bottom;border:1px solid #CBD5E1;padding:6px;">{esc(x)}<br><span class="small-note">Họ tên, chữ ký, ngày</span></td>'
                    for x in ("Người kiểm tra", "Người duyệt (CAB)"))
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Biên bản kiểm tra trước thay đổi', generated)}
-.pc-notes{{margin:4px 0 0 14px;padding:0;font-size:9px}} .pc-reasons{{margin:4px 0 0 0;padding:0;list-style:none;font-size:10px}}</style></head>
-<body>
-  <div class="cover-header"><div>
-    <div class="eyebrow">Infrastructure Capacity Ops · Kiểm tra trước thay đổi · {esc(generated.split(' ')[-1])}</div>
-    <div class="cover-title" style="margin-bottom:6px;">Biên bản kiểm tra trước thay đổi</div>
-    <div class="meta-row"><span>Mục tiêu: <b>{esc(target_text(d))}</b></span><span>Khung giờ: <b>{esc(window_text(d))}</b></span><span>Lập bởi: <b>{esc(username)}</b></span></div>
-  </div></div>
-  <div class="exec-brief {lv}" style="padding:8px 10px;">
+    return report_page("prechange", "Biên bản kiểm tra trước thay đổi",
+                       f"""<span>Mục tiêu: <b>{esc(target_text(d))}</b></span><span>Khung giờ: <b>{esc(window_text(d))}</b></span><span>Người lập: <b>{esc(username)}</b></span>""", f"""  <div class="exec-brief {lv}" style="padding:8px 10px;">
     <div class="exec-brief-head">{status_pill({"text": d['verdict']['text'], "cls": lv})}<span class="exec-brief-title">Kết luận</span></div>
     <div class="exec-brief-headline">{esc(f"{_vn(len(d['vms']))} VM bị ảnh hưởng, {_vn(len(d['systems']))} hệ thống.")}</div>
     <ul class="pc-reasons">{reasons}</ul>
@@ -93,8 +86,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
   <div class="section"><div class="section-title">Cửa sổ bảo trì trùng khung giờ</div>{wins}</div>
   <div class="section"><div class="section-title">Người nhận thông báo</div>{rec}
     {f'<div class="small-note">{esc(_vn(nr["vms"]))} VM / {esc(_vn(nr["systems"]))} hệ thống không có người nhận.</div>' if nr['vms'] or nr['systems'] else ''}</div>
-  <div class="section" style="break-inside:avoid;"><div class="section-title">Xác nhận</div><table style="width:100%;border-collapse:collapse;"><tr>{sign}</tr></table></div>
-</body></html>"""
+  <div class="section" style="break-inside:avoid;"><div class="section-title">Xác nhận</div><table style="width:100%;border-collapse:collapse;"><tr>{sign}</tr></table></div>""", generated, """.pc-notes{margin:4px 0 0 14px;padding:0;font-size:9px} .pc-reasons{margin:4px 0 0 0;padding:0;list-style:none;font-size:10px}""")
 
 
 def build_pdf(d: Dict[str, Any], username: str) -> bytes:

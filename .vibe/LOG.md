@@ -1,2 +1,2 @@
-# Log — LK
-- 26/12/2026: LK-2 xong (Gate 1, Gate 2, dọn code, rà bảo mật). Chờ lượt cho LK-3.
+# Log — KB
+- 26/12/2026: KB-1 dựng xong khung PDF, 48 file demo in đúng mã / phân loại / số trang. Đang Gate 2.

@@ -2,6 +2,7 @@
 import re
 
 from app import capacity, report_pdf as rp
+from app.documents.service import frame
 import pytest
 
 pytestmark = pytest.mark.slow       # PDF layout tests: skipped on pull requests (backend/pytest.ini)
@@ -488,9 +489,9 @@ def test_cluster_finding_dropped_when_same_set_as_over_or_ha():
 def test_removed_dead_code():
     for name in ("_exec_summary_html", "_storage_excluded_html", "STORAGE_EXCLUDED_NOTE"):
         assert not hasattr(rp, name), name
-    css = rp._base_css("t", "now") + rp._exec_visual_css() + rp._exec_compact_css()
+    css = rp._base_css("t", "now", frame("capacity")) + rp._exec_visual_css() + rp._exec_compact_css()
     assert ".headroom-" not in css and ".ref-line" not in css and "muted-inline" not in css
-    assert css.count(".stat-ico") == 1 and ".stat-ico" in rp._base_css("t", "now")          # shared by every report with stat tiles
+    assert css.count(".stat-ico") == 1 and ".stat-ico" in rp._base_css("t", "now", frame("capacity"))          # shared by every report with stat tiles
 
 
 # --- R-07: before / after figure per proposal -----------------------------------------------------------

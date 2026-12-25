@@ -9,7 +9,7 @@ from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.worksheet.pagebreak import Break
 
 from .excel_style import FAINT, MUTED, NAVY, SURFACE2, _fill, _fit_heights, _font, _print_setup, _widths, ext_cell, logo_image, to_bytes
-from .report_dc_inventory import (BLANKS, COLS, EXTRA_COLS, EXTRA_ROWS, EXTRA_TITLE, ISO_NOTE, OWNER, OWNER_NOTE, PARTIES, QTY_AT, RESULT_AT, RESULTS, TITLE)
+from .report_dc_inventory import (COLS, EXTRA_COLS, EXTRA_ROWS, EXTRA_TITLE, ISO_NOTE, OWNER, OWNER_NOTE, PARTIES, QTY_AT, RESULT_AT, RESULTS, TITLE, marks)
 
 N = len(COLS)
 WIDTHS = (6, 18, 20, 22, 19, 10, 20, 6, 13, 42)      # 176 characters: A4 landscape at SCALE %
@@ -39,7 +39,8 @@ def _header(ws, r: int, titles) -> None:
     ws.row_dimensions[r].height = 24
 
 
-def build_xlsx(d: Dict[str, Any], logo: Optional[str]) -> bytes:
+def build_xlsx(d: Dict[str, Any], logo: Optional[str], doc: Dict[str, Any]) -> bytes:
+    """`doc` = documents.service.frame("dc-inventory"), read by the caller: this runs in a worker process."""
     wb = Workbook()
     ws = wb.active
     ws.title = "Biên bản kiểm kê"
@@ -50,8 +51,8 @@ def build_xlsx(d: Dict[str, Any], logo: Optional[str]) -> bytes:
         ws.add_image(img, "A1")
     _span(ws, 1, 4, 9, TITLE, _font(18, True, NAVY), CENTER, last=2)
     _span(ws, 3, 4, 9, f"Kỳ kiểm kê: {d['period'] or '.' * 40}", _font(11, False, MUTED), CENTER)
-    for r, b in enumerate(BLANKS, 1):
-        _span(ws, r, 10, 10, f"{b}: {'.' * 24}")
+    for r, (k, v) in enumerate(marks(doc), 1):
+        _span(ws, r, 10, 10, f"{k}: {v or '.' * 24}")
     facts = [(f"Ngày kiểm kê: {d['date'] or '.' * 30}", f"Số liệu sổ tính đến: {d['today']}"), (f"Địa điểm: {d['sites']}", f"Phạm vi: {d['scope']}"),
              (f"Người lập: {d['by']}", f"{OWNER}: {'.' * 40} {OWNER_NOTE}")]
     for r, (a, b) in enumerate(facts, 5):
