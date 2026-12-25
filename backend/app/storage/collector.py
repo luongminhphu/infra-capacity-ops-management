@@ -59,7 +59,9 @@ def store(db: Session, cfg: StorageConfig, data: Dict[str, Any], now: dt.datetim
     db.bulk_insert_mappings(StorageVolumeState, [{
         "source_key": cfg.key, "name": str(v.get("name") or "")[:512], "container": (v.get("container") or "")[:255] or None,
         "kind": v.get("kind") or "volume", "size_gb": v.get("sizeGB"), "used_gb": v.get("usedGB"), "physical_gb": v.get("physicalGB"),
-        "naa": (v.get("naa") or "")[:64].lower() or None, "nfs_path": (v.get("nfsPath") or "")[:512] or None, "captured_at": now}
+        "naa": (v.get("naa") or "")[:64].lower() or None, "nfs_path": (v.get("nfsPath") or "")[:512] or None,
+        "latency_read_ms": v.get("latencyReadMs"), "latency_write_ms": v.get("latencyWriteMs"), "latency_ms": v.get("latencyMs"), "san_ms": v.get("sanMs"),
+        "qos_ms": v.get("qosMs"), "iops": v.get("iops"), "captured_at": now}
         for v in data.get("volumes") or [] if v.get("name")])
     db.bulk_insert_mappings(StorageAlertState, [{
         "source_key": cfg.key, "alert_id": str(x.get("id") or "")[:128], "severity": x.get("severity") or "warning",

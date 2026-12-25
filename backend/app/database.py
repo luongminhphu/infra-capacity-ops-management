@@ -125,6 +125,8 @@ def ensure_schema() -> None:
         "contracts": [("value_amount", "BIGINT"), ("value_note", "VARCHAR(255)")],
         "quotations": [("layout", "VARCHAR(120)"), ("layout_sig", "VARCHAR(32)")],
         "datastore_states": [("backing", "TEXT")],
+        "storage_volume_states": [("latency_read_ms", "FLOAT"), ("latency_write_ms", "FLOAT"), ("latency_ms", "FLOAT"),
+                                  ("san_ms", "FLOAT"), ("qos_ms", "FLOAT"), ("iops", "FLOAT")],
         "app_logs": [("request_id", "VARCHAR(64)"), ("pod", "VARCHAR(64)")],
         "ops_incident": [("flap_sent_channels", "TEXT")],
         "ai_runs": [("cost_usd_micros", "BIGINT"), ("request_id", "VARCHAR(64)"), ("prompt_version", "VARCHAR(32)"), ("feedback", "VARCHAR(4)")],
@@ -279,7 +281,7 @@ def _post_migrate() -> None:
 
 # "Latest state" tables rewritten every poll round: the default 20 % dead-row threshold lets them bloat between vacuums.
 HOT_STATE_TABLES = ("ops_event_open", "contention_state", "cfg_fact_state", "vm_snapshot_states", "datastore_states",
-                    "host_health_states", "hw_device_state", "hw_component_health", "backup_image_state", "cache_entry",
+                    "vm_datastore_state", "host_health_states", "hw_device_state", "hw_component_health", "backup_image_state", "cache_entry",
                     "perf_buckets")
 
 

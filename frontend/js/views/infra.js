@@ -287,7 +287,7 @@ function infraDrawTm(list) {
 
 /* Column sort of the volume table (none chosen = the server order). */
 const INFRA_SORT = {
-  storage: { name: v => v.name, array: v => v.array, size: v => v.sizeGB ?? -1, used: v => v.usedPct ?? -1, datastore: v => (v.datastores[0] || {}).datastore || '', vms: v => (v.datastores.length ? v.vmCount : -1) },
+  storage: { name: v => v.name, array: v => v.array, size: v => v.sizeGB ?? -1, used: v => v.usedPct ?? -1, latency: v => Math.max(v.latencyReadMs ?? -1, v.latencyWriteMs ?? -1), datastore: v => (v.datastores[0] || {}).datastore || '', vms: v => (v.datastores.length ? v.vmCount : -1) },
 };
 const infraSort = (list, sub) => applySort(list, `infra-${sub}`, (r, key) => INFRA_SORT[sub][key](r));
 const infraTh = (key, label, cls = '') => `<th data-key="${key}"${cls ? ` class="${cls}"` : ''}>${label}</th>`;
@@ -318,7 +318,7 @@ const INFRA_XLSX = {
     row: (h) => ({ ...h, level: infraLevelText(h), connection: UI_HOST_STATE[h.connection] || h.connection, maintenance: infraYesNo(h.maintenance),
       issues: h.issues.map(i => `${i.state === 'red' ? 'Đỏ' : 'Vàng'} ${i.name}`).join('; ') }) },
   storage: { file: 'Volume_LUN', title: 'Volume và LUN', cols: [['name', 'Volume / LUN'], ['kind', 'Loại'], ['array', 'Mảng'], ['container', 'Container'], ['nfsPath', 'Đường dẫn NFS'], ['sizeGB', 'Dung lượng (GB)', 'int'],
-    ['usedPct', 'Đã dùng (%)', 'num1'], ['datastores', 'Datastore VMware'], ['vmCount', 'VM', 'int']],
+    ['usedPct', 'Đã dùng (%)', 'num1'], ['latencyReadMs', 'Độ trễ đọc (ms)', 'num1'], ['latencyWriteMs', 'Độ trễ ghi (ms)', 'num1'], ['iops', 'IOPS', 'int'], ['datastores', 'Datastore VMware'], ['vmCount', 'VM', 'int']],
     row: (v) => ({ ...v, kind: v.kind === 'lun' ? 'LUN' : 'Volume', datastores: v.datastores.map(d => `${d.datastore} (${d.vcenterKey})`).join('; '), vmCount: v.datastores.length ? v.vmCount : null }) },
 };
 
@@ -427,16 +427,18 @@ function infraStorage(data) {
       </dl>`, { label: `Số liệu ${a.name}` })}
       ${a.alerts.length ? `<details class="infra-alerts"><summary>${fmtInt(a.alerts.length)} alert đang mở</summary><ul>${a.alerts.slice(0, 20).map(x =>
         `<li>${(x.severity === 'critical' ? uiLevelPill('crit') : x.severity === 'warning' ? uiLevelPill('bad') : uiTag('Thông tin'))} ${esc(x.summary)}<span class="muted-sub">${esc(x.component || '')} · ${uiDateTime(x.at, 'short')}</span></li>`).join('')}</ul></details>` : ''}
+      <div><button class="btn btn-secondary btn-sm" type="button" data-infra-vms="${esc(a.sourceKey)}"><i data-lucide="network"></i>VM trên mảng này</button></div>
     </article>`).join('');
   const table = `<div class="table-scroll" role="region" tabindex="0" aria-label="Volume và LUN"><table class="data-table infra-table table-stack" id="infraVolTable">
     <caption class="sr-only">Volume / LUN của các mảng và datastore VMware tương ứng</caption>
-    <thead><tr>${infraTh('name', 'Volume / LUN')}${infraTh('array', 'Mảng')}${infraTh('size', 'Dung lượng (GB)', 'num')}${infraTh('used', 'Đã dùng')}${infraTh('datastore', 'Datastore VMware')}${infraTh('vms', 'VM', 'num')}</tr></thead>
+    <thead><tr>${infraTh('name', 'Volume / LUN')}${infraTh('array', 'Mảng')}${infraTh('size', 'Dung lượng (GB)', 'num')}${infraTh('used', 'Đã dùng')}${infraTh('latency', 'Độ trễ (ms)', 'num')}${infraTh('datastore', 'Datastore VMware')}${infraTh('vms', 'VM', 'num')}</tr></thead>
     <tbody>${list.slice(0, 500).map(v => `<tr>
-      <td><b>${esc(v.name)}</b><span class="muted-sub">${esc(v.kind === 'lun' ? 'LUN' : 'Volume')}${v.container ? ' · ' + esc(v.container) : ''}${v.nfsPath ? ' · NFS ' + esc(v.nfsPath) : ''}</span></td>
+      <td><b>${esc(v.name)}</b><span class="muted-sub">${esc(v.kind === 'lun' ? 'LUN' : 'Volume')}${v.container ? ' · ' + esc(v.container) : ''}${v.nfsPath ? ' · NFS ' + esc(v.nfsPath) : ''}${v.parent ? ` · trong FlexVol ${esc(v.parent.name)}${v.parent.usedPct === null ? '' : ` (đã dùng ${fmtNum(v.parent.usedPct, 1)}\u00a0%)`}` : ''}${v.stretched ? ' · có trên nhiều mảng' : ''}</span></td>
       <td data-label="Mảng">${esc(v.array)}</td><td class="num" data-label="Dung lượng (GB)">${v.sizeGB === null ? '—' : fmtNum(v.sizeGB, 0)}</td>
       <td data-label="Đã dùng"><span class="infra-use">${uiBullet(v.usedPct, v.name)}<b class="num">${v.usedPct === null ? '—' : fmtNum(v.usedPct, 1) + '\u00a0%'}</b></span>${v.level !== 'ok' ? `<span class="muted-sub">${uiLevelPill(v.level)}${v.levelWhy ? ` ${esc(v.levelWhy)}` : ''}</span>` : ''}</td>
-      <td class="infra-stack-left">${v.datastores.length ? v.datastores.map(d => `${uiDsLink(d.datastore)}<span class="muted-sub">${esc(uiVcName(d.vcenterKey))} · ${esc(d.clusters.join(', ') || '—')}</span>`).join('') : '<span class="muted-sub">Không gắn VMware</span>'}</td>
-      <td class="num" data-label="VM">${v.datastores.length ? fmtInt(v.vmCount) : '—'}</td></tr>`).join('') || uiNoMatchRow(6, (data.volumes || []).length, 'data-infra-clear', 'volume', 'Chưa có volume / LUN.')}</tbody></table></div>`;
+      <td class="num" data-label="Độ trễ (ms)">${v.latencyReadMs === null && v.latencyWriteMs === null ? '—' : fmtNum(Math.max(v.latencyReadMs ?? 0, v.latencyWriteMs ?? 0), 1)}${v.iops === null ? '' : `<span class="muted-sub">${fmtInt(v.iops)}\u00a0IOPS</span>`}</td>
+      <td class="infra-stack-left">${v.datastores.length ? v.datastores.map(d => `${uiDsLink(d.datastore)}<span class="muted-sub">${esc(uiVcName(d.vcenterKey))} · ${esc(d.clusters.join(', ') || '—')}</span>`).join('') : '<span class="muted-sub">Không khớp datastore nào</span>'}</td>
+      <td class="num" data-label="VM">${v.datastores.length ? `<button class="link-btn" type="button" data-infra-vms="${esc(v.sourceKey)}" data-volume="${esc(v.name)}" data-container="${esc(v.container || '')}" aria-label="Xem ${fmtInt(v.vmCount)} VM trên ${esc(v.name)}">${fmtInt(v.vmCount)}</button>` : '—'}</td></tr>`).join('') || uiNoMatchRow(7, (data.volumes || []).length, 'data-infra-clear', 'volume', 'Chưa có volume / LUN.')}</tbody></table></div>`;
   return `<div class="infra-arrays">${cards || uiNote(q ? 'Không mảng nào khớp ô Tìm.' : 'Không có mảng cần xử lý.')}</div><div class="sp-h" role="heading" aria-level="3">Volume / LUN ↔ datastore ↔ VM${uiInfo('Ghép volume / LUN với datastore theo mã NAA của extent VMFS (Pure: naa.624a9370 + serial; ONTAP: naa.600a0980 + serial) và theo IP LIF + đường dẫn export của datastore NFS.', 'Cách ghép volume với datastore')}</div>${table}`;
 }
 
@@ -544,6 +546,8 @@ function infraBind() {
     if (e.target.closest('[data-infra-clear]')) { infraState.q = ''; infraState.onlyIssues = infraState.vmwareOnly = false; infraSyncUrl(); infraRender(); return; }
     if (e.target.closest('[data-infra-reload], [data-infra-retry]')) { await infraLoad(true); infraRender(); return; }
     if (e.target.closest('[data-infra-storage-sync]')) { await infraStorageSync(); return; }
+    const vms = e.target.closest('[data-infra-vms]');
+    if (vms) { infraVmsDialog(vms.dataset.infraVms, vms.dataset.volume, vms.dataset.container); return; }
     const card = e.target.closest('[data-infra-dscard]');
     if (card) { infraOpenCard(card.dataset.name, card.dataset.vc); return; }
     if (e.target.closest('[data-infra-back]')) { uiSheet(e.target.closest('.hm-split'), false); return; }
@@ -560,6 +564,28 @@ function infraBind() {
     const sub = infraState.sub;
     uiListKeys(e, 'infra', infraState.sel[sub], (k) => infraSelect(sub, k, false, true), () => uiFocusDetail('#infraDetail'));
   });
+}
+
+/* VMs and systems with data on an array (or one volume), slowest first: storage/chain.py `affected`. */
+async function infraVmsDialog(sourceKey, volume, container) {
+  uiPanelDialog(volume ? 'VM trên volume' : 'VM trên mảng', uiLoading());
+  const box = $('#spDialogBody .sp-dialog-body');
+  let r;
+  try { r = await api.infra.storageVms(sourceKey, { query: volume ? { volume, container } : {} }); } catch (err) { if (box.isConnected) box.innerHTML = uiError(err.message); return; }
+  if (!box.isConnected) return;          // closed, or another dialog took its place
+  const where = `${esc(r.array)}${volume ? ` · ${esc(volume)}` : ''}`;
+  box.innerHTML = r.vms.length ? `<p><b>${where}</b>: ${fmtInt(r.vms.length)} VM${r.systems === null ? '' : `, ${fmtInt(r.systems)} hệ thống`} có dữ liệu ở đây; ${r.slow ? `${fmtInt(r.slow)} VM có disk chậm (từ 20 ms) mà nơi này có thể là nguyên nhân` : 'không VM nào chậm vì nơi này ở lần đo gần nhất'}.</p>
+    <div class="table-scroll" role="region" tabindex="0" aria-label="VM bị ảnh hưởng"><table class="data-table table-stack" id="infraVmsTable"><thead><tr><th>VM</th><th>IP</th><th class="num">Độ trễ disk (ms)</th><th>Datastore</th>${r.systems === null ? '' : '<th>Hệ thống</th>'}</tr></thead>
+    <tbody>${r.vms.slice(0, 500).map(v => `<tr><td>${uiEntityLink('vm', v.vm, v.vcenterKey)}<span class="muted-sub">${esc(uiVcName(v.vcenterKey))} · ${uiEntityLink('host', v.host, v.vcenterKey, false)}${v.powerOn ? '' : ' · đang tắt'}</span></td><td class="mono" data-label="IP">${esc(v.ip || '—')}</td>
+      <td class="num" data-label="Độ trễ disk (ms)">${v.latencyMs === null ? '—' : fmtNum(v.latencyMs, 1)}</td>
+      <td class="infra-stack-left">${v.datastores.map(d => `${esc(d.datastore)}<span class="muted-sub">${d.usedGB === null ? '' : `${fmtNum(d.usedGB, 0)} GB · `}${esc(d.label)}</span>`).join('')}</td>
+      ${r.systems === null ? '' : `<td data-label="Hệ thống">${uiSystemLink(v.systemId, v.system)}${v.criticalityLabel ? `<span class="muted-sub">${esc(v.criticalityLabel)}</span>` : ''}</td>`}</tr>`).join('')}</tbody></table></div>
+    ${r.unnamed ? uiNote(`Còn khoảng ${fmtInt(r.unnamed)} VM nữa: nguồn chỉ cho biết số lượng, không cho biết tên VM.`) : ''}
+    ${r.vms.length > 500 ? uiNote(`Đang hiện 500 VM đầu trong ${fmtInt(r.vms.length)} VM.`) : ''}
+    <p class="muted-sub">Danh sách không theo bộ lọc owner vì volume dùng chung. Đĩa RDM, vVol và ổ mount thẳng từ hệ điều hành không đi qua datastore nên không có ở đây.</p>`
+    : uiEmpty(r.unnamed ? `Khoảng ${fmtInt(r.unnamed)} VM ở đây, nhưng nguồn chỉ cho biết số lượng, không cho biết tên VM.` : `${volume ? 'Volume này' : 'Mảng này'} không khớp datastore nào có VM. Đĩa RDM, vVol và ổ mount thẳng từ hệ điều hành không đi qua datastore nên ICO không thấy.`);
+  box.onclick = (e) => { if (e.target.closest('a')) $('#spDialog').close(); };
+  refreshIcons();
 }
 
 /* "Đồng bộ storage": the outcome stays next to the button (role=status). */

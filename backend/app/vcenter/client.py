@@ -159,7 +159,8 @@ HOST_PROPS = ["name", "summary", "parent", "runtime.healthSystemRuntime",   # + 
 COMPUTE_PROPS = ["name", "configurationEx"]        # clusters and standalone compute resources
 VM_PROPS = ["name", "summary", "datastore", "guest.guestFamily", "snapshot",   # + snapshot tree (extras)
             "parent", "resourcePool", "customValue",                         # owner sources (ICO v2 G2b)
-            "guest.net"]                                                      # every NIC: MAC + IPs (correlation)
+            "guest.net",                                                     # every NIC: MAC + IPs (correlation)
+            "storage.perDatastoreUsage"]                                     # every datastore of the VM (extras.vm_datastores)
 FOLDER_PROPS = ["name", "parent"]                  # VM folder path, resolved locally by moId
 POOL_PROPS = ["name"]
 MAX_FOLDER_DEPTH = 32

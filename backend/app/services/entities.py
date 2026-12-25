@@ -31,6 +31,8 @@ from ..models import User, utcnow
 from ..shared.identity import is_noise_ip, norm_ip, norm_serial, short_name
 from ..shared.text import like_pattern
 from ..spend.roles import has_role
+from ..storage import chain
+from ..vcenter.perf import vm_key
 
 PER_TYPE = 8
 INCIDENT_RX = re.compile(r"^(s[ựu]\s+c[ốo]\s*(?:số\s*)?)?#?(\d{1,9})$", re.I)
@@ -481,9 +483,9 @@ def _server_ref(db: Session, serial: Optional[str]) -> Optional[Dict[str, Any]]:
 
 
 def _vm_ci(db: Session, v: Dict[str, Any]):
-    uuid = str(v.get("instanceUuid") or "").strip().lower()
     vc = v.get("vcenterKey") or ""
-    for key in ([uuid, f"{vc}:{uuid}"] if uuid else []) + [f"{vc}:{v.get('vm')}"]:
+    from ..prechange.service import vm_cands
+    for key in vm_cands({**v, "vcenterKey": vc}):
         c = cq.find(db, "vm", key)
         if c is not None and (cq.attrs_of(c).get("vcenterKey") or "") == vc:
             return c
@@ -526,10 +528,11 @@ def vm_card(db: Session, user: User, name: str, vcenter: str = "") -> Dict[str, 
     out["ips"] = _ips_of(v, _vm_ips(db))[:16]
     out["infra"] = _vm_infra(db, user, features, _find(hosts, "host", v.get("host") or "", v.get("vcenterKey") or ""), ci,
                              v.get("datastore"))
+    out["storagePath"] = chain.hops(db, [v])[(v.get("vcenterKey") or "", vm_key(v))]
     out["agents"] = _vm_agents(db, ci)
     out["cfgFindings"] = baseline.for_entity(db, "vm", v["vm"], v.get("vcenterKey") or "")
     mem = (out.get("zabbix") or {}).get("memory")
-    out["contention"] = advice.for_vm(db, v, vms, mem)
+    out["contention"] = advice.for_vm(db, v, vms, mem, out["storagePath"])
     twin = sum(x["vm"] == v["vm"] and x.get("vcenterKey") == v.get("vcenterKey") for x in vms) > 1
     out["plan"] = None if twin else advice.plan_for_vm(db, v, (out["contention"] or {}).get("causes") or [], mem)
     if ci is not None and get_settings().itsm():
@@ -681,7 +684,8 @@ def _ds_storage(db: Session, ds) -> Optional[Dict[str, Any]]:
 def datastore_card(db: Session, user: User, ci_id: int) -> Dict[str, Any]:
     """Datastore by CI id: capacity (latest state), the array volume behind it, VMs on it, impact."""
     from ..cmdb.models import Ci, CiLink
-    from ..models import DatastoreState
+    from ..models import DatastoreState, VmDatastoreState
+    from ..prechange.service import vm_cands
     c = cq.visible_ci(db, user, ci_id)
     if c.type != "datastore":
         raise HTTPException(404, "CI này không phải datastore.")
@@ -689,8 +693,14 @@ def datastore_card(db: Session, user: User, ci_id: int) -> Dict[str, Any]:
     vc = a.get("vcenterKey") or ""
     st = db.query(DatastoreState).filter(DatastoreState.vcenter_key == vc,
                                          DatastoreState.ds_key == c.source_key[len(vc) + 1:]).first()
-    vms = (db.query(Ci).join(CiLink, CiLink.from_ci == Ci.id)
-           .filter(CiLink.to_ci == c.id, CiLink.relation == "stored_on", Ci.status == "active").order_by(Ci.name).limit(500).all())
+    on = db.query(VmDatastoreState.instance_uuid, VmDatastoreState.vm).filter(VmDatastoreState.vcenter_key == vc,
+                                                                             VmDatastoreState.ds_key == c.source_key[len(vc) + 1:]).all()
+    q = db.query(Ci).filter(Ci.type == "vm", Ci.status == "active")
+    if on:                                  # every VM with data here; the CI link is only to a VM's first datastore
+        q = q.filter(Ci.source_key.in_({k for u, vm in on for k in vm_cands({"vcenterKey": vc, "instanceUuid": u, "vm": vm})}))
+    else:
+        q = q.join(CiLink, CiLink.from_ci == Ci.id).filter(CiLink.to_ci == c.id, CiLink.relation == "stored_on")
+    vms = q.order_by(Ci.name).limit(500).all()
     cap = st.capacity_gb if st else None
     used_pct, level, reasons = None, None, []
     if st is not None:                      # same rule (alert_rules thresholds + days-to-full) as the Datastore list

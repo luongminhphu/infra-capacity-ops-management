@@ -16,13 +16,13 @@ from .. import capacity, data_access
 from ..baseline.models import CfgFactState
 from ..cmdb.registry import chunks
 from ..config import get_settings
-from ..models import DatastoreState, VmSnapshotState
-from ..shared.identity import norm_naa
+from ..models import VmSnapshotState
 from ..showback import calc, plan, reclaim, service as showback
+from ..storage import chain
 from ..timeutil import parse_iso_utc, to_vn_date, to_vn_str
 from ..vcenter.perf import vm_key
 from . import diagnose, rules as R, service, usage
-from .models import ContentionState, VmCpuDay
+from .models import VmCpuDay
 
 GROUPS = ("slow", "short", "extra")
 MAX_CUTS = MAX_CHANGES = 3
@@ -99,21 +99,18 @@ def _cut(v: Dict[str, Any], vcpu: Optional[int], ram: Optional[int], found: List
 
 
 def diagnose_vms(db: Session, rows: Dict[Key, Dict[str, Any]], host_rows: Dict[Key, Dict[str, Any]], vms: List[Dict[str, Any]],
-                 mem: Dict[Key, Optional[Dict[str, Any]]], now: Optional[dt.datetime] = None) -> Dict[str, Any]:
+                 mem: Dict[Key, Optional[Dict[str, Any]]], now: Optional[dt.datetime] = None, path=None) -> Dict[str, Any]:
     """rows / host_rows: contention rows of the VMs to diagnose and of their hosts; vms: inventory rows of those VMs and of the others on
-    the same hosts; mem: Zabbix memory per VM. → {"vms": {key: {groups, causes, unmeasured, cut}}, "picked" / "ram": reclaim.rightsizing of `vms`}."""
+    the same hosts; mem: Zabbix memory per VM; path: storage hops already read (chain.hops). → {"vms": {key: {groups, causes, unmeasured, cut}}, "picked" / "ram": reclaim.rightsizing of `vms`}."""
     now = now or dt.datetime.utcnow()
     twice = {k for k, n in Counter(map(_key, vms)).items() if n > 1}       # configuration and load of two VMs of one name: not told apart
     inv = {_key(v): v for v in vms if _key(v) not in twice}
     vcs = sorted({vc for vc, _ in rows} | {vc for vc, _ in inv})
     one = [name for _, name in rows] + [name for _, name in host_rows] if len(rows) == 1 else None
     facts = _facts(db, vcs, one)
-    laggy = [(k, r) for k, r in rows.items() if (r.get("latencyMs") or 0) >= R.LATENCY[0]]            # only they need the LUN of their datastore
-    backing = {(d.vcenter_key, d.name): [norm_naa(n) for n in (json.loads(d.backing or "{}") or {}).get("naa") or []] for d in
-               db.query(DatastoreState.vcenter_key, DatastoreState.name, DatastoreState.backing).filter(
-                   DatastoreState.vcenter_key.in_(vcs), DatastoreState.name.in_({(inv.get(k) or {}).get("datastore") for k, _ in laggy} - {None}))}
-    luns = {(s.vcenter_key, s.name): json.loads(s.luns) for s in db.query(ContentionState.vcenter_key, ContentionState.name, ContentionState.luns).filter(
-        ContentionState.kind == "host", ContentionState.vcenter_key.in_(vcs), ContentionState.luns.isnot(None), ContentionState.name.in_({r.get("host") for _, r in laggy} - {None}))}
+    laggy = [k for k, r in rows.items() if (r.get("latencyMs") or 0) >= R.LATENCY[0]]            # only they need their storage path
+    if path is None:
+        path = chain.hops(db, [inv[k] for k in laggy if k in inv])
     snaps = {(s.vcenter_key, s.vm): {"days": (now - s.oldest_at).days if s.oldest_at else 0, "count": s.snapshot_count, "sizeGB": s.size_gb}
              for s in db.query(VmSnapshotState).filter(VmSnapshotState.vcenter_key.in_(vcs), *([VmSnapshotState.vm.in_(one)] if one else []))}
     mine = [inv[k] for k in rows if k in inv]
@@ -132,8 +129,7 @@ def diagnose_vms(db: Session, rows: Dict[Key, Dict[str, Any]], host_rows: Dict[K
     for k, row in rows.items():
         v, hk = inv.get(k) or {}, (k[0], row.get("host") or "")
         host, f = host_rows.get(hk) or {}, facts.get((k[0], "vm", k[1]), {}) if k not in twice else {}
-        lun = next((luns[hk][n] for n in backing.get((k[0], v.get("datastore")), ()) if n in luns.get(hk, ())), None)
-        c = {"row": row, "vm": v, "facts": f, "hostFacts": facts.get((k[0], "host", hk[1]), {}), "host": host, "lun": lun,
+        c = {"row": row, "vm": v, "facts": f, "hostFacts": facts.get((k[0], "host", hk[1]), {}), "host": host, "hops": path.get((k[0], vm_key(v))),
              "snapshot": snaps.get(k), "mem": mem.get(k) if reclaim.trusted_mem(v, mem.get(k)) else None, "hotDays": hot.get(k, 0),
              "readyP95": (ready.get(k) or {}).get("readyPct"), "cut": cuts.get(k), "cuts": [x for x in per_host.get(hk, ()) if x["vm"] != k[1]][:MAX_CUTS], "changes": changes.get(k)}
         found = diagnose.causes(c)
@@ -191,7 +187,7 @@ def plan_report(db: Session, osc=None) -> Dict[str, Any]:
                         "worse": sum(r["effect"]["level"] == "bad" for r in cuts)}}
 
 
-def for_vm(db: Session, v: Dict[str, Any], vms: List[Dict[str, Any]], mem: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+def for_vm(db: Session, v: Dict[str, Any], vms: List[Dict[str, Any]], mem: Optional[Dict[str, Any]], hops=None) -> Optional[Dict[str, Any]]:
     """The contention row of one VM with its diagnosis, reading only this VM and the VMs of its host."""
     vc = v.get("vcenterKey") or ""
     row = service.for_entity(db, "vm", v["vm"], vc)
@@ -199,5 +195,6 @@ def for_vm(db: Session, v: Dict[str, Any], vms: List[Dict[str, Any]], mem: Optio
         return None
     host = service.for_entity(db, "host", row["host"], vc) if row.get("host") else None
     near = [x for x in vms if (x.get("vcenterKey") or "") == vc and (x.get("host") == row.get("host") or x["vm"] == v["vm"])]
-    res = diagnose_vms(db, {(vc, v["vm"]): row}, {(vc, row["host"]): host} if host else {}, near, {(vc, v["vm"]): mem})
+    res = diagnose_vms(db, {(vc, v["vm"]): row}, {(vc, row["host"]): host} if host else {}, near, {(vc, v["vm"]): mem},
+                       path=None if hops is None else {(vc, vm_key(v)): hops})
     return {**row, **res["vms"][(vc, v["vm"])]}

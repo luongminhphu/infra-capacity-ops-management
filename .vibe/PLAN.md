@@ -1,9 +1,18 @@
-# BD: biểu đồ hiện đại toàn app, 3 đợt: xong
-Uỷ quyền merge: cả 3 đợt tự merge khi đạt test và rà bảo mật, không hỏi lại (anh Phú chọn trên thẻ 25/12/2026 21:49: "Tự merge cả biểu đồ và nhắc gia hạn").
-| Đợt | Nội dung | Trạng thái |
-|---|---|---|
-| BD-1 | Điều hành + Capacity | xong (#439), HISTORY "BD-1" |
-| BD-2 | Backup + Ngân sách | xong (#441), HISTORY "BD-2" |
-| BD-3 | Các trang còn lại | xong, HISTORY "BD-3" |
+# LK: liên kết VMware ↔ storage để chẩn đoán (app → VM → ESXi / datastore → volume → mảng)
+Yêu cầu của anh Phú 25/12/2026: dữ liệu VMware và Pure / NetApp liên thông hai chiều, có hệ quả, chỉ ra điểm nghẽn để tìm nhanh nguyên nhân. Bỏ tầng SAN switch (và Xormon):
+tiêu chí chọn việc là quan hệ, tác động, nguyên nhân để ra quyết định, không thành hệ thống monitoring thuần tuý.
+Uỷ quyền merge: anh Phú viết trong thread này 26/12/2026 00:08 (giờ VN) "Tự duyệt PR và merge vào main mà không cần hỏi lại tôi" → LK-1 tự merge khi test, Gate 2 và security review đạt.
 
-Chưa có tính năng tiếp theo.
+| Bước | Người vận hành có được | Trạng thái |
+|---|---|---|
+| LK-1 | Chuỗi đủ hai chiều + đoạn chậm nằm ở đâu (mảng / giữa host và mảng / hàng đợi ESXi), có số đo | done |
+| LK-2 | Sơ đồ quan hệ hệ thống → VM → host / datastore → volume → mảng trên một trang, tô điểm nghẽn | — |
+| LK-3 | Chiều ngược: VM nào tạo tải lên volume (IOPS, thông lượng mỗi VM), VM ồn ào, lịch sử từng volume | — |
+| LK-4 | Đưa vào Sự cố / Inbox / Trợ lý sự cố: gom theo volume, mảng gốc; cảnh báo sớm | — |
+
+LK-1 đã xong, quyết định còn hiệu lực ở HISTORY.md "LK-1". Mỗi bước sau cần Gate 1 riêng.
+
+# Hoãn
+- Đổi `VmSnapshot.datastore` sang datastore chứa nhiều dữ liệu nhất: ảnh hưởng tầng Showback và biểu đồ capacity, cần quyết định riêng.
+- Độ trễ theo datastore NFS ở phía ESXi (counter `datastore.*`): LK-3 cùng số đo theo VM.
+- Sổ CI nhiều datastore / nhiều volume, LUN → FlexVol: LK-4, cùng lúc sửa X04 (giao khác rỗng), chặn `_Correlator` nối hai datastore qua một VM, `_ds_storage` trả danh sách, ghi chú SLA hồi tố; để ý VM proxy backup hot-add.

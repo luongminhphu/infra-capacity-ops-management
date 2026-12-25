@@ -16,7 +16,7 @@ from .config import get_settings
 from .models import (
     BackupJob, BackupPolicySnapshot, BackupStorageSnapshot, BackupSyncRun, BackupScopeRule, ClusterAggregate,
     ComplianceFindingSnapshot, DataSource, DatastoreState, HostHealthState, HostSnapshot, MetricPoint, MetricRollup,
-    SnapshotRun, StorageAlertState, StorageArrayState, StorageVolumeState, VcAlarmState, VmOsOverride, VmSnapshot,
+    SnapshotRun, StorageAlertState, StorageArrayState, StorageVolumeState, VcAlarmState, VmDatastoreState, VmOsOverride, VmSnapshot,
     VmSnapshotState,
 )
 from .contention.models import VmCpuDay
@@ -53,7 +53,7 @@ TABLES: Dict[str, List[Tuple[Any, ...]]] = {
     "vcenter": [
         ("VM (lịch sử)", VmSnapshot, "vcenter_key"), ("Host (lịch sử)", HostSnapshot, "vcenter_key"),
         ("Cluster (lịch sử)", ClusterAggregate, "vcenter_key"), ("Phát hiện compliance", ComplianceFindingSnapshot, "vcenter_key"),
-        ("Lần đồng bộ", SnapshotRun, "vcenter_key"), ("Datastore", DatastoreState, "vcenter_key"),
+        ("Lần đồng bộ", SnapshotRun, "vcenter_key"), ("Datastore", DatastoreState, "vcenter_key"), ("VM ↔ datastore", VmDatastoreState, "vcenter_key"),
         ("Snapshot VM", VmSnapshotState, "vcenter_key"), ("Alarm", VcAlarmState, "vcenter_key"),
         ("Sức khoẻ host", HostHealthState, "vcenter_key"), ("Phân loại HĐH sửa tay", VmOsOverride, "vcenter_key"),
         ("Phạm vi backup", BackupScopeRule, "vcenter_key"),

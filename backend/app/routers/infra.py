@@ -64,6 +64,22 @@ def storage_history(source_key: str, days: int = 30, user: User = Depends(get_cu
     return out
 
 
+@router.get("/infra/storage/{source_key}/vms", summary="VM và hệ thống có dữ liệu trên một mảng hoặc volume")
+def storage_vms(source_key: str, volume: Optional[str] = None, container: Optional[str] = None,
+                user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Not filtered by owner: a volume is shared, and its impact is what is asked for (like Kiểm tra trước thay đổi)."""
+    from ..access import can_open
+    from ..storage import chain
+    out = chain.affected(db, source_key, container, volume)
+    if out is None:
+        raise HTTPException(404, "Không có mảng hoặc volume này trong lần đọc mới nhất.")
+    if not can_open(user, "owners"):
+        out["systems"] = None
+        for r in out["vms"]:
+            r.update(systemId=None, system=None, criticality=None, criticalityLabel=None)
+    return out
+
+
 @router.get("/infra/snapshots", summary="Danh sách snapshot VM")
 def snapshots(vcenter: Optional[str] = "all", clusters: Optional[str] = None, hosts: Optional[str] = None,
               osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):

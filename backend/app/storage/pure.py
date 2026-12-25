@@ -2,13 +2,13 @@
 
 Session: GET /api/api_version → POST /api/<v>/login with header `api-token` → `x-auth-token` for the GETs
 → POST /api/<v>/logout. Reads: arrays (space), arrays/performance, controllers, hardware, open alerts,
-volumes (not destroyed). VMware sees a FlashArray volume as naa.624a9370 + volume serial (lower case).
+volumes (not destroyed) and their performance. VMware sees a FlashArray volume as naa.624a9370 + volume serial (lower case).
 """
 import datetime as dt
 import logging
 from typing import Any, Dict, List, Optional
 
-from . import StorageConfig, StorageError, to_gb
+from . import StorageConfig, StorageError, to_gb, weighted
 from .http import JsonClient
 
 logger = logging.getLogger(__name__)
@@ -74,7 +74,27 @@ class PureClient:
         return out
 
 
-def parse(arrays, perf, controllers, hardware, alerts, volumes) -> Dict[str, Any]:
+def volume_perf(p: Dict[str, Any]) -> Dict[str, Any]:
+    """One /volumes/performance item → ms / IOPS. usec_per_*_op excludes SAN and QoS, and queue only on newer Purity, so
+    service + queue wins when larger. A direction with 0 op/s says nothing; under 1 IOPS no latency at all."""
+    num = lambda k: p[k] if isinstance(p.get(k), (int, float)) else None   # noqa: E731
+    ms = lambda us: None if us is None else round(us / 1000, 2)   # noqa: E731
+    ops = {d: num(f"{d}s_per_sec") for d in ("read", "write")}
+    iops = None if None in ops.values() else sum(ops.values())
+
+    def one(d):                                         # (latency, SAN, QoS) of a direction
+        if not ops[d] or (iops or 0) < 1:
+            return None, None, None
+        sq = (num(f"service_usec_per_{d}_op"), num(f"queue_usec_per_{d}_op"))
+        lat = max((x for x in (num(f"usec_per_{d}_op"), None if None in sq else sum(sq)) if x is not None), default=None)
+        return ms(lat), ms(num(f"san_usec_per_{d}_op")), ms(num(f"qos_rate_limit_usec_per_{d}_op"))
+    r, w = one("read"), one("write")
+    lat, san, qos = (weighted([(r[i], ops["read"]), (w[i], ops["write"])]) for i in range(3))
+    return {"latencyReadMs": r[0], "latencyWriteMs": w[0], "latencyMs": lat, "sanMs": san, "qosMs": qos,
+            "iops": None if iops is None else round(iops, 1)}
+
+
+def parse(arrays, perf, controllers, hardware, alerts, volumes, vol_perf=None) -> Dict[str, Any]:
     a = (arrays or [{}])[0]
     space = a.get("space") or {}
     pf = (perf or [{}])[0]
@@ -98,6 +118,7 @@ def parse(arrays, perf, controllers, hardware, alerts, volumes) -> Dict[str, Any
         al.append({"id": str(x.get("id") or x.get("name") or x.get("code")), "severity": s,
                    "summary": (x.get("summary") or x.get("description") or x.get("code") or "")[:300],
                    "component": x.get("component_name") or x.get("component_type") or "", "at": at})
+    by_vol = {p.get("name"): p for p in vol_perf or []}
     vols = []
     for v in volumes or []:
         if v.get("destroyed"):
@@ -105,7 +126,8 @@ def parse(arrays, perf, controllers, hardware, alerts, volumes) -> Dict[str, Any
         vs = v.get("space") or {}
         vols.append({"name": v.get("name"), "container": (v.get("pod") or {}).get("name") or "", "kind": "volume",
                      "sizeGB": to_gb(v.get("provisioned")), "usedGB": to_gb(vs.get("virtual")),
-                     "physicalGB": to_gb(vs.get("total_physical")), "naa": naa_of(v.get("serial")), "nfsPath": None})
+                     "physicalGB": to_gb(vs.get("total_physical")), "naa": naa_of(v.get("serial")), "nfsPath": None,
+                     **(volume_perf(by_vol[v.get("name")]) if v.get("name") in by_vol else {})})
     lat = lambda us: round(us / 1000, 2) if isinstance(us, (int, float)) else None   # noqa: E731
     return {
         "array": {"vendor": "pure", "name": a.get("name"), "model": model, "version": f"{a.get('os') or 'Purity//FA'} {a.get('version') or ''}".strip(),
@@ -123,8 +145,14 @@ def collect(cfg: StorageConfig) -> Dict[str, Any]:
     c = PureClient(cfg)
     c.login()
     try:
-        return parse(c.items("/arrays"), c.items("/arrays/performance"), c.items("/controllers"), c.items("/hardware"),
-                     c.items("/alerts", {"filter": "state='open'"}), c.items("/volumes", {"filter": "destroyed='false'"}))
+        data = [c.items("/arrays"), c.items("/arrays/performance"), c.items("/controllers"), c.items("/hardware"),
+                c.items("/alerts", {"filter": "state='open'"}), c.items("/volumes", {"filter": "destroyed='false'"})]
+        try:
+            vol_perf = c.items("/volumes/performance", {"destroyed": "false"})
+        except StorageError as exc:                    # optional: capacity and alerts still matter without it
+            logger.warning("No volume performance from %s: %s", cfg.key, exc)
+            vol_perf = None
+        return parse(*data, vol_perf)
     finally:
         c.logout()
 

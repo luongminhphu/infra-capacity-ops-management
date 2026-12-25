@@ -436,15 +436,19 @@ def find_vms(db: Session, pairs: Iterable[Tuple[str, str]]) -> Dict[Tuple[str, s
     return out_
 
 
-def attach_system(db: Session, rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """`system` / `owner` / `ciId` of each VM row {vm, vcenterKey}: its active system (None = unassigned). Reads only the VMs of the rows."""
-    key = lambda r: (r["vm"].lower(), r["vcenterKey"])  # noqa: E731
-    cis = find_vms(db, {key(r) for r in rows})
+def systems_of_rows(db: Session, rows: List[Dict[str, Any]]) -> List[Tuple[List[Any], Dict[str, Any]]]:
+    """(CIs, its active system or {}) of each VM row {vm, vcenterKey}, same order. Reads only the VMs of the rows."""
+    keys = [(r["vm"].lower(), r["vcenterKey"]) for r in rows]
+    cis = find_vms(db, set(keys))
     systems = systems_of_vms(db, {c.id for found in cis.values() for c in found})
-    for r in rows:
-        s = next((systems[c.id] for c in cis[key(r)] if c.id in systems), {})
+    return [(cis[k], next((systems[c.id] for c in cis[k] if c.id in systems), {})) for k in keys]
+
+
+def attach_system(db: Session, rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """`system` / `owner` / `ciId` of each VM row {vm, vcenterKey}: its active system (None = unassigned)."""
+    for r, (cis, s) in zip(rows, systems_of_rows(db, rows)):
         r["system"], r["owner"] = s.get("name"), s.get("ownerName") or s.get("ownerEmail")
-        r["ciId"] = next((c.id for c in cis[key(r)]), None)      # what "Gán hệ thống" acts on
+        r["ciId"] = next((c.id for c in cis), None)      # what "Gán hệ thống" acts on
     return rows
 
 

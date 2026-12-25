@@ -425,6 +425,7 @@
     'storage': _apiFn('GET', '/infra/storage', [], 'infra.storage'),
     'storageSync': _apiFn('POST', '/infra/storage/sync', [], 'infra.storageSync'),
     'storageHistory': _apiFn('GET', '/infra/storage/{source_key}/history', ['source_key'], 'infra.storageHistory'),
+    'storageVms': _apiFn('GET', '/infra/storage/{source_key}/vms', ['source_key'], 'infra.storageVms'),
     'summary': _apiFn('GET', '/infra/summary', [], 'infra.summary'),
     'getAlertRules': _apiFn('GET', '/settings/alerts', [], 'infra.getAlertRules'),
     'putAlertRules': _apiFn('PUT', '/settings/alerts', [], 'infra.putAlertRules'),

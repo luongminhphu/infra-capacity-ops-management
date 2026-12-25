@@ -4,6 +4,7 @@ capacity, VM snapshots, triggered alarms, host hardware health. Read-only: Prope
 Row shapes (camelCase, like the inventory rows) — demo_generator.collect_extras returns the same:
   datastores: {key, name, type, capacityGB, freeGB, uncommittedGB, accessible, maintenance, clusters[], hostCount, vmCount,
                naa[], nfsHost, nfsPath}
+  vmDatastores: {vm, instanceUuid, key (datastore moId), usedGB (None = not measured)}
   snapshots:  {vm, instanceUuid, cluster, host, count, oldestAt, newestAt, sizeGB, items[{name, createdAt, description, quiesced}]}
   alarms:     {key, entityType, entity, cluster, alarm, status ('red'|'yellow'), at, acknowledged,
                entityMoid, vimType ('HostSystem'…)} — with vcenterUuid (about.instanceUuid): vSphere Client deep link
@@ -69,6 +70,19 @@ def snapshot_size_gb(layout) -> Optional[float]:
     total = sum((_safe_attr(f, "size") or 0) for f in files
                 if _safe_attr(f, "type") in ("snapshotData", "snapshotMemory") or SNAPSHOT_FILE.search(_safe_attr(f, "name") or ""))
     return round(total / GB, 2)
+
+
+def vm_datastores(vms) -> List[Dict[str, Any]]:
+    """One row per VM and datastore holding its files (storage.perDatastoreUsage committed > 0: an ISO mount only is not a hop).
+    Property missing / nothing committed → the vm.datastore refs, usedGB None."""
+    out = []
+    for moid, (_, props) in vms.items():
+        cfgd = _safe_attr(props.get("summary"), "config")
+        used = [(_moid(_safe_attr(u, "datastore")), (_safe_attr(u, "committed") or 0)) for u in props.get("storage.perDatastoreUsage") or []]
+        hops = [(k, round(c / GB, 2)) for k, c in used if k and c > 0] or [(k, None) for r in props.get("datastore") or [] if (k := _moid(r))]
+        name = _safe_attr(cfgd, "name") or props.get("name") or moid
+        out += [{"vm": name, "instanceUuid": _safe_attr(cfgd, "instanceUuid"), "key": k, "usedGB": gb} for k, gb in hops]
+    return out
 
 
 def build_extras(content, hosts, compute, vms, datastores, host_info: Dict[str, tuple]) -> Dict[str, List[Dict[str, Any]]]:
@@ -173,4 +187,5 @@ def build_extras(content, hosts, compute, vms, datastores, host_info: Dict[str, 
             "entityMoid": eid, "vimType": getattr(ent, "_wsdlName", None) or VIM_TYPE.get(etype),
         })
     return {"datastores": ds_rows, "snapshots": snap_rows, "alarms": alarm_rows, "health": health_rows,
+            "vmDatastores": vm_datastores(vms),
             "vcenterUuid": _safe_attr(content, "about", "instanceUuid")}

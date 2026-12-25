@@ -370,11 +370,12 @@ function enVmRows(d, hit) {
   const sys = d && d.system;
   const resp = !uiCan('owners') ? [] : sys ? [['Hệ thống', uiSystemLink(sys.id, sys.name)], ...enOwnerRows(sys)] : [['Hệ thống', uiTag('Chưa gán hệ thống')]];
   const inf = d && d.infra, sv = inf && inf.server, ds = inf && inf.datastore, st = ds && ds.storage;
+  const pv = ds && ((((d.storagePath || []).find(h => h.datastore === ds.name) || {}).volumes || [])[0]);      // the asset register links the volume at its next build
   const where = [['vCenter · cluster', `${esc(vc || '—')} › ${uiEntityLink('cluster', cluster, vc, false)}`],
     ['Host', host ? uiEntityLink('host', host, vc, false) : '—'],
     ...(d ? [['Máy chủ vật lý', sv ? `${enServerLink(sv.serial)}${sv.model ? ' ' + esc(sv.model) : ''}${sv.level ? ' ' + uiLevelPill(sv.level) : ''}` : '—'],
       ['Datastore', ds ? `${uiDsLink(ds.name)}${ds.count > 1 ? ` ${uiTag('datastore chính')} <span class="muted-sub">(+${esc(uiNumber(ds.count - 1))})</span>` : ''}` : '—'],
-      ['Volume › mảng', st ? `${enCiLink(st.volumeId, st.volume)} › ${st.array ? enCiLink(st.arrayId, st.array) : '—'}` : '<span class="muted-sub">chưa ghép volume</span>']] : [])];
+      ['Volume › mảng', st ? `${enCiLink(st.volumeId, st.volume)} › ${st.array ? enCiLink(st.arrayId, st.array) : '—'}` : pv ? `${esc(pv.name)} › ${esc(pv.array)}` : '<span class="muted-sub">chưa ghép volume</span>']] : [])];
   return { ident, resp, where };
 }
 
@@ -418,12 +419,35 @@ function vmQuickHtml(d, hit) {
 }
 
 /* ---------- The one card frame (Cần xử lý · Thông tin · Các phần khác), each area exactly once ---------- */
-const EN_AREAS = { events: 'Sự kiện & thay đổi', backup: 'Backup', agents: 'Agent tiêu chuẩn', sophos: 'Sophos', contention: 'Hiệu suất',
+/* VM → datastore → volume → array of every datastore holding data of the VM, with what each side measured (storage/chain.py). */
+const EN_HOP_AT = { esxi: 0, path: 1, array: 2, qos: 2 };      // the box the slow segment belongs to
+function enStorageArea(hops, d) {
+  const ms = (v) => (v === null || v === undefined ? '—' : `${uiNumber(v, 1)}\u00a0ms`);
+  const slow = hops.filter(h => h.at in EN_HOP_AT || h.at === 'unclear');
+  const step = (kind, name, facts, cls = '') => `<li${cls ? ` class="${cls}"` : ''}><span class="muted-sub">${kind}</span><b>${name}</b>${facts.filter(Boolean).map(f => `<span>${f}</span>`).join('')}</li>`;
+  const path = (h) => {
+    const at = EN_HOP_AT[h.at];
+    const vols = h.volumes.map((v, i) => step(v.kind === 'lun' ? 'LUN' : 'Volume', esc(v.name), [`trên mảng <a class="entity-link" href="#/health/storage?q=${encodeURIComponent(v.array)}">${esc(v.array)}</a>`,
+      v.parent && `trong FlexVol ${esc(v.parent)}`, `mảng đo: đọc ${ms(v.latencyReadMs)}, ghi ${ms(v.latencyWriteMs)}`, v.sanMs === null ? '' : `truyền tới host ${ms(v.sanMs)}`,
+      v.iops === null ? '' : `${fmtInt(v.iops)} IOPS`, `đọc lúc ${uiDateTime(v.readAt, 'short')}`], [i ? 'is-more' : '', at === 2 && v.array === h.arrayName ? 'is-slow' : ''].filter(Boolean).join(' ')));
+    return `<div class="en-hop"><p>${uiTag(h.label)} ${esc(h.text)}</p>
+      <ol class="en-hop-path">${step('Host ESXi', esc(d.host || '—'), [`hàng đợi ${ms(h.queueMs)}`, h.measuredAt ? `đo lúc ${uiDateTime(h.measuredAt, 'short')}` : ''], at === 0 ? 'is-slow' : '')}
+        ${step('Datastore', uiDsLink(h.datastore), [h.usedGB === null ? '' : `VM dùng ${uiNumber(h.usedGB, 0)} GB`, `thiết bị trả lời ${ms(h.deviceMs)}`], at === 1 ? 'is-slow' : '')}
+        ${vols.join('') || step('Volume', '—', ['không khớp volume nào của mảng đã khai'])}</ol>
+      ${h.unmatched && h.volumes.length ? `<p class="muted-sub">${fmtInt(h.unmatched)} extent của datastore không khớp volume nào.</p>` : ''}</div>`;
+  };
+  const names = hops.map(h => `${h.datastore}${h.volumes.length ? ` → ${[...new Set(h.volumes.map(v => v.array))].join(', ')}` : ''}`).join(' · ');
+  return { key: 'storage', tag: `${fmtInt(hops.length)} datastore`, text: esc(slow.length ? slow.map(h => `${h.datastore}: ${h.label.toLowerCase()}. ${h.text}`).join(' ') : names || 'Chưa có datastore trong dữ liệu mới nhất')
+      + uiInfo('Độ trễ thiết bị và hàng đợi do ESXi đo, trung bình 15 phút của mọi VM trên host. Độ trễ volume do mảng tự đo lúc đọc. ICO không đọc SAN switch.', 'Số đo từng chặng'),
+    action: enNavBtn('infra-storage', 'Mở Mảng lưu trữ'), body: hops.length ? enPanel('', hops.map(path).join('')) : '' };
+}
+
+const EN_AREAS = { events: 'Sự kiện & thay đổi', backup: 'Backup', storage: 'Đường đi storage', agents: 'Agent tiêu chuẩn', sophos: 'Sophos', contention: 'Hiệu suất',
   zabbix: 'Giám sát Zabbix', config: 'Cấu hình & tuân thủ', itsm: 'Yêu cầu ServiceDesk', impact: 'Tác động & liên kết', capacity: 'Capacity', ome: 'Dell OME',
   xcheck: 'Đối soát dữ liệu', score: 'Điểm sức khoẻ', cluster: 'Cluster', hosts: 'Host ảo hoá trên máy', dcassets: 'Thiết bị Data Center', devices: 'Bảo hành / hợp đồng' };
 const EN_KIND = { vm: 'VM', host: 'Host', server: 'Máy chủ vật lý', datastore: 'Datastore' };
 // the areas (rows) a role may see; a key that is not here holds names only
-const EN_SEES = { events: ['incidents', 'change', 'capacity', 'inventory'], backup: 'backup', agents: 'security', sophos: 'security', contention: 'capacity', zabbix: 'capacity', config: ['security', 'capacity'],
+const EN_SEES = { events: ['incidents', 'change', 'capacity', 'inventory'], backup: 'backup', agents: 'security', sophos: 'security', contention: 'capacity', storage: 'capacity', zabbix: 'capacity', config: ['security', 'capacity'],
   itsm: 'demand', capacity: 'capacity', score: 'capacity', cluster: 'capacity', ome: 'dcim', dcassets: 'dcim', xcheck: 'inventory' };
 const enSeen = (areas) => areas.filter(a => uiCan(EN_SEES[a.key]));
 const enAreaName = (a) => a.name || EN_AREAS[a.key];
@@ -484,6 +508,7 @@ function enVmAreas(d) {
   }
 
   out.push(enContentionArea(d.contention, !d.contention && !d.config.isPoweredOn, 'VM đang tắt', d.plan));
+  if ((d.storagePath || []).length) out.push(enStorageArea(d.storagePath, d));
 
   if ('zabbix' in d) {           // the key is there only when Zabbix is configured and the VM is in the CI registry; null = no matching host
     const z = d.zabbix, ram = z && z.memory && z.memory.usedPct !== null && z.memory.usedPct !== undefined ? ` · RAM dùng ${uiNumber(z.memory.usedPct, 1)} %` : '';
