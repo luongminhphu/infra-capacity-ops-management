@@ -1,4 +1,4 @@
-"""Gói bằng chứng ISO 27001 (ICO v2 G10d) — admin only. The .zip holds the summary PDF, every control's PDF / Excel,
+"""Gói bằng chứng ISO 27001 (ICO v2 G10d) — role-matrix area "audit". The .zip holds the summary PDF, every control's PDF / Excel,
 manifest.json and SHA256SUMS.txt; the summary PDF (hashes inside) goes to Kho báo cáo."""
 import json
 
@@ -23,6 +23,14 @@ def _build(db: Session, period: str, user: User):
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from None
     return d, build_pdf(d, name)
+
+
+@router.get("/overview", name="overview", summary="Tổng quan biện pháp ISO 27001 theo kỳ")
+def evidence_overview(period: str = Query(..., max_length=7), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    try:
+        return service.overview(db, period, user.display_name or user.username)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
 
 
 @router.get("/iso27001.zip", summary="Tải gói bằng chứng ISO 27001 (.zip) theo kỳ")

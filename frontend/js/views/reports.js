@@ -233,21 +233,12 @@ function rptScopeQuery() {
   return p;
 }
 
-/* The ISO period is picked, not typed: the last 8 quarters and 3 years ('' = the previous quarter). */
+/* '' = the previous quarter, else a period of uiIsoPeriods. */
 function rptIsoPeriods() {
   const sel = document.querySelector('#viewReports [data-opt="iso.period"]');
-  if (!sel || sel.options.length > 1) return;
-  const now = new Date(), y = now.getFullYear(), q = y * 4 + Math.floor(now.getMonth() / 3);
-  for (let i = 0; i < 8; i++) sel.add(new Option(`Quý ${((q - i) % 4) + 1}/${Math.floor((q - i) / 4)}`, `${Math.floor((q - i) / 4)}-Q${((q - i) % 4) + 1}`));
-  for (let i = 0; i < 3; i++) sel.add(new Option(`Cả năm ${y - i}`, String(y - i)));
+  if (sel && sel.options.length <= 1) uiIsoPeriods().forEach(([v, l]) => sel.add(new Option(l, v)));
 }
-
-/* Gói bằng chứng ISO 27001: the period picked, else the previous quarter. */
-function rptIso(fmt) {
-  const now = new Date(), q = Math.floor(now.getMonth() / 3);
-  const period = rptOpt('iso.period', '') || (q ? `${now.getFullYear()}-Q${q}` : `${now.getFullYear() - 1}-Q4`);
-  return ({ zip: api.evidence.evidenceZip, pdf: api.evidence.evidencePdf })[fmt].download({ query: { period } }, `ICO_Bang_chung_ISO27001_${period}.${fmt}`);
-}
+const rptIso = (fmt) => uiIsoExport(fmt, rptOpt('iso.period', '') || uiIsoPeriods()[1][0]);
 
 /* PDF / Excel pair of one report: the library function of the format asked for. */
 const rptFmt = (fmt, pdf, xlsx) => ({ pdf, xlsx })[fmt];

@@ -357,6 +357,7 @@
   api.evidence = {
     'evidencePdf': _apiFn('GET', '/evidence/iso27001.pdf', [], 'evidence.evidencePdf'),
     'evidenceZip': _apiFn('GET', '/evidence/iso27001.zip', [], 'evidence.evidenceZip'),
+    'overview': _apiFn('GET', '/evidence/overview', [], 'evidence.overview'),
   };
 
   api.exportFiles = {

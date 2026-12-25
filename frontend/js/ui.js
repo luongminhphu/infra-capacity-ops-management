@@ -1126,6 +1126,13 @@ function uiDateTime(iso, style = 'full') {
 /* The date part of an ISO value as dd/mm/yyyy, as stored (no time-zone shift); '—' when empty. Not escaped. */
 const uiDate = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '—');
 /* One <option>, selected when value and current read the same as text. */
+/* Reporting periods of ISO 27001: [[value, label]] of the last 8 quarters (current first) and 3 years. */
+function uiIsoPeriods(now = new Date()) {
+  const y = now.getFullYear(), q = y * 4 + Math.floor(now.getMonth() / 3);
+  return [...Array.from({ length: 8 }, (_, i) => [`${Math.floor((q - i) / 4)}-Q${((q - i) % 4) + 1}`, `Quý ${((q - i) % 4) + 1}/${Math.floor((q - i) / 4)}`]),
+    ...[y, y - 1, y - 2].map(v => [String(v), `Cả năm ${v}`])];
+}
+const uiIsoExport = (fmt, period) => ({ zip: api.evidence.evidenceZip, pdf: api.evidence.evidencePdf })[fmt].download({ query: { period } }, `ICO_Bang_chung_ISO27001_${period}.${fmt}`);
 const uiOption = (value, label, current) => `<option value="${esc(value)}"${String(value) === String(current) ? ' selected' : ''}>${esc(label)}</option>`;
 /* An image file the user picked, as a data: URL. */
 const uiFileDataUrl = (file) => new Promise((resolve, reject) => {

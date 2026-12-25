@@ -290,13 +290,13 @@ def test_parent_summary_merges_batches_and_separates_not_batched(db, world):  # 
 
 def test_evidence_inbox_and_portal_count_a_batched_period_once(db, world):  # noqa: F811
     from app import inbox
-    from app.evidence import service
+    from app.evidence import controls
     p, b1, b2 = _two_batches(db, world)
     db.query(ReviewCampaign).filter(ReviewCampaign.id.in_([b1.id, b2.id])).update({"status": "closed"}, synchronize_session=False)
     db.commit()
     review.close_parent(db, p, "admin", dt.datetime(2027, 3, 1, 3))
-    out = service.a59(service.Ctx(db, "2027", "admin", dt.date(2027, 3, 2)))
-    assert out["facts"] == [("Kỳ rà soát owner mở trong kỳ", 1)] and len(out["files"]) == 2          # one PDF + one Excel for the parent only
+    out = controls.a518(controls.Ctx(db, "2027", "admin", dt.date(2027, 3, 2)))
+    assert out["facts"] == [("Kỳ rà soát owner trong kỳ", 1)] and len(out["files"]()) == 2          # one PDF + one Excel for the parent only
     got = [i["title"] for i in inbox.review_items(db, dt.date(2027, 3, 2)) if "xác nhận" in i["title"]]
     assert got == ["Kỳ rà soát 2027-H1: 4 VM chờ team hạ tầng xác nhận"]                        # /x (owned c-*) not counted
 
