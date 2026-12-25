@@ -30,6 +30,9 @@ async function runPlanningPreview(btn) {
   try {
     const d = await api.reports.planningResult({query: qs});
     const recs = (d.recommendations && d.recommendations.recommendations) || [];
+    const urgent = recs.filter(r => r.timeframe === 'Ngay'), later = recs.filter(r => r.timeframe !== 'Ngay');
+    const recList = (list) => `<ul class="home-list">${list.map(r => `<li class="home-item"><div class="home-item-main">${uiTag(r.timeframe || '—')}
+        <b>${esc(r.title)}</b><p class="home-item-detail">${esc(r.decision)}</p></div></li>`).join('')}</ul>`;
     const canCapex = featureOn('spend') && spendRoleOk('editor');
     const sc = d.scenarios;
     const base = sc[d.baseIndex] || sc[0] || {};
@@ -37,8 +40,8 @@ async function runPlanningPreview(btn) {
     out.innerHTML = `
       ${planVerdict(d, base)}
       <p class="panel-sub">${method}</p>
-      ${recs.length ? `<ul class="home-list">${recs.map(r => `<li class="home-item"><div class="home-item-main">${uiTag(r.timeframe || '—')}
-        <b>${esc(r.title)}</b><p class="home-item-detail">${esc(r.decision)}</p></div></li>`).join('')}</ul>` : ''}
+      ${urgent.length ? `<div class="sp-h">Cần làm ngay</div>${recList(urgent)}` : ''}
+      ${later.length ? `<details class="rpt-opts"><summary>${urgent.length ? 'Việc về sau' : 'Việc cần làm'} (${uiNumber(later.length)})</summary>${recList(later)}</details>` : ''}
       <div class="sp-h">Theo kịch bản tăng trưởng</div>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Kịch bản</th><th class="num">Node cần thêm</th><th class="num">+ cores</th><th class="num">+ RAM (GB)</th><th>Cần từ</th><th>Đặt hàng</th></tr></thead><tbody>
       ${d.totals.map((t, i) => `<tr><td>${esc(sc[i].label || `${sc[i].growthPct}\u00a0%/quý`)}${i === d.baseIndex && !/cơ sở/i.test(sc[i].label || '') ? ' ' + uiTag('cơ sở') : ''}</td>
@@ -54,6 +57,9 @@ async function runPlanningPreview(btn) {
     planState.result = d;
     planState.sig = sig;
     planMarkStale();      // the boxes may have changed while the server was computing
+    const h = out.querySelector('.verdict h2');
+    h.tabIndex = -1;
+    h.focus({ preventScroll: true });
     out.querySelector('.verdict').scrollIntoView({ block: 'nearest' });
     out.onclick = (e) => { const b = e.target.closest('[data-plan-capex]'); if (b) planOpenCapex(d.clusters[Number(b.dataset.planCapex)]); };
   } catch (err) { out.innerHTML = uiError(err.message, '', '', 'Chưa tính được dự phóng'); }
@@ -69,10 +75,14 @@ const planOrderText = (label) => !label ? 'đặt hàng: —' : label === 'Ngay'
 /* Conclusion of the trend projection; the same shape as the request-based plan (Nhu cầu năm sau) so the two read as two bases. */
 function planVerdict(d, base) {
   const t = d.totals[d.baseIndex] || d.totals[0] || {};
-  const meta = `Kịch bản giả định, không phải số ngân sách · theo xu hướng sử dụng · tăng ${uiNumber(base.growthPct, 1)}\u00a0%/quý · ${uiNumber(d.params.horizonMonths)} tháng`;
-  return uiVerdict(t.finalNodes ? (t.orderByLabel === 'Ngay' ? 'bad' : 'warn') : 'ok', meta,
-    t.finalNodes ? `Cần bổ sung ${uiNumber(t.finalNodes)} node trong ${uiNumber(d.params.horizonMonths)} tháng; ${planOrderText(t.orderByLabel)}${t.firstNeedLabel && t.firstNeedLabel !== 'Ngay' ? ` để chạy từ ${t.firstNeedLabel}` : ''}.`
-      : `Chưa cần bổ sung node trong ${uiNumber(d.params.horizonMonths)} tháng.`, [], 'Kết luận dự phóng');
+  const months = uiNumber(d.params.horizonMonths), growth = `Nếu tăng ${uiNumber(base.growthPct, 1)}\u00a0%/quý`;
+  const meta = `Kịch bản giả định, không phải số ngân sách · theo xu hướng sử dụng · ${months} tháng`;
+  const now = d.clusters.filter(c => c.nodes > 0 && c.orderByLabel === 'Ngay').map(c => c.label);
+  const points = !t.finalNodes ? [] : [now.length ? `Cần làm ngay: đặt hàng cho ${now.join(', ')}.`
+    : `Chưa có cluster nào phải đặt hàng ngay; ${planOrderText(t.orderByLabel)}${t.firstNeedLabel && t.firstNeedLabel !== 'Ngay' ? ` để chạy từ ${t.firstNeedLabel}` : ''}.`];
+  return uiVerdict(t.finalNodes ? (now.length ? 'bad' : 'warn') : 'ok', meta,
+    t.finalNodes ? `${growth}: cần bổ sung ${uiNumber(t.finalNodes)} node trong ${months} tháng.` : `${growth}: chưa cần bổ sung node trong ${months} tháng.`,
+    points, 'Kết luận dự phóng');
 }
 
 /* Quy hoạch → Capex nháp: n node of the base scenario for one cluster (price per node optional). */

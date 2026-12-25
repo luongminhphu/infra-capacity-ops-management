@@ -250,6 +250,9 @@ function sizingTotals(vms) {
   }, { count: 0, vcpu: 0, ram: 0, disk: 0 });
 }
 
+/* A row the calculation can use; the list says which rows it leaves out. */
+const szRowUsed = (v) => Math.round(cleanNum(v.qty)) > 0 && (cleanNum(v.vcpu) > 0 || cleanNum(v.ramGB) > 0);
+
 function renderSizingVmTable() {
   const st = sizingState();
   if (typeof szCaseBtnSync === 'function') szCaseBtnSync();      // "Tạo hồ sơ giải pháp" follows the VM list
@@ -261,7 +264,7 @@ function renderSizingVmTable() {
       const q = Math.max(0, Math.round(cleanNum(v.qty)));
       return `
       <tr data-id="${esc(v.id)}">
-        <td class="muted">${i + 1}</td>
+        <td class="muted">${i + 1}${szRowUsed(v) ? '' : ` ${uiTag('Không tính')}`}</td>
         <td data-label="Tên VM / nhóm"><input class="sz-cell sz-name" value="${esc(v.name)}" placeholder="VD: APP-WEB"></td>
         <td data-label="Số lượng"><input class="sz-cell sz-qty num" aria-label="Số lượng" data-num="0,100000,int" value="${esc(v.qty)}"></td>
         <td data-label="vCPU / VM"><input class="sz-cell sz-vcpu num" aria-label="vCPU / VM" data-num="0,1024" value="${esc(v.vcpu)}"></td>
@@ -276,8 +279,9 @@ function renderSizingVmTable() {
     }).join('');
   }
   const t = sizingTotals(st.vms);
+  const skipped = st.vms.map((v, i) => (szRowUsed(v) ? null : `#${i + 1}${v.name ? ` ${v.name}` : ''}`)).filter(Boolean);
   $('#sizingVmFoot').innerHTML = st.vms.length
-    ? `<b>${st.vms.length}</b> dòng · <b>${szNum(t.count)}</b> VM · <b>${szNum(t.vcpu)}</b> vCPU · <b>${szGB(t.ram)}</b> RAM · <b>${szGB(t.disk)}</b> disk`
+    ? `<b>${st.vms.length}</b> dòng · <b>${szNum(t.count)}</b> VM · <b>${szNum(t.vcpu)}</b> vCPU · <b>${szGB(t.ram)}</b> RAM · <b>${szGB(t.disk)}</b> disk${skipped.length ? `<div>Bỏ qua ${skipped.length} dòng (số lượng 0, hoặc vCPU và RAM đều 0): ${esc(skipped.join(', '))}.</div>` : ''}`
     : '';
 
   $$('#sizingVmTable tbody [data-num]').forEach(el => { szNumRule(el); if (!el.validity.valid) uiFieldCheck(el); });
@@ -397,7 +401,7 @@ function sizingPayload() {
   const st = sizingState();
   sizingParamsFromDom();
   const vms = sizingCleanVms(st.vms)
-    .filter(v => v.qty > 0 && (v.vcpu > 0 || v.ramGB > 0));
+    .filter(szRowUsed);
   const profiles = st.profiles.map(p => ({ name: p.name, sockets: p.sockets, coresPerSocket: p.coresPerSocket, ramGB: p.ramGB, diskGB: p.diskGB || 0, unitPrice: p.unitPrice == null ? null : p.unitPrice }));
   const params = { ...st.params, advisory: { ...SIZING_DEFAULT_ADVISORY, ...(st.params.advisory || {}) } };
   if (params.storage_mode !== 'local') params.storage_protection_factor = 1.0;

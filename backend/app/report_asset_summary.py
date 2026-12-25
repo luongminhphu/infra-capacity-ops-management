@@ -4,8 +4,9 @@
 from typing import Any, Dict
 
 from .licensing.os_classify import CATEGORY_LABEL
+from .licensing.summary import undeclared
 from .pdf_kit import base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, name_ip_cell, stat_tiles_html, status_pill, vn as _vn
-from .report_license import STATUS_TXT
+from .report_license import NOT_DECLARED, STATUS_TXT
 from .timeutil import parse_iso_to_vn_str
 
 MAX_MISSING = 200
@@ -23,7 +24,7 @@ def _license_table(d: Dict[str, Any]) -> str:
     on = d["licenseOn"]
     head = ["Sản phẩm", "Đơn vị", "Nhu cầu"] + (["Đang có", "Thiếu", "Trạng thái"] if on else []) + ["Độ tin cậy"]
     rows = [[esc(r["label"]), esc(r["unit"]), _vn(r["demand"])]
-            + ([_vn(r["entitled"]), _vn(r["shortfall"]), _pill(r["status"])] if on else [])
+            + ([NOT_DECLARED if undeclared(r) else _vn(r["entitled"]), _vn(r["shortfall"]), _pill(r["status"])] if on else [])
             + [esc(CONF.get(r["confidence"], r["confidence"]))] for r in d["licenses"]]
     gaps = "".join(f"<li><b>{esc(r['label'])}</b>: {esc(g)}</li>" for r in d["licenses"] for g in r["gaps"])
     return _table(head, rows, num=(2, 3, 4) if on else (2,)) + (f'<ul class="small-note">{gaps}</ul>' if gaps else "")

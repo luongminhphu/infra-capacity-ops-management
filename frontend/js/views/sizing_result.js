@@ -81,7 +81,7 @@ function renderSizingResult(result, payload, scroll = true) {
       <tbody>${cmpRows}</tbody>
     </table></div>
     ${sizingAdvisoryHtml(result)}
-    <div class="sz-assumptions"><b>Giả định:</b> ${result.assumptions.map(esc).join(' ')}</div>
+    <details class="sz-charts-fold"><summary>Giả định tính toán (${result.assumptions.length})</summary><div class="sz-assumptions">${result.assumptions.map(esc).join(' ')}</div></details>
   `;
   szShowResult(true);
   szSummarize(p);
@@ -255,9 +255,9 @@ function sizingAdvisoryHtml(result) {
     </div>` : ''}
     </details>
     ${sizingTcoHtml(best)}
-    <div class="sz-section-title">Rủi ro &amp; khuyến nghị</div>
-    <div class="sz-findings">${findings || uiNote('Không có nhận định.')}</div>
-    ${steps ? `<div class="sz-section-title">Lộ trình triển khai đề xuất</div><div class="sz-steps">${steps}</div>` : ''}`;
+    <details class="sz-charts-fold"><summary>Rủi ro &amp; khuyến nghị (${(a.findings || []).length})</summary>
+    <div class="sz-findings">${findings || uiNote('Không có nhận định.')}</div></details>
+    ${steps ? `<details class="sz-charts-fold"><summary>Lộ trình triển khai đề xuất (${a.nextSteps.length})</summary><div class="sz-steps">${steps}</div></details>` : ''}`;
 }
 
 function sizingTcoHtml(best) {
@@ -278,14 +278,14 @@ function sizingTcoHtml(best) {
   ].join('');
   const miss = (c.warrantyMissingYears || []).length
     ? `<p class="logo-upload-hint">Chưa nhập chi phí gia hạn bảo hành năm ${c.warrantyMissingYears.join(', ')} — nhập ở nhóm “Tư vấn &amp; chi phí” để TCO đầy đủ.</p>` : '';
-  return `<div class="sz-section-title">Chi phí &amp; TCO ${c.years} năm — phương án đề xuất</div>
+  return `<details class="sz-charts-fold"><summary>Chi phí &amp; TCO ${c.years} năm — phương án đề xuất</summary>
     <div class="sz-chart-grid sz-tco-grid">
       <div class="sz-chart"><div class="sz-chart-title">Chi phí theo năm và lũy kế</div>
         <div class="sz-chart-sub">Năm 1 mua phần cứng (gồm bảo hành ${c.warrantyIncludedYears} năm); các năm sau: gia hạn bảo hành + license.</div>
         <div class="chart-wrap"><canvas id="szChartTcoYear"></canvas></div></div>
       <div class="sz-chart"><div class="sz-chart-title">Bảng TCO theo năm</div>
         <div class="table-scroll"><table class="sz-tco-table"><thead>${head}</thead><tbody>${rows}</tbody></table></div>${miss}</div>
-    </div>`;
+    </div></details>`;
 }
 
 function renderSizingCharts(result) {

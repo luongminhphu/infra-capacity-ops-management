@@ -387,6 +387,11 @@ def _snap_meta(s: LicenseAssessment) -> Dict[str, Any]:
 @license_router.post("/assessments", summary="Lưu bản chụp đánh giá license")
 def create_snapshot(payload: SnapshotIn, db: Session = Depends(get_db), user: User = Depends(require_admin)):
     result, inputs = _run_assess(db, payload.vcenter, payload.cluster, payload.clusters)
+    if not payload.title:      # same result as a saved one and nothing new to name it: point at that one instead of a copy
+        same = db.query(LicenseAssessment).filter(LicenseAssessment.result_hash == result["resultHash"]) \
+            .order_by(LicenseAssessment.id.desc()).first()
+        if same:
+            return {**_snap_meta(same), "unchanged": True}
     snap = LicenseAssessment(
         created_by=user.username, title=payload.title or f"Đánh giá {to_vn_str(datetime.utcnow())}",
         note=payload.note, scope_json=json.dumps(result["scope"], ensure_ascii=False, default=str),

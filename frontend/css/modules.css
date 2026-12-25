@@ -2556,6 +2556,26 @@ details.lic-editor[open] > summary{margin-bottom:var(--space-3);}
 /* end UI10-4 */
 
 /* UI10-5 */
+.lic-fold>summary{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);min-height:44px;cursor:pointer;}
+#licBody .insight-box{margin-bottom:var(--space-4);}
+.itsm-pv-tools{align-items:flex-end;}
+#itsmBulk{display:grid;gap:var(--space-2);max-height:50vh;overflow:auto;}
+@media (max-width:639px){
+  .itsm-annual,#assetSummaryMount{display:flex;flex-direction:column;}
+  .itsm-annual>.kpi-strip{order:1;}
+  #assetSummaryMount>.kpi-strip,#assetSummaryMount>.kpi-strip-wrap{order:1;}
+  #assetSummaryMount>.as-grid,#assetSummaryMount>.as-fold{order:2;}
+}
+/* sizing list on phones: every label above its box, two boxes per line, totals on one line, delete in the row header */
+@media (max-width:599px){
+  #sizingVmTable tr{grid-template-columns:repeat(6,minmax(0,1fr));row-gap:var(--space-1);}
+  #sizingVmTable td{grid-column:span 3;}
+  #sizingVmTable td[data-label]::before{display:block;margin-bottom:var(--space-1);}
+  #sizingVmTable td.sz-total{grid-column:span 2;}
+  #sizingVmTable td:first-child{grid-column:1/6;grid-row:1;align-self:center;}
+  #sizingVmTable td.stack-actions{grid-column:6;grid-row:1;text-align:right;}
+  #sizingVmTable td:nth-child(2),#sizingVmTable td:nth-child(10),#sizingVmTable td[colspan]{grid-column:1/-1;}
+}
 /* end UI10-5 */
 
 /* UI10-6 */
