@@ -120,11 +120,13 @@ function hwRender(mount, how, keep = uiSheetKeep(mount)) {
     .some(x => String(x || '').toLowerCase().includes(q))) : d.items.slice()).sort((a, b) => uiLevelCmp(a.level, b.level));      // worst first: the wide screen opens it
   const rows = list.slice(0, 1000).map((i, n) => {
     const w = i.warranty && i.warranty.dellEnd ? `Bảo hành Dell ${i.warranty.daysLeft < 0 ? `hết ${fmtInt(-i.warranty.daysLeft)} ngày trước` : `còn ${fmtInt(i.warranty.daysLeft)} ngày`}` : '';
-    const note = i.reasons.length ? `${i.reasons[0]}${i.reasons.length > 1 ? ` (+${fmtInt(i.reasons.length - 1)})` : ''}` : w;
+    // one level per row (hardware); an ended warranty is a reason in words, not a second mark
+    const why = i.reasons.length ? `${i.reasons[0]}${i.reasons.length > 1 ? ` (+${fmtInt(i.reasons.length - 1)})` : ''}` : '';
+    const note = [why, why && !(i.warranty && i.warranty.daysLeft < 0) ? '' : w].filter(Boolean).join(' · ');
     return `<li class="hm-row" role="option" id="hw-${n}" data-hw-key="${esc(i.sourceKey)}|${esc(i.deviceId)}" aria-selected="false">
       <span class="hm-lv lv-${esc(i.level)}" aria-hidden="true"></span><span class="hm-t">${esc(i.name)}</span>
       <span class="hm-r"><b>${esc((UI_LEVELS[i.level] || UI_LEVELS.info)[1])}</b>Phần cứng</span>
-      <span class="hm-m">${esc([i.serviceTag, i.model].filter(Boolean).join(' · '))}${note ? `<span class="muted-sub">${esc(note)}</span>` : ''}${hwWarrantyPill(i.warranty) ? `<span class="hw-war">${hwWarrantyPill(i.warranty)}</span>` : ''}</span></li>`;
+      <span class="hm-m">${esc([i.serviceTag, i.model].filter(Boolean).join(' · '))}${note ? `<span class="muted-sub">${esc(note)}</span>` : ''}</span></li>`;
   }).join('');
   const src = d.sources.filter(x => !x.never).map(x => `${x.name}: ${x.capturedAt ? `đồng bộ ${uiDateTime(x.capturedAt, 'short')}` : 'chưa có dữ liệu'}${x.baselineConfigured === false ? ' · chưa cấu hình baseline firmware' : ''}`).join(' · ');
   /* Sources not synced yet / failing / partly read: one box, each with its state pill, sync button for the admin. */

@@ -94,10 +94,10 @@ def _devices(ws, d: Dict[str, Any]) -> None:
 
 def _racks(ws, d: Dict[str, Any]) -> None:
     head = ["Tủ", "Vị trí", "U dùng", "U tổng", "% U", "U trống liền lớn nhất", "Công suất (kW)", "kW dùng được", "% công suất", "Thiếu số W", "Tải trọng (kg)",
-            "Tải tối đa (kg)", "Thiếu số kg", "BTU/h", "Dự phòng A/B", "Mức", "Lỗi vị trí"]
+            "Tải tối đa (kg)", "Thiếu số kg", "BTU/h", "Dự phòng A/B", "Mức", "Lý do", "Lỗi vị trí"]
     r = _sheet_title(ws, "Tủ rack", " ".join(filter(None, ["Mức tính theo U, điện và tải trọng, như trang Sơ đồ & tủ.", d["kpis"]["partnerText"]])), len(head))
     rows = [[x["name"], x["place"], x["usedU"], x["uCount"], _pct(x["pctU"]), x["largestFree"], x["totalW"] / 1000, x["powerKw"], _pct(x["pctPower"]),
-             x["missingPower"], x["weightKg"], x["maxKg"], x["missingWeight"], x["btuH"], redundancy_text(x), LEVEL_TEXT[x["level"]],
+             x["missingPower"], x["weightKg"], x["maxKg"], x["missingWeight"], x["btuH"], redundancy_text(x), x["levelText"], x["why"] or None,
              "; ".join(e["text"] for e in x["errors"])] for x in d["racks"]]
     last = _write_rows(ws, r, head, rows, {5: "0%", 7: "0.00", 8: "0.0", 9: "0%", 11: "#,##0", 12: "#,##0", 14: "#,##0"})
     _grid(ws, r + 1, last, len(head))

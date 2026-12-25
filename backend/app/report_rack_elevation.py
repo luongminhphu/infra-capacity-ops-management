@@ -2,9 +2,9 @@
 racks.calc.elevation; numbers from racks.service.report (one source)."""
 from typing import Any, Dict, List, Optional
 
-from .pdf_kit import COLORS, base_css, esc, html_to_pdf_bytes, level_pill as _pill, now_str, vn as _vn
+from .pdf_kit import COLORS, base_css, esc, html_to_pdf_bytes, now_str, vn as _vn
 from .racks import calc, draw
-from .racks.text import btu_text, kg_text, redundancy_text
+from .racks.text import btu_text, kg_text, level_mark, redundancy_text
 
 _NOTE_CHARS = 165                                  # characters of one 8.5 px note line across the page
 
@@ -56,7 +56,7 @@ def rack_page(r: Dict[str, Any], title: str = "", first: bool = False, detail: b
     if cut:
         notes.append(f"<b>Tên đầy đủ:</b> {esc('; '.join(cut))}")
         body, _ = draw.rack_faces(r, els, (178 if first else 216) - 3.6 * (lines + 1 + -(-len(notes[-1]) // _NOTE_CHARS)), detail)
-    return (f'<div class="rack-page"><div class="rack-title">{title}{esc(r["name"])} {_pill(r["level"])}</div>'
+    return (f'<div class="rack-page"><div class="rack-title">{title}{esc(r["name"])} {level_mark(r)}{" " + esc(r["why"]) if r["why"] else ""}</div>'
             f'<div class="rack-meta">{esc(r["place"])}{feeds}</div>{_kpis(r)}{body}'
             + "".join(f'<div class="extra">{n}</div>' for n in notes) + "</div>")
 
