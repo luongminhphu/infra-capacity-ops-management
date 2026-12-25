@@ -5,7 +5,7 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
-## TM — Đặt lại tên menu tủ rack (25/12/2026) — QĐ: nhãn báo cáo = tên in trên file + dấu hai chấm + nội dung chính, giống nhau ở Sơ đồ & tủ, Thiết bị, Trung tâm báo cáo, `exports.py`; mục xuất file nằm ở nút *Xuất báo cáo*, không ở *Khác*. Bỏ Gate 1 / Gate 2: chỉ đổi nhãn, không đổi logic, route, dữ liệu.
+## TM — Đặt lại tên menu tủ rack (#432, 25/12/2026) — QĐ: nhãn báo cáo = tên in trên file + dấu hai chấm + nội dung chính, giống nhau ở Sơ đồ & tủ, Thiết bị, Trung tâm báo cáo, `exports.py`; mục xuất file nằm ở nút *Xuất báo cáo*, không ở *Khác*. Bỏ Gate 1 / Gate 2: chỉ đổi nhãn, không đổi logic, route, dữ liệu.
 
 ## UI10 — Một đợt đổi bố cục toàn app (#430 + #431 sửa lỗi người chấm tìm ra, 25/12/2026)
 **M** Tới việc chính nhanh hơn, làm nhiều mục một lần, không đọc sai trạng thái; mục tiêu critique trung bình 35/40. KHÔNG đạt: 29,8 → 30,6 (18 người chấm độc lập: P1 32,5 · P2 31 · P3 30,5 · P4 29,5 · P5 30,5 · P6 31 · P7 30 · P8 30 · P9 30,5). Báo cáo: `/mnt/project-files/critique/2026-12-25/`.
