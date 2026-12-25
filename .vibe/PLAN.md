@@ -13,13 +13,13 @@ Nơi nhập mới; API mới tới hãng (Pure1, WatchGuard Cloud, Microsoft Gra
 - D8 Kênh email chỉ gửi người phụ trách mà dòng không có email phụ trách: báo lỗi, không ghi đã gửi. Teams / Slack / Telegram chia tin dài như Discord.
 - D9 Bỏ qua nhắc: bảng `renewal_mute` (nguồn + ref, không theo ngày), quyền Opex = Biên tập Chi phí, license / vSphere = Thao tác License, Dell = Thao tác Data Center; thiết bị *Không mua bảo hành* hoặc đã rời DC tự im; Opex bảo hành chỉ im khi mọi thiết bị đều vậy. Tắt tin gửi kênh + mục Inbox hết hạn; ca đối soát bảo hành và ngày trên trang chi tiết giữ nguyên.
 # Tiêu chí hoàn thành (kiểm chứng được)
-- [ ] Test: mốc 90 / 60 / 30, chạy lại không gửi thêm, quá hạn một tin, kênh lỗi không chặn kênh khác, D3, D9 và quyền; không có lời gọi mạng
-- [ ] pytest toàn bộ, pyflakes, node --check, ui_audit 1440 + 390, Gate 2, /simplify, /security-review
+- [x] Test: mốc 90 / 60 / 30, chạy lại không gửi thêm, quá hạn một tin, kênh lỗi không chặn kênh khác, D3, D9 và quyền; không có lời gọi mạng
+- [x] pytest toàn bộ, pyflakes, node --check, ui_audit 1440 + 390, Gate 2, /simplify, /security-review
 # Task
 | ID | Mô tả | Rủi ro | Trạng thái |
 |---|---|---|---|
 | T-00 | Bảng + `renewals.py` | Cao | done |
-| T-01 | Gửi: `reminders.py`, `notify.py`, nhật ký ở Cài đặt, test | Cao | doing |
-| T-02 | Lịch hạn, bỏ qua nhắc (API, Inbox, giao diện), sao lưu cấu hình, tài liệu, test | Cao | doing |
+| T-01 | Gửi: `reminders.py`, `notify.py`, nhật ký ở Cài đặt, test | Cao | done |
+| T-02 | Lịch hạn, bỏ qua nhắc (API, Inbox, giao diện), sao lưu cấu hình, tài liệu, test | Cao | done |
 # Hoãn
-(không)
+Xem mục NH trong HISTORY.md.

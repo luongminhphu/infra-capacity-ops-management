@@ -995,7 +995,7 @@ async function spOpenDetail(code, focus) {
   const canMute = spCan('editor') && it.status === 'active' && (!it.muted || it.muted.by);
   const body = `
     ${spFlowHtml(it.workflow)}
-    ${it.muted ? uiNote(agMutedText(it.muted)) : ''}
+    ${it.muted ? uiNote(agMutedText(it.muted, it.endDate)) : ''}
     ${it.status === 'active' && !it.notStarted ? `<div class="sp-detail-head">${spPill(it.tone, `${it.displayLabel} · ${it.daysLeft < 0 ? `quá ${-it.daysLeft} ngày` : it.daysLeft === 0 ? 'hôm nay' : `còn ${it.daysLeft} ngày`}`)}</div>`
       : !it.notStarted && (head.done || it.workflow && it.workflow.terminal) ? '' : `<div class="sp-detail-head">${spStatus(it.notStarted && it.tone === 'ok' ? 'na' : it.tone, it.displayLabel)}</div>`}
     <dl class="sp-dl">

@@ -25,7 +25,7 @@ TIMEOUT = 15
 USER_AGENT = "ICO-Spend-Reminder/1.0"
 
 
-@dataclass
+@dataclass(eq=False)       # two objects may read the same: a line is found by identity
 class ReminderLine:
     code: str
     title: str
@@ -102,14 +102,18 @@ def _split(head: str, rows: Sequence[str], limit: int) -> List[List[str]]:
     return parts
 
 
-def discord_messages(lines: Sequence[ReminderLine], test: bool = False) -> List[str]:
+def _discord_parts(lines: Sequence[ReminderLine], test: bool = False) -> List[List[str]]:
     head = ("**[ICO] Thử kênh nhắc hạn** — tin thử, không cần xử lý." if test
             else f"**[ICO] Nhắc gia hạn** — {_title(len(lines))}")
     rows = []
     for ln in lines:
         name, facts = _parts(ln, discord_escape)
         rows.append(f"• **{discord_escape(ln.code)}** — {name}\n   {facts}" + (f"\n   <{ln.link}>" if ln.link else ""))
-    return ["\n".join(p) for p in _split(head, rows, DISCORD_LIMIT)]
+    return _split(head, rows, DISCORD_LIMIT)
+
+
+def discord_messages(lines: Sequence[ReminderLine], test: bool = False) -> List[str]:
+    return ["\n".join(p) for p in _discord_parts(lines, test)]
 
 
 def _header(text: str) -> str:
@@ -148,40 +152,43 @@ def _post_json(url: str, payload: dict) -> None:
 
 
 class PartialDelivery(NotifyError):
-    """Part of a digest went out before a later part failed: retrying would send that part again.
-    `unreached` = lines nobody received and nothing can repeat (no address): those stay failed."""
+    """Part of a digest went out, part did not. `unreached` = lines nobody received: only those stay failed and are retried."""
 
     def __init__(self, message: str, unreached: Sequence[ReminderLine] = ()):
         super().__init__(message)
         self.unreached = list(unreached)
 
 
-def _send_parts(parts: Sequence, post: Callable) -> None:
+def _send_parts(lines: Sequence[ReminderLine], parts: Sequence[List[str]], post: Callable) -> None:
+    """Post the parts of `_split` (one row per line, in order)."""
+    done = 0
     for i, part in enumerate(parts):
         try:
             post(part)
         except NotifyError as exc:
-            raise (PartialDelivery(f"Đã gửi {i} phần, phần {i + 1} lỗi: {exc}") if i else exc) from None
+            raise (PartialDelivery(f"Đã gửi {i} phần, phần {i + 1} lỗi: {exc}", lines[done:]) if i else exc) from None
+        done += len(part) - 1
 
 
 def send_discord(url: str, lines: Sequence[ReminderLine], test: bool = False) -> None:
     url = validate_discord_url(url)
-    _send_parts(discord_messages(lines, test), lambda content: _post_json(
-        url, {"content": content, "allowed_mentions": {"parse": []}, "username": "ICO nhắc hạn"}))
+    _send_parts(lines, _discord_parts(lines, test), lambda p: _post_json(
+        url, {"content": "\n".join(p), "allowed_mentions": {"parse": []}, "username": "ICO nhắc hạn"}))
 
 
 def send_teams(url: str, lines: Sequence[ReminderLine], test: bool = False) -> None:
     url = validate_teams_url(url)
     title = ("[ICO] Thử kênh nhắc hạn — tin thử, không cần xử lý." if test
              else f"[ICO] Nhắc gia hạn — {_title(len(lines))}")
-    _send_parts(_split(title, _rows(lines, teams_escape, bullet=""), TEAMS_LIMIT), lambda p: _post_json(url, teams_payload(p[0], p[1:])))
+    _send_parts(lines, _split(title, _rows(lines, teams_escape, bullet=""), TEAMS_LIMIT),
+                lambda p: _post_json(url, teams_payload(p[0], p[1:])))
 
 
 def send_slack(url: str, lines: Sequence[ReminderLine], test: bool = False) -> None:
     url = validate_slack_url(url)
     head = ("*[ICO] Thử kênh nhắc hạn* — tin thử, không cần xử lý." if test
             else f"*[ICO] Nhắc gia hạn* — {_title(len(lines))}")
-    _send_parts(_split(head, _rows(lines, slack_escape), CHAT_LIMIT),
+    _send_parts(lines, _split(head, _rows(lines, slack_escape), CHAT_LIMIT),
                 lambda p: _post_json(url, slack_payload("\n".join(p))))
 
 
@@ -189,7 +196,7 @@ def send_telegram(url: str, lines: Sequence[ReminderLine], test: bool = False, c
     url = validate_telegram_url(url)
     head = ("[ICO] Thử kênh nhắc hạn — tin thử, không cần xử lý." if test
             else f"[ICO] Nhắc gia hạn — {_title(len(lines))}")
-    _send_parts(_split(head, _rows(lines, str), CHAT_LIMIT),
+    _send_parts(lines, _split(head, _rows(lines, str), CHAT_LIMIT),
                 lambda p: _post_json(url, telegram_payload(chat_id, "\n".join(p))))
 
 
@@ -232,19 +239,19 @@ def send_email(cfg: Optional[SpendSmtpConfig], channel: SpendNotifyChannel, line
             if ln.owner_email and ln.owner_email not in recipients:
                 by_owner.setdefault(ln.owner_email, []).append(ln)
         sends += [([addr], own) for addr, own in by_owner.items()]
-    delivered, errors = 0, []
-    unreached = [] if recipients or test else [ln for ln in lines if not ln.owner_email]
-    if unreached:
-        errors.append(f"Không có người nhận (dòng không có email phụ trách): {', '.join(ln.code for ln in unreached)}")
+    delivered, errors = [], []
+    orphans = [] if recipients or test else [ln for ln in lines if not ln.owner_email]
+    if orphans:
+        errors.append(f"Không có người nhận (dòng không có email phụ trách): {', '.join(ln.code for ln in orphans)}")
     for to, part in sends:               # one bad address must not stop (or later repeat) the others
         try:
             smtp_send(cfg, to, *email_content(part, test))
-            delivered += 1
+            delivered.append(part)
         except NotifyError as exc:
             errors.append(f"{', '.join(to)}: {exc}")
     if errors:
         msg = "; ".join(errors)
-        raise PartialDelivery(msg, unreached) if delivered else NotifyError(msg)
+        raise PartialDelivery(msg, [ln for ln in lines if not any(ln in part for part in delivered)]) if delivered else NotifyError(msg)
 
 
 def send(channel: SpendNotifyChannel, smtp_cfg: Optional[SpendSmtpConfig], lines: Sequence[ReminderLine],

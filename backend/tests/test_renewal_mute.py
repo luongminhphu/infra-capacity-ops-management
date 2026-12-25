@@ -140,6 +140,14 @@ def test_permissions_and_bad_requests(app_, admin, data):  # noqa: F811
     rows = _agenda(view)
     assert rows and not any(i["canMute"] for i in rows.values())
     assert _mute(fin, "opex", refs["opex"]).status_code == 200
+    _user("nh-ops", "viewer")                                        # may change License / Data Center, not Chi phí
+    s = SessionLocal()
+    s.query(User).filter_by(username="nh-ops").one().app_role = "operator"
+    s.commit()
+    s.close()
+    ops = _login(app_, "nh-ops")
+    assert _mute(ops, "opex", refs["opex"], False).status_code == 403
+    assert _mute(ops, "entitlement", refs["entitlement"]).status_code == 200
     assert _mute(admin, "nope", "1").status_code == 400
     assert _mute(admin, "opex", refs["opex"], "yes").status_code == 400
     assert _mute(admin, "opex", refs["opex"], reason="x" * 301).status_code == 400

@@ -2906,6 +2906,9 @@ Bật / tắt ở **Cài đặt → Tính năng** (khi tắt, API trả 404).
   - Quá hạn: một tin, chỉ khi quá không quá 30 ngày (trừ bảo hành Dell).
   - Module Chi phí tắt thì không nhắc gì.
   - Thêm kênh mới: kênh đó nhận một tin gộp mọi khoản đang trong cửa sổ nhắc.
+  - Lần chạy đầu sau khi nâng cấp cũng vậy: một tin gộp cho mọi license, key vSphere, bảo hành Dell đang trong cửa sổ và
+    Opex quá hạn không quá 30 ngày. Nên bấm **Bỏ qua nhắc** cho các máy không gia hạn trước giờ gửi.
+  - Tin dài được chia nhiều phần. Phần nào lỗi thì chỉ các dòng chưa ai nhận được gửi lại.
 - **Không cần nhắc nữa** thì chọn theo ý định:
   - **Ngừng** (khoản Opex): không dùng dịch vụ này nữa.
   - **Dùng tiếp, không mua bảo hành** (Thiết bị Data Center): máy vẫn chạy, không mua bảo hành. Khi còn trong thời hạn đã

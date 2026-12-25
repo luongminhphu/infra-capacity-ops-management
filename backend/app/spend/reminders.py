@@ -165,7 +165,7 @@ def _run(db: Session, now: dt.datetime) -> Dict[str, object]:
         unreached: list = []
         try:
             send(ch, smtp_cfg, [ln for ln, _ in lines])
-        except PartialDelivery as exc:       # some of it went out: a retry would repeat that part → recorded as sent
+        except PartialDelivery as exc:       # only the lines nobody received are retried
             partial, unreached = str(exc), exc.unreached
         except NotifyError as exc:
             error = str(exc)
@@ -174,7 +174,7 @@ def _run(db: Session, now: dt.datetime) -> Dict[str, object]:
             error = f"Lỗi không xác định: {type(exc).__name__}"
         failed = 0
         for ln, rows in lines:
-            lost = error or (partial if ln in unreached else None)      # no address for this line: nothing to repeat
+            lost = error or (partial if ln in unreached else None)
             for r in rows:
                 r.attempts += 1
                 if lost:

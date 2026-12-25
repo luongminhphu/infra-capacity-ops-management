@@ -7,7 +7,8 @@ Data Center list, and a hardware-warranty Opex whose devices are all like that.
 import datetime as dt
 from collections import defaultdict
 from dataclasses import dataclass
-from typing import Any, Dict, Iterable, List, Optional, Set
+from typing import Any, Dict, Iterable, List, Optional
+from urllib.parse import quote
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -18,8 +19,7 @@ from ..timeutil import to_iso_utc, to_vn_date
 from .models import OpexAsset, OpexItem, RenewalMute, RenewalReminderLog, SpendCategory
 
 SOURCE_LABELS = {"opex": "Opex", "entitlement": "License", "dell": "Bảo hành Dell", "vsphere": "License vSphere"}
-NO_COVER = "Không mua bảo hành"
-NO_COVER_MUTE = {"reason": NO_COVER, "by": None, "at": None, "endDate": None}      # follows the device decision, not a person
+NO_COVER, LEFT_DC = "Không mua bảo hành", "Thiết bị đã rời Data Center"
 
 
 @dataclass
@@ -31,7 +31,7 @@ class Due:
     end_date: dt.date
     page: str
     query: str = ""
-    muted: Optional[Dict[str, Any]] = None      # {reason, by, at, endDate}; see NO_COVER_MUTE
+    muted: Optional[Dict[str, Any]] = None      # {reason, by, at, endDate}; follows the Data Center list (_device_mute)
     item: Optional[OpexItem] = None
     name: str = ""                             # device name, when it has one
 
@@ -49,15 +49,23 @@ def forget(db: Session, source: str, refs: Iterable[str]) -> None:
         db.query(model).filter(model.source == source, model.ref.in_(list(refs))).delete(synchronize_session=False)
 
 
-def _no_renewal(db: Session, keys: Iterable[str], today: dt.date) -> Set[str]:
-    """Serial keys of the Data Center list whose every device is out of use or kept without a warranty."""
+def _device_mute(reason: str) -> Dict[str, Any]:
+    return {"reason": reason, "by": None, "at": None, "endDate": None}
+
+
+def _no_renewal(db: Session, keys: Iterable[str], today: dt.date) -> Dict[str, str]:
+    """Serial keys of the Data Center list whose every device is out of use or kept without a warranty → why."""
     from ..dc_assets import kept_without_cover
     from ..models import DcAsset
-    keep, drop = set(), set()
+    keep, drop = set(), {}
     for a in db.query(DcAsset).filter(DcAsset.serial_key.in_(set(keys) or [""])):
-        done = a.removed or kept_without_cover(a, today)
-        (drop if done else keep).add(a.serial_key)
-    return drop - keep
+        if kept_without_cover(a, today):
+            drop[a.serial_key] = NO_COVER
+        elif a.removed:
+            drop.setdefault(a.serial_key, LEFT_DC)
+        else:
+            keep.add(a.serial_key)
+    return {k: why for k, why in drop.items() if k not in keep}
 
 
 def opex_mutes(db: Session, ids: Iterable[int], today: dt.date) -> Dict[str, Dict[str, Any]]:
@@ -69,10 +77,11 @@ def opex_mutes(db: Session, ids: Iterable[int], today: dt.date) -> Dict[str, Dic
                     .join(SpendCategory, SpendCategory.id == OpexItem.category_id)
                     .filter(SpendCategory.grp == "hw_warranty", OpexAsset.opex_id.in_(list(ids) or [-1]))):
         serials[oid].append(serial_key(sn) or "")
-    done = _no_renewal(db, (k for v in serials.values() for k in v if k), today) if serials else set()
+    done = _no_renewal(db, (k for v in serials.values() for k in v if k), today) if serials else {}
     for oid, keys in serials.items():
         if all(k in done for k in keys):         # an unknown or empty serial still needs its reminder
-            out[str(oid)] = NO_COVER_MUTE
+            whys = {done[k] for k in keys}
+            out[str(oid)] = _device_mute(LEFT_DC if whys == {LEFT_DC} else NO_COVER)
     return {**out, **mutes(db, "opex")}
 
 
@@ -112,8 +121,8 @@ def _dell(db: Session, since: dt.date, until: dt.date, today: dt.date) -> List[D
     opex = warranty._opex(db, ends)
     covered = {t for t, end in ends.items() if any(o["status"] != "stopped" and o["end"] >= end for o in opex.get(t) or [])}
     done = _no_renewal(db, ends, today)
-    return [Due("dell", t, f"Bảo hành Dell {t}", " · ".join(x for x in (devs[t].name, devs[t].model) if x), end, "dc-assets", f"q={t}",
-                NO_COVER_MUTE if t in done else None, name=devs[t].name or "")
+    return [Due("dell", t, f"Bảo hành Dell {t}", " · ".join(x for x in (devs[t].name, devs[t].model) if x), end, "dc-assets", f"q={quote(t)}",
+                _device_mute(done[t]) if t in done else None, name=devs[t].name or "")
             for t, end in ends.items() if t not in covered]
 
 

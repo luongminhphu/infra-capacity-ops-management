@@ -482,7 +482,7 @@ def agenda(days: int = Query(default=120, ge=7, le=400), user: User = Depends(ge
         vendors = {v.id: spend_service.vendor_label(v) for v in db.query(SpendVendor)}
         items = (db.query(OpexItem).filter(OpexItem.status.in_(("planned", "active")), OpexItem.end_date <= end,
                                            OpexItem.end_date >= today - dt.timedelta(days=90)).order_by(OpexItem.end_date).limit(400).all())
-        muted = renewals.opex_mutes(db, [o.id for o in items], today)
+        muted = renewals.opex_mutes(db, [o.id for o in items if o.status == "active"], today)
         for o in items:
             add(o.end_date, "opex", f"{o.code} hết hạn — {o.title}",
                 f"{vendors.get(o.vendor_id, '—')} · {spend_service.money_vn(o.amount_gross)}{' · dự kiến' if o.status == 'planned' else ''}",

@@ -270,8 +270,10 @@ def test_long_digest_is_split_without_losing_a_line(monkeypatch, kind, url, limi
         posts.append(p)
     posts.clear()
     monkeypatch.setattr(notify, "_post_json", second_fails)
-    with pytest.raises(notify.PartialDelivery):
+    with pytest.raises(notify.PartialDelivery) as e:
         notify.SENDERS[kind](url, ls, **kw)
+    first = re.findall(r"OPX\d{4}", texts[0])
+    assert e.value.unreached == ls[len(first):]          # only what nobody received is retried
 
 
 def test_log_api_merges_both_tables_and_retries_the_right_one(admin, editor, monkeypatch):  # noqa: F811
@@ -295,3 +297,23 @@ def test_log_api_merges_both_tables_and_retries_the_right_one(admin, editor, mon
     db.close()
     assert admin.delete(f"/api/spend/admin/channels/{cid}").status_code == 200
     assert _rlog() == [] and _log() == []
+
+
+def test_second_part_failure_is_retried_alone(admin, monkeypatch):  # noqa: F811
+    """90 identical lines: the parts that went out are not repeated, the rest goes with the next run."""
+    admin.post("/api/spend/admin/channels", json={"kind": "discord", "name": "D", "webhookUrl": WEBHOOK})
+    for _ in range(90):
+        _entitlement(80)
+    posts, broken = [], [True]
+
+    def post(url, payload):
+        if posts and broken[0]:
+            raise notify.NotifyError("HTTP 429")
+        posts.append(payload["content"].count("• "))
+    monkeypatch.setattr(notify, "_post_json", post)
+    s = _run()
+    assert 0 < posts[0] < 90 and (s["sent"], s["failed"]) == (posts[0], 90 - posts[0])
+    broken[0] = False
+    s = _run(NOW + dt.timedelta(minutes=15))
+    assert s["failed"] == 0 and sum(posts) == 90
+    assert _run(NOW + dt.timedelta(minutes=30))["sent"] == 0 and sum(posts) == 90

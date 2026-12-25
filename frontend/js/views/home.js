@@ -71,7 +71,7 @@ const HOME_SOURCE_PAGE = { capacity: 'dashboard', backup: 'bk-overview', license
 const AG_KIND = { opex: 'Opex hết hạn', payment: 'Đợt thanh toán', license: 'License hết hạn', quote: 'Báo giá hết hiệu lực', drill: 'Diễn tập khôi phục', credential: 'Key nguồn hết hạn', milestone: 'Mốc dự án', warranty: 'Bảo hành Dell hết hạn', vsphere: 'License vSphere hết hạn' };
 const AG_MUTED = 'Đã bỏ qua nhắc';
 /* "Đã bỏ qua nhắc" line of one object; a mute that follows the device decision has no person or date. Not escaped. */
-const agMutedText = (m) => (m.by ? `Đã bỏ qua nhắc bởi ${m.by} ngày ${uiDateTime(m.at, 'short')}${m.endDate ? `, lúc hạn là ${uiDate(m.endDate)}` : ''}${m.reason ? ` · ${m.reason}` : ''}` : `Đã bỏ qua nhắc: ${m.reason}`);
+const agMutedText = (m, end) => (m.by ? `Đã bỏ qua nhắc bởi ${m.by} ngày ${uiDateTime(m.at, 'short')}${m.endDate && end > m.endDate ? `, lúc hạn là ${uiDate(m.endDate)}` : ''}${m.reason ? ` · ${m.reason}` : ''}` : `Đã bỏ qua nhắc: ${m.reason}`);
 const agAskReason = (name) => uiPrompt('Lý do bỏ qua (không bắt buộc)', '', { title: `Bỏ qua nhắc: ${name}`, note: 'ICO không nhắc khoản này nữa, kể cả khi ngày hết hạn đổi.', okLabel: 'Bỏ qua nhắc', maxLength: 300 });
 
 /* Link to a page, keeping a ?query (e.g. code=OPX-…) that the page reads from the hash. */
@@ -865,7 +865,7 @@ function agRender() {
   // one line per milestone: level, date, title, kind and detail
   const muteBtn = (i) => (i.canMute ? `<button class="btn btn-secondary btn-sm" type="button" data-ag-source="${esc(i.source)}" data-ag-ref="${esc(i.ref)}" data-ag-on="${i.muted ? '' : '1'}" aria-label="${esc(`${i.muted ? 'Nhắc lại' : 'Bỏ qua nhắc'}: ${i.title}`)}">${i.muted ? 'Nhắc lại' : 'Bỏ qua nhắc'}</button>` : '');
   const row = (i) => `<li class="ag-row">${mutedView ? uiTag('Đã bỏ qua') : uiPill(i.tone, agWord(i))}<span class="ag-when"><b>${esc(when(i))}</b> ${esc(uiDate(i.date))}</span>
-    <a class="inline-link ag-title" href="${esc(homeLink(i.page, i.query))}">${esc(homePct(i.title))}</a><span class="muted-sub ag-detail">${esc([AG_KIND[i.kind] || i.kind, homePct(i.detail), mutedView && agMutedText(i.muted)].filter(Boolean).join(' · '))}</span>${muteBtn(i)}</li>`;
+    <a class="inline-link ag-title" href="${esc(homeLink(i.page, i.query))}">${esc(homePct(i.title))}</a><span class="muted-sub ag-detail">${esc([AG_KIND[i.kind] || i.kind, homePct(i.detail), mutedView && agMutedText(i.muted, i.date)].filter(Boolean).join(' · '))}</span>${muteBtn(i)}</li>`;
   $('#agendaMount').innerHTML = `${verdict}<section class="panel">
     <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Lịch hạn${uiInfo('Mọi mốc có ngày: Opex, license (kể cả key vSphere), bảo hành Dell hết hạn, đợt thanh toán, báo giá, mốc dự án, diễn tập, key nguồn — kể cả mốc đã quá hạn trong 90 ngày. Mục đã bỏ qua nhắc xem ở Loại mốc.', 'Lịch hạn gồm gì')}</div></div>
       <div class="panel-toolbar">
