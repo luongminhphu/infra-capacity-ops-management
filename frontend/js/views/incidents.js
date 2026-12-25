@@ -98,7 +98,7 @@ const incSameKey = (i) => (i.flapping || !i.sig ? `#${i.id}` : [i.level, i.sourc
 function incRowHtml(i) {
   const id = String(i.id), pick = i.status !== 'resolved';      // ticked rows can be picked up (the open ones) or closed
   return `<li class="hm-row${pick ? ' has-pick' : ''}" role="option" id="inc-${esc(String(i.id))}" data-inc="${esc(String(i.id))}" aria-selected="${String(i.id) === String(incState.sel)}">
-        <span class="hm-lv lv-${esc(i.level)}" aria-hidden="true"></span>${pick ? `<input type="checkbox" class="hm-pick" data-inc-pick="${esc(id)}" aria-label="Chọn sự cố #${esc(id)}: ${esc(homeCleanTitle(i.title))}"${incState.picked.has(id) ? ' checked' : ''}>` : ''}
+        <span class="hm-lv lv-${esc(i.level)}" aria-hidden="true"></span>${pick ? `<input type="checkbox" class="hm-pick" tabindex="-1" data-inc-pick="${esc(id)}" aria-label="Chọn sự cố #${esc(id)}: ${esc(homeCleanTitle(i.title))}"${incState.picked.has(id) ? ' checked' : ''}>` : ''}
         <span class="hm-t">${esc(homeCleanTitle(i.title))}</span>
         <span class="hm-r">${i.status !== 'open' || i.assignee ? `<b>${esc(incStatusText(i))}</b>` : ''}${esc(uiDateTime(i.openedAt, 'short'))}</span>
         <span class="hm-m">#${esc(String(i.id))} · ${esc(i.sourceLabel)} · ${esc(fmtInt(i.eventCount))} sự kiện${i.assignee ? ` · ${esc(i.assigneeName || i.assignee)}` : ''}${i.ticketRef ? ` · phiếu ${esc(i.ticketRef)}` : ''}${i.ci ? ` · ${esc(i.ci.name)}${i.ci.ip ? ` (${esc(i.ci.ip)})` : ''}${i.ci.vcenterKey ? ` · ${esc(uiVcName(i.ci.vcenterKey))}` : ''}` : ''}${i.flapping ? ' · chập chờn' : ''}</span>
@@ -114,7 +114,8 @@ function incRowsHtml(ordered) {
       const fold = xs.length >= INC_SAME && !incState.open.has(k) && !xs.slice(1).some(i => String(i.id) === String(incState.sel));
       const first = esc(String(xs[0].id));
       const take = xs.length >= INC_SAME && xs[0].status === 'open' ? `<button class="link-btn" type="button" data-inc-bulk="${first}">Nhận cả nhóm (${esc(fmtInt(xs.length))})</button>` : '';
-      const more = fold ? `<button class="link-btn" type="button" data-inc-more="${first}">Xem thêm ${esc(fmtInt(xs.length - 1))} đối tượng cùng lỗi</button>` : '';
+      const more = fold ? `<button class="link-btn" type="button" data-inc-more="${first}">Xem thêm ${esc(fmtInt(xs.length - 1))} đối tượng cùng lỗi</button>`
+        : incState.open.has(k) && xs.length >= INC_SAME ? `<button class="link-btn" type="button" data-inc-less="${first}">Thu gọn ${esc(fmtInt(xs.length))} đối tượng cùng lỗi</button>` : '';
       return (fold ? incRowHtml(xs[0]) : xs.map(incRowHtml).join('')) + (more || take ? `<li class="hm-more" role="presentation">${more}${take}</li>` : '');
     }).join('');
   }).join('');
@@ -127,7 +128,8 @@ function incBulkHtml(ordered) {
   const n = incOpen(ordered).length, k = incState.picked.size, take = incPickedOpen().length;
   return `<label><input type="checkbox" data-inc-pickall${k && k === n ? ' checked' : ''}> Chọn tất cả ${esc(fmtInt(n))} sự cố chưa đóng</label>
     ${take ? `<button class="btn btn-secondary btn-sm" type="button" data-inc-take>Nhận ${esc(fmtInt(take))} sự cố đã chọn</button>` : ''}
-    ${k ? `<button class="btn btn-secondary btn-sm" type="button" data-inc-close>Đóng ${esc(fmtInt(k))} sự cố đã chọn</button>` : ''}`;
+    ${k ? `<button class="btn btn-secondary btn-sm" type="button" data-inc-give>Giao ${esc(fmtInt(k))} sự cố đã chọn</button>
+      <button class="btn btn-secondary btn-sm" type="button" data-inc-close>Đóng ${esc(fmtInt(k))} sự cố đã chọn</button>` : ''}`;
 }
 
 /* The search box filters the loaded list in place: title, object name, IP, number, assignee, ticket. */
@@ -163,14 +165,14 @@ function incListHtml(list, openList, ordered, stats, total) {
   const changed = incState.q.trim() !== '' || Object.keys(INC_DEFAULT).some(k => incState[k] !== INC_DEFAULT[k]);
   const filters = `<div class="inc-filters">
       <label class="field inc-find"><span>Tìm</span><input type="search" id="incQ" value="${esc(incState.q)}" maxlength="120" placeholder="Tên, đối tượng, IP"></label>
-      <div class="hm-views" role="group" aria-label="Trạng thái">${INC_VIEWS.map(([v, t]) => view(v, t)).join('')}</div>
+      ${uiPhoneFold(`<div class="hm-views" role="group" aria-label="Trạng thái">${INC_VIEWS.map(([v, t]) => view(v, t)).join('')}</div>
       ${changed ? '<button class="link-btn" type="button" data-inc-reset>Xoá bộ lọc</button>' : ''}
       ${uiXlsxButton('data-inc-xlsx', ordered.length > 0)}
     <details class="rpt-opts inc-more"${extra ? ' open' : ''}><summary><i data-lucide="sliders-horizontal"></i>Lọc thêm${extra ? ` (${extra})` : ''}</summary>
       <div class="hm-chips inc-level" role="group" aria-label="Mức">${[['', 'Mọi mức'], ['crit', 'VƯỢT NGƯỠNG'], ['bad', 'CẢNH BÁO'], ['warn', 'THEO DÕI']].map(([v, t]) => chip('level', v, t)).join('')}</div>
       <div class="form-grid-aligned">
       ${sel('source', 'Nguồn', [['', 'Mọi nguồn'], ...list.sources.map(s => [s.key, s.label])])}
-      ${sel('days', 'Mở trong', [['', 'Mọi thời gian'], ...INC_DAYS])}</div></details></div>`;
+      ${sel('days', 'Mở trong', [['', 'Mọi thời gian'], ...INC_DAYS])}</div></details>`, { active: extra + (incState.status !== INC_DEFAULT.status ? 1 : 0) })}</div>`;
   const month = stats.byMonth.map(m => `<tr><td>${esc(m.key.split('-').reverse().join('/'))}</td><td class="num">${uiNumber(m.incidents)}</td>
       <td class="num">${uiNumber(m.crit)}</td><td class="num">${uiNumber(m.open)}</td><td class="num">${esc(incDuration(m.mttaMin))}</td>
       <td class="num">${esc(incDuration(m.mttrMin))}</td></tr>`).join('');
@@ -188,7 +190,7 @@ function incListHtml(list, openList, ordered, stats, total) {
       ${filters}
       <div class="hm-split hm-sheet cp-split" data-sel-param="id">
         <div class="hm-list"><div id="incRows">${incRowsBox(ordered, total, changed)}</div>
-          <p class="hm-hint"><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span><span><kbd>N</kbd> nhận</span><span><kbd>E</kbd> đóng</span><span id="incCount">${esc(incCountText(ordered))}</span></p></div>
+          <p class="hm-hint"><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span><span><kbd>Space</kbd> chọn</span><span><kbd>N</kbd> nhận</span><span><kbd>E</kbd> đóng</span><span id="incCount">${esc(incCountText(ordered))}</span></p></div>
         <div class="hm-detail" id="incDetail" aria-live="polite">${uiEmpty('Chọn một sự cố ở danh sách bên trái.')}</div>
       </div></section>
     <details class="panel"><summary class="panel-title">Thống kê 6 tháng</summary>
@@ -272,16 +274,16 @@ function incTimelinePanelHtml(d) {
 }
 
 // Pick from the people who can use the app (name only), like the Inbox "Ai xử lý" select; '' = unassign.
-async function incPickAssignee(id, current, currentName) {
+async function incPickAssignee(id, current, currentName, { title = 'Giao sự cố', ok = 'Giao việc' } = {}) {
   let people;
   try { people = await api.incidents.incidentAssignees(id); } catch (e) { uiAlert(e.message); return null; }
   // the current assignee may have left the list (account disabled): keep it selectable so a submit does not clear it
   if (current && !people.some(p => p.username === current)) people.push({ username: current, displayName: `${currentName || current} (không còn trong danh sách)` });
-  const dlg = uiDialog('incAssign', { title: 'Giao sự cố', narrow: true });
+  const dlg = uiDialog('incAssign', { title, narrow: true });
   dlg.body.innerHTML = `<form method="dialog"><label class="field"><span>Người xử lý</span><select id="incAssignSel">
       <option value="">— Chưa giao —</option>${people.map(p => `<option value="${esc(p.username)}"${p.username === current ? ' selected' : ''}>${esc(p.displayName)}</option>`).join('')}</select></label>
     <div class="src-dialog-actions"><button class="btn btn-ghost btn-sm" value="no" type="button" data-prompt="no">Huỷ</button><span class="src-spacer"></span>
-      <button class="btn btn-primary btn-sm" value="yes" type="submit">Giao việc</button></div></form>`;
+      <button class="btn btn-primary btn-sm" value="yes" type="submit">${esc(ok)}</button></div></form>`;
   dlg.body.querySelectorAll('[data-prompt]').forEach(b => { b.onclick = () => dlg.el.close('no'); });
   return new Promise(resolve => {
     dlg.el.addEventListener('close', () => resolve(dlg.el.returnValue === 'yes' ? $('#incAssignSel', dlg.el).value : null), { once: true });
@@ -364,9 +366,9 @@ function incCauseHtml(c) {
       ${c.detail || vms ? `<p class="home-item-detail">${esc(c.detail || '')}${vms ? ` ${vms}` : ''}</p>` : ''}</div></li>`;
 }
 
-function incSimilarHtml(s) {
+function incSimilarHtml(s, linked) {
   const done = (x) => x.note ? esc(x.note) : `Không ghi chú. Thao tác lúc đó: ${x.actions.map(a => `${esc(a.label)} (${esc(a.user)}, ${esc(uiDateTime(a.at, 'short'))})`).join(', ')}`;
-  const sum = s.total ? `Đối tượng này đã gặp ${fmtInt(s.total)} lần, gần nhất ${uiDateTime(s.lastAt, 'short')}${s.medianMinutes != null ? `, sự cố thường đóng sau ${incDuration(s.medianMinutes)}` : ''}.${s.unexplained ? ` ${fmtInt(s.unexplained)} lần không rõ đã xử lý thế nào.` : ''}` : 'Đối tượng này chưa gặp lỗi này.';
+  const sum = !s.total && !linked ? 'Sự cố chưa gắn đối tượng nên ICO chỉ tra được đúng sự kiện này: chưa kết luận được trước đây đã gặp hay chưa.' : s.total ? `${linked ? 'Đối tượng này' : 'Sự kiện này'} đã gặp ${fmtInt(s.total)} lần, gần nhất ${uiDateTime(s.lastAt, 'short')}${s.medianMinutes != null ? `, sự cố thường đóng sau ${incDuration(s.medianMinutes)}` : ''}.${s.unexplained ? ` ${fmtInt(s.unexplained)} lần không rõ đã xử lý thế nào.` : ''}` : 'Đối tượng này chưa gặp lỗi này.';
   return `<div class="hm-d-sec"><h4>Sự cố tương tự</h4><p>${esc(sum)}</p>${s.items.length ? `<ul class="home-list">${s.items.map(x => `<li class="home-item"><div class="home-item-main">
       ${chgIncLink(String(x.id), 'Sự cố')} · ${esc(x.title)}
       <p class="home-item-detail">${esc(uiDateTime(x.openedAt, 'short'))} · ${x.minutes == null ? 'chưa đóng' : `đóng sau ${esc(incDuration(x.minutes))}`}${x.why === 'kind' ? ' · đối tượng khác, cùng loại lỗi' : ''}${x.ci ? ` · ${incCi(x.ci)}` : ''}</p>
@@ -391,7 +393,7 @@ function incAssistHtml(a) {
       ${a.gaps.map(g => `<p class="muted-sub">${esc(g)}</p>`).join('')}
       ${a.event && a.event.source === 'backup' ? '<p><a href="#/backup/diagnose">Mở Chẩn đoán lỗi backup</a></p>' : ''}
       ${causes.length ? '<button class="btn btn-secondary btn-sm hidden" type="button" data-inc-ai data-ai-gate="incident_assist"><i data-lucide="sparkles"></i>Tóm tắt bằng AI</button><div id="incAiOut"></div>' : ''}</div>
-    ${incSimilarHtml(a.similar)}`;
+    ${incSimilarHtml(a.similar, !!incState.detail?.ci)}`;
 }
 
 function incAi(btn) {
@@ -475,6 +477,24 @@ async function incBulkClose(btn) {
   incChanged();
 }
 
+/* Give the ticked incidents to one person, one request each; the failed ones stay ticked. "Hoàn tác" gives each back to who had it. */
+async function incBulkGive(btn) {
+  const ids = [...incState.picked].slice(0, INC_BULK_MAX), n = fmtInt(ids.length);
+  const who = await incPickAssignee(Number(ids[0]), '', '', { title: `Giao ${n} sự cố`, ok: `Giao ${n} sự cố` });
+  if (who === null) return;
+  btn.disabled = true;
+  const was = new Map(ids.map(id => [id, incState.rows.get(id)?.assignee || '']));
+  const give = (id, assignee) => api.incidents.incidentAction(Number(id), 'assign', { body: { assignee } });
+  const r = await uiRunMany(ids, (id) => give(id, who), { verb: who ? 'Đã giao' : 'Đã bỏ giao', noun: 'sự cố', name: (id) => `#${id}` });
+  incState.picked = new Set(r.failed);
+  await incChanged();
+  uiToast(r.text, r.done.length ? { undo: async () => {
+    const back = await uiRunMany(r.done, (id) => give(id, was.get(id)), { verb: 'Đã hoàn tác', noun: 'sự cố', name: (id) => `#${id}` });
+    await incChanged();
+    if (back.failed.length) throw new Error(back.text);
+  } } : {});
+}
+
 /* SDP ticket number: a wrong one stays in the box with its reason. Empty removes the number. */
 function incTicketDialog(id, was) {
   const dlg = uiDialog('incTicket', { title: `Số phiếu SDP của sự cố #${id}`, narrow: true });
@@ -546,6 +566,15 @@ function incBind(mount) {
       return;
     }
     if ((b = e.target.closest('[data-inc-close]'))) { incBulkClose(b); return; }
+    if ((b = e.target.closest('[data-inc-give]'))) { incBulkGive(b); return; }
+    if ((b = e.target.closest('[data-inc-less]'))) {      // fold the group again; its first row becomes the selected one
+      const id = b.dataset.incLess;
+      incState.open.delete(incSameKey(incState.rows.get(id)));
+      incState.sel = id;
+      $('#incList').innerHTML = incRowsHtml(incState.list.ordered);
+      incSelect(id, true);
+      return;
+    }
     if ((b = e.target.closest('[data-inc-more]'))) {      // unfold one group in place, go to its first new row
       const id = b.dataset.incMore, k = incSameKey(incState.rows.get(id));
       incState.open.add(k);
@@ -610,6 +639,11 @@ function incBind(mount) {
     const inList = e.target.closest('#incList'), inDetail = !inList && e.target.closest('#incDetail') && !e.target.closest('input, select, textarea, [role="menu"]');
     if (!(inList || inDetail) || (/^[ en]$/i.test(e.key) && e.target.matches('[data-inc-pick]'))) return;      // on a tick box Space ticks; E / N would act on another row
     // E closes, N picks up the selected incident: the same keys and order as the inbox (E = xong)
+    if (inList && e.key === ' ' && !e.target.matches('input, button, a')) {      // Space ticks the selected row (Enter opens it)
+      e.preventDefault();
+      $(`#incList [data-inc-pick="${CSS.escape(String(incState.sel))}"]`)?.click();
+      return;
+    }
     const act = !e.ctrlKey && !e.metaKey && !e.altKey && { e: 'resolve', n: 'ack' }[e.key.toLowerCase()];
     const btn = act && $(`#incDetail [data-inc-act="${act}"]`);
     if (btn) { e.preventDefault(); btn.click(); return; }
@@ -625,9 +659,9 @@ function incBind(mount) {
    Vận hành → Nhật ký thay đổi (ICO v2 G6): vCenter events (ai · gì · khi nào) + snapshot changes no event explains.
    Data: changes?kind=&user=&q=&days= (owner filter added by apiRequest), ci/<id>/changes.
    ========================================================= */
-const chgState = { kind: '', user: '', q: '', days: '7', ci: '' };
+const chgState = { kind: '', user: '', q: '', days: '7', ci: '', followed: '' };      // followed: only changes with an incident within 24 h (filtered here)
 let chgList = null;      // last result, kept out of chgState (that object builds the query + hash)
-const chgSt = { sel: '', link: '', dseq: 0, lseq: 0 };      // list → detail state (uiListEntry); sel is not a filter, so it stays out of chgState
+const chgSt = { sel: '', link: '', dseq: 0, lseq: 0, t: 0, fail: null };      // list → detail state (uiListEntry); sel is not a filter, so it stays out of chgState
 
 /* One change row: object (+ IP for VMs, rule 9), what, who, when. Shared by the page, the entity card and the incident page. */
 const CHG_FOLLOWED = '◆ Có sự cố trong 24 giờ sau';
@@ -679,10 +713,10 @@ function chgTimelineHtml(d) {
   if (!tl || !tl.points.length) return '';
   const unit = tl.bucketMinutes === 60 ? 'giờ' : 'ngày';
   const sentence = f && f.actions >= 5 ? `${fmtInt(f.followed)} / ${fmtInt(f.actions)} thao tác của người (${fmtInt(d.days)} ngày, trừ ${fmtInt(f.windowHours)} giờ cuối) có sự cố trên cùng đối tượng trong ${fmtInt(f.windowHours)} giờ sau (${uiNumber(f.pct, 1)} %). Con số này tính trên mọi thao tác trong phạm vi, không theo bộ lọc loại / người.` : '';
-  return `<div id="chgTimeline">
+  return `<details class="panel" id="chgTimeline"><summary class="panel-title">Biểu đồ theo thời gian</summary>
     ${uiTimelineHtml({ note: d.truncated ? 'Danh sách bên dưới chỉ có 1.000 thay đổi mới nhất; đồ thị đếm đủ.' : '', legend: [CHG_FOLLOWED], levels: false,
       read: `Mỗi điểm là số thay đổi của một nhóm trong cùng ${unit}${unit === 'ngày' ? ' (ngày theo giờ Việt Nam)' : ''}. Hình ◆ = có ít nhất một thao tác có sự cố trên cùng đối tượng trong 24 giờ sau; danh sách bên dưới có đủ chi tiết.` })}
-    ${sentence ? `<p>${esc(sentence)}</p>` : ''}</div>`;
+    ${sentence ? `<p>${esc(sentence)}</p>` : ''}</details>`;
 }
 
 function chgDrawTimeline(d) {
@@ -715,64 +749,75 @@ function chgSummary(items, truncated) {
 function chgOptionHtml(c) {
   const vm = c.objectType === 'vm', sel = String(c.id) === chgSt.sel;
   const meta = [c.vcenterKey, vm ? c.ip || 'chưa có' : '', c.user || 'hệ thống', chgMsg(c).slice(0, 120)].filter(Boolean).map(esc).join(' · ');
-  const flag = c.followedByIncident === true ? ` <span aria-hidden="true">◆</span><span class="sr-only">${esc(CHG_FOLLOWED.slice(2))}</span>` : '';
-  return `<li class="hm-row" role="option" id="chg-${c.id}" data-chg-open="${c.id}" aria-selected="${sel}"><span class="hm-lv lv-na" aria-hidden="true"></span>
+  const bad = c.followedByIncident === true;
+  const flag = bad ? ` ${uiTag('◆ Có sự cố sau')}` : '';
+  return `<li class="hm-row" role="option" id="chg-${c.id}" data-chg-open="${c.id}" aria-selected="${sel}"><span class="hm-lv ${bad ? 'lv-warn' : 'lv-none'}" aria-hidden="true"></span>
     <span class="hm-t">${uiTag(c.kindLabel)} ${esc(c.object || (c.ci && c.ci.name) || 'không rõ')}${flag}</span><span class="hm-r">${esc(uiDateTime(c.at, 'short'))}</span><span class="hm-m">${meta}</span></li>`;
 }
 
+const chgShown = (d) => (chgState.followed ? d.items.filter(c => c.followedByIncident === true) : d.items);
+const chgFollowedBtn = (text, cls) => `<button class="${cls}" type="button" data-chg-followed aria-pressed="${!!chgState.followed}">${esc(text)}</button>`;
+
+/* The parts that follow the data (headline, list, chart); the filter boxes stay, so typing in "Tìm" is never interrupted. */
+function chgDraw(how, keep) {
+  const d = chgList, sum = chgSummary(d.items, d.truncated), items = chgShown(d);
+  const action = sum.bad ? chgFollowedBtn(chgState.followed ? 'Xem mọi thay đổi' : `Xem ${fmtInt(sum.bad)} thay đổi có sự cố sau`, 'btn btn-secondary btn-sm') : '';
+  $('#chgHead').innerHTML = uiVerdict(sum.bad ? 'warn' : 'info', incDaysText(chgState.days) || '', sum.text, sum.points, 'Kết luận nhật ký thay đổi', action);
+  $('#chgResults').innerHTML = `<section class="hm-split hm-sheet cp-split" data-sel-param="sel" aria-label="Thay đổi"><div class="hm-list">
+        ${items.length ? `<ul class="hm-rows" id="chgList" role="listbox" tabindex="0" aria-label="Thay đổi">${items.map(chgOptionHtml).join('')}</ul>` : chgNarrowed() ? uiEmpty('Không có thay đổi khớp bộ lọc.', '<button class="btn btn-secondary btn-sm" type="button" data-chg-clear>Xoá bộ lọc</button>') : uiEmpty('Chưa có thay đổi.')}
+        <p class="hm-hint"><span>${fmtInt(items.length)} thay đổi</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p>${d.truncated ? '<p class="muted-sub">Chỉ hiện 1.000 thay đổi mới nhất — thu hẹp bộ lọc.</p>' : ''}</div>
+        <div class="hm-detail" id="chgDetail" aria-live="polite">${uiEmpty('Chọn một thay đổi ở danh sách bên trái.')}</div></section>${chgTimelineHtml(d)}`;
+  chgDrawTimeline(d);
+  refreshIcons();
+  chgSt.sel = uiListSettle('#chgList', 'chgOpen', chgSt.sel, how === 'pick', keep);      // D7: a change outside the list keeps its pane (and sheet)
+  if (chgSt.sel) { chgOpen(chgSt.sel, how === 'deep'); if (how === 'deep') uiRevealSplit($('#changesMount')); }
+  else if (uiHashParams().get('sel')) uiSetHashParams({ sel: '' });
+  uiPhoneRows($('#chgList'));
+}
+
 /* how: 'deep' = entered with ?sel= naming another change (phones open the sheet), 'pick' = keep the open one while it is listed, else the first (wide screens),
-   'keep' = a sheet is open under the redraw. */
-async function renderChangesView() {
+   'keep' = a sheet is open under the redraw. live = typing in "Tìm": no spinner, only the results are drawn again. */
+async function renderChangesView({ live = false } = {}) {
   const mount = $('#changesMount');
   if (!mount) return;
   chgBind(mount);
   const hp = uiHashParams(), id = /^\d+$/.test(hp.get('sel') || '') ? hp.get('sel') : '';
-  for (const k of ['q', 'kind', 'user', 'days', 'ci']) if (hp.has(k) && (k !== 'ci' || /^\d+$/.test(hp.get(k)))) chgState[k] = hp.get(k);     // ?q=<tên đối tượng> · kind · user · days
+  for (const k of ['q', 'kind', 'user', 'days', 'ci', 'followed']) if (hp.has(k) && (k !== 'ci' || /^\d+$/.test(hp.get(k)))) chgState[k] = hp.get(k);     // ?q=<tên đối tượng> · kind · user · days · followed=1
   let how = uiListEntry(chgSt, id);
   if (how === 'pick' && mount.querySelector('.hm-split.hm-open')) how = 'keep';
   const keep = uiSheetKeep(mount);
-  const wasOpen = mount.querySelector('.chg-filters')?.open;
-  mount.innerHTML = uiLoading();
+  if (!live) mount.innerHTML = uiLoading();
   const seq = ++chgSt.lseq;
   try {
-    const [d, fail] = await Promise.all([api.changes.changeLog({ query: new URLSearchParams(Object.entries(chgState).filter(([, v]) => v)) }),
-      api.changes.changeFailure().catch(() => null)]);       // the failure panel is optional: no panel when it fails
+    const { followed, ...query } = chgState;
+    const [d, fail] = await Promise.all([api.changes.changeLog({ query: new URLSearchParams(Object.entries(query).filter(([, v]) => v)) }),
+      live ? chgSt.fail : api.changes.changeFailure().catch(() => null)]);       // the failure panel is optional: no panel when it fails
     if (seq !== chgSt.lseq) return;      // a newer filter change is drawing
     chgList = d;
+    chgSt.fail = fail;
     if (how === 'deep') chgSt.link = '';
-    const sum = chgSummary(d.items, d.truncated);
-    // phones: the filters fold away unless one is set
-    const unfold = !matchMedia('(max-width:640px)').matches || wasOpen || !!(chgState.kind || chgState.user || chgState.q || chgState.days !== '7');
-    mount.innerHTML = `${uiVerdict(sum.bad ? 'warn' : 'info', incDaysText(chgState.days) || '', sum.text, sum.points, 'Kết luận nhật ký thay đổi')}
-    <section class="panel"><div class="panel-title" role="heading" aria-level="2">Nhật ký thay đổi</div>
-      <p class="panel-sub">Đọc từ event vCenter (chỉ đọc). Người thực hiện là tài khoản vCenter; DRS / HA ghi là hệ thống. Bấm một dòng để xem sự cố đi kèm và thay đổi lân cận.</p>
-      <details class="chg-filters"${unfold ? ' open' : ''}><summary>Lọc thay đổi</summary><div class="form-grid-aligned">
+    if (!live || !$('#chgResults')) {
+      const on = [chgState.kind, chgState.user, chgState.days !== '7', chgState.followed].filter(Boolean).length;
+      mount.innerHTML = `<div id="chgHead"></div>
+    <section class="panel"><div class="panel-title" role="heading" aria-level="2">Nhật ký thay đổi ${uiInfo('Đọc từ event vCenter (chỉ đọc). Người thực hiện là tài khoản vCenter; DRS / HA ghi là hệ thống. Bấm một dòng để xem sự cố đi kèm và thay đổi lân cận.', 'Nhật ký thay đổi')}</div>
+      <div class="ui-listbar"><label class="field"><span>Tìm</span><input type="search" data-chg-q value="${esc(chgState.q)}" maxlength="80" placeholder="Tên, IP"></label>
+        ${uiPhoneFold(`${chgFollowedBtn('Có sự cố sau', `hm-chip${chgState.followed ? ' active' : ''}`)}
         <label class="field"><span>Thay đổi</span><select data-chg-filter="kind">${uiOption('', 'Mọi loại', chgState.kind)}${d.kinds.map(k => uiOption(k.key, k.label, chgState.kind)).join('')}</select></label>
         <label class="field"><span>Người thực hiện</span><select data-chg-filter="user">${uiOption('', 'Mọi người', chgState.user)}${d.users.map(u => uiOption(u, u, chgState.user)).join('')}</select></label>
         <label class="field"><span>Thời gian</span><select data-chg-filter="days">${INC_DAYS.map(([v, t]) => uiOption(v, t, chgState.days)).join('')}</select></label>
-        <label class="field"><span>Tìm đối tượng</span><input type="search" data-chg-filter="q" value="${esc(chgState.q)}" maxlength="80"></label>
-      </div></details>
-      <div class="panel-toolbar">${uiXlsxButton('data-chg-xlsx', d.items.length)}</div>
+        ${uiXlsxButton('data-chg-xlsx', d.items.length)}`, { active: on })}</div>
       ${chgState.ci ? `<p class="muted-sub">Đang lọc theo CI #${esc(chgState.ci)} · <button class="btn btn-ghost btn-sm" type="button" data-chg-clear-ci>Bỏ lọc</button></p>` : ''}
-      ${chgTimelineHtml(d)}
-      <section class="hm-split hm-sheet cp-split" data-sel-param="sel" aria-label="Thay đổi"><div class="hm-list">
-        ${d.items.length ? `<ul class="hm-rows" id="chgList" role="listbox" tabindex="0" aria-label="Thay đổi">${d.items.map(chgOptionHtml).join('')}</ul>` : chgNarrowed() ? uiEmpty('Không có thay đổi khớp bộ lọc.', '<button class="btn btn-secondary btn-sm" type="button" data-chg-clear>Xoá bộ lọc</button>') : uiEmpty('Chưa có thay đổi.')}
-        <p class="hm-hint"><span>${fmtInt(d.items.length)} thay đổi</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p>${d.truncated ? '<p class="muted-sub">Chỉ hiện 1.000 thay đổi mới nhất — thu hẹp bộ lọc.</p>' : ''}</div>
-        <div class="hm-detail" id="chgDetail" aria-live="polite">${uiEmpty('Chọn một thay đổi ở danh sách bên trái.')}</div></section></section>
+      <div id="chgResults"></div></section>
     ${d.snapshot.length ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Chỉ thấy qua so sánh snapshot</div>
       <p class="panel-sub">VM thêm / bớt / đổi cấu hình giữa hai lần đồng bộ mà không có event tương ứng (event đã quá hạn lưu của vCenter hoặc chưa đọc).</p>
       ${chgListHtml(d.snapshot)}</section>` : ''}${chgFailHtml(fail)}`;
-    chgDrawTimeline(d);
-    refreshIcons();
-    chgSt.sel = uiListSettle('#chgList', 'chgOpen', chgSt.sel, how === 'pick', keep);      // D7: a change outside the list keeps its pane (and sheet)
-    if (chgSt.sel) { chgOpen(chgSt.sel, how === 'deep'); if (how === 'deep') uiRevealSplit(mount); }
-    else if (hp.get('sel')) uiSetHashParams({ sel: '' });
-    uiPhoneRows($('#chgList'));
+    }
+    chgDraw(how, keep);
   } catch (err) { mount.innerHTML = uiError(err.message); keep(); }
 }
 
 /* Any page filter narrower than the widest view (what "Xoá lọc" resets): then it may be what leaves the open change out of the list. */
-const chgNarrowed = () => !!(chgState.kind || chgState.user || chgState.q || chgState.ci || chgState.days !== INC_DAYS[INC_DAYS.length - 1][0]);
+const chgNarrowed = () => !!(chgState.kind || chgState.user || chgState.q || chgState.ci || chgState.followed || chgState.days !== INC_DAYS[INC_DAYS.length - 1][0]);
 
 /* The vCenter event fields worth showing (vcenter/events.py); eventType and empty values are left out. */
 const CHG_DETAIL_LABEL = { host: 'Host', alarm: 'Cảnh báo', from: 'Từ mức', to: 'Sang mức', fromHost: 'Từ host', toHost: 'Sang host' };
@@ -832,15 +877,21 @@ async function chgExport(btn) {
   await uiExportList({ btn, filename: 'ICO_Nhat_ky_thay_doi', title: 'Nhật ký thay đổi',
     cols: [{ key: 'at', label: 'Lúc' }, { key: 'kind', label: 'Thay đổi' }, { key: 'object', label: 'Đối tượng' }, { key: 'vcenter', label: 'vCenter' }, { key: 'ip', label: 'IP' },
       { key: 'user', label: 'Người thực hiện' }, { key: 'message', label: 'Chi tiết' }],
-    rows: d.items.map(c => ({ at: c.at ? uiDateTime(c.at, 'full') : 'snapshot', kind: c.kindLabel, object: c.object || (c.ci && c.ci.name) || 'không rõ', vcenter: c.vcenterKey || '', ip: c.ip || '',
+    rows: chgShown(d).map(c => ({ at: c.at ? uiDateTime(c.at, 'full') : 'snapshot', kind: c.kindLabel, object: c.object || (c.ci && c.ci.name) || 'không rõ', vcenter: c.vcenterKey || '', ip: c.ip || '',
       user: c.user || (c.source === 'snapshot' ? 'không rõ (so sánh snapshot)' : 'hệ thống'), message: chgMsg(c) })),
     notes: [['Thay đổi', chgState.kind && (d.kinds.find(k => k.key === chgState.kind) || {}).label], ['Người thực hiện', chgState.user], ['Thời gian', incDaysText(chgState.days)],
-      ['Tìm đối tượng', chgState.q], ['Mã CI', chgState.ci], d.truncated && ['Giới hạn', `Chỉ gồm ${fmtInt(d.items.length)} thay đổi mới nhất.`]] });
+      ['Tìm đối tượng', chgState.q], ['Mã CI', chgState.ci], chgState.followed && ['Lọc', 'Chỉ thay đổi có sự cố trong 24 giờ sau'], d.truncated && ['Giới hạn', `Chỉ gồm ${fmtInt(d.items.length)} thay đổi mới nhất.`]] });
 }
 
 function chgBind(mount) {
   if (mount.dataset.bound) return;
   mount.dataset.bound = '1';
+  mount.addEventListener('input', (e) => {
+    if (!e.target.matches('[data-chg-q]')) return;
+    chgState.q = e.target.value.trim(); chgSt.sel = ''; uiSetHashParams({ q: chgState.q, sel: '' });
+    clearTimeout(chgSt.t);
+    chgSt.t = setTimeout(() => renderChangesView({ live: true }), 300);
+  });
   mount.addEventListener('change', async (e) => {
     const f = e.target.closest('[data-chg-filter]');
     if (!f) return;
@@ -850,11 +901,18 @@ function chgBind(mount) {
     if (document.activeElement === document.body) mount.querySelector(`[data-chg-filter="${key}"]`)?.focus();
   });
   mount.addEventListener('click', (e) => {
+    if (e.target.closest('[data-chg-followed]')) {      // filtered on the loaded list: no reload
+      chgState.followed = chgState.followed ? '' : '1';
+      chgSt.sel = ''; uiSetHashParams({ followed: chgState.followed, sel: '' });
+      mount.querySelectorAll('.hm-chip[data-chg-followed]').forEach(b => { b.setAttribute('aria-pressed', !!chgState.followed); b.classList.toggle('active', !!chgState.followed); });
+      chgDraw('pick', uiSheetKeep(mount));
+      return;
+    }
     const xl = e.target.closest('[data-chg-xlsx]');
     if (xl) { chgExport(xl); return; }
     if (e.target.closest('[data-chg-clear-ci]')) { chgState.ci = ''; chgSt.sel = ''; uiSetHashParams({ ...chgState, sel: '' }); renderChangesView(); return; }
     if (e.target.closest('[data-chg-clear]')) {      // keep the open change; widen the period to the longest one
-      Object.assign(chgState, { kind: '', user: '', q: '', ci: '', days: INC_DAYS[INC_DAYS.length - 1][0] });
+      Object.assign(chgState, { kind: '', user: '', q: '', ci: '', followed: '', days: INC_DAYS[INC_DAYS.length - 1][0] });
       uiSetHashParams(chgState);
       renderChangesView();
       return;
