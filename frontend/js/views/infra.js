@@ -859,7 +859,7 @@ async function renderAlertSettings() {
   const chans = cfg.channels;
   const chanBox = (r) => `<div class="alert-chans">${chans.map(c => `<label class="infra-check"><input type="checkbox" data-al-chan="${esc(r.source)}" value="${esc(c.id)}"${r.channels.includes(c.id) ? ' checked' : ''}> ${esc(c.name)} (${esc(({ discord: 'Discord', teams: 'Teams', slack: 'Slack', telegram: 'Telegram', email: 'email' })[c.kind] || c.kind)})</label>`).join('')}</div>`;
   // the conclusion stands above the panel; no channel = said once here, not on every row
-  const manage = alertCanManageChannels(), dead = chans.filter(c => !c.ready), live = chans.length - dead.length;
+  const manage = alertCanManageChannels(), dead = chans.filter(c => c.ready === false), live = chans.length - dead.length;
   $('#alertVerdict').innerHTML = chans.length ? (dead.length ? uiVerdict(live ? 'warn' : 'bad', '', `${live ? `${fmtInt(dead.length)} kênh` : 'Chưa có cảnh báo nào được gửi: kênh'} email ${dead.map(c => c.name).join(', ')} chưa gửi được vì thiếu máy chủ SMTP.`, [], 'Trạng thái kênh cảnh báo',
     manage ? '<button class="btn btn-primary btn-sm" type="button" data-al-smtp>Khai máy chủ SMTP</button>' : '') : '') : uiVerdict('bad', '', 'Chưa có cảnh báo nào được gửi: chưa có kênh nhận.', ['Cần ít nhất một kênh Discord, Teams, Slack, Telegram hoặc email nhận cảnh báo vận hành.'], 'Trạng thái gửi cảnh báo',
     manage ? '<button class="btn btn-primary btn-sm" type="button" data-al-add-chan>Thêm kênh nhận</button>'

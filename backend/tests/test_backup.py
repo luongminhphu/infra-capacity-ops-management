@@ -455,6 +455,20 @@ def test_weekly_schedule_rpo_not_flagged():
     assert night["2026-11-05"] == "ok" and r["kpis"]["scheduleCompliancePct"] == 100.0
 
 
+def test_policy_partial_every_night_is_not_ok():
+    """One system, no good night in the week: the policy that only ends partial is watched, the one that only ends late is not blamed for it."""
+    from app.backup import schedule as bs
+    rule = bs.validate_rule({"system": "OTBK", "policyPatterns": "OTBK-*", "fullDays": "Mon,Tue,Wed,Thu,Fri,Sat,Sun", "incrDays": "",
+                             "startTime": "20:00", "endTime": "04:00"})
+    jobs = [j for d in range(2, 9) for j in (
+        _sjob(d, "a1", 1, _vn_utc(2026, 11, d, 20), _vn_utc(2026, 11, d, 21), stype="FULL", policy="OTBK-A"),
+        _sjob(100 + d, "b1", 0, _vn_utc(2026, 11, d, 20), _vn_utc(2026, 11, d + 1, 8), stype="FULL", policy="OTBK-B"))]
+    pols = [{"nbuKey": "n1", "name": n, "policyType": "Standard", "active": True, "clients": [], "schedules": []} for n in ("OTBK-A", "OTBK-B")]
+    r = analysis.analyze(jobs, pols, [], [], None, analysis.BackupThresholds(), _vn_utc(2026, 11, 9, 10), days=7, schedules=[rule])
+    assert r["schedule"]["rules"][0]["compliancePct"] == 0
+    assert {p["name"]: (p["status"], p["statusLabel"]) for p in r["policies"]} == {"OTBK-A": ("warn", "Không đêm nào đạt"), "OTBK-B": ("ok", "Đạt")}
+
+
 def test_schedule_read_from_netbackup_policy():
     """Generic-schema policy payload: Full = Calendar Friday 20:00 +8h, Incremental = Frequency 1 day
     on the other nights; an Oracle policy whose window opens at 02:00 belongs to the previous night."""

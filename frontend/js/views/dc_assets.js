@@ -313,7 +313,7 @@ function dcBulkEdit(first) {
     });
     return { ids, fields, notesMode: $('#dcbMode').value, dryRun };
   };
-  let expected = 0, before = [];
+  let expected = 0;
   $('#dcbPreview').onclick = async () => {
     const b = body(true);
     if (!Object.keys(b.fields).length) { uiSetStatus(msg, 'Bật ít nhất một trường cần sửa.', 'error'); return; }
@@ -322,7 +322,7 @@ function dcBulkEdit(first) {
     try {
       const r = await api.dcAssets.bulkUpdate({ body: b });
       const w = r.warnings || {}, n = r.changes.length;
-      expected = n; before = r.changes;
+      expected = n;
       const warn = dcBulkWarnings(w);
       const rows = r.changes.flatMap(d => Object.entries(d.changes).map(([f, [o, nw]]) => ({ d, f, o, nw })));
       prev.innerHTML = `<p><b>${fmtInt(n)}</b> thiết bị sẽ đổi, ${fmtInt(r.unchanged)} không đổi${r.missing ? `, ${fmtInt(r.missing)} không còn` : ''}.</p>${warn}
@@ -346,11 +346,11 @@ function dcBulkEdit(first) {
       if (odd) uiSetStatus('#dcBulk', `Đã sửa ${fmtInt(r.updated)} thiết bị. Bản xem trước là ${fmtInt(expected)}: dữ liệu vừa đổi ở nơi khác.`);
       // the old values go back in one call per field and value; an empty date cannot be put back by a bulk edit, and a list that changed meanwhile is not ours to undo
       const back = new Map();
-      before.forEach(d => Object.entries(d.changes).forEach(([f, [old]]) => { const k = JSON.stringify([f, old ?? null]); back.set(k, [...(back.get(k) || []), d.id]); }));
+      r.changes.forEach(d => Object.entries(d.changes).forEach(([f, [old]]) => { const k = JSON.stringify([f, old ?? null]); back.set(k, [...(back.get(k) || []), d.id]); }));
       const undoable = !odd && ![...back.keys()].some(k => k === '["acquiredOn",null]');
       uiToast(`Đã sửa ${fmtInt(r.updated)} thiết bị.`, undoable ? { undo: async () => {
-        for (const [k, list] of back) { const [f, old] = JSON.parse(k); await api.dcAssets.bulkUpdate({ body: { ids: list, fields: { [f]: old }, notesMode: 'replace', dryRun: false } }); }
-        await dcLoad(); dcRender();
+        try { for (const [k, list] of back) { const [f, old] = JSON.parse(k); await api.dcAssets.bulkUpdate({ body: { ids: list, fields: { [f]: old }, notesMode: 'replace', dryRun: false } }); } }
+        finally { await dcLoad(); dcRender(); }
       } } : {});
     } catch (err) { uiSetStatus(msg, err.message, 'error'); $('#dcbApply').disabled = false; }
   };

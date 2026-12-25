@@ -613,11 +613,12 @@ def test_backup_finding_key_survives_a_changed_count(monkeypatch):
     from app.config import get_settings
     monkeypatch.setattr(get_settings().__class__, "netbackups", lambda self: [NS(key="nbu")])
 
-    def items(cause, clients, job):
+    def items(cause, clients, job, hours=5):
         monkeypatch.setattr(service, "build_summary", lambda db, server, days: {"kpis": {}, "findings": [
             {"severity": "critical", "area": "Nguyên nhân lỗi", "entity": "Snapshot", "title": f"{cause} job lỗi do Snapshot", "detail": ""},
             {"severity": "warning", "area": "Client", "entity": f"{clients} client", "title": f"{clients} client quá RPO mục tiêu", "detail": ""},
-            {"severity": "warning", "area": "Job", "entity": "vm-01", "title": f"Job {job} kẹt (5 giờ)", "detail": ""}]})
+            {"severity": "warning", "area": "Job", "entity": "vm-01", "title": f"Job {job} kẹt ({hours} giờ)", "detail": ""}]})
         return [(i["key"], i["alertKey"]) for i in inbox.backup_items(None)]
     a, b = items(23, 4, 100), items(18, 12, 101)
     assert a[:2] == b[:2] and a[2] != b[2] and len({k for k, _ in a}) == 3
+    assert items(23, 4, 100, hours=6) == a

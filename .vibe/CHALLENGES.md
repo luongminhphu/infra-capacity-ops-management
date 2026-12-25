@@ -16,3 +16,8 @@
 - C-14 [Minor] Tên người thêm từ khoá loại trừ hiện cho mọi người xem Backup: Rejected, cùng kiểu tên người nhận việc.
 - C-15 [Minor] Dòng gia hạn: hợp đồng kỳ trước đã ký thì vẫn phủ kỳ mới, chưa ký thì tạo hợp đồng riêng: giữ.
 - C-16 [Minor] Khoá dòng ổ đĩa thiếu vCenter: Rejected, trang đã ghép vCenter vào khoá.
+## UI12-b Gate 2 (PASS WITH CONCERNS, 0 Blocker / 2 Major / 5 Minor)
+- G-1 [Major] khoá `bkf` đổi dạng làm việc backup đã nhận / hoãn hiện lại một lần sau deploy: Accepted risk — khoá cũ vốn đổi mỗi khi số đếm đổi; ghi vào PR.
+- G-2 [Major] "Không đêm nào đạt" tính theo hệ thống: Accepted → chỉ policy mà mọi lần chạy đều một phần + test 2 policy.
+- G-3 job kẹt đổi khoá mỗi giờ, G-5 hoàn tác theo bản xem trước, G-6 `ready` thiếu khi rollout: Accepted, đã sửa.
+- G-4 diễn tập lỗi quá 90 ngày rời lịch việc, G-7 mã lạ ở `spOpenLink`: Rejected — vẫn còn ở Inbox / trang DR; mã lạ không do app sinh ra.

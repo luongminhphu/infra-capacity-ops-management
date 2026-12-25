@@ -240,7 +240,7 @@ def backup_items(db: Session) -> List[Dict[str, Any]]:
             title = f"{title} — {ent}"
         # the numbers of the title change at every sync ("23 job lỗi …" → "18 job lỗi …"): kept in the key they dropped the assignee
         raw = f.get("title") or ""
-        ident = f.get("key") or f"{re.sub(r'^[0-9]+ ', '# ', ent)}|{raw if raw.startswith('Job ') else re.sub(r'[0-9][0-9.,]*', '#', raw)}"
+        ident = f.get("key") or f"{re.sub(r'^[0-9]+ ', '# ', ent)}|{' '.join(raw.split()[:2]) if raw.startswith('Job ') else re.sub(r'[0-9][0-9.,]*', '#', raw)}"
         out.append(item("backup", level, _key("bkf", area, ident, level), title,
                         f"{f.get('detail') or ''} {('→ ' + f['action']) if f.get('action') else ''}".strip(),
                         page=page, query=query, page_label=page_label, feature="backup",

@@ -439,7 +439,7 @@ def analyze(jobs: List[Dict[str, Any]], policies: List[Dict[str, Any]], storage:
             st, lbl = "crit", "Lỗi nhiều"
         elif f:
             st, lbl = "warn", "Có lỗi"
-        elif night_pct.get(covered.get(k[1])) == 0:
+        elif js and partial == len(js) and night_pct.get(covered.get(k[1])) == 0:
             st, lbl = "warn", "Không đêm nào đạt"      # jobs end "partial" every night: no failure, yet no good night either
         else:
             st, lbl = "ok", "Đạt"
