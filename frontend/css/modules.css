@@ -778,10 +778,6 @@ th .info-tip,.kpi-cell .info-tip{margin-left:var(--space-1);}
 .inc-more .inc-level{margin:var(--space-2) 0 var(--space-3);}
 #incDetail .hm-d-sec{margin-top:var(--space-4);}
 #incidentsMount .panel > .hm-split.cp-split{border-left:0;border-right:0;border-bottom:0;border-radius:0;margin-left:calc(-1 * var(--space-4));margin-right:calc(-1 * var(--space-4));margin-bottom:calc(-1 * var(--space-4));}
-/* Inbox detail: the page jump sits under the action row, so the row keeps one shape. */
-.hm-d-jump{margin:var(--space-2) 0 0;font-size:var(--fs-body-sm);}
-.hm-d-jump a{display:inline-flex;align-items:center;gap:6px;color:var(--text-brand);font-weight:var(--fw-medium);}
-.hm-d-jump svg{width:var(--icon-sm);height:var(--icon-sm);}
 /* Reports: checkboxes line up with the first line of a two-line label. */
 #viewReports label:has(> input[type="checkbox"]){align-items:flex-start;}
 #viewReports label > input[type="checkbox"]{margin-top:3px;}
@@ -844,7 +840,6 @@ body[data-domain="finance"] :is(.validation-banner.info,.footer-note){display:no
 /* Entity facts on phones: two columns (the host card was one 2,200 px column). */
 @media (max-width:640px){.en-dl{grid-template-columns:repeat(2,minmax(0,1fr));}}
 /* Inbox detail: air between the page jump and the next heading. */
-.hm-d-jump{margin-bottom:var(--space-3);}
 /* Page title + ⓘ (the page sentence on demand, instead of a paragraph under every title). */
 .topbar-h1{display:flex;align-items:center;gap:6px;min-width:0;}
 .topbar-h1 h1{min-width:0;}
@@ -2544,6 +2539,24 @@ details.lic-editor[open] > summary{margin-bottom:var(--space-3);}
 [data-guard] input,[data-guard] select{scroll-margin-block:calc(96px + var(--tabbar-total, 0px));}
 
 /* UI10-1 */
+#homeMount .hm-q{flex:1 1 100%;min-width:0;}
+@media (max-width:639px){#homeMount .hm-q{flex:1 1 9rem;}}
+#homeMount .hm-toolbar>.ui-fold{flex:0 1 auto;}
+#homeMount .hm-toolbar .ui-fold[open]{flex:1 1 100%;}
+#homeMount .ui-fold-body .hm-lvsel{flex:1 1 100%;}
+.hm-grp{display:grid;grid-template-columns:20px 20px minmax(0,1fr) auto;gap:0 var(--space-3);align-items:start;padding:var(--space-3) var(--space-4);border-bottom:1px solid var(--border-subtle);}
+.hm-grp .hm-lv{grid-row:auto;}
+.hm-grp-t{display:grid;gap:2px;text-align:left;background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer;min-width:0;min-height:var(--control-h-sm);}
+.hm-grp-t .hm-m{grid-column:auto;}
+.hm-grp>svg{width:var(--icon-sm);height:var(--icon-sm);color:var(--text-secondary);}
+.hm-row.is-member{padding-left:var(--space-6);}
+@media (max-width:639px){.hm-grp{grid-template-columns:24px 28px minmax(0,1fr) auto;}}
+.ag-list{list-style:none;margin:0;padding:0;}
+.ag-row{display:grid;grid-template-columns:9.5rem 11rem minmax(0,1fr) minmax(0,1fr);gap:var(--space-1) var(--space-3);align-items:baseline;padding:var(--space-2) 0;border-bottom:1px solid var(--border-subtle);font-size:var(--fs-body-sm);}
+.ag-row>*{min-width:0;justify-self:start;overflow-wrap:anywhere;}
+.ag-when{color:var(--text-secondary);}
+.ag-when b{color:var(--text-primary);}
+@media (max-width:1023px){.ag-row{grid-template-columns:auto 1fr;}.ag-title,.ag-detail{grid-column:1/-1;}}
 /* end UI10-1 */
 
 /* UI10-2 */

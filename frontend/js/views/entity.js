@@ -161,8 +161,9 @@ function enTimeline(mount, d, ciId) {
         <div class="panel-toolbar"><a class="btn btn-secondary btn-sm" href="${esc(homeLink('changes', `q=${encodeURIComponent(d.name)}&days=90`))}">Nhật ký thay đổi</a></div></div>${chgListHtml(c.items)}</section>`;
     enAreaUpdate(mount, { key: 'events', lv: worstLv || (same.length ? '' : 'ok'), tag: 'đã tính', open: open.length, body: panels,
       action: open.length && navItemVisible('incidents') ? enNavBtn('incidents', 'Trang Sự cố') : '',
-      text: open.length ? esc(`${fmtInt(open.length)} sự kiện đang mở, nặng nhất: ${top}`)
-        : same.length ? 'Sự kiện đang mở duy nhất đã tính ở Giám sát Zabbix' : 'Không có sự kiện đang mở' });
+      text: (open.length ? esc(`${fmtInt(open.length)} sự kiện đang mở, nặng nhất: ${top}`)
+        : same.length ? 'Sự kiện đang mở duy nhất đã tính ở Giám sát Zabbix' : 'Không có sự kiện đang mở')
+        + (d.type === 'cluster' ? ' <span class="muted-sub">Chỉ sự kiện của riêng cluster, không gồm host và datastore.</span>' : '') });
     const tl = mount.querySelector('#enTimeline');
     uiTimelineDraw(tl, ['Sự cố', 'Thay đổi', 'Cảnh báo / sự kiện'], [
       ...t.items.map(e => incEventPoint(e, e.incidentId ? 0 : e.source === 'dcim' ? 1 : 2)), ...c.items.filter(x => x.at).map(x => incChangePoint(x, 1))].filter(x => x.t));
@@ -241,7 +242,7 @@ function enConfigArea(d, findings) {
   return { key: 'config', lv: enWorstLv([...findings.map(enFindingLv), ...open.map(f => f.level)]) || 'ok',
     text: esc([sev ? `${fmtInt(sev)} phát hiện tuân thủ` : '', open.length ? `${fmtInt(open.length)} cấu hình chưa đạt` : '', info ? `${fmtInt(info)} phát hiện mức thông tin` : '',
       excepted ? `${fmtInt(excepted)} ngoại lệ được chấp nhận` : ''].filter(Boolean).join(' · ') || 'Không có phát hiện'),
-    action: cfg.length ? enNavBtn('infra-config', 'Lệch cấu hình') : '' };
+    action: cfg.length ? enNavBtn('infra-config', 'Lệch cấu hình') : findings.length ? enNavBtn('compliance', 'Phát hiện') : '' };
 }
 
 function enOmeArea(o) {
@@ -274,11 +275,12 @@ function enHostAreas(d, p) {
   const out = [{ key: 'capacity', lv: enWorstLv([o && o.cls, ...fs.map(enFindingLv)]), tag: 'chưa có dữ liệu',
     text: esc([o ? `CPU ${fmtNum(c.cpuPct || 0, 0)}\u00a0%, RAM ${fmtNum(c.ramPct || 0, 0)}\u00a0% của ngưỡng` : 'Chưa có số đo',
       sev ? `${fmtInt(sev)} phát hiện theo ngưỡng` : ''].filter(Boolean).join(' · ')),
-    action: enNavBtn('dashboard', 'Capacity'), body: enPanel('Phát hiện tuân thủ', enFindings(fs)) },
+    action: enNavBtn('dashboard', 'Capacity'), body: fs.length ? enPanel('Phát hiện tuân thủ', enFindings(fs)) : '' },
     { ...enConfigArea(d, []), body: enConfigHtml(d.cfgFindings) }];
   if (d.ome) out.push(enOmeArea(d.ome));
   out.push(enContentionArea(d.contention, false, ''));
-  if (cl) out.push({ key: 'cluster', tag: `${fmtInt(cl.hosts)} host`, text: esc(`${cl.name}: ${fmtInt(cl.hosts)} host, ${fmtInt(cl.vms)} VM, capacity ${String(cl.overall.text).toLowerCase()}`),
+  if (cl) out.push({ key: 'cluster', tag: `${fmtInt(cl.hosts)} host`, action: uiEntityLink('cluster', cl.name, d.vcenterKey), text: esc(`${cl.name}: ${fmtInt(cl.hosts)} host, ${fmtInt(cl.vms)} VM, capacity ${String(cl.overall.text).toLowerCase()}${
+    cl.overall.cls !== 'crit' && buildHostRows().some(h => h.cluster === cl.name && h.vcenterKey === d.vcenterKey && h.overall.cls === 'crit') ? ' (tổng), có host vượt ngưỡng' : ''}`),
     body: enPanel(`Cluster ${esc(cl.name)} ${uiPill(cl.overall.cls, cl.overall.text)}`, enDl([['Host', enVal(cl.hosts)], ['VM', enVal(cl.vms)], ['CPU', enPct(cl.cpuPct)], ['RAM', enPct(cl.ramPct)],
       ['HA', cl.ha === true ? 'Bật' : cl.ha === false ? 'Tắt' : '—'], ['DRS', cl.drs === true ? 'Bật' : cl.drs === false ? 'Tắt' : '—']])) });
   out.push(enVmsArea('VM trên host', d.vms, '<th>VM</th><th>Bật / tắt</th><th class="num">vCPU</th><th class="num">RAM (GB)</th><th>IP</th>',
@@ -330,8 +332,11 @@ function enClusterCapacity(d) {
   const action = enNavBtn('dashboard', 'Capacity');
   if (!row) return [{ key: 'capacity', tag: 'ngoài phạm vi', text: 'Cluster này không có trong phạm vi đang chọn (vCenter)', action }];
   const m = row.model, x = (v) => (isFinite(v) ? fmtX(v) : '—');
-  return [{ key: 'capacity', lv: uiWorst(row.overall.cls, ...(n1 ? [n1.level] : [])), action,
-    text: esc(`CPU ${pc(m.cpuPct)}, RAM ${pc(m.ramPct)} của ngưỡng · ${n1 ? `mất 1 host: CPU ${pc(n1.cpuPct)}, RAM ${pc(n1.ramPct)}` : 'chưa đủ host để tính N+1'} · ${fmtInt(row.hosts)} host`),
+  const hot = buildHostRows().filter(h => h.cluster === d.name && h.vcenterKey === ((d.attrs || {}).vcenterKey || '') && h.overall.cls === 'crit');
+  const hotText = hot.length ? `${fmtInt(hot.length)} host vượt ngưỡng: ${hot.slice(0, 3).map(h => uiEntityLink('host', h.host, h.vcenterKey, false)
+    + esc(` ${[['CPU', h.cpuStatus, h.cpuPct], ['RAM', h.ramStatus, h.ramPct]].filter(k => k[1].cls === 'crit').map(k => `${k[0]} ${pc(k[2])}`).join(', ')}`)).join(' · ')}${hot.length > 3 ? ' …' : ''} · ` : '';
+  return [{ key: 'capacity', lv: uiWorst(row.overall.cls, ...(n1 ? [n1.level] : []), ...(hot.length ? ['crit'] : [])), action,
+    text: hotText + esc(`CPU ${pc(m.cpuPct)}, RAM ${pc(m.ramPct)} của ngưỡng · ${n1 ? `mất 1 host: CPU ${pc(n1.cpuPct)}, RAM ${pc(n1.ramPct)}` : 'chưa đủ host để tính N+1'} · ${fmtInt(row.hosts)} host`),
     body: enPanel('', enDl([['Số host', enVal(row.hosts)], ['VM', enVal(row.vms)], ['CPU (theo ngưỡng)', pc(m.cpuPct)], ['RAM (theo ngưỡng)', pc(m.ramPct)],
       ['Overcommit CPU', x(m.cpuOvercommit)], ['Overcommit RAM', x(m.ramOvercommit)],
       ['Mất 1 host (N+1)', n1 ? `CPU ${pc(n1.cpuPct)} · RAM ${pc(n1.ramPct)} ${uiLevelPill(n1.level)}` : 'chưa đủ host']])) }];
@@ -441,11 +446,10 @@ function enVmAreas(d) {
     const cover = `<a class="btn btn-secondary btn-sm" href="${esc(enCoverageHref(d.name, d.vcenterKey))}">Độ phủ backup VM</a>`;
     add('backup', { tag: 'chưa có dữ liệu', text: esc(text),
       action: cl ? `<button class="btn btn-secondary btn-sm" type="button" data-en-restore="${esc(cl.key)}" data-client="${esc(cl.client)}"><i data-lucide="history"></i>Điểm khôi phục &amp; giả định</button>` : cover,
-      body: `<section class="panel">${cl ? enDl([['Client', `<a class="entity-link" href="#/backup/clients?client=${encodeURIComponent(cl.client)}" title="Mở client trong Client &amp; RPO">${esc(cl.client)}</a>${b.matchedBy ? ' ' + uiTag('ghép theo tên', EN_MATCH[b.matchedBy] || '') : ''}`], ['Đánh giá', uiPill(({ ok: 'ok', warn: 'warn', crit: 'crit' })[cl.status] || 'na', cl.statusLabel)],
+      body: cl ? `<section class="panel">${enDl([['Client', `<a class="entity-link" href="#/backup/clients?client=${encodeURIComponent(cl.client)}" title="Mở client trong Client &amp; RPO">${esc(cl.client)}</a>${b.matchedBy ? ' ' + uiTag('ghép theo tên', EN_MATCH[b.matchedBy] || '') : ''}`], ['Đánh giá', uiPill(({ ok: 'ok', warn: 'warn', crit: 'crit' })[cl.status] || 'na', cl.statusLabel)],
           ['Độ phủ', enCoverPill(b)], ['Policy', enVal((cl.policies || []).join(', '))], ['Thành công gần nhất', cl.lastSuccessAt ? esc(spTimeSafe(cl.lastSuccessAt)) : '—'],
           ['Đã qua (giờ)', enVal(cl.hoursSinceSuccess)], ['RPO (giờ)', enVal(cl.rpoHours)],
-          ['Lỗi liên tiếp', enVal(cl.consecutiveFail)], ['Kết quả lần cuối', enVal(cl.lastStatusText)]]) + `<div class="panel-toolbar">${cover}</div>`
-        : '<p class="muted-sub">Không khớp client backup nào (theo tên VM, hostname guest hoặc IP).</p>'}</section>` });
+          ['Lỗi liên tiếp', enVal(cl.consecutiveFail)], ['Kết quả lần cuối', enVal(cl.lastStatusText)]])}<div class="panel-toolbar">${cover}</div></section>` : '' });
   }
 
   const a = d.agents;
@@ -474,13 +478,14 @@ function enVmAreas(d) {
   if ('zabbix' in d) {           // the key is there only when Zabbix is configured and the VM is in the CI registry; null = no matching host
     const z = d.zabbix, ram = z && z.memory && z.memory.usedPct !== null && z.memory.usedPct !== undefined ? ` · RAM dùng ${uiNumber(z.memory.usedPct, 1)} %` : '';
     add('zabbix', { tag: z ? 'không bật' : 'chưa có dữ liệu', disk: of('zabbix').some(p => p.disk),
+      action: of('zabbix').some(p => p.disk) ? enNavA('home', `source=guestdisk&q=${encodeURIComponent(d.name)}`, 'Việc ổ đĩa trong Inbox') : '',
       text: esc(!z ? 'Chưa thấy host khớp' : bad(lvOf('zabbix')) ? of('zabbix').filter(p => p.lv !== 'ok').map(p => enCap(p.why)).join('; ')
         : z.monitored ? `Đang giám sát${ram}` : 'Có host, đang tắt giám sát'),
       body: zbxVmHtml(z) });
   }
 
   out.push({ ...enConfigArea(d, d.findings || []),
-    body: `${enPanel('Phát hiện tuân thủ', enFindings(d.findings || []))}${enConfigHtml(d.cfgFindings)}` });
+    body: `${(d.findings || []).length ? enPanel('Phát hiện tuân thủ', enFindings(d.findings)) : ''}${enConfigHtml(d.cfgFindings)}` });
 
   const reqs = new Map([...(d.itsm || []), ...(d.provision || [])].map(r => [String(r.reqId), r]));
   if (reqs.size) {
