@@ -2,6 +2,7 @@
 # permission of every route would walk almost no route. starlette pinned: multipart / Range fixes, fastapi only sets a minimum.
 fastapi==0.136.3
 starlette==1.11.2
+pydantic==2.14.4
 uvicorn[standard]==0.32.0
 SQLAlchemy==2.0.35
 psycopg2-binary==2.9.9
