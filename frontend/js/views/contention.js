@@ -3,7 +3,7 @@
    (realtime, 15 minutes averaged at each sync), why a VM is slow and what to do. Data: contention/advice.report (levels = Inbox).
    Separate from the overcommit % of the Capacity tab (allocation vs threshold).
    ========================================================= */
-const ctnState = { q: '', view: '', sel: '', days: 7, data: null, charts: [], hm: { metric: 'readyP95', days: 7, data: null, chart: null }, open: { cl: false, hm: false } };
+const ctnState = { q: '', view: '', sel: '', root: '', days: 7, data: null, charts: [], hm: { metric: 'readyP95', days: 7, data: null, chart: null }, open: { cl: false, hm: false } };
 const CTN_HM = { readyP95: 'Chờ CPU p95 (Ready, %)', costopP95: 'Co-stop p95 (%)', contendedPct: 'VM đang chờ CPU (%)' };
 const CTN_VIEWS = { slow: 'Đang chậm', short: 'Thiếu tài nguyên', extra: 'Thừa tài nguyên', all: 'Tất cả' };
 const CTN_LV = (lv) => uiLevelPill(lv === 'ok' ? 'ok' : lv);
@@ -22,9 +22,9 @@ function ctnScoped(d) {
   const sc = ctnScope();
   if (!d || !(sc.vc || sc.cl || sc.host)) return d;
   const keep = (l, hostOf) => l.filter(r => (!sc.vc || r.vcenterKey === sc.vc) && (!sc.cl || r.cluster === sc.cl) && (!sc.host || !hostOf || r[hostOf] === sc.host));
-  const vms = keep(d.vms, 'host'), hosts = keep(d.hosts, 'name'), clusters = keep(d.clusters);
+  const vms = keep(d.vms, 'host'), hosts = keep(d.hosts, 'name'), clusters = keep(d.clusters), roots = keep(d.roots);
   const hot = (l) => l.filter(r => r.level !== 'ok').length;
-  return { ...d, vms, hosts, clusters, others: keep(d.others), summary: { ...d.summary, level: uiWorst('ok', ...[...vms, ...hosts, ...clusters].map(r => r.level)),
+  return { ...d, vms, hosts, clusters, roots, others: keep(d.others), summary: { ...d.summary, level: uiWorst('ok', ...[...vms, ...hosts, ...clusters].map(r => r.level)),
     vms: vms.length, hosts: hosts.length, hotVms: hot(vms), badVms: vms.filter(r => r.level === 'bad').length, hotHosts: hot(hosts) } };
 }
 const ctnN = (v, d = 1) => (v === null || v === undefined ? '—' : uiNumber(v, d));
@@ -85,8 +85,20 @@ function ctnCausesHtml(r, plan) {
     ${list.length ? `<ul class="home-list">${list.join('')}</ul>` : ''}${miss ? `<p class="muted-sub">${esc(miss)}</p>` : ''}</section>${todo}`;
 }
 
+/* One resource pool behind many slow VMs (contention/roots): the button narrows the list to its VMs. */
+const ctnRootKey = (x) => [x.vcenterKey, x.cluster, x.kind, x.name].join('|');
+const ctnRoot = (d) => (d.roots || []).find(x => ctnRootKey(x) === ctnState.root);
+function ctnRootsHtml(d) {
+  if (!d.roots.length) return '';
+  return `<section aria-label="Nguyên nhân chung"><h3 class="panel-title">Nguyên nhân chung của nhiều VM</h3><ul class="home-list">${d.roots.map(x => {
+    const on = ctnRootKey(x) === ctnState.root;
+    return `<li><b>${esc(x.cluster)} · ${esc(uiVcName(x.vcenterKey))}</b>: ${esc(x.text)} ${esc(x.action)}
+      <button class="btn btn-ghost btn-sm" type="button" data-ct-root="${esc(ctnRootKey(x))}" aria-pressed="${on}">${on ? 'Bỏ lọc' : `Xem ${fmtInt(x.count)} VM`}</button></li>`; }).join('')}</ul></section>`;
+}
+
 function ctnMatch(r) {
-  const q = ctnState.q.toLowerCase();
+  const q = ctnState.q.toLowerCase(), x = ctnRoot(ctnState.data);
+  if (x && !(r.vcenterKey === x.vcenterKey && r.vcpu && x.vms.includes(r.name))) return false;
   return !q || [r.name, r.cluster, r.host, r.ip, r.vcenterKey].some(v => String(v || '').toLowerCase().includes(q));
 }
 
@@ -138,7 +150,7 @@ async function ctnExport(btn) {
     group: (r.groups || []).map(g => CTN_VIEWS[g]).join(', '), cause: ctnCauses(r), todo: ctnTodo(r),
     plan: ctnPlanText(r.plan), saving: r.plan ? r.plan.saving : null }));
   await uiExportList({ btn, filename: 'ICO_Hieu_suat_VM', title: 'Hiệu suất VM', cols: CTN_XLSX_COLS, rows,
-    notes: [['Tìm', ctnState.q], ['Nhóm', ctnState.view !== 'all' && CTN_VIEWS[ctnState.view]]] });
+    notes: [['Tìm', ctnState.q], ['Nguyên nhân chung', (ctnRoot(ctnState.data) || {}).name], ['Nhóm', ctnState.view !== 'all' && CTN_VIEWS[ctnState.view]]] });
 }
 
 /* deep: a ?sel= link opens the detail (phones: the sheet); keep: puts back a sheet that was open before the redraw. */
@@ -167,7 +179,7 @@ function ctnRender(mount, deep, keep) {
     bar: uiListBar({ qAttr: 'data-ct-q', q: ctnState.q, placeholder: 'VM, IP, host, cluster',
       extra: `${views}${uiMoreMenu([{ label: 'Danh sách đang lọc (Excel)', attr: `data-ct-xlsx${items.length ? '' : ' disabled'}` }, { label: `Kế hoạch tối ưu${vc ? ', mọi vCenter' : ''} (PDF)`, attr: 'data-ct-plan="Pdf"' },
         { label: `Kế hoạch tối ưu${vc ? ', mọi vCenter' : ''} (Excel)`, attr: 'data-ct-plan="Xlsx"' }], 'Xuất danh sách và kế hoạch', { text: 'Xuất báo cáo', icon: 'download' })}` })
-      + (vc ? '' : scopeImportNote())
+      + ctnRootsHtml(d) + (vc ? '' : scopeImportNote())
       + (d.others.length ? `<p class="muted-sub">Còn ${uiNumber(d.others.length)} VM có việc cần làm nhưng không có số đo nghẽn (đang tắt hoặc chưa đo): xem bản Kế hoạch hoặc <a href="#/owners/reclaim">Dọn rác hệ thống</a>.</p>` : ''),
     split: shown ? `<section class="hm-split hm-sheet cp-split" data-sel-param="sel" aria-label="Host và VM nghẽn"><div class="hm-list"><ul class="hm-rows" id="ctnList" role="listbox" tabindex="0" aria-label="Host và VM">${shown}</ul>
         <p class="hm-hint"><span>${uiNumber(hosts.length)} host · ${uiNumber(Math.min(vms.length, items.length))} VM${items.length > 200 ? ` · hiện 200 / ${uiNumber(items.length)} dòng, lọc thêm để xem phần còn lại` : ''}</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>
@@ -366,7 +378,15 @@ function ctnBind(mount) {
     if (pl) { api.contention[`plan${pl.dataset.ctPlan}`].download({}, `ICO_Ke_hoach_toi_uu_VM.${pl.dataset.ctPlan.toLowerCase()}`); return; }
     const view = e.target.closest('[data-ct-view]');
     if (view) { ctnState.view = view.dataset.ctView; ctnState.sel = ''; ctnRender(mount); mount.querySelector(`[data-ct-view="${ctnState.view}"]`).focus(); return; }
-    if (e.target.closest('[data-ct-clear]')) { Object.assign(ctnState, { q: '', view: 'all' }); ctnRender(mount); return; }
+    const root = e.target.closest('[data-ct-root]');
+    if (root) {
+      const key = root.dataset.ctRoot;
+      Object.assign(ctnState, { root: ctnState.root === key ? '' : key, view: 'all', q: '', sel: '' });
+      ctnRender(mount);
+      [...mount.querySelectorAll('[data-ct-root]')].find(b => b.dataset.ctRoot === key).focus();
+      return;
+    }
+    if (e.target.closest('[data-ct-clear]')) { Object.assign(ctnState, { q: '', view: 'all', root: '' }); ctnRender(mount); return; }
     if (e.target.closest('[data-ct-back]')) { uiSheet(e.target.closest('.hm-split'), false); return; }
     const row = e.target.closest('[data-ct-open]');
     if (row && !e.target.closest('a')) ctnSelect(row.dataset.ctOpen, true);

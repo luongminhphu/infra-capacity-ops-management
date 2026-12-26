@@ -20,7 +20,7 @@ from ..showback import calc, plan, reclaim, service as showback
 from ..storage import chain
 from ..timeutil import parse_iso_utc, to_vn_date, to_vn_str
 from ..vcenter.perf import vm_key
-from . import diagnose, rules as R, service, usage
+from . import diagnose, roots, rules as R, service, usage
 from .models import VmCpuDay
 
 GROUPS = ("slow", "short", "extra")
@@ -95,7 +95,7 @@ def _cut(v: Dict[str, Any], vcpu: Optional[int], ram: Optional[int], found: List
 def diagnose_vms(db: Session, rows: Dict[Key, Dict[str, Any]], host_rows: Dict[Key, Dict[str, Any]], vms: List[Dict[str, Any]],
                  mem: Dict[Key, Optional[Dict[str, Any]]], now: Optional[dt.datetime] = None, path=None) -> Dict[str, Any]:
     """rows / host_rows: contention rows of the VMs to diagnose and of their hosts; vms: inventory rows of those VMs and of the others on
-    the same hosts; mem: Zabbix memory per VM; path: storage hops already read (chain.hops). → {"vms": {key: {groups, causes, unmeasured, cut}}, "picked" / "ram": reclaim.rightsizing of `vms`}."""
+    the same hosts; mem: Zabbix memory per VM; path: storage hops already read (chain.hops). → {"vms": {key: {groups, causes, unmeasured, cut}}, "picked" / "ram": reclaim.rightsizing of `vms`, "facts": VM facts by key}."""
     now = now or dt.datetime.utcnow()
     twice = {k for k, n in Counter(map(_key, vms)).items() if n > 1}       # configuration and load of two VMs of one name: not told apart
     inv = {_key(v): v for v in vms if _key(v) not in twice}
@@ -132,11 +132,11 @@ def diagnose_vms(db: Session, rows: Dict[Key, Dict[str, Any]], host_rows: Dict[K
         member = {"slow": row["level"] != "ok", "short": diagnose.is_short(found), "extra": cut is not None}
         out[k] = {"groups": [g for g in GROUPS if member[g]], "causes": found, "cut": cut,
                   "unmeasured": diagnose.unmeasured(c) if member["slow"] or found else []}
-    return {"vms": out, "picked": picked, "ram": ram}
+    return {"vms": out, "picked": picked, "ram": ram, "facts": {k: facts.get((k[0], "vm", k[1]), {}) for k in out if k not in twice}}
 
 
 def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
-    """service.report + groups / causes / cut / unmeasured / plan / helps on every VM row; `others` = VMs with a plan but no figures (off, not
+    """service.report + groups / causes / cut / unmeasured / plan / helps on every VM row; `roots` = one pool that holds many VMs; `others` = VMs with a plan but no figures (off, not
     measured); `held` = VMs whose vCPU cut waits."""
     from ..monitoring.service import vm_metrics
     now = now or dt.datetime.utcnow()
@@ -149,6 +149,8 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str
     for r in rep["vms"]:
         r.update(res["vms"][_key(r, "name")] if names[_key(r, "name")] == 1 else
                  {"groups": ["slow"] if r["level"] != "ok" else [], "causes": [], "cut": None, "unmeasured": ["nguyên nhân, vì vCenter có hai VM cùng tên"]})
+    rep["roots"] = [] if osc is not None and osc.active else roots.pools(        # a pool is shared: its share cannot be told from some owners' VMs
+        {k: {"cluster": rows[k].get("cluster"), "causes": res["vms"][k]["causes"]} for k in rows if names[k] == 1}, res["facts"])
     sb = showback.report(db, osc=osc, with_basis=False, vms=vms)
     raw, cost = {_key(v): v for v in vms}, {_key(v): v for v in sb["vms"]}
     rows_of = reclaim.vm_items(db, now, res["picked"], res["ram"], raw, cost, sb["prices"], mem)
