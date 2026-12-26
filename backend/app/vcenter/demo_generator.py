@@ -462,13 +462,14 @@ def collect_perf(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows: L
     vms = []
     for i, v in enumerate(v for v in vm_rows if v.get("isPoweredOn")):
         case = slow.get(v["vm"])
-        hot = i % 17 == 4 or case in ("numa", "cpuLimit")
+        held = case == "cpuLimit" or (case or "").startswith("poolCpu")          # by a CPU limit, its own or that of its pool
+        hot = i % 17 == 4 or case == "numa" or held
         vms.append({"vm": v["vm"], "instanceUuid": v.get("instanceUuid"), "cluster": v["cluster"], "host": v.get("host"), "vcpu": v.get("vcpu"),
                     "readyPct": round(13.5 if i % 41 == 9 else (7.5 + 6 * wave) if hot else 0.4 + (i % 5) * 0.35, 2),
                     "costopPct": round(4.2 + 2 * wave, 2) if hot and (v.get("vcpu") or 0) >= 8 else round(0.1 * (i % 3), 2),
                     "balloonMB": 512.0 if i % 23 == 7 else 0.0, "swappedMB": 128.0 if i % 31 == 11 else 0.0,
                     "latencyMs": round(28 + 30 * wave, 1) if i % 29 == 13 else round(2 + (i % 7) * 0.8, 1),
-                    "limitedPct": round(6.3 + wave, 2) if case == "cpuLimit" or (case or "").startswith("poolCpu") else 0.0,
+                    "limitedPct": round(6.3 + wave, 2) if held else 0.0,
                     "activeMB": round(float(v.get("ramGB") or 0) * 1024 * (0.1 + (i % 6) * 0.08), 1),
                     "dropPct": 0.6 if case == "netDrop" else 0.0})
         vms[-1].update({"memLimit": {"balloonPolls": 2}, "poolRam": {"balloonPolls": 2}, "netDrop": {"dropPolls": 2},        # the first sync already is the third in a row

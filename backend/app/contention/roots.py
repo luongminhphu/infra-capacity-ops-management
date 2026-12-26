@@ -4,6 +4,7 @@ from collections import defaultdict
 from typing import Any, Dict, List, Tuple
 
 from ..shared.text import vn_num
+from ..timeutil import parse_iso_utc, to_vn_str
 from .diagnose import CHECK_PATHS, LIMIT_NEAR, slowest
 
 MIN_VMS, MIN_SHARE = 3, 20               # VMs with the cause, and their % of the measured VMs under the same pool
@@ -44,15 +45,16 @@ def pools(vms: Dict[Key, Dict[str, Any]], facts: Dict[Key, Dict[str, Any]]) -> L
 def paths(vms: Dict[Key, Dict[str, Any]]) -> List[Dict[str, Any]]:
     """vms: {(vCenter, name): {"cluster", "host", "causes", "hops"}}. A VM counts when its slowest datastore is one its host lost paths to and neither
     the array nor its QoS explains the wait. No share is asked for: the wait is measured on that LUN of that host. A datastore as slow on a host
-    that keeps its paths is slow for another reason."""
+    that is not known to have lost paths is slow for another reason; with more than half of the paths left, they are not worth blaming."""
     waits, elsewhere = [], set()
     for k, v in vms.items():
         hop = slowest(v["hops"])
         if hop and any(c["key"] == "storage" for c in v["causes"]) and hop["at"] in ("esxi", "path", "unclear"):
             p = hop["paths"]
-            if p and p["dead"] and p["confirmed"]:
-                waits.append((k, v, hop))
-            elif p and not p["dead"]:
+            if p and p["dead"]:
+                if p["confirmed"] and p["up"] * 2 <= p["total"]:
+                    waits.append((k, v, hop))
+            else:
                 elsewhere.add((k[0], hop["dsKey"]))
     by_host = defaultdict(list)
     for k, v, hop in waits:
@@ -64,7 +66,8 @@ def paths(vms: Dict[Key, Dict[str, Any]]) -> List[Dict[str, Any]]:
             left = sorted({(h["datastore"], f"còn {h['paths']['up']}/{h['paths']['total']} đường") for _vm, h in got})
             out.append({"kind": "paths", "vcenterKey": vc, "cluster": cluster, "name": host, "count": len(got), "vms": sorted(vm for vm, _h in got),
                         "text": f"{len(got)} VM trên host {host} chờ disk ở datastore mà host đang mất đường tới: "
-                                + ", ".join(f"{ds} ({n})" for ds, n in left) + ".",
+                                + ", ".join(f"{ds} ({n})" for ds, n in left)
+                                + f"; đường đọc lúc {to_vn_str(parse_iso_utc(got[0][1]['paths']['readAt']), '%H:%M %d/%m')}.",
                         "action": f"Có thể do mất đường. {CHECK_PATHS}."})
     return out
 

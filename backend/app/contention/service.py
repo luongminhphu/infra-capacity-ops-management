@@ -3,7 +3,7 @@ import datetime as dt
 import json
 from typing import Any, Dict, List, Optional, Tuple
 
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from ..timeutil import iso_z
@@ -130,8 +130,9 @@ def for_entity(db: Session, kind: str, name: str, vcenter_key: str) -> Optional[
 
 
 def of_cluster(db: Session, vcenter_key: str, cluster: str) -> Tuple[List[Dict[str, Any]], Optional[dt.datetime]]:
-    """(rows of the VMs and hosts of one cluster, when they were measured)."""
-    got = db.query(ContentionState).filter(ContentionState.vcenter_key == vcenter_key, ContentionState.cluster == cluster).all()
+    """(rows of the VMs and hosts of one cluster and of whatever waits for its disk in the vCenter: they may share a datastore, when they were measured)."""
+    S = ContentionState
+    got = db.query(S).filter(S.vcenter_key == vcenter_key, or_(S.cluster == cluster, S.latency_ms >= R.LATENCY[0])).all()
     return [_row(s) for s in got], max((s.captured_at for s in got), default=None)
 
 

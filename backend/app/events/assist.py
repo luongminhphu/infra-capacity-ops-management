@@ -296,12 +296,13 @@ def _root_causes(db: Session, inc: OpsIncident, ev: OpsEvent, base: Any) -> List
     incident is open and only for what it is about: a VM must be among the VMs of the root, a host must be the root."""
     from ..cmdb.models import Ci, vc_key
     from ..contention import advice, service as contention
+    from ..contention.rules import LATENCY
     kinds = {"vm": "vm", "hypervisor_host": "host", "cluster": ""}
     if ev.source != "contention" or inc.status == "resolved" or base.type not in kinds:
         return []
     vc = _vc(base)
     row = contention.for_entity(db, kinds[base.type], base.name, vc) if kinds[base.type] else {"cluster": base.name}
-    if not row or not row["cluster"]:
+    if not row or not row["cluster"] or (base.type == "hypervisor_host" and (row["latencyMs"] or 0) < LATENCY[0]):
         return []
     found, at = advice.cluster_roots(db, vc, row["cluster"])
     out = []
@@ -309,9 +310,9 @@ def _root_causes(db: Session, inc: OpsIncident, ev: OpsEvent, base: Any) -> List
         if (base.type == "vm" and base.name not in r["vms"]) or (base.type == "hypervisor_host" and (r["kind"], r["name"]) != ("paths", base.name)):
             continue
         ci = db.query(Ci.id).filter(Ci.type == ("hypervisor_host" if r["kind"] == "paths" else "cluster"),
-                                    Ci.source_key == vc_key(vc, r["name"] if r["kind"] == "paths" else row["cluster"])).scalar()
+                                    Ci.source_key == vc_key(vc, r["name"] if r["kind"] == "paths" else row["cluster"])).first()
         out.append(_cause("root", "medium", ROOT_TITLES.get(r["kind"], "{n} VM cùng bị một resource pool giữ lại").format(n=r["count"]),
-                          f"{r['text']} {r['action']} Theo số đo lúc {to_vn_str(at, '%H:%M %d/%m')}.", None, ci))
+                          f"{r['text']} {r['action']} Theo số đo lúc {to_vn_str(at, '%H:%M %d/%m')}.", None, ci and ci[0]))
     return out
 
 

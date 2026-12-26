@@ -22,7 +22,7 @@ function ctnScoped(d) {
   const sc = ctnScope();
   if (!d || !(sc.vc || sc.cl || sc.host)) return d;
   const keep = (l, hostOf) => l.filter(r => (!sc.vc || r.vcenterKey === sc.vc) && (!sc.cl || r.cluster === sc.cl) && (!sc.host || !hostOf || r[hostOf] === sc.host));
-  const vms = keep(d.vms, 'host'), hosts = keep(d.hosts, 'name'), clusters = keep(d.clusters), roots = keep(d.roots);
+  const vms = keep(d.vms, 'host'), hosts = keep(d.hosts, 'name'), clusters = keep(d.clusters), roots = keep(d.roots || []);
   const hot = (l) => l.filter(r => r.level !== 'ok').length;
   return { ...d, vms, hosts, clusters, roots, others: keep(d.others), summary: { ...d.summary, level: uiWorst('ok', ...[...vms, ...hosts, ...clusters].map(r => r.level)),
     vms: vms.length, hosts: hosts.length, hotVms: hot(vms), badVms: vms.filter(r => r.level === 'bad').length, hotHosts: hot(hosts) } };
@@ -86,10 +86,10 @@ function ctnCausesHtml(r, plan) {
 }
 
 /* One resource pool or host behind many slow VMs (contention/roots): the button narrows the list to its VMs. */
-const ctnRootKey = (x) => [x.vcenterKey, x.cluster, x.kind, x.name].join('|');
+const ctnRootKey = (x) => [x.vcenterKey, x.cluster, x.kind, x.name, x.vms[0]].join('|')          // two pools may have one name;
 const ctnRoot = (d) => (d.roots || []).find(x => ctnRootKey(x) === ctnState.root);
 function ctnRootsHtml(d) {
-  if (!d.roots.length) return '';
+  if (!(d.roots || []).length) return '';
   return `<section aria-label="Nguyên nhân chung"><h3 class="panel-title">Nguyên nhân chung của nhiều VM</h3><ul class="home-list">${d.roots.map(x => {
     const on = ctnRootKey(x) === ctnState.root;
     return `<li><b>${esc(x.cluster)} · ${esc(uiVcName(x.vcenterKey))}</b>: ${esc(x.text)} ${esc(x.action)}

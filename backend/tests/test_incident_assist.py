@@ -246,6 +246,28 @@ def test_shared_datastore_and_unrelated_neighbours(w):
     assert r["causes"][0]["ci"]["name"] == "tl-ds"
 
 
+def test_shared_root_of_an_open_contention_incident(w, monkeypatch):
+    """The pool or host behind many slow VMs: only while open, only for a VM of the root / the host that is the root."""
+    from app.contention import advice, service as contention
+    cl, h, vm, far = w.ci("cluster", "tl-cl"), w.ci("hypervisor_host", "tl-h"), w.ci("vm", "tl-v1"), w.ci("vm", "tl-far")
+    pool = {"kind": "pool_cpu", "name": "RP-secret", "vms": ["tl-v1", "b", "c"], "count": 3, "text": "Pool RP-secret đầy.", "action": "Nâng limit."}
+    host = {**pool, "kind": "paths", "name": "tl-h", "text": "Mất đường."}
+    asked = []
+    monkeypatch.setattr(contention, "for_entity", lambda db, kind, name, vc: {"cluster": "tl-cl", "latencyMs": 30.0})
+    monkeypatch.setattr(advice, "cluster_roots", lambda db, vc, name: asked.append((vc, name)) or ([pool, host], T))
+    r, got = _causes(w, w.inc(vm, "contention", "VM tl-v1: nghẽn tài nguyên"))
+    assert got == [("root", "medium", "3 VM cùng bị một resource pool giữ lại"), ("root", "medium", "3 VM chờ disk trên một host đang mất đường tới LUN")]
+    assert [c["ci"]["name"] for c in r["causes"]] == ["tl-cl", "tl-h"] and "Theo số đo lúc 17:00 20/11" in r["causes"][0]["detail"]
+    assert "RP-secret" not in json.dumps(A.ai_facts(r), ensure_ascii=False)          # the pool name is not masked, so it is not sent
+    assert [t for *_, t in _causes(w, w.inc(h, "contention", "Host tl-h: nghẽn tài nguyên"))[1]] == ["3 VM chờ disk trên một host đang mất đường tới LUN"]
+    assert len(_causes(w, w.inc(cl, "contention", "Cluster tl-cl: 5/9 VM bị nghẽn"))[1]) == 2 and set(asked) == {(VC, "tl-cl")}
+    asked.clear()
+    for i in (w.inc(vm, "contention", "VM tl-v1: nghẽn tài nguyên", status="resolved"), w.inc(vm, "alarm")):
+        assert "root" not in [k for k, *_ in _causes(w, i)[1]]
+    assert asked == []
+    assert _causes(w, w.inc(far, "contention", "VM tl-far: nghẽn tài nguyên"))[1] == []
+
+
 def test_maintenance_window_and_static_source(w):
     host = w.ci("hypervisor_host", "tl-h")
     srv = w.ci("physical_server", "TLTAG2")

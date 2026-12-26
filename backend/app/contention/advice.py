@@ -150,7 +150,7 @@ def cluster_roots(db: Session, vc: str, cluster: str) -> Tuple[List[Dict[str, An
         return [], None
     res = diagnose_vms(db, of["vm"], of["host"], data_access.get_latest_combined(db, [vc])[1], {})
     hot = {name for (_vc, name), r in of["vm"].items() if r["level"] != "ok"}
-    return [r for r in _roots(of["vm"], res) if hot & set(r["vms"])], at
+    return [r for r in _roots(of["vm"], res) if r["cluster"] == cluster and hot & set(r["vms"])], at
 
 
 def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
