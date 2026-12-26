@@ -406,7 +406,7 @@ def vm_nics(guest_net: Any) -> List[Dict[str, Any]]:
 
 
 def host_vnics(vnics: Any, net_config: Any) -> List[Dict[str, Any]]:
-    """config.network.vnic + virtualNicManagerInfo.netConfig → [{nic, mac, ip, roles}] (roles: management / vmotion / vsan…)."""
+    """config.network.vnic + virtualNicManagerInfo.netConfig → [{nic, mac, ip, mtu, roles}] (roles: management / vmotion / vsan…)."""
     roles: Dict[str, List[str]] = {}
     for cfg in net_config or []:
         kind = str(_safe_attr(cfg, "nicType") or "")
@@ -418,7 +418,7 @@ def host_vnics(vnics: Any, net_config: Any) -> List[Dict[str, Any]]:
         ip = ip_for_identity(_safe_attr(v, "spec", "ip", "ipAddress"))
         mac = norm_mac(_safe_attr(v, "spec", "mac"))
         if ip or mac:
-            out.append({"nic": dev[:64] or None, "mac": mac, "ip": ip, "roles": sorted(set(roles.get(dev, [])))})
+            out.append({"nic": dev[:64] or None, "mac": mac, "ip": ip, "mtu": _safe_attr(v, "spec", "mtu"), "roles": sorted(set(roles.get(dev, [])))})
     return out
 
 

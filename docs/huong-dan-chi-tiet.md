@@ -1552,6 +1552,27 @@ ICO đọc từ vCenter (chỉ thuộc tính `config.storageDevice.multipathInfo
 
 Giới hạn: host khởi động lại thì đường chết biến khỏi danh sách nên số đường mất không còn thấy (4 còn 2 không báo); chưa kiểm với NVMe-oF; cluster hai host thiếu mount không kết luận được.
 
+### Cấu hình mạng host bị lệch
+
+Ba quy tắc đối soát so mạng ảo của các host ESXi trong cùng một cluster, bằng dữ liệu ICO đã đọc sẵn từ vCenter (thêm MTU của vmkernel trong thuộc tính `config.network.vnic`; không thêm lời gọi hay quyền). Cả ba **tắt sẵn**: xem số thật rồi bật ở Cài đặt → Đối soát & mô phỏng → Quy tắc đối soát.
+
+| Quy tắc | Báo khi | Mức |
+|---|---|---|
+| **X12** Host thiếu port group hoặc khác VLAN | VM đang bật của cluster dùng một port group mà host không có (hoặc host không nối vào dvSwitch đó); hoặc port group standard cùng tên mang VLAN khác phần lớn host | THEO DÕI |
+| **X13** Host còn một uplink cho VM | Switch có VM đang bật của cluster dùng còn tối đa một card có link | CẢNH BÁO nếu ICO đã thấy card có link rồi mất ở hai lần đọc cách nhau từ 30 phút (vào Inbox theo từng host); THEO DÕI nếu switch chỉ gắn một card hoặc card kia chưa từng có link |
+| **X14** MTU của vmkernel lệch trong cluster | Vmkernel cùng dịch vụ (Management, vMotion, vSAN, Provisioning, Fault Tolerance) có MTU khác phần lớn host | THEO DÕI |
+
+- Bằng chứng ghi host, port group và VM đang bật dùng (kèm IP). Card đã rút và VM tắt không tính.
+- Thiếu port group chỉ báo khi từ hai host có và không quá 1/3 số host thiếu: thiếu nhiều hơn thường là chủ ý. Vì vậy cluster hai host không báo thiếu port group.
+- Host mất kết nối, đang bảo trì hoặc dữ liệu mạng quá 24 giờ giữ nguyên phát hiện cũ. Host bảo trì vẫn được tính khi so với phần lớn cluster.
+- Hai bên bằng nhau: VLAN lấy theo bên nhiều VM đang bật dùng hơn, MTU lấy số lớn hơn làm chuẩn (VLAN bằng nhau cả số VM thì ICO chọn một bên). Kiểm bên nào đúng trước khi sửa.
+
+- Mức CẢNH BÁO của X13 chỉ có với link mất sau khi nâng cấp lên bản này; link đã mất từ trước hiện ở mức THEO DÕI. Link chập chờn, mỗi lần mất dưới 30 phút, không được báo.
+- Không host nào xét được (không đọc được mạng) thì quy tắc hiện là tạm dừng.
+- Chỉ bật ba quy tắc khi mọi pod đã lên bản mới.
+
+Giới hạn: không kết luận gì về switch vật lý; không thấy VLAN đặt riêng ở từng cổng dvSwitch và thứ tự uplink của port group distributed; vmkernel không gắn dịch vụ (iSCSI, NFS) không được so MTU.
+
 ### IPAM — nguồn GestióIP
 
 ICO đọc danh sách IP khai báo từ **GestióIP 3.5** (module API thương mại của GestióIP) để đối chiếu với IP thực tế mà vCenter,

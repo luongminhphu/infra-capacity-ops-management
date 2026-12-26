@@ -892,7 +892,7 @@ def xcheck_items(db: Session) -> List[Dict[str, Any]]:
     for r in rows:
         meta = RULES.get(r.rule)
         role = "spend:viewer" if meta and meta.role == "spend" else None
-        if r.rule in XCHECK_PER_CI or (r.rule == "X10" and r.level == "bad"):     # a host about to lose a datastore
+        if r.rule in XCHECK_PER_CI or (r.rule in ("X10", "X13") and r.level == "bad"):     # a host about to lose a datastore / its network
             hint = {"type": cis[r.ci_id][0], "key": cis[r.ci_id][1]} if r.ci_id in cis else None
             out.append(item("xcheck", r.level, _key("xc", r.code, r.level), f"{r.code} · {r.title}", meta.label if meta else "",
                             page="assets-xcheck", query=f"q={quote(r.code)}", role=role, alert_key=_key("xc", r.code), ci=hint,

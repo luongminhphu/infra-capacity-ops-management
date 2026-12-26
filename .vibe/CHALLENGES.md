@@ -1,3 +1,8 @@
+# ML, Gate 1 (26/12): BLOCK → nhận hết (bản đủ: project files `host-net-drift/ke-hoach.md`)
+- F1 [Blocker] cột dịch vụ quá ngắn trên PostgreSQL → mã ngắn. F2–F6 [Major] nạp trạng thái host, card chưa từng có link, mẫu số tính cả host bảo trì, ngưỡng chung với X09, khoá port group có switch → Accepted.
+# ML, Gate 2 (26/12): PASS WITH CONCERNS
+- F1 [Major] host vắng một lượt đọc làm `lost` thành `single` → Accepted: giữ dòng cũ 24 giờ. F2 [Major] hai vmkernel cùng dịch vụ → Accepted: so theo tập MTU. F5 không host nào xét được → Accepted: tạm dừng.
+- F3 link chập chờn, F4 hoà tuyệt đối → ghi hướng dẫn. F6 pod cũ dựng lại CHECK v7 → Rejected sửa code: quy tắc tắt sẵn, ghi hướng dẫn và PR.
 # TV-1, Gate 1 (26/12)
 - Uplink: BLOCK, không có số đo từng card → bỏ, ghi ở Hoãn. Gắn vào Trợ lý sự cố: BLOCK → thu hẹp: chỉ sự cố mở, cùng loại nguyên nhân, VM của sự cố nằm trong nhóm.
 # TV-1, Gate 2 (26/12): PASS WITH CONCERNS
