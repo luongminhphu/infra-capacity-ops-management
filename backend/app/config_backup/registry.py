@@ -95,7 +95,7 @@ EXCLUDED: Dict[str, str] = {
     **_x("sổ CI / chỉ mục / đối soát: dựng lại từ dữ liệu thu thập",
          "ci ci_key ci_link net_iface ip_binding serial_index itsm_label_evidence itsm_label_proposal"),
     **_x("lịch sử, chuỗi thời gian, sự kiện, nhật ký thay đổi",
-         "metric_points metric_rollups perf_buckets page_flow change_log change_cursor ops_event ops_event_open "
+         "metric_points metric_rollups ds_top_vm perf_buckets page_flow change_log change_cursor ops_event ops_event_open "
          "ops_incident job_runs reclaim_item"),
     **_x("log, audit, cache, đo lường",
          "app_logs audit_log ai_runs ai_cache cache_entry login_failure"),

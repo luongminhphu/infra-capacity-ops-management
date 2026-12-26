@@ -362,7 +362,7 @@ def collect_extras(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows:
             "vmDatastores": vm_datastores,
             "vcenterUuid": _vc_uuid(cfg), "config": collect_config(host_rows, vm_rows, spbm),
             "product": {"version": "7.0.3", "build": "21477706", "fullName": "VMware vCenter Server 7.0.3 build-21477706"},
-            "perf": {**collect_perf(cfg, host_rows, vm_rows), "cpu": collect_cpu(vm_rows) if vmware else {}}}
+            "perf": {**collect_perf(cfg, host_rows, vm_rows, vm_datastores), "cpu": collect_cpu(vm_rows) if vmware else {}}}
 
 
 # One VM per cause of "Vì sao VM chậm?" (contention/diagnose.py): position among the powered-on VMs → case. The other causes come
@@ -384,7 +384,8 @@ def _demo_changed_at(now: datetime.datetime) -> datetime.datetime:
     return datetime.datetime.fromtimestamp((t - at) // day * day + at, datetime.timezone.utc).replace(tzinfo=None)
 
 
-def collect_perf(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+def collect_perf(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows: List[Dict[str, Any]],
+                 vm_datastores: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
     """Contention counters (vcenter/perf.py shape): most VMs quiet, a few with CPU ready / co-stop, balloon, swap or disk latency.
     Stable per VM, with a small wave so the charts move from one sync to the next."""
     import math
@@ -415,7 +416,38 @@ def collect_perf(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows: L
     hosts = [{"host": h["host"], "cluster": h["cluster"], "balloonMB": 0.0, "latencyMs": round(3 + (i % 4) * 1.5, 1),
               "cpuPct": 87.5 if h["host"] == busy else h.get("cpuUsagePctRaw"), "luns": luns.get(h["cluster"], {})}
              for i, h in enumerate(host_rows)]
-    return {"vms": vms, "hosts": hosts, "cut": 0}
+    load = None if vm_datastores is None else _demo_load(cfg, vm_rows, vms, vm_datastores, lagging[:1], set(slow))
+    return {"vms": vms, "hosts": hosts, "cut": 0, "load": load, "loadWhole": sorted({r["ds"] for r in load or []})}
+
+
+def _demo_load(cfg: VCenterConfig, vm_rows: List[Dict[str, Any]], perf_rows: List[Dict[str, Any]], vm_datastores: List[Dict[str, Any]],
+               lagging: List[str], cases: set) -> List[Dict[str, Any]]:
+    """Load per VM × datastore (perf.py `load`). Two stories: on the slow volume another VM floods it, and on an NFS datastore one
+    VM alone waits (that VM's `latencyMs` in `perf_rows` is raised when it is not already)."""
+    from .perf import vm_key
+    names = sorted({v["datastore"] for v in vm_rows})
+    ds_name = {_demo_ds_key(i): n for i, n in enumerate(names)}
+    nfs = {_demo_ds_key(i) for i, n in enumerate(names) if _demo_ds_type(i) == "NFS" and n not in lagging}
+    on = {r["vm"]: r for r in perf_rows}
+    pairs = [(on[p["vm"]], p["key"]) for p in vm_datastores if p["vm"] in on]
+    noisy = next(((r["vm"], ds) for r, ds in pairs if ds_name[ds] in lagging and r["latencyMs"] < 20 and r["vm"] not in cases), None)
+    # an already slow VM first, then one that is flagged anyway: the level counts stay the same
+    waits = min((p for p in pairs if p[1] in nfs and p[0]["vm"] not in cases), default=None,
+                key=lambda p: (p[0]["latencyMs"] < 20, p[0]["readyPct"] < 5))
+    if waits:
+        waits[0]["latencyMs"] = max(waits[0]["latencyMs"], 28.0)
+    out = []
+    for r, ds in pairs:
+        h = int(hashlib.sha256(f"load/{cfg.key}/{r['vm']}/{ds}".encode()).hexdigest(), 16)
+        iops, mbps, ms = 20 + h % 281, 0.2 + (h >> 16) % 79 / 10, 1 + (h >> 32) % 41 / 10
+        if waits and ds == waits[1]:
+            ms = 28.0 if r is waits[0] else 2 + (h >> 32) % 21 / 10
+        elif ds_name[ds] in lagging:
+            ms = 29 + (h >> 32) % 21 / 10
+            if noisy == (r["vm"], ds):
+                iops, mbps = 5200, 260
+        out.append({"key": vm_key(r), "ds": ds, "iops": float(iops), "mbps": round(float(mbps), 2), "latencyMs": round(ms, 2)})
+    return out
 
 
 def collect_cpu(vm_rows: List[Dict[str, Any]]) -> Dict[str, Any]:

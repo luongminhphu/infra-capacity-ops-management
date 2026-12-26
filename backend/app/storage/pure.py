@@ -81,6 +81,7 @@ def volume_perf(p: Dict[str, Any]) -> Dict[str, Any]:
     ms = lambda us: None if us is None else round(us / 1000, 2)   # noqa: E731
     ops = {d: num(f"{d}s_per_sec") for d in ("read", "write")}
     iops = None if None in ops.values() else sum(ops.values())
+    bps = [num(f"{d}_bytes_per_sec") for d in ("read", "write")]
 
     def one(d):                                         # (latency, SAN, QoS) of a direction
         if not ops[d] or (iops or 0) < 1:
@@ -91,7 +92,7 @@ def volume_perf(p: Dict[str, Any]) -> Dict[str, Any]:
     r, w = one("read"), one("write")
     lat, san, qos = (weighted([(r[i], ops["read"]), (w[i], ops["write"])]) for i in range(3))
     return {"latencyReadMs": r[0], "latencyWriteMs": w[0], "latencyMs": lat, "sanMs": san, "qosMs": qos,
-            "iops": None if iops is None else round(iops, 1)}
+            "iops": None if iops is None else round(iops, 1), "mbps": None if None in bps else round(sum(bps) / 1024 ** 2, 2)}
 
 
 def parse(arrays, perf, controllers, hardware, alerts, volumes, vol_perf=None) -> Dict[str, Any]:

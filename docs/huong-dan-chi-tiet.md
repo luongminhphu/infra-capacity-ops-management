@@ -1505,11 +1505,19 @@ volume dùng chung. Đĩa RDM, vVol và ổ mount thẳng trong hệ điều hà
 | Tại mảng | Thiết bị ≥ 20 ms, mảng tự đo ít nhất một nửa số đó |
 | Giữa host và mảng | Thiết bị ≥ 20 ms, mảng xử lý nhanh nhưng thời gian truyền chiếm ít nhất một nửa (Pure tự đo) |
 | Chưa kết luận | Thiết bị ≥ 20 ms nhưng mảng không có số đo, hai lần đo cách nhau quá 15 phút, hoặc mảng không chậm lúc đọc |
-| LUN không chậm | Thiết bị dưới 20 ms, tính trung bình mọi VM trên host |
-| Chưa đủ số đo | Host không trả số đo theo LUN: datastore NFS, vVol, LUN ít tải |
+| Datastore không chậm | Thiết bị dưới 20 ms, tính trung bình mọi VM trên host; với NFS là độ trễ của chính VM ở chiều chậm hơn (đọc hoặc ghi) |
+| Chưa đủ số đo | Host không trả số đo theo LUN (LUN ít tải) hoặc vCenter không trả độ trễ theo VM trên datastore NFS, vVol |
 
 Kết luận nói **đoạn nào chậm ở lần đo gần nhất**, chưa phải nguyên nhân gốc. Số của ESXi là trung bình 15 phút, số của mảng là lúc đọc. ICO không đọc SAN switch, nên
 với NetApp đoạn giữa host và mảng chỉ dừng ở *Chưa kết luận*. Volume có dưới 1 IOPS không hiện độ trễ.
+
+**VM nào tạo tải.** Hộp *VM trên volume* có IOPS, MB/s và phần trăm của từng VM (bấm tên cột để xếp), tổng của các VM đặt cạnh số mảng đếm, và lịch sử 24 giờ / 7 / 30 ngày của volume kèm bảng những lúc chậm nhất với VM đứng đầu lúc đó.
+
+- Phần trăm IOPS và phần trăm MB/s là hai số riêng, tính trên tổng của các VM **đo được**, luôn kèm “đo được N / M VM đang bật”. Số đo cũ hơn 15 phút so với VM khác trên cùng volume được tính là chưa đo.
+- ICO chỉ nêu tên VM đứng đầu khi đo được từ 80 % số VM đang bật, volume có từ 2 VM bật, tổng tải từ 500 IOPS hoặc 50 MB/s, VM đó chiếm từ 30 % và datastore nằm trên một extent. Việc nên làm (thẻ VM, sơ đồ, *Vì sao VM chậm*) chỉ nêu
+  tên VM khi thêm hai điều kiện: đoạn chậm là mảng hoặc QoS, và các VM cộng lại từ 2/3 IOPS mảng đếm. Đây là VM nên xem trước, chưa phải kết luận nguyên nhân. Volume có bản ở hai mảng (ActiveCluster): so với tổng IOPS của cả hai bản.
+- Lịch sử volume chỉ ghi cho volume có datastore (và FlexVol chứa LUN đó), bắt đầu từ lúc cài bản này; VM đứng đầu giữ theo thời hạn *Số đo gộp theo giờ* (mặc định 45 ngày), ghi nhiều nhất mỗi 15 phút và chỉ khi đọc được từ 80 % số VM đang bật của datastore. Khung 30 ngày dùng trung bình giờ. Đổi tên volume trên mảng không làm đứt lịch sử.
+- Cần vCenter trả counter `datastore.*` theo VM (mức thống kê thời gian thực mặc định, quyền Read-Only). Proxmox và Nutanix chưa có số này nên cột để trống.
 
 **Sơ đồ** (Sức khoẻ hạ tầng → **Đường đi storage**) đặt mọi VM có disk chậm (từ 20 ms) trên cùng một hình: Hệ thống → VM và host → Datastore → Volume / LUN → Mảng, giữa hai ô là số đo của đoạn đó.
 

@@ -528,7 +528,7 @@ def vm_card(db: Session, user: User, name: str, vcenter: str = "") -> Dict[str, 
     out["ips"] = _ips_of(v, _vm_ips(db))[:16]
     out["infra"] = _vm_infra(db, user, features, _find(hosts, "host", v.get("host") or "", v.get("vcenterKey") or ""), ci,
                              v.get("datastore"))
-    out["storagePath"] = chain.hops(db, [v])[(v.get("vcenterKey") or "", vm_key(v))]
+    out["storagePath"] = chain.hops(db, [v], inventory=vms)[(v.get("vcenterKey") or "", vm_key(v))]
     out["agents"] = _vm_agents(db, ci)
     out["cfgFindings"] = baseline.for_entity(db, "vm", v["vm"], v.get("vcenterKey") or "")
     mem = (out.get("zabbix") or {}).get("memory")

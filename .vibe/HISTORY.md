@@ -5,7 +5,15 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). M�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
-## ISO — Khung vận hành theo ISO/IEC 27001:2022 (ISO-1 #450, ISO-2 #451, ISO-3 #453, ISO-4 PR này; 26/12/2026)
+## LK-3 — VM nào tạo tải lên volume (PR này, 26/12/2026)
+**M** Volume / datastore chậm: thấy VM nào chiếm phần lớn tải, xem lại lúc trước volume ra sao và ai đứng đầu. Gate 1 và Gate 2 hai vòng, không có phát hiện bảo mật.
+**QĐ**
+- Tải VM × datastore đọc bằng `QueryPerf` (counter `datastore.*`, `perf.ds_load`), dừng ở `WHY_SHARE`; cột trên `vm_datastore_state`, None = chưa đo, không giữ số cũ. % IOPS và % MB/s là hai số riêng, tính trên các VM đo được.
+- Gọi tên VM khi phủ ≥ 80 % (`LOAD_COVER`), ≥ 2 VM bật, chiếm ≥ 30 %, ≥ 500 IOPS hoặc 50 MB/s, một extent; vào việc nên làm khi thêm: chậm tại mảng / QoS và tổng VM ≥ 2/3 IOPS mảng đếm (cộng mọi bản của volume). Nói "xem trước", không nói gây ra.
+- NFS xét theo độ trễ của chính VM (`vmMs`, chiều chậm hơn ở cả VM và mảng), không có số hàng đợi; VMFS giữ như LK-1. `waitMs` của hop = số dùng để so, nơi dùng không tự rẽ nhánh.
+- Lịch sử volume: metrics kind `volume`, khoá `collector.volume_entity` theo NAA / đường NFS nên đổi tên không đứt; đọc mức thô hoặc giờ, không mức ngày. `ds_top_vm` ghi ≥ 14 phút một lần, chỉ datastore đọc đủ (`loadWhole`), giữ theo hạn mức giờ.
+**Mở** (1) chưa thử counter và instance trên vCenter thật (VMFS, NFS, vVol, vSAN): xem log "Performance counters"; (2) vCenter lớn có thể hết ngân sách đọc, phần cắt để trống; (3) câu "tải không đến từ VM": khi có số thật; (4) hai VM trùng tên trong một vCenter gộp một trong lịch sử.
+## ISO — Khung vận hành theo ISO/IEC 27001:2022 (ISO-1 #450, ISO-2 #451, ISO-3 #453, ISO-4 #454; 26/12/2026)
 Mục *ISO 27001* `#/iso`: biện pháp nào có bằng chứng trong kỳ, còn thiếu gì; tài liệu, việc định kỳ, điểm khắc phục, báo cáo kỳ. Thiết kế: https://claude.ai/artifact/1g5JF4FMwq6gsqg3FyaJzz. Mỗi bước qua Gate 2 (PASS WITH CONCERNS, đã xử lý), không có phát hiện bảo mật mức cao / vừa.
 **QĐ**
 - ICO không kết luận "đạt chuẩn", không chép nguyên văn tiêu chuẩn, không tự đặt mã tài liệu, không giữ file tài liệu (bản gốc ở SharePoint, chỉ giữ link https). Trạng thái là Có bằng chứng / Còn thiếu / Không đọc được / Làm ngoài ICO, không phải 4 mức.

@@ -834,7 +834,24 @@ class VmDatastoreState(Base):
     instance_uuid = Column(String(64))
     ds_key = Column(String(64), nullable=False)               # DatastoreState.ds_key
     used_gb = Column(Float)                                   # NULL = per-datastore usage not reported
+    iops = Column(Float)                                      # load of the VM on this datastore, 15-minute average; NULL = not measured
+    mbps = Column(Float)
+    latency_ms = Column(Float)                                # what the VM waits here: the slower of read and write, over its operations
     captured_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class DsTopVm(Base):
+    """The VMs that loaded each datastore most at each sync (up to 5, kept 45 days): the arrays' history says when a volume was slow, this says who was on it."""
+    __tablename__ = "ds_top_vm"
+    __table_args__ = (Index("ix_ds_top_vm", "vcenter_key", "ds_key", "at"),)
+
+    id = Column(Integer, primary_key=True)
+    vcenter_key = Column(String(64), nullable=False)
+    ds_key = Column(String(64), nullable=False)
+    at = Column(DateTime, nullable=False, index=True)
+    vm = Column(String(255), nullable=False)
+    iops = Column(Float, nullable=False)
+    mbps = Column(Float)
 
 
 class VmSnapshotState(Base):
@@ -939,6 +956,7 @@ class StorageVolumeState(Base):
     san_ms = Column(Float)                          # Pure only
     qos_ms = Column(Float)                          # Pure only
     iops = Column(Float)
+    mbps = Column(Float)
     captured_at = Column(DateTime, nullable=False, default=utcnow)
 
 

@@ -24,7 +24,7 @@ PURE, PURE2, LUN = "naa.624a9370aa", "naa.624a9370bb", "naa.600a0980cc"
     ([40.0, 0.1], {"latencyMs": 1.0, "qosMs": 30.0, "sanMs": 1.0}, 1, "qos", "giới hạn QoS"),
     ([40.0, 0.1], {"latencyMs": 1.0, "qosMs": 0.0, "sanMs": 25.0}, 1, "path", "mất 25,0 ms"),
     ([40.0, 0.1], {"latencyMs": 1.0, "sanMs": 0.2}, 1, "unclear", "đợt chậm đã qua"),
-    ([40.0, 0.1], {"latencyMs": 1.0}, 1, "unclear", "lúc đọc, mảng không chậm"),
+    ([40.0, 0.1], {"latencyMs": 1.0}, 1, "unclear", "lúc lấy số, mảng không chậm"),
 ])
 def test_locate(lun, vol, gap, at, words):
     got = chain.locate(lun, vol, gap)
@@ -203,10 +203,10 @@ def test_path_route_scope_and_owner_rights(db, world, monkeypatch):  # noqa: F81
 
 @pytest.mark.parametrize("hop,words", [
     (None, "Kiểm tra tải của mảng"),
-    ({"at": "esxi", "deviceMs": 6.0, "queueMs": 24.5, "arrayMs": 0.5}, "queue depth"),
-    ({"at": "path", "deviceMs": 40.0, "queueMs": 0.1, "arrayMs": 1.0}, "mảng xử lý không chậm"),
-    ({"at": "unclear", "deviceMs": 40.0, "queueMs": 0.1, "arrayMs": None}, "Mảng hoặc đường SAN"),
-    ({"at": "clear", "deviceMs": 6.0, "queueMs": 0.1, "arrayMs": 1.0}, "chưa tách được đoạn chậm"),
+    ({"at": "esxi", "deviceMs": 6.0, "waitMs": 6.0, "queueMs": 24.5, "arrayMs": 0.5}, "queue depth"),
+    ({"at": "path", "deviceMs": 40.0, "waitMs": 40.0, "queueMs": 0.1, "arrayMs": 1.0}, "mảng xử lý không chậm"),
+    ({"at": "unclear", "deviceMs": 40.0, "waitMs": 40.0, "queueMs": 0.1, "arrayMs": None}, "Mảng hoặc đường SAN"),
+    ({"at": "clear", "deviceMs": 6.0, "waitMs": 6.0, "queueMs": 0.1, "arrayMs": 1.0}, "chưa tách được đoạn chậm"),
 ])
 def test_storage_actions(hop, words):
     from app.contention.diagnose import storage_actions

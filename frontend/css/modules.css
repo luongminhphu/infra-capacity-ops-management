@@ -639,6 +639,9 @@ details.sp-more>summary{display:inline-flex;align-items:center;gap:6px;height:va
 .infra-toolbar{flex-wrap:wrap;gap:var(--space-2);}
 .infra-check{display:inline-flex;align-items:center;gap:var(--space-1);font-size:var(--fs-caption);color:var(--text-secondary);}
 .infra-chart{position:relative;height:280px;margin-top:var(--space-3);}
+.infra-chart-sm{height:170px;min-width:0;}
+.infra-volhist{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:var(--space-3);margin-bottom:var(--space-3);}
+.infra-volhist>div{min-width:0;}
 .alert-chans{display:flex;flex-wrap:wrap;gap:var(--space-1) var(--space-3);}
 .alert-quiet{grid-template-columns:repeat(2,minmax(0,180px));margin:var(--space-2) 0;}
 /* Sức khoẻ hạ tầng → Storage: one card per array */

@@ -4,7 +4,7 @@
    ========================================================= */
 const spathState = { data: null, at: '', sel: '', seq: 0 };
 // the three measured segments between the objects: [key, column title, figure]
-const SPATH_SEGS = [['host', 'Chờ ở host', 'queueMs'], ['path', 'Host thấy', 'deviceMs'], ['array', 'Mảng đo', 'arrayMs']];
+const SPATH_SEGS = [['host', 'Chờ ở host', 'queueMs'], ['path', 'Host thấy', 'waitMs'], ['array', 'Mảng đo', 'arrayMs']];
 const spathMs = (v) => (v === null || v === undefined ? 'chưa đo' : `${uiNumber(v, 1)} ms`);
 const spathKey = (r) => JSON.stringify([r.vcenterKey, r.vmKey, r.dsKey]);
 
@@ -61,7 +61,7 @@ function spathNotes(d) {
 function spathSeg(r, i, tag) {
   const [key, title, field] = SPATH_SEGS[i], name = spathState.data.labels;
   const isHot = r.hot.includes(key), open = r.at === 'unclear' && key !== 'host';
-  const ms = r.at === 'qos' && key === 'array' ? r.qosMs : r[field];          // the limit is what slows it, not the volume's own time
+  const ms = r.at === 'qos' && key === 'array' ? r.qosMs : r[field] ?? (key === 'path' ? r.deviceMs : null);          // the limit is what slows it, not the volume's own time
   const word = !isHot ? (open && key === 'path' ? name.unclear : '') : key === 'host' ? name.esxi : name[r.at];
   const cls = `spath-seg${isHot ? ' is-hot' : ''}${ms === null || open ? ' is-open' : ''}`;
   return `<${tag} class="${cls}">${tag === 'li' ? `<span class="muted-sub">${title}</span>` : ''}<b>${isHot ? '<span aria-hidden="true">▲ </span>' : ''}${spathMs(ms)}</b>${word ? `<span>${esc(word)}</span>` : ''}</${tag}>`;
@@ -106,12 +106,12 @@ function spathColumn(r, d) {
 function spathDetail(r, d) {
   const others = Math.max(0, r.vmCount - 1), arr = r.volume && d.arrays.find(a => a.key === r.volume.sourceKey), on = r.volume ? ` ${r.volume.array}` : '';
   const title = { esxi: `Chậm ở hàng đợi ESXi: host ${r.host}`, path: `Chậm giữa host và mảng${on}`, qos: `Mảng${on} giới hạn QoS của volume`, array: `Chậm tại mảng${on}`,
-    unclear: 'Chưa kết luận được đoạn chậm', unmeasured: 'Chưa đủ số đo để chỉ ra đoạn chậm', clear: 'LUN không chậm ở lần đo này' }[r.at];
+    unclear: 'Chưa kết luận được đoạn chậm', unmeasured: 'Chưa đủ số đo để chỉ ra đoạn chậm', clear: 'Datastore không chậm ở lần đo này' }[r.at];
   return `<section class="spath-detail" aria-live="polite"><h3 class="panel-title">${esc(title)}</h3>
     <p>${uiEntityLink('vm', r.vm, r.vcenterKey)} ${uiVmIp(r.ip)} · ${uiEntityLink('host', r.host, r.vcenterKey, false)}</p>
-    <dl class="spath-why"><div><dt>Căn cứ</dt><dd>${esc(r.text)}${r.measuredAt ? ` <span class="muted-sub">Host đo lúc ${esc(uiDateTime(r.measuredAt, 'short'))}.</span>` : ''}</dd></div>
-      <div><dt>Ảnh hưởng</dt><dd>${others ? `${fmtInt(others)} VM khác dùng cùng datastore ${uiDsLink(r.datastore)}.` : 'Không có VM nào khác trên datastore này.'}${arr && arr.reasons.length ? ` Mảng ${esc(arr.name)}: ${esc(arr.reasons.join('; '))}.` : ''}</dd></div>
-      <div><dt>Việc nên làm</dt><dd>${esc(r.slow ? r.action : r.latencyMs === null ? 'Chưa có số đo độ trễ disk của VM này (VM đang tắt hoặc chưa được đọc).' : r.at === 'clear' || r.at === 'unmeasured' ? 'Disk của VM không chậm ở lần đo gần nhất, chưa cần làm gì.' : `Disk của VM này chưa chậm, nhưng ${r.at === 'esxi' ? 'hàng đợi của host tới LUN đang dài' : 'LUN đang chậm với host'}. ${r.action}`)}</dd></div></dl></section>`;
+    <dl class="spath-why"><div><dt>Căn cứ</dt><dd>${esc(r.text)}${r.measuredAt ? ` <span class="muted-sub">vCenter đo lúc ${esc(uiDateTime(r.measuredAt, 'short'))}.</span>` : ''}</dd></div>
+      <div><dt>Ảnh hưởng</dt><dd>${others ? `${fmtInt(others)} VM khác dùng cùng datastore ${uiDsLink(r.datastore)}.` : 'Không có VM nào khác trên datastore này.'}${r.iops == null ? '' : ` VM này đang chạy ${fmtInt(r.iops)} IOPS${r.mbps === null ? '' : `, ${fmtNum(r.mbps, 1)} MB/s`} ở đó.`}${arr && arr.reasons.length ? ` Mảng ${esc(arr.name)}: ${esc(arr.reasons.join('; '))}.` : ''}</dd></div>
+      <div><dt>Việc nên làm</dt><dd>${esc(r.slow ? r.action : r.latencyMs === null ? 'Chưa có số đo độ trễ disk của VM này (VM đang tắt hoặc chưa được đọc).' : r.at === 'clear' || r.at === 'unmeasured' ? 'Disk của VM không chậm ở lần đo gần nhất, chưa cần làm gì.' : `Disk của VM này chưa chậm, nhưng ${r.at === 'esxi' ? 'hàng đợi của host tới LUN đang dài' : r.vmMs == null ? 'LUN đang chậm với host' : 'VM đang phải chờ ở datastore này'}. ${r.action}`)}</dd></div></dl></section>`;
 }
 
 function spathDraw(mount, focus) {
@@ -120,7 +120,7 @@ function spathDraw(mount, focus) {
   const bar = `<div class="ui-listbar">${d.arrays.length ? uiSelectField('spathArray', 'Mảng', uiOption('', 'Tất cả mảng', d.asked.array) + d.arrays.map(a => uiOption(a.key, a.name, d.asked.array)).join('')) : ''}
     ${views.length > 2 ? uiViews('data-spath-at', spathState.at, views, 'Lọc theo đoạn chậm') : ''}</div>`;
   const pick = `<div class="spath-narrow">${uiSelectField('spathPick', 'Đường đi', rows.map(r => uiOption(spathKey(r), rows.some(x => x !== r && x.vm === r.vm) ? `${r.vm} · ${r.datastore}` : r.vm)).join(''))}</div>`;
-  mount.innerHTML = uiListPage({ verdict: spathVerdict(d), title: `Đường đi từ VM tới mảng${uiInfo('Chờ ở host và Host thấy do ESXi đo, trung bình 15 phút của mọi VM trên host. Mảng đo là số mảng tự đo trên volume lúc đọc. Đoạn đậm có dấu ▲ là đoạn đang chậm; nét đứt là chưa đo hoặc chưa kết luận. ICO không đọc SAN switch.', 'Cách đọc sơ đồ')}`,
+  mount.innerHTML = uiListPage({ verdict: spathVerdict(d), title: `Đường đi từ VM tới mảng${uiInfo('Chờ ở host và Host thấy do ESXi đo, trung bình 15 phút của mọi VM trên host; với NFS, Host thấy là độ trễ của chính VM. Mảng đo là số mảng tự đo trên volume lúc đọc. Đoạn đậm có dấu ▲ là đoạn đang chậm; nét đứt là chưa đo hoặc chưa kết luận. ICO không đọc SAN switch.', 'Cách đọc sơ đồ')}`,
     sub: 'Chọn một VM để xem căn cứ và việc nên làm.', bar: spathNotes(d) + bar,
     split: rows.length ? `${pick}${spathTable(rows, d)}<div id="spathPane"></div>`
       : uiEmpty(spathState.at ? 'Không có đường đi nào khớp bộ lọc.' : d.vms ? 'Chưa vẽ được đường đi vì chưa biết datastore của các VM này.' : d.asked.vm || d.asked.system ? 'Không thấy VM nào trong lần đồng bộ mới nhất.' : !d.total ? 'Không có VM nào trong phạm vi đang chọn.' : !d.measured ? 'Chờ lần đồng bộ vCenter kế tiếp có số đo hiệu suất.' : 'Không có VM nào cần xem: disk của các VM trong phạm vi đều dưới 20 ms.') });

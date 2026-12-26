@@ -2,7 +2,7 @@
 import json
 from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Request
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 
 from ..timeutil import iso_z
@@ -73,6 +73,16 @@ def storage_vms(source_key: str, volume: Optional[str] = None, container: Option
     out = chain.affected(db, source_key, container, volume, with_systems=can_open(user, "owners"))
     if out is None:
         raise HTTPException(404, "Không có mảng hoặc volume này trong lần đọc mới nhất.")
+    return out
+
+
+@router.get("/infra/storage/{source_key}/volume-history", summary="Lịch sử tải và độ trễ một volume, VM đứng đầu lúc chậm")
+def storage_volume_history(source_key: str, volume: str, container: Optional[str] = None, days: int = Query(7, ge=1, le=30),
+                           user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from ..storage import chain
+    out = chain.volume_history(db, source_key, container, volume, days)
+    if out is None:
+        raise HTTPException(404, "Không có volume này trong lần đọc mới nhất.")
     return out
 
 

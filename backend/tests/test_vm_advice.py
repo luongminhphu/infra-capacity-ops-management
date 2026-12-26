@@ -10,6 +10,7 @@ from app.contention import rules as R
 from app.contention.models import ContentionState
 from app.showback import reclaim
 from app.storage import chain
+from app.vcenter.perf import vm_key
 from test_cmdb import db  # noqa: F401  (fixture: private SQLite)
 
 QUIET = {"readyPct": 0.5, "costopPct": 0.0, "limitedPct": 0.0, "balloonMB": 0.0, "swappedMB": 0.0, "latencyMs": 2.0, "dropPct": 0.0,
@@ -88,7 +89,7 @@ def test_ram_signs_and_actions():
 
 
 def _hop(lun, vol=None, gap=5):
-    return {"datastore": "DS1", "deviceMs": lun[0], "queueMs": lun[1], "arrayMs": (vol or {}).get("latencyMs"), "arrayName": "FA-01", **chain.locate(lun, vol, gap)}
+    return {"datastore": "DS1", "deviceMs": lun[0], "waitMs": lun[0], "queueMs": lun[1], "arrayMs": (vol or {}).get("latencyMs"), "arrayName": "FA-01", **chain.locate(lun, vol, gap)}
 
 
 def test_storage_host_or_array():
@@ -179,7 +180,8 @@ def test_card_says_the_same_as_the_page(demo):
     vms = data_access.get_latest_combined(demo, None)[1]
     page = {r["name"]: r for r in advice.report(demo)["vms"]}
     for name in [n for n, r in page.items() if r["groups"]][:25]:
-        card = advice.for_vm(demo, next(v for v in vms if v["vm"] == name), vms, None)
+        v = next(v for v in vms if v["vm"] == name)
+        card = advice.for_vm(demo, v, vms, None, chain.hops(demo, [v], inventory=vms)[(v["vcenterKey"], vm_key(v))])
         assert (card["causes"], card["groups"], card["cut"]) == (page[name]["causes"], page[name]["groups"], page[name]["cut"])
 
 

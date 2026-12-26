@@ -432,6 +432,7 @@
     'storageSync': _apiFn('POST', '/infra/storage/sync', [], 'infra.storageSync'),
     'storageHistory': _apiFn('GET', '/infra/storage/{source_key}/history', ['source_key'], 'infra.storageHistory'),
     'storageVms': _apiFn('GET', '/infra/storage/{source_key}/vms', ['source_key'], 'infra.storageVms'),
+    'storageVolumeHistory': _apiFn('GET', '/infra/storage/{source_key}/volume-history', ['source_key'], 'infra.storageVolumeHistory'),
     'summary': _apiFn('GET', '/infra/summary', [], 'infra.summary'),
     'getAlertRules': _apiFn('GET', '/settings/alerts', [], 'infra.getAlertRules'),
     'putAlertRules': _apiFn('PUT', '/settings/alerts', [], 'infra.putAlertRules'),

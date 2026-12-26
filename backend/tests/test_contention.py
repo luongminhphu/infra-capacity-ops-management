@@ -236,3 +236,123 @@ def test_usage_long_time_off_is_not_measured_load(db):  # noqa: F811
         t += dt.timedelta(hours=1)
     sync(True)
     assert (row["cpuDays"], row["cpuBusyPct"], right_vcpu(row)) == (2, 40.0, None)
+
+
+class _DsPM(_PM):
+    """_PM + the datastore.* counters. `io` = {(vm, instance): {counter id: samples}}, anything else: 30 reads + 10 writes."""
+    IO = {13: [30, 30], 14: [10, 10], 15: [2048, 2048], 16: [1024, 1024], 17: [2, 2], 18: [6, 6]}
+
+    def __init__(self, io=None, fail_call=None, skip=()):
+        super().__init__()
+        self.io, self.fail_call, self.pairs, self.now = io or {}, fail_call, [], 0.0
+        names = ("numberReadAveraged", "numberWriteAveraged", "read", "write", "totalReadLatency", "totalWriteLatency")
+        self.perfCounter += [NS(key=13 + i, groupInfo=NS(key="datastore"), nameInfo=NS(key=n), rollupType="average")
+                             for i, n in enumerate(names) if n not in skip]
+
+    def QueryPerf(self, querySpec):
+        if querySpec[0].metricId[0].instance in ("", "*"):
+            return super().QueryPerf(querySpec)
+        self.pairs.append([(s.entity._moId, s.metricId[0].instance) for s in querySpec])
+        assert sum(len(s.metricId) for s in querySpec) <= 256
+        self.now += 60
+        if len(self.pairs) == self.fail_call:
+            raise RuntimeError("querySpec refused")
+        return [NS(entity=s.entity, sampleInfo=[], value=[
+            NS(id=NS(counterId=m.counterId, instance=m.instance), value=self.io.get((s.entity._moId, m.instance), self.IO)[m.counterId])
+            for m in s.metricId]) for s in querySpec]
+
+
+def _ds_inventory(n, second=0, names=()):
+    """n powered-on VMs on ds-1, the first `second` also on ds-2; datastores ds-1 / ds-2 are volumes aaa / bbb."""
+    ref = {k: vim.Datastore(k) for k in ("ds-1", "ds-2")}
+    vms = {}
+    for i in range(n):
+        used = [NS(datastore=ref[k], committed=1) for k in (["ds-1", "ds-2"] if i < second else ["ds-1"])]
+        name = names[i] if i < len(names) else f"app{i:03d}"
+        vms[f"vm-{i}"] = (vim.VirtualMachine(f"vm-{i}"), {"storage.perDatastoreUsage": used, "summary": NS(
+            runtime=NS(powerState="poweredOn", host=None), config=NS(name=name, numCpu=2))})
+    urls = {"ds-1": "ds:///vmfs/volumes/aaa/", "ds-2": "ds:///vmfs/volumes/bbb"}
+    return vms, {k: (ref[k], {"info": NS(url=u)}) for k, u in urls.items()}
+
+
+def _load(pm, vms, datastores, **kw):
+    return perf.read(NS(perfManager=pm), {}, vms, {}, datastores=datastores, **kw)["load"]
+
+
+def test_load_batches_and_a_refused_call(caplog):
+    vms, dss = _ds_inventory(100, second=30)
+    pm = _DsPM(fail_call=2)
+    load = _load(pm, vms, dss)
+    assert [len(p) for p in pm.pairs] == [40, 40, 40, 10] and len(load) == 90
+    assert load[0] == {"key": "name:app000", "ds": "ds-1", "iops": 40.0, "mbps": 3.0, "latencyMs": 6.0}
+    assert "Could not read the load of 40" in caplog.text
+    # ds-1: 60 of its 100 VMs read, so the one on top may be one that was not; ds-2: 30 of 30
+    assert perf.read(NS(perfManager=_DsPM(fail_call=2)), {}, vms, {}, datastores=dss)["loadWhole"] == ["ds-2"]
+    assert perf.read(NS(perfManager=_DsPM()), {}, vms, {}, datastores=dss, max_vms=70)["loadWhole"] == ["ds-2"]
+
+
+def test_load_time_budget(monkeypatch):
+    vms, dss = _ds_inventory(100)
+    pm = _DsPM()                                          # one call takes 60 s of the 90, the passes that say why end at 54
+    monkeypatch.setattr(perf, "time", NS(monotonic=lambda: pm.now))
+    res = perf.read(NS(perfManager=pm), {}, vms, {}, datastores=dss)
+    assert len(res["load"]) == 40 and len(res["cpu"]) == 100
+
+
+def test_load_weighted_idle_unmeasured_and_same_name(caplog):
+    vms, dss = _ds_inventory(5, names=("a", "b", "c", "twin", "twin"))
+    zero = {c: [0, 0] for c in range(13, 19)}
+    none = {c: [-1, -1] for c in range(13, 19)}
+    mixed = {13: [90, 0], 14: [10, 100], 15: [1000, 1000], 16: [24, 24], 17: [1, 50], 18: [11, 4]}
+    pm = _DsPM(io={("vm-0", "aaa"): mixed, ("vm-1", "aaa"): zero, ("vm-2", "aaa"): none})
+    # reads 1 ms, writes (11×10 + 4×100) / 110 commands = 4.64 ms: the slower way; the 50 ms of a sample without reads does not count
+    assert _load(pm, vms, dss) == [{"key": "name:a", "ds": "ds-1", "iops": 100.0, "mbps": 1.0, "latencyMs": 4.64},
+                                   {"key": "name:b", "ds": "ds-1", "iops": 0.0, "mbps": 0.0, "latencyMs": None}]
+    assert "no datastore counter matched" not in caplog.text
+    assert _load(_DsPM(skip=("numberWriteAveraged",)), vms, dss) is None and _load(_DsPM(), vms, None) is None
+    assert _load(_DsPM(skip=("read",)), vms, dss)[0]["mbps"] is None
+
+
+def test_load_no_matching_instance(caplog):
+    vms, dss = _ds_inventory(1)
+    pm = _DsPM()
+    real = pm.QueryPerf
+    pm.QueryPerf = lambda querySpec: [] if querySpec[0].metricId[0].instance == "aaa" else real(querySpec)
+    assert _load(pm, vms, dss) == [] and "no datastore counter matched" in caplog.text
+
+
+def test_load_slowest_datastore_first():
+    vms, dss = _ds_inventory(2, second=0)                 # _PM answers 20 ms of disk latency for every VM...
+    vms["vm-1"][1]["storage.perDatastoreUsage"] = [NS(datastore=dss["ds-2"][0], committed=1)]
+    pm = _DsPM()
+    real = pm.QueryPerf
+
+    def answer(querySpec):
+        out = real(querySpec)
+        if querySpec[0].metricId[0].instance == "":
+            for em in out:
+                for s in em.value:
+                    if s.id.counterId == 5 and em.entity._moId == "vm-1":     # ...but the VM on ds-2 waits 80 ms
+                        s.value = [80]
+        return out
+    pm.QueryPerf = answer
+    assert [r["ds"] for r in _load(pm, vms, dss)] == ["ds-2", "ds-1"]
+
+
+def test_demo_load_noisy_neighbour_and_nfs():
+    from app.config import VCenterConfig
+    from app.vcenter import demo_generator as demo
+    for key in ("vc1", "vc2", "vc3"):
+        cfg = VCenterConfig(key=key, name=key, host="x", port=443, username="u", password="p", verify_ssl=False, demo=True)
+        hosts, vms = demo.collect_inventory(cfg)
+        ex = demo.collect_extras(cfg, hosts, vms)
+        load, rows = ex["perf"]["load"], {perf.vm_key(r): r for r in ex["perf"]["vms"]}
+        assert {r["key"] for r in load} == set(rows)
+        noisy = [r for r in load if r["iops"] == 5200.0]
+        assert len(noisy) == 1 and noisy[0]["mbps"] == 260.0 and rows[noisy[0]["key"]]["latencyMs"] < 20
+        assert all(29 <= r["latencyMs"] <= 31 for r in load if r["ds"] == noisy[0]["ds"])
+        nfs = {d["key"] for d in ex["datastores"] if d["type"] == "NFS"}
+        waits = [r for r in load if r["ds"] in nfs and r["latencyMs"] == 28.0]
+        assert len(waits) == 1 and rows[waits[0]["key"]]["latencyMs"] >= 20
+        assert all(2 <= r["latencyMs"] <= 4 for r in load if r["ds"] == waits[0]["ds"] and r is not waits[0])
+    assert demo.collect_perf(cfg, hosts, vms)["load"] is None

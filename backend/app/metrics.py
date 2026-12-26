@@ -17,7 +17,7 @@ from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 
-from .models import MetricPoint, MetricRollup
+from .models import DsTopVm, MetricPoint, MetricRollup
 
 logger = logging.getLogger(__name__)
 
@@ -75,19 +75,20 @@ def raw_days(values: Dict[str, int]) -> int:
 def purge_metrics(db: Session, now: Optional[dt.datetime] = None, budget_s: Optional[float] = None,
                   pause_s: float = 0.0) -> Dict[str, int]:
     """Delete raw points / hourly / daily buckets past retention, in chunks (each chunk commits). `budget_s` = one time
-    budget for the three tiers (None = unlimited); `more` = 1 when it ran out with rows left (next rollup continues)."""
+    budget for all of them (None = unlimited); `more` = 1 when it ran out with rows left (next rollup continues)."""
     import time
     from . import retention_policy as rp
     from .collectors.retention import delete_chunked
     v = rp.values(db)
     now = now or dt.datetime.utcnow()
     deadline = None if budget_s is None else time.monotonic() + budget_s
-    jobs = {"purgedRaw": (MetricPoint, MetricPoint.at < now - dt.timedelta(days=raw_days(v))),
+    jobs = {"purgedTop": (DsTopVm, DsTopVm.at < now - dt.timedelta(days=v["metrics_hourly"])),
+            "purgedRaw": (MetricPoint, MetricPoint.at < now - dt.timedelta(days=raw_days(v))),
             "purgedHour": (MetricRollup, and_(MetricRollup.period == "hour",
                                               MetricRollup.start < now - dt.timedelta(days=v["metrics_hourly"]))),
             "purgedDay": (MetricRollup, and_(MetricRollup.period == "day",
                                              MetricRollup.start < now - dt.timedelta(days=v["metrics_daily"])))}
-    out: Dict[str, int] = {k: delete_chunked(db, m, c, deadline=deadline, pause_s=pause_s, order=m.at if m is MetricPoint else m.start)
+    out: Dict[str, int] = {k: delete_chunked(db, m, c, deadline=deadline, pause_s=pause_s, order=m.start if m is MetricRollup else m.at)
                            for k, (m, c) in jobs.items()}
     if deadline is not None:      # unlimited runs (admin button) add no "more": it would hide the snapshot one
         out["more"] = int(time.monotonic() >= deadline and any(db.query(m.id).filter(c).first() for m, c in jobs.values()))
@@ -191,14 +192,14 @@ def _tier(db: Session, kind: str, entities: Sequence[str], metric: str, since: d
 
 
 def series(db: Session, kind: str, entities: Sequence[str], metric: str, since: dt.datetime,
-           now: Optional[dt.datetime] = None) -> Dict[str, List[Tuple[dt.datetime, float]]]:
+           now: Optional[dt.datetime] = None, period: Optional[str] = None) -> Dict[str, List[Tuple[dt.datetime, float]]]:
     """{entity: [(time, value), …]} oldest first, from the finest tier whose data really covers the window (raw, hourly,
-    daily averages — see `_tier`), plus raw points newer than the last bucket."""
+    daily averages — see `_tier`; period: that tier, whatever it covers), plus raw points newer than the last bucket."""
     now = now or dt.datetime.utcnow()
     out: Dict[str, List[Tuple[dt.datetime, float]]] = {e: [] for e in entities}
     if not entities:
         return out
-    period = _tier(db, kind, entities, metric, since, now)
+    period = period or _tier(db, kind, entities, metric, since, now)
     if period == "raw":
         rows = (db.query(MetricPoint.entity, MetricPoint.at, MetricPoint.value)
                 .filter(MetricPoint.kind == kind, MetricPoint.metric == metric, MetricPoint.entity.in_(list(entities)),

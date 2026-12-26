@@ -57,9 +57,9 @@ def _volume_perf(vendor: str, vol: Dict[str, Any], slow: List[str]) -> Dict[str,
         if naa in between:
             san = 24.0
         else:
-            read = 26.4
+            read, iops = 26.4, 9000              # the demo VMs load it (vcenter/demo_generator.collect_perf)
     return {"latencyReadMs": read, "latencyWriteMs": round(read * 0.9, 2), "latencyMs": round(read * 0.97, 2), "sanMs": san, "qosMs": 0.0 if pure else None,
-            "iops": float(iops)}
+            "iops": float(iops), "mbps": round(iops * 0.055, 1)}
 
 
 def collect(cfg: StorageConfig, peers: List[str]) -> Dict[str, Any]:

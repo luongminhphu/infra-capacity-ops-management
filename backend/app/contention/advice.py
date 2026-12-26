@@ -110,7 +110,7 @@ def diagnose_vms(db: Session, rows: Dict[Key, Dict[str, Any]], host_rows: Dict[K
     facts = _facts(db, vcs, one)
     laggy = [k for k, r in rows.items() if (r.get("latencyMs") or 0) >= R.LATENCY[0]]            # only they need their storage path
     if path is None:
-        path = chain.hops(db, [inv[k] for k in laggy if k in inv])
+        path = chain.hops(db, [inv[k] for k in laggy if k in inv], inventory=vms)
     snaps = {(s.vcenter_key, s.vm): {"days": (now - s.oldest_at).days if s.oldest_at else 0, "count": s.snapshot_count, "sizeGB": s.size_gb}
              for s in db.query(VmSnapshotState).filter(VmSnapshotState.vcenter_key.in_(vcs), *([VmSnapshotState.vm.in_(one)] if one else []))}
     mine = [inv[k] for k in rows if k in inv]
@@ -187,8 +187,9 @@ def plan_report(db: Session, osc=None) -> Dict[str, Any]:
                         "worse": sum(r["effect"]["level"] == "bad" for r in cuts)}}
 
 
-def for_vm(db: Session, v: Dict[str, Any], vms: List[Dict[str, Any]], mem: Optional[Dict[str, Any]], hops=None) -> Optional[Dict[str, Any]]:
-    """The contention row of one VM with its diagnosis, reading only this VM and the VMs of its host."""
+def for_vm(db: Session, v: Dict[str, Any], vms: List[Dict[str, Any]], mem: Optional[Dict[str, Any]], hops: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """The contention row of one VM with its diagnosis, reading only this VM and the VMs of its host. hops: its storage path
+    (chain.hops with the whole inventory: shares of a volume's load)."""
     vc = v.get("vcenterKey") or ""
     row = service.for_entity(db, "vm", v["vm"], vc)
     if row is None:
@@ -196,5 +197,5 @@ def for_vm(db: Session, v: Dict[str, Any], vms: List[Dict[str, Any]], mem: Optio
     host = service.for_entity(db, "host", row["host"], vc) if row.get("host") else None
     near = [x for x in vms if (x.get("vcenterKey") or "") == vc and (x.get("host") == row.get("host") or x["vm"] == v["vm"])]
     res = diagnose_vms(db, {(vc, v["vm"]): row}, {(vc, row["host"]): host} if host else {}, near, {(vc, v["vm"]): mem},
-                       path=None if hops is None else {(vc, vm_key(v)): hops})
+                       path={(vc, vm_key(v)): hops})
     return {**row, **res["vms"][(vc, v["vm"])]}
