@@ -5,7 +5,7 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). M�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
-## TV-2b — Hồ sơ hệ thống gom điểm hỏng đơn (26/12/2026)
+## TV-2b — Hồ sơ hệ thống gom điểm hỏng đơn (#473, 26/12/2026)
 **M** Một chỗ thấy mọi thứ chỉ cần hỏng một là hệ thống dừng hoặc không tự phục hồi. Chỉ gom X02, X04, X05, X08–X11, HA tắt (baseline) và datastore một host; không luật, cảnh báo, bảng hay route mới. Gate 1 một vòng, Gate 2 hai vòng.
 - **QĐ** Mục không chấm được nằm ở *Chưa kiểm được* kèm lý do, không bao giờ ở *Đã kiểm, không có*; thêm luật vào `owners/spof.py` thì phải khai cả điều kiện luật đó bỏ qua (`blind`). Không đổi `level` / `facets`.
 - `app_settings` `xcheck.paused` = giờ lượt đối soát và luật SPOF không chạy ở lượt đó (≤ 255 ký tự, không vào file sao lưu cấu hình).
