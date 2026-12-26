@@ -110,7 +110,7 @@ def test_vm_card_without_ci(app_):
     d = _login(app_, "viewer1").get("/api/entities/vm?name=vm-c&vcenter=vcz").json()
     assert d["ips"] == ["192.168.0.5", "172.16.5.9"]
     # no CI yet: the snapshot's datastore name still shows
-    assert d["infra"] == {"server": None, "datastore": {"name": "zq-ds09", "count": 1, "storage": None}} and d["agents"] is None
+    assert d["infra"] == {"server": None, "datastore": {"name": "zq-ds09", "others": [], "storage": None}} and d["agents"] is None
 
 
 def test_vm_card_infra_chain(app_, monkeypatch):
@@ -138,7 +138,7 @@ def test_vm_card_infra_chain(app_, monkeypatch):
         d = _login(app_, "viewer1").get("/api/entities/vm?name=vm-a&vcenter=vcz").json()
         assert d["infra"]["server"]["serial"] == "SNZQ001" and d["infra"]["server"]["model"] == "R750"
         ds_ = d["infra"]["datastore"]
-        assert (ds_["name"], ds_["count"]) == ("zq-ds01", 2)        # the snapshot's datastore, not the first by name
+        assert (ds_["name"], ds_["others"]) == ("zq-ds01", ["zq-aa-iso"])        # the snapshot's datastore, not the first by name
         assert ds_["storage"]["volume"] == "zq-vol1" and ds_["storage"]["array"] == "zq-arr" and ds_["storage"]["vendor"] == "Pure"
         assert d["agents"] is None
     finally:

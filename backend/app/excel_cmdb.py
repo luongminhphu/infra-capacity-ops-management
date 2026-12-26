@@ -66,8 +66,9 @@ def build_xlsx(db: Session, user: User, type_: Optional[str] = None, status: str
         in_n[b.id] += 1
         weak += l.confidence == "weak"
         strong += l.confidence == "strong"
+        conf = "Mạnh" if l.confidence != "weak" else "Yếu (datastore mới thấy, chưa đủ 24 giờ)" if l.relation == "stored_on" else "Yếu (theo tên / IP)"
         link_rows.append([TYPE_LABELS.get(a.type, a.type), a.name, l.relation, TYPE_LABELS.get(b.type, b.type), b.name,
-                          "Yếu (theo tên / IP)" if l.confidence == "weak" else "Mạnh", l.source,
+                          conf, l.source,
                           json.loads(l.attrs or "{}").get("matchedBy"), _iso(l.last_seen)])
     wb = Workbook()
     ws = wb.active
@@ -79,7 +80,7 @@ def build_xlsx(db: Session, user: User, type_: Optional[str] = None, status: str
     rows.append(["Tổng", sum(x[1] for x in rows), sum(x[2] for x in rows), sum(x[3] for x in rows)])
     last = _write_rows(ws, r, ["Loại CI", "Đang dùng", "Đã ngừng thấy", "Tổng"], rows)
     _write_rows(ws, last + 2, ["Liên kết", "Số lượng", "", ""], [["Mạnh (khoá cứng: serial, NAA, quan hệ kiểm kê)", strong, None, None],
-                                                                 ["Yếu (ghép theo tên / IP)", weak, None, None]])
+                                                                 ["Yếu (theo tên / IP, datastore mới thấy)", weak, None, None]])
     _widths(ws, {"A": 46, "B": 12, "C": 14, "D": 10})
 
     w = wb.create_sheet("CI")

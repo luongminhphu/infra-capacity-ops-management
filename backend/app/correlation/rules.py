@@ -614,21 +614,21 @@ def _systems_on(c) -> Dict[str, List[int]]:
 
 @rule("X04", "Hệ thống dồn trên một datastore", "warn", ("virtualization",), group="chain")
 def x04(c, p):
-    ds_of = defaultdict(set)
-    for a, b, rel, _ in c.links:
-        if rel == "stored_on":
-            ds_of[a].add(b)
+    ds_of = defaultdict(list)                                    # main datastore first (index.load orders the links)
+    for a, b, rel, conf in c.links:
+        if rel == "stored_on" and conf == "strong":
+            ds_of[a].append(b)
     out = []
     for code, vms in _systems_on(c).items():
         if len(vms) < 2:
             continue
-        common = set.intersection(*(ds_of.get(v, set()) for v in vms))
-        if len(common) == 1 and all(len(ds_of.get(v, ())) == 1 for v in vms):
-            ds = next(iter(common))
-            s = c.systems[vms[0]]
-            out.append(Finding("X04", "ci", f"{code}|{ds}", "bad" if (s["criticality"] or 9) <= 2 else "warn",
-                               f"{code} {s['name']}: cả {len(vms)} VM đang bật nằm trên datastore {_ci_name(c, ds)} — một datastore lỗi là dừng cả hệ thống",
-                               [ev("Ảo hoá", "datastore", _ci_name(c, ds)), ev("Hệ thống", "VM đang bật", len(vms))], ds))
+        s = c.systems[vms[0]]
+        common = [ds for ds in ds_of.get(min(vms), ()) if all(ds in ds_of.get(v, ()) for v in vms)]
+        if common:                                               # one finding per system, however many datastores its VMs share
+            names = ", ".join(_ci_name(c, ds) for ds in common)
+            out.append(Finding("X04", "ci", f"{code}|{common[0]}", "bad" if (s["criticality"] or 9) <= 2 else "warn",
+                               f"{code} {s['name']}: cả {len(vms)} VM đang bật có dữ liệu trên datastore {names} — một datastore lỗi là dừng cả hệ thống",
+                               [ev("Ảo hoá", "datastore", names), ev("Hệ thống", "VM đang bật", len(vms))], common[0]))
     return out
 
 
@@ -739,7 +739,7 @@ WHEN = {
     "X01": "Máy chủ báo lỗi phần cứng mức VƯỢT NGƯỠNG đang chạy VM của hệ thống quan trọng.",
     "X02": "Hệ thống mức 1–2 có từ {pct} % VM đang bật nằm trên một máy chủ.",
     "X03": "Máy chủ đang chạy VM nhưng không VM nào thuộc hệ thống có owner.",
-    "X04": "Hệ thống có từ 2 VM đang bật mà tất cả nằm trên cùng một datastore.",
+    "X04": "Hệ thống có từ 2 VM đang bật mà tất cả có dữ liệu trên cùng một datastore.",
     "X05": "Hệ thống mức 1–2 chỉ có một VM đang bật.",
     "X06": "VM được tạo hoặc xoá trong {days} ngày qua (tối đa 90) mà không có phiếu ServiceDesk (cho phiếu xoá chậm {grace_days} ngày).",
     "X07": "Phiếu cấp VM đóng trong {days} ngày qua (tối đa 90) mà VM chưa thấy hoặc cấu hình lệch phiếu.",

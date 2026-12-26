@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from .models import Ci, CiKey, CiLink
 
 SEEN_GRANULARITY = dt.timedelta(hours=1)
+SETTLE = dt.timedelta(hours=24)              # a link marked "settle" stays weak until it has been there this long
 CHUNK = 500                                   # IN (...) lists stay well under SQLite / PostgreSQL limits
 
 Identity = Tuple[str, str, str]               # (type, source_kind, source_key)
@@ -84,20 +85,21 @@ def set_keys(db: Session, desired: Dict[int, Set[Tuple[str, str]]]) -> Dict[str,
 
 
 def set_links(db: Session, desired: Dict[LinkId, Dict[str, Any]], now: dt.datetime) -> Dict[str, int]:
-    """desired: (from, to, relation) → {"source", "confidence", "attrs"}: the whole current graph.
+    """desired: (from, to, relation) → {"source", "confidence", "attrs", "settle"}: the whole current graph.
     Links no longer produced are deleted (a VM that moved is no longer hosted_on its old host)."""
     have = {(r.from_ci, r.to_ci, r.relation): r for r in
             db.query(CiLink.id, CiLink.from_ci, CiLink.to_ci, CiLink.relation, CiLink.source, CiLink.confidence,
-                     CiLink.attrs, CiLink.last_seen)}
+                     CiLink.attrs, CiLink.first_seen, CiLink.last_seen)}
     add, upd = [], []
     for lid, d in desired.items():
         attrs = _dumps(d.get("attrs") or {})
         cur = have.get(lid)
+        conf = "strong" if d.get("settle") and cur is not None and now - cur.first_seen >= SETTLE else d["confidence"]
         if cur is None:
             add.append({"from_ci": lid[0], "to_ci": lid[1], "relation": lid[2], "source": d["source"],
-                        "confidence": d["confidence"], "attrs": attrs, "first_seen": now, "last_seen": now})
-        elif (cur.source, cur.confidence, cur.attrs) != (d["source"], d["confidence"], attrs) or _stale(cur.last_seen, now):
-            upd.append({"id": cur.id, "source": d["source"], "confidence": d["confidence"], "attrs": attrs,
+                        "confidence": conf, "attrs": attrs, "first_seen": now, "last_seen": now})
+        elif (cur.source, cur.confidence, cur.attrs) != (d["source"], conf, attrs) or _stale(cur.last_seen, now):
+            upd.append({"id": cur.id, "source": d["source"], "confidence": conf, "attrs": attrs,
                         "last_seen": now if _stale(cur.last_seen, now) else cur.last_seen})
     drop = [r.id for lid, r in have.items() if lid not in desired]
     for part in chunks(drop):

@@ -7,6 +7,7 @@ with the thresholds of the Capacity page (80 / 100 %), so the numbers match it."
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from ..capacity import Policy, _finite, build_capacity_model, get_status_for_pct
+from ..shared.identity import vm_ident
 from ..shared.levels import LEVEL_RANK, LEVEL_TEXT
 from ..shared.text import vn_num
 
@@ -45,10 +46,11 @@ def target_hosts(target: Dict[str, Any], hosts) -> List[Dict[str, Any]]:
     return []
 
 
-def affected_vms(target: Dict[str, Any], hosts, vms) -> List[Dict[str, Any]]:
-    """VMs touched by the change. A datastore only counts as the VM's main datastore (the inventory holds no other)."""
+def affected_vms(target: Dict[str, Any], hosts, vms, on: Optional[Set[str]] = None) -> List[Dict[str, Any]]:
+    """VMs touched by the change. Datastore: the VMs whose main datastore it is + those with data on it (`on` = their instance
+    UUIDs, else names; None = the source does not say)."""
     if target["type"] == "datastore":
-        return [v for v in vms if v.get("datastore") == target["name"]]
+        return [v for v in vms if v.get("datastore") == target["name"] or vm_ident(v.get("instanceUuid"), v["vm"]) in (on or ())]
     names = {h["host"] for h in target_hosts(target, hosts)}
     return [v for v in vms if v.get("host") in names]
 
@@ -119,12 +121,18 @@ def local_datastore(target: Dict[str, Any], hosts, vms, datastores) -> List[Dict
     return [reason("warn", f"{len(n)} VM bật nằm trên datastore chỉ một host thấy: phải tắt VM trong lúc bảo trì.", "local_ds")] if n else []
 
 
-def datastore_unlisted(target: Dict[str, Any], found: int, datastores) -> List[Dict[str, str]]:
+def datastore_unlisted(target: Dict[str, Any], found: int, datastores, unmatched: Optional[int] = None) -> List[Dict[str, str]]:
+    """VMs the vCenter counts on the datastore and the list does not have. `unmatched` = VMs known to have data there but missing from
+    the inventory (None = the source does not say who has data there, so all of the rest may)."""
     if target["type"] != "datastore":
         return []
+    if unmatched:
+        return [reason("bad", f"{unmatched} VM có đĩa trên datastore này nhưng không thấy trong kiểm kê: xem trên vCenter trước khi làm.", "datastore_vms")]
     count = (datastores.get((target["vcenterKey"], target["name"])) or {}).get("vmCount")
     if count is None or count <= found:
         return []
+    if unmatched == 0:                             # every VM with files here is in the list: the rest only refers to it
+        return [reason("info", f"{count - found} VM khác có tham chiếu tới datastore này nhưng không có dữ liệu trên đó (thường là ISO đang gắn).", "datastore_vms")]
     return [reason("bad", f"{count - found} VM khác có đĩa trên datastore này chưa được liệt kê (chỉ thấy datastore chính của VM).", "datastore_vms")]
 
 

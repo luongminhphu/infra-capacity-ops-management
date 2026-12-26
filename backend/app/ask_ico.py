@@ -210,8 +210,8 @@ class Toolbox:
         for it in r["items"][:MAX_LIST]:
             self._note_ci(it)
         return {"goc": {"loai": r["root"]["type"], "ten": r["root"]["name"]}, "huong": r["direction"], "tong": r["total"],
-                "theo_loai": r["counts"], "ghep_theo_ten": r["weak"],
-                "doi_tuong": [{"id": it["id"], "loai": it["type"], "ten": it["name"], "tang": it["level"], "ghep_theo_ten": it["weak"]}
+                "theo_loai": r["counts"], "lien_ket_chua_chac": r["weak"],
+                "doi_tuong": [{"id": it["id"], "loai": it["type"], "ten": it["name"], "tang": it["level"], "lien_ket_chua_chac": it["weak"]}
                               for it in r["items"][:MAX_LIST]], "rut_gon": r["truncated"] or r["total"] > MAX_LIST}
 
     def viec_can_lam(self, a):

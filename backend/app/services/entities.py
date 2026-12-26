@@ -561,9 +561,9 @@ def _vm_infra(db: Session, user: User, features: Dict[str, bool], host: Optional
                .filter(CiLink.from_ci == ci.id, CiLink.relation == "stored_on", Ci.status == "active").order_by(Ci.name).all())
         main = next((d for d in dss if d.name == ds_name), dss[0] if dss else None)
         if main is not None:
-            datastore = {"name": main.name, "count": len(dss), "storage": _ds_storage(db, main)}
+            datastore = {"name": main.name, "others": [d.name for d in dss if d is not main], "storage": _ds_storage(db, main)}
     if datastore is None and ds_name and ds_name != "UNKNOWN":     # "UNKNOWN" = the collector's no-datastore placeholder
-        datastore = {"name": ds_name, "count": 1, "storage": None}
+        datastore = {"name": ds_name, "others": [], "storage": None}
     return {"server": server, "datastore": datastore}
 
 
@@ -667,25 +667,27 @@ def cluster_ci(db: Session, user: User, name: str, vcenter: str) -> Dict[str, An
 
 
 def _ds_storage(db: Session, ds) -> Optional[Dict[str, Any]]:
-    """Volume (backed_by) and array (on) behind a datastore CI; None when no volume is linked."""
-    from ..cmdb.models import Ci, CiLink
-    vol = (db.query(Ci, CiLink.confidence, CiLink.attrs).join(CiLink, CiLink.to_ci == Ci.id)
-           .filter(CiLink.from_ci == ds.id, CiLink.relation == "backed_by").first())
-    if vol is None:
+    """Volumes (backed_by) and their array (on) behind a datastore CI, the main one first (`others`: the rest); None without a volume."""
+    from ..cmdb.models import Ci, CiLink, primary_links
+    vols = (db.query(Ci, CiLink.confidence, CiLink.attrs).join(CiLink, CiLink.to_ci == Ci.id)
+            .filter(CiLink.from_ci == ds.id, CiLink.relation == "backed_by").order_by(primary_links().desc(), Ci.name).all())
+    if not vols:
         return None
-    array = (db.query(Ci).join(CiLink, CiLink.to_ci == Ci.id)
-             .filter(CiLink.from_ci == vol[0].id, CiLink.relation == "on").first())
-    return {"volume": vol[0].name, "volumeId": vol[0].id, "confidence": vol[1],
-            "matchedBy": json.loads(vol[2] or "{}").get("matchedBy"),
-            "array": array.name if array else None, "arrayId": array.id if array else None,
-            "vendor": cq.attrs_of(array).get("vendor") if array else None}
+    arrays = dict(db.query(CiLink.from_ci, Ci).join(Ci, Ci.id == CiLink.to_ci)
+                  .filter(CiLink.from_ci.in_([v.id for v, _c, _a in vols]), CiLink.relation == "on", Ci.type == "storage_array").all())
+    out = []
+    for v, conf, raw in vols:
+        array = arrays.get(v.id)
+        out.append({"volume": v.name, "volumeId": v.id, "confidence": conf, "matchedBy": json.loads(raw or "{}").get("matchedBy"),
+                    "array": array.name if array else None, "arrayId": array.id if array else None,
+                    "vendor": cq.attrs_of(array).get("vendor") if array else None})
+    return {**out[0], "others": out[1:]}
 
 
 def datastore_card(db: Session, user: User, ci_id: int) -> Dict[str, Any]:
     """Datastore by CI id: capacity (latest state), the array volume behind it, VMs on it, impact."""
     from ..cmdb.models import Ci, CiLink
-    from ..models import DatastoreState, VmDatastoreState
-    from ..prechange.service import vm_cands
+    from ..models import DatastoreState
     c = cq.visible_ci(db, user, ci_id)
     if c.type != "datastore":
         raise HTTPException(404, "CI này không phải datastore.")
@@ -693,14 +695,8 @@ def datastore_card(db: Session, user: User, ci_id: int) -> Dict[str, Any]:
     vc = a.get("vcenterKey") or ""
     st = db.query(DatastoreState).filter(DatastoreState.vcenter_key == vc,
                                          DatastoreState.ds_key == c.source_key[len(vc) + 1:]).first()
-    on = db.query(VmDatastoreState.instance_uuid, VmDatastoreState.vm).filter(VmDatastoreState.vcenter_key == vc,
-                                                                             VmDatastoreState.ds_key == c.source_key[len(vc) + 1:]).all()
-    q = db.query(Ci).filter(Ci.type == "vm", Ci.status == "active")
-    if on:                                  # every VM with data here; the CI link is only to a VM's first datastore
-        q = q.filter(Ci.source_key.in_({k for u, vm in on for k in vm_cands({"vcenterKey": vc, "instanceUuid": u, "vm": vm})}))
-    else:
-        q = q.join(CiLink, CiLink.from_ci == Ci.id).filter(CiLink.to_ci == c.id, CiLink.relation == "stored_on")
-    vms = q.order_by(Ci.name).limit(500).all()
+    vms = (db.query(Ci).join(CiLink, CiLink.from_ci == Ci.id).filter(CiLink.to_ci == c.id, CiLink.relation == "stored_on", Ci.type == "vm", Ci.status == "active")
+           .order_by(Ci.name).limit(500).all())
     cap = st.capacity_gb if st else None
     used_pct, level, reasons = None, None, []
     if st is not None:                      # same rule (alert_rules thresholds + days-to-full) as the Datastore list

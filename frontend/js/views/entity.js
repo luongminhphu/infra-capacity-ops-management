@@ -374,8 +374,8 @@ function enVmRows(d, hit) {
   const where = [['vCenter · cluster', `${esc(vc || '—')} › ${uiEntityLink('cluster', cluster, vc, false)}`],
     ['Host', host ? uiEntityLink('host', host, vc, false) : '—'],
     ...(d ? [['Máy chủ vật lý', sv ? `${enServerLink(sv.serial)}${sv.model ? ' ' + esc(sv.model) : ''}${sv.level ? ' ' + uiLevelPill(sv.level) : ''}` : '—'],
-      ['Datastore', ds ? `${uiDsLink(ds.name)}${ds.count > 1 ? ` ${uiTag('datastore chính')} <span class="muted-sub">(+${esc(uiNumber(ds.count - 1))})</span>` : ''}` : '—'],
-      ['Volume › mảng', st ? `${enCiLink(st.volumeId, st.volume)} › ${st.array ? enCiLink(st.arrayId, st.array) : '—'}` : pv ? `${esc(pv.name)} › ${esc(pv.array)}` : '<span class="muted-sub">chưa ghép volume</span>']] : [])];
+      ['Datastore', ds ? `${uiDsLink(ds.name)}${(ds.others || []).length ? ` ${uiTag('chính')}, ${ds.others.map(uiDsLink).join(', ')}` : ''}` : '—'],
+      ['Volume › mảng', st ? [st, ...(st.others || [])].map(x => `${enCiLink(x.volumeId, x.volume)} › ${x.array ? enCiLink(x.arrayId, x.array) : '—'}`).join('<br>') : pv ? `${esc(pv.name)} › ${esc(pv.array)}` : '<span class="muted-sub">chưa ghép volume</span>']] : [])];
   return { ident, resp, where };
 }
 
@@ -607,12 +607,12 @@ function enInfoHtml(p, d) {
     return panel('', [['Serial / Service Tag', esc(d.serial)], ['Hãng', enVal(d.vendor)], ['Model', enVal(d.model)], ['Nguồn ghi nhận', esc(d.origins.map(o => src[o] || o).join(', ') || '—')]]);
   }
   if (p.type === 'datastore') {
-    const c = d.capacity, st = d.storage, noMatch = d.storageConfigured ? 'không ghép được volume' : 'chưa khai nguồn storage';
+    const c = d.capacity, st = d.storage, vols = st ? [st, ...(st.others || [])] : [], noMatch = d.storageConfigured ? 'không ghép được volume' : 'chưa khai nguồn storage';
     return panel('', [['Loại', enVal(d.dsType)], ...(!c ? [] : [['Dung lượng (GB)', esc(uiNumber(c.capacityGB, 1))], ['Còn trống (GB)', esc(uiNumber(c.freeGB, 1))],
       ['Đã dùng', c.usedPct === null ? '—' : `${esc(uiNumber(c.usedPct, 1))}\u00a0%`],
       ['Truy cập được', c.accessible === null ? '—' : c.accessible ? 'Có' : 'Không'], ['Cluster', esc((c.clusters || []).join(', ') || '—')]]),
-      ['Mảng lưu trữ', st && st.array ? `${enCiLink(st.arrayId, st.array)}${st.vendor ? ` <span class="muted-sub">${esc(st.vendor)}</span>` : ''}` : `<span class="muted-sub">${st ? 'chưa ghép được mảng' : noMatch}</span>`],
-      ['Volume / LUN', st ? `${enCiLink(st.volumeId, st.volume)}${st.confidence === 'weak' ? ' ' + uiTag('ghép theo tên', EN_MATCH[st.matchedBy] || '') : ''}` : `<span class="muted-sub">${noMatch}</span>`]]);
+      ['Mảng lưu trữ', vols.some(v => v.array) ? [...new Map(vols.filter(v => v.array).map(v => [v.arrayId, v])).values()].map(v => `${enCiLink(v.arrayId, v.array)}${v.vendor ? ` <span class="muted-sub">${esc(v.vendor)}</span>` : ''}`).join('<br>') : `<span class="muted-sub">${st ? 'chưa ghép được mảng' : noMatch}</span>`],
+      ['Volume / LUN', st ? vols.map(v => `${enCiLink(v.volumeId, v.volume)}${v.confidence === 'weak' ? ' ' + uiTag('ghép theo tên', EN_MATCH[v.matchedBy] || '') : ''}`).join('<br>') : `<span class="muted-sub">${noMatch}</span>`]]);
   }
   const attrs = Object.entries(d.attrs || {}).filter(([k, v]) => EN_ATTR[k] && v !== null && typeof v !== 'object')
     .map(([k, v]) => [EN_ATTR[k], k === 'endDate' ? esc(uiDate(v)) : enVal((k === 'platform' || k === 'vendor') && EN_PLATFORM[v] || v)]);
@@ -743,7 +743,7 @@ const EN_REL = {       // relation → [label seen from the source (out), label 
   hosted_on: ['Chạy trên host', 'VM trên host'], member_of: ['Thuộc cluster', 'Host trong cluster'],
   runs_on: ['Máy chủ vật lý', 'Host chạy trên máy này'], records: ['Ghi nhận máy chủ', 'Thiết bị Data Center'],
   covers: ['Bảo hành / hợp đồng cho', 'Opex bảo hành'], stored_on: ['Lưu trên datastore', 'VM trên datastore'],
-  backed_by: ['Volume lưu trữ', 'Datastore dùng volume'], on: ['Thuộc mảng lưu trữ', 'Volume trên mảng'],
+  backed_by: ['Volume lưu trữ', 'Datastore dùng volume'], on: ['Nằm trên', 'Volume / LUN trên đó'],
   protected_by: ['Client backup', 'VM được backup'],
 };
 const EN_CI_TYPE = { vm: 'VM', hypervisor_host: 'host', cluster: 'cluster', physical_server: 'máy chủ vật lý', datastore: 'datastore',
@@ -836,7 +836,7 @@ function enGraphLegend(imp) {
     byLevel.get(n.level).add(EN_CI_TYPE[n.type] || n.type);
   });
   const path = [...byLevel.keys()].sort((a, b) => a - b).map(l => [...byLevel.get(l)].join(' / ')).join(' → ');
-  return path + (imp.edges.some(e => e.weak) ? ' · nét đứt = ghép theo tên' : '');
+  return path + (imp.edges.some(e => e.weak) ? ' · nét đứt = liên kết chưa chắc' : '');
 }
 
 function enGraphDraw(cyBox, imp) {
@@ -934,7 +934,7 @@ function enCiHtml(ci, skip, outageTarget) {
   });
   const rows = [...groups.values()].map(g => {
     const shown = g.items.slice(0, EN_LINKS_SHOWN).map(l => `<li>${enPeer(l.peer)}${l.confidence === 'weak'
-      ? ' ' + uiTag('ghép theo tên', EN_MATCH[(l.attrs || {}).matchedBy] || 'Ghép theo tên / IP, không dùng để gom sự cố') : ''}</li>`).join('');
+      ? ' ' + (l.relation === 'stored_on' ? uiTag('mới thấy', 'VM có dữ liệu ở datastore này chưa đủ 24 giờ, có thể chỉ là đĩa gắn tạm khi backup') : uiTag('ghép theo tên', EN_MATCH[(l.attrs || {}).matchedBy] || 'Ghép theo tên / IP, không dùng để gom sự cố')) : ''}</li>`).join('');
     const more = g.items.length > EN_LINKS_SHOWN ? `<li class="muted-sub">và ${uiNumber(g.items.length - EN_LINKS_SHOWN)} đối tượng khác</li>` : '';
     return `<div class="sp-dl-item"><dt>${esc(g.label)} (${uiNumber(g.items.length)})</dt><dd><ul class="en-links">${shown}${more}</ul></dd></div>`;
   }).join('');
@@ -945,7 +945,7 @@ function enCiHtml(ci, skip, outageTarget) {
           ${outageTarget ? enNavA('prechange', new URLSearchParams({ t: outageTarget }), 'Kiểm tra trước thay đổi') : ''}</div></div>
       <p>${esc(enImpactText(imp))}</p>
       <div class="en-graph" data-en-graph-box hidden></div>
-      ${imp.weak ? `<p class="muted-sub">${esc(uiNumber(imp.weak))} đối tượng nối qua liên kết ghép theo tên.</p>` : ''}</section>
+      ${imp.weak ? `<p class="muted-sub">${esc(uiNumber(imp.weak))} đối tượng nối qua liên kết chưa chắc (ghép theo tên / IP, hoặc datastore VM mới có dữ liệu chưa đủ 24 giờ).</p>` : ''}</section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Liên kết</div>
       ${rows ? `<dl class="sp-dl en-dl">${rows}</dl>` : uiEmpty('Chưa có liên kết trong sổ CI.')}
       ${ci.linksTruncated ? '<p class="muted-sub">Danh sách liên kết đã rút gọn.</p>' : ''}</section>`;

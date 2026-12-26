@@ -7,13 +7,13 @@ from typing import Any, Dict, List, Optional, Set
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
+from ..shared.identity import vm_ident
 from ..timeutil import parse_iso_utc, vn_to_utc
 from . import calc, mail
 
 MAX_DAYS = 14
 STALE_HOURS = 24
 OWNER_SCOPE_NOTE = "Trang này không áp bộ lọc owner."
-LIMIT_NOTE = "VM chỉ được ghép theo datastore chính; datastore phụ của VM không có trong dữ liệu kiểm kê."
 
 
 def parse_window(start: Optional[str], end: Optional[str], now: Optional[dt.datetime] = None):
@@ -73,6 +73,20 @@ def _links_from(db: Session, ids: Set[int], rels):
     from ..cmdb.models import CiLink
     from ..cmdb.registry import chunks
     return [(f, t) for part in chunks(list(ids)) for f, t in db.query(CiLink.from_ci, CiLink.to_ci).filter(CiLink.from_ci.in_(part), CiLink.relation.in_(rels))]
+
+
+def _vms_on(db: Session, vc: str, ds_key: str) -> Optional[Set[str]]:
+    """Instance UUIDs (else names) of the VMs with data on this datastore; None when the source does not list them."""
+    from ..models import VmDatastoreState as S
+    rows = db.query(S.instance_uuid, S.vm).filter(S.vcenter_key == vc, S.ds_key == ds_key).all()
+    if not rows and db.query(S.id).filter(S.vcenter_key == vc).first() is None:
+        return None
+    return {vm_ident(u, vm) for u, vm in rows}
+
+
+def _ds_text(tgt: Dict[str, Any], v: Dict[str, Any]) -> Optional[str]:
+    main = v.get("datastore")
+    return main if tgt["type"] != "datastore" or main == tgt["name"] else f"{tgt['name']} (chính: {main or 'không rõ'})"
 
 
 def vm_cands(v: Dict[str, Any]) -> List[str]:
@@ -135,7 +149,9 @@ def report(db: Session, target: str, start: Optional[str] = None, end: Optional[
     datastores = {(vc, n): {"hostCount": hc, "vmCount": vmc} for n, (_k, hc, vmc) in ds_rows.items()}
     policy = data_access.get_effective_policy(db, get_settings())
 
-    aff_raw = calc.affected_vms(tgt, hosts, vms)
+    on = _vms_on(db, vc, ds_rows[name][0]) if tgt["type"] == "datastore" else None
+    aff_raw = calc.affected_vms(tgt, hosts, vms, on)
+    unmatched = None if on is None else len(on - {vm_ident(v.get("instanceUuid"), v["vm"]) for v in aff_raw})
     aff = vm_ip.attach(db, [dict(v) for v in aff_raw])
     cap_reasons, cap = calc.capacity(tgt, hosts, vms, health, policy, [v for v in aff_raw if v.get("isPoweredOn")])
     vm_ci = _vm_ci(db, aff)
@@ -157,7 +173,7 @@ def report(db: Session, target: str, start: Optional[str] = None, end: Optional[
         reasons.append(calc.reason("unknown", f"Dữ liệu vCenter {vc} cũ hơn {STALE_HOURS} giờ hoặc chưa có: số liệu có thể đã đổi.", "fresh"))
     if target_ci is None:
         reasons.append(calc.reason("unknown", "Mục tiêu chưa có trong sổ CI: chưa kiểm được sự cố và cửa sổ bảo trì.", "fresh"))
-    reasons += cap_reasons + calc.local_datastore(tgt, hosts, vms, datastores) + calc.datastore_unlisted(tgt, len(aff), datastores)
+    reasons += cap_reasons + calc.local_datastore(tgt, hosts, vms, datastores) + calc.datastore_unlisted(tgt, len(aff), datastores, unmatched)
     backup, b_reasons, per_vm = _backup(db, aff, sys_of, now, all_vms, off_too=tgt["type"] == "datastore")
     reasons += b_reasons
     missing = sum(1 for v, c in zip(aff, vm_ci) if c is None and v.get("isPoweredOn"))
@@ -165,8 +181,8 @@ def report(db: Session, target: str, start: Optional[str] = None, end: Optional[
         reasons.append(calc.reason("unknown", f"{missing} VM chưa có trong sổ CI: chưa kiểm sự cố / hệ thống của chúng.", "fresh"))
 
     vm_cis = {c for c in vm_ci if c}
-    # a host / cluster change does not touch the datastores of its VMs (listed, never blocking); only a datastore target blocks on it
-    base = {c for c in (target_ci, *target_hosts_ci.values(), *(ds_ci.values() if tgt["type"] == "datastore" else ())) if c}
+    # the (other) datastores of the VMs are listed, never blocking: only a datastore target is
+    base = {c for c in (target_ci, *target_hosts_ci.values()) if c}
     blocking = base | _below(db, base, ("runs_on", "backed_by", "on"), hops=2)      # host → server, datastore → volume → array
     rest_names = {by_name[n]: n for n in (cap or {}).get("remainingNames", []) if by_name[n]}
     for f, t in _links_from(db, set(rest_names), ("runs_on",)):
@@ -196,11 +212,11 @@ def report(db: Session, target: str, start: Optional[str] = None, end: Optional[
     for s in sys_of.values():
         sys_list.setdefault(s["id"], {**s, "vmCount": 0})["vmCount"] += 1
     rows = [{"vm": v["vm"], "vcenterKey": v["vcenterKey"], "ip": v.get("ip"), "host": v.get("host"), "cluster": v.get("cluster"),
-             "powerOn": bool(v.get("isPoweredOn")), "ramGB": v.get("ramGB"), "vcpu": v.get("vcpu"), "datastore": v.get("datastore"),
+             "powerOn": bool(v.get("isPoweredOn")), "ramGB": v.get("ramGB"), "vcpu": v.get("vcpu"), "datastore": _ds_text(tgt, v),
              "ciId": ci, "system": (sys_of.get(i) or {}).get("id"), "backup": per_vm.get(i)} for i, (v, ci) in enumerate(zip(aff, vm_ci))]
     reasons.sort(key=lambda r: (calc.REASON_ORDER[r["level"]], r["kind"] != "target"))
     rep = {"target": {**tgt, "id": target, "ciId": target_ci, "typeText": calc.TYPE_TEXT[tgt["type"]]}, "from": lo, "to": hi, "dataAt": synced, "ownerScopeNote": OWNER_SCOPE_NOTE,
-           "limitNote": LIMIT_NOTE, "vms": rows, "systems": list(sys_list.values()), "capacity": cap, "backup": backup,
+           "vms": rows, "systems": list(sys_list.values()), "capacity": cap, "backup": backup,
            "events": items, "windows": others, "ownWindow": own, "muteCount": mute,
            "noRecipient": {"vms": sum(1 for r in rows if r["system"] is None),
                            "systems": sum(1 for s in sys_list.values() if not s.get("ownerEmail"))},

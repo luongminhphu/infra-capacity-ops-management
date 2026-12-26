@@ -22,7 +22,7 @@ def _text(body: bytes) -> str:
 def _report(**over):
     d = {"target": {"type": "host", "name": "esxA", "vcenterKey": "vct", "id": "host:vct:esxA", "ciId": None, "typeText": "Host"},
          "from": "2026-12-12T15:00:00+00:00", "to": "2026-12-12T19:00:00+00:00", "dataAt": "2026-12-11T01:00:00+00:00",
-         "ownerScopeNote": "Trang này không áp bộ lọc owner.", "limitNote": "Chỉ datastore chính.",
+         "ownerScopeNote": "Trang này không áp bộ lọc owner.",
          "vms": [{"vm": "vm<1>", "vcenterKey": "vct", "ip": "10.1.2.3", "host": "esxA", "datastore": "DS1", "powerOn": True, "system": 7,
                  "backup": {"state": "late", "label": "Quá RPO", "lastBackupAt": None, "hoursSince": 30.0, "rpoHours": 26.0}}],
          "systems": [{"id": 7, "code": "SYS-0007", "name": "Core & Co", "ownerEmail": "o@x.vn"}],

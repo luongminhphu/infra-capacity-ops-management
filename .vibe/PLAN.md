@@ -10,12 +10,12 @@ Uỷ quyền merge: anh Phú viết trong thread này 26/12/2026 00:08 (giờ VN
 | LK-1 | Chuỗi đủ hai chiều + đoạn chậm nằm ở đâu (mảng / giữa host và mảng / hàng đợi ESXi), có số đo | done |
 | LK-2 | Sơ đồ quan hệ hệ thống → VM → host / datastore → volume → mảng trên một trang, tô điểm nghẽn | done |
 | LK-3 | Chiều ngược: VM nào tạo tải lên volume (IOPS, thông lượng mỗi VM), VM ồn ào, lịch sử từng volume | done |
-| LK-4a | Sổ CI: mọi datastore của VM, mọi volume của datastore, LUN → FlexVol, tác động đúng | tiếp theo |
-| LK-4b | Sự cố / Inbox / Trợ lý sự cố: gom theo volume, mảng gốc | sau 4a |
+| LK-4a | Sổ CI: mọi datastore của VM, mọi volume của datastore, LUN → FlexVol, tác động đúng | done |
+| LK-4b | Sự cố / Inbox / Trợ lý sự cố: gom theo volume, mảng gốc | tiếp theo, kế hoạch ở project files `storage-lk4/ke-hoach.md` |
 | LK-5 | Cảnh báo sớm theo độ trễ volume | chờ ≥ 2 tuần lịch sử LK-3 thật |
 
-LK-1, LK-2, LK-3 đã xong, quyết định còn hiệu lực ở HISTORY.md. Mỗi bước sau cần Gate 1 riêng.
+LK-1 → LK-4a đã xong, quyết định còn hiệu lực ở HISTORY.md. Mỗi bước sau cần Gate 1 riêng.
 
 # Hoãn
 - Đổi `VmSnapshot.datastore` sang datastore chứa nhiều dữ liệu nhất: ảnh hưởng tầng Showback và biểu đồ capacity, cần quyết định riêng.
-- Sổ CI nhiều datastore / nhiều volume, LUN → FlexVol: LK-4, cùng lúc sửa X04 (giao khác rỗng), chặn `_Correlator` nối hai datastore qua một VM, `_ds_storage` trả danh sách, ghi chú SLA hồi tố; để ý VM proxy backup hot-add.
+- Số SLA và điểm sức khoẻ theo datastore phụ: đổi số đã báo cáo, cần quyết định riêng.

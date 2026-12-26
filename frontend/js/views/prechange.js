@@ -269,7 +269,7 @@ function pcResultHtml(d) {
   const checked = [!d.events.length && 'không có sự cố hoặc sự kiện đang mở', !d.windows.length && 'không có cửa sổ bảo trì trùng giờ', !d.recipients.length && !d.noRecipient.vms && !d.noRecipient.systems && 'không có owner cần báo'].filter(Boolean);
   return `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Lý do</div>
       ${attn.length ? reasons(attn) : '<p class="muted-sub">Không có lưu ý nào.</p>'}${rest.length ? `<details class="rpt-opts"><summary>Đã kiểm, không đáng ngại (${uiNumber(rest.length)})</summary>${reasons(rest)}</details>` : ''}</section>
-    <p class="muted-sub">Số liệu tính đến ${d.dataAt ? esc(uiDateTime(d.dataAt, 'short')) : 'chưa rõ'}. ${esc(d.ownerScopeNote)} ${esc(d.limitNote)}</p>
+    <p class="muted-sub">Số liệu tính đến ${d.dataAt ? esc(uiDateTime(d.dataAt, 'short')) : 'chưa rõ'}. ${esc(d.ownerScopeNote)}</p>
     <section class="panel" id="pcVms">${pcVmsHtml(d)}</section>
     ${d.events.length ? `<details class="panel"><summary class="panel-title">Toàn bộ sự cố và sự kiện đang mở (${uiNumber(d.events.length)})</summary>
       <ul class="pc-list">${[...d.events].sort((a, b) => uiLevelCmp(a.level, b.level)).map(evRow).join('')}</ul></details>` : ''}

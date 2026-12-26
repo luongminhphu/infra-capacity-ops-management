@@ -102,6 +102,11 @@ def test_x04_whole_system_on_one_datastore():
              (3, 50, "stored_on", "strong"), (4, 51, "stored_on", "strong")]          # Web: spread
     f = _run("X04", _ctx(cis=cis, links=links, systems={1: sys1, 2: sys1, 3: sys2, 4: sys2}))
     assert [(x.subject, x.level, x.ci_id) for x in f] == [("SYS-0001|50", "bad", 50)]
+    x04 = lambda *more: [x.subject for x in _run("X04", _ctx(cis=cis, links=[*links, *more], systems={1: sys1, 2: sys1, 3: sys2, 4: sys2}))]  # noqa: E731
+    assert x04((1, 51, "stored_on", "strong")) == ["SYS-0001|50"]                          # {50, 51} and {50}: 50 still stops both
+    assert x04((4, 50, "stored_on", "strong")) == ["SYS-0001|50", "SYS-0002|50"]
+    assert x04((1, 51, "stored_on", "strong"), (2, 51, "stored_on", "strong")) == ["SYS-0001|50"]    # two shared datastores: one finding
+    assert x04((4, 50, "stored_on", "weak")) == ["SYS-0001|50"]                            # not there for a day yet
 
 
 def test_x05_critical_system_with_one_vm():

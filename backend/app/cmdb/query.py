@@ -13,7 +13,7 @@ from ..features import get_features, is_on
 from ..models import User
 from ..shared.text import like_pattern
 from ..spend.roles import has_role
-from .models import CI_STATUSES, CI_TYPES, Ci, CiKey, CiLink
+from .models import CI_STATUSES, CI_TYPES, Ci, CiKey, CiLink, settled_datastores
 
 MAX_LIMIT = 200
 MAX_LINKS = 1000             # per direction on the detail page (a datastore can carry hundreds of VMs)
@@ -112,7 +112,7 @@ def stats(db: Session, user: User) -> Dict[str, Any]:
                    .filter(Ci.type == "hypervisor_host", Ci.status == "active", CiKey.kind == "serial").scalar() or 0)
     a, b = aliased(Ci), aliased(Ci)
     weak_q = (db.query(func.count(CiLink.id)).join(a, a.id == CiLink.from_ci).join(b, b.id == CiLink.to_ci)
-              .filter(CiLink.confidence == "weak"))
+              .filter(CiLink.confidence == "weak", settled_datastores()))
     if hidden:
         weak_q = weak_q.filter(a.type.notin_(hidden), b.type.notin_(hidden))
     return {"byType": by_type, "active": sum(by_type.values()), "retired": retired,

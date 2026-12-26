@@ -48,13 +48,14 @@ def _edges(db: Session, frontier: List[int], down: bool, skip: Iterable[str] = (
 
 class DependencyGraph:
     """Every dependency link in memory (one query), for callers that walk from many nodes: up[ci] = what it depends on, down[ci] =
-    what depends on it, each {neighbour: weak}. A strong and a weak link between the same two CIs count as strong."""
+    what depends on it, each {neighbour: weak}. A strong and a weak link between the same two CIs count as strong.
+    `links` = filter of the links to walk (cmdb.models.primary_links / settled_datastores)."""
 
-    def __init__(self, db: Session):
+    def __init__(self, db: Session, links):
         self.up: Dict[int, Dict[int, bool]] = defaultdict(dict)
         self.down: Dict[int, Dict[int, bool]] = defaultdict(dict)
         for f, t, rel, conf in (db.query(CiLink.from_ci, CiLink.to_ci, CiLink.relation, CiLink.confidence)
-                                .filter(CiLink.relation.in_(DEPENDS_ON_TARGET + DEPENDS_ON_SOURCE))):
+                                .filter(CiLink.relation.in_(DEPENDS_ON_TARGET + DEPENDS_ON_SOURCE), links)):
             dep, on = (f, t) if rel in DEPENDS_ON_TARGET else (t, f)
             self.up[dep][on] = self.down[on][dep] = conf == "weak" and self.up[dep].get(on, True)
 

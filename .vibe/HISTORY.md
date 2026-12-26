@@ -5,7 +5,15 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). M�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
-## LK-3 — VM nào tạo tải lên volume (PR này, 26/12/2026)
+## LK-4a — Sổ CI đủ datastore và volume của VM (#PRNUM, 26/12/2026)
+**M** Tra tác động từ mảng / volume / datastore thấy đủ VM có đĩa ở đó; SLA, điểm sức khoẻ, cách gom sự cố không đổi. Gate 1 và Gate 2 hai vòng, không có phát hiện bảo mật.
+**QĐ**
+- Liên kết THÊM mang `attrs.secondary`; `primary_links()` = đúng đồ thị trước LK-4a, `settled_datastores()` = bỏ `stored_on` weak. Nơi đọc mới phải chọn một trong ba (bảng ở CLAUDE.md, dòng Sổ CI).
+- Datastore phụ weak tới 24 giờ (`registry.SETTLE`, theo `first_seen`), mất một vòng thì đếm lại. Dòng không có số dung lượng (có thể chỉ là ISO) không tạo liên kết.
+- Cửa sổ bảo trì trên mảng / volume tắt cảnh báo volume và datastore, không phủ VM, KHÔNG trừ vào SLA (`ci_cover(storage=False)`).
+- X04: một phát hiện mỗi hệ thống dù chung nhiều datastore, khoá = datastore chính nên mã đã bỏ qua giữ nguyên.
+**Mở** (1) số SLA, điểm sức khoẻ theo datastore phụ, và `VmSnapshot.datastore` = datastore nhiều dữ liệu nhất: đổi số đã báo cáo, cần quyết định riêng; (2) VM proxy backup có tính đĩa gắn nóng trong `perDatastoreUsage` không: cần dữ liệu thật; (3) khoá X04 của hệ thống chỉ chung nhau qua datastore phụ có thể đổi khi VM đầu đổi.
+## LK-3 — VM nào tạo tải lên volume (#455, 26/12/2026)
 **M** Volume / datastore chậm: thấy VM nào chiếm phần lớn tải, xem lại lúc trước volume ra sao và ai đứng đầu. Gate 1 và Gate 2 hai vòng, không có phát hiện bảo mật.
 **QĐ**
 - Tải VM × datastore đọc bằng `QueryPerf` (counter `datastore.*`, `perf.ds_load`), dừng ở `WHY_SHARE`; cột trên `vm_datastore_state`, None = chưa đo, không giữ số cũ. % IOPS và % MB/s là hai số riêng, tính trên các VM đo được.

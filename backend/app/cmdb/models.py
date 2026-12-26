@@ -6,7 +6,7 @@ Rows are owned by cmdb/builder.py: a CI is never deleted, it becomes `retired` w
 CMDB_RETIRE_DAYS; keys and links describe the current state and are replaced at each build.
 Timestamps are naive UTC like the rest of the app.
 """
-from sqlalchemy import CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, or_
 
 from ..database import Base
 from ..shared.schema import in_check as _in
@@ -89,6 +89,21 @@ from ..shared.stored_text import json_column as _json  # noqa: E402
 
 _json(Ci.attrs, dict, "Thuộc tính CI", nullable=False)
 _json(CiLink.attrs, dict, "Thuộc tính liên kết CI", nullable=False)
+
+
+# One extra hop next to the main one of the same relation: a VM's other datastores, the other volumes of a datastore, LUN → FlexVol.
+SECONDARY = {"secondary": True}
+
+
+def primary_links():
+    """SQL filter: one datastore per VM (the one of the inventory snapshot) and one volume per datastore. For figures that must
+    not count a system twice or widen with a VM's second disk (SLA, health score) and for grouping incidents."""
+    return CiLink.attrs.notlike('%"secondary":true%')
+
+
+def settled_datastores():
+    """SQL filter: every link except a VM's other datastore seen for less than registry.SETTLE (a backup proxy hot-adds disks)."""
+    return or_(CiLink.relation != "stored_on", CiLink.confidence == "strong")
 
 
 def vc_key(vcenter_key, name) -> str:

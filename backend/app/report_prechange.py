@@ -30,7 +30,7 @@ def _pill(level: str) -> str:
 
 
 def notes(d: Dict[str, Any]) -> List[str]:
-    return [f"Số liệu tính đến {parse_iso_to_vn_str(d['dataAt']) if d.get('dataAt') else 'chưa rõ'}.", d["ownerScopeNote"], d["limitNote"]]
+    return [f"Số liệu tính đến {parse_iso_to_vn_str(d['dataAt']) if d.get('dataAt') else 'chưa rõ'}.", d["ownerScopeNote"]]
 
 
 def vm_rows(d: Dict[str, Any]) -> List[List[Any]]:

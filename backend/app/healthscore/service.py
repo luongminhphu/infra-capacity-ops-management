@@ -54,18 +54,18 @@ def _links(rows, cis):
 
 
 def _graph(db: Session):
-    from ..cmdb.models import Ci, CiLink
+    from ..cmdb.models import Ci, CiLink, primary_links
     cis = {cid: (t, name, json.loads(attrs or "{}")) for cid, t, name, attrs in
            db.query(Ci.id, Ci.type, Ci.name, Ci.attrs).filter(Ci.status == "active", Ci.type.in_(_GRAPH_TYPES))}
-    rows = db.query(CiLink.from_ci, CiLink.to_ci, CiLink.relation).filter(CiLink.relation.in_(("hosted_on", "member_of", "stored_on")))
+    rows = db.query(CiLink.from_ci, CiLink.to_ci, CiLink.relation).filter(CiLink.relation.in_(("hosted_on", "member_of", "stored_on")), primary_links())
     return (cis, *_links(rows, cis))
 
 
 def _hop(db: Session, rel: str, col: str, ids: Set[int]) -> List[tuple]:
     """Links of one relation whose `col` end (from_ci / to_ci) is in ids — filtered in SQL, so one entity never reads the whole graph."""
-    from ..cmdb.models import CiLink
+    from ..cmdb.models import CiLink, primary_links
     c = getattr(CiLink, col)
-    return [(f, t, rel) for f, t in db.query(CiLink.from_ci, CiLink.to_ci).filter(CiLink.relation == rel, c.in_(ids or [-1]))]
+    return [(f, t, rel) for f, t in db.query(CiLink.from_ci, CiLink.to_ci).filter(CiLink.relation == rel, c.in_(ids or [-1]), primary_links())]
 
 
 def _cis(db: Session, ids: Set[int], attrs_of: Set[int]):
