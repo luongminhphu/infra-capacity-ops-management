@@ -114,7 +114,7 @@ SETTINGS_PREFIXES: Tuple[str, ...] = ("feature.", "retention.", "mcp.", "xcheck.
                                       "agents.appliance_rules.", "alerts.", "anomaly.", "spend.", "backup_", "dc.")
 SETTINGS_EXACT_KEYS: Tuple[str, ...] = ("cpu_overcommit_max", "ram_overcommit_max", "ht_factor", "idle_days",
                                         "include_storage")
-SETTINGS_EXCLUDED_PREFIXES: Tuple[str, ...] = ("spend.state.", "blob.check", "itsm.parser_version", "spbm.")
+SETTINGS_EXCLUDED_PREFIXES: Tuple[str, ...] = ("spend.state.", "blob.check", "itsm.parser_version", "spbm.", "xcheck.paused")
 
 
 def setting_saved(key: str) -> Optional[bool]:

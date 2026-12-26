@@ -519,9 +519,30 @@ function osProfileParts(p, linkTo = {}) {      // linkTo: {kind: name → link};
     [c.incidents, 'sự cố mở'], [c.findings, 'phát hiện đối soát']].filter(([n]) => n !== null).map(([n, t]) => `${fmtInt(n || 0)} ${t}`)].map(x => `<span class="nowrap">${x}</span>`).join(' ')}</p>`;
   return { sla, counts, facets, place: `<dl class="sp-dl">${place('server', 'Máy chủ vật lý')}${place('host', 'Host')}${place('datastore', 'Datastore')}</dl>` };
 }
+/* Single points of failure (owners/spof.py): what other checks found, each with a link to the check. No level pill: this list raises no alert of its own. */
+function osSpofHtml(p, links) {
+  const s = p.spof;
+  if (!s) return p.counts.on ? '' : '<p class="muted-sub">Không có VM đang bật nên chưa xét điểm hỏng đơn.</p>';
+  const source = (x) => !links ? '' : x.datastore ? ` ${uiDsLink(x.datastore)}` : x.check === 'ha' ? ` <a class="inline-link mono" href="#/security?rule=&lv=&q=${encodeURIComponent(x.code)}">${esc(x.code)}</a>`
+    : ` <a class="inline-link mono" href="${esc(xcHref({ code: x.code, state: x.accepted ? 'ignored' : 'open' }))}">${esc(x.code)}</a>`;
+  const vm = (v) => `${esc(v.name)} ${uiVmIp(v.ip)}`, day = (iso) => esc(iso.length > 10 ? uiDateTime(iso) : uiDate(iso));
+  const item = (x) => `<li class="home-item"><div class="home-item-main"><p class="home-item-title">${uiTag(x.label)}${source(x)}</p>
+      <p class="home-item-detail">${esc(x.title)}${x.accepted ? `. Đã chấp nhận${x.accepted.until ? ` tới ${day(x.accepted.until)}` : ''}${x.accepted.reason ? `: ${esc(x.accepted.reason)}` : ''}` : ''}${x.seenAt ? `. Kết quả cũ, thấy lần cuối ${day(x.seenAt)}` : ''}</p>
+      ${x.vms.length ? `<p class="home-item-detail">${x.vms.slice(0, 5).map(vm).join(', ')}${x.vms.length > 5 ? ` và ${fmtInt(x.vms.length - 5)} VM khác` : ''}</p>` : ''}</div></li>`;
+  const group = (title, rows) => rows.length ? `<p class="muted-sub">${title} (${fmtInt(rows.length)})</p><ul class="home-list">${rows.map(item).join('')}</ul>` : '';
+  return `${group('Hỏng là dừng cả hệ thống', s.items.filter(x => x.stop))}${group('Hỏng là dừng một phần, hoặc không tự phục hồi', s.items.filter(x => !x.stop))}${group('Đã chấp nhận', s.accepted)}
+    ${s.items.length || s.accepted.length ? '' : `<p>${!s.clear.length ? 'Chưa kiểm được mục nào.' : s.unchecked.length ? 'Chưa thấy điểm hỏng đơn ở các mục đã kiểm.' : 'Không thấy điểm hỏng đơn.'}</p>`}
+    ${s.clear.length ? `<p class="muted-sub">Đã kiểm, không có: ${esc(s.clear.join(', '))}.</p>` : ''}
+    ${s.unchecked.length ? `<p class="muted-sub">Chưa kiểm được:</p><ul class="muted-sub">${s.unchecked.map(x => `<li>${esc(x.label)}: ${esc(x.why)}</li>`).join('')}</ul>` : ''}
+    ${s.skipped.length ? `<p class="muted-sub">Không áp dụng, chỉ xét hệ thống mức 1–2: ${esc(s.skipped.join(', '))}.</p>` : ''}`;
+}
+const osSpofTitle = (p) => {
+  const s = p.spof, stop = s ? s.items.filter(x => x.stop).length : 0;
+  return `Điểm hỏng đơn${s ? ` (${[fmtInt(s.items.length), stop && `${fmtInt(stop)} dừng cả hệ thống`, s.unchecked.length && `${fmtInt(s.unchecked.length)} mục chưa kiểm`].filter(Boolean).join(', ')})` : ''}`;
+};
 function osProfileHtml(p, linkTo) {
-  const x = osProfileParts(p, linkTo);
-  return `<div class="sp-h">Tình trạng hệ thống ${uiLevelPill(p.level)}</div>${x.sla}${x.counts}${x.facets}${x.place}`;
+  const x = osProfileParts(p, linkTo), spof = osSpofHtml(p);
+  return `<div class="sp-h">Tình trạng hệ thống ${uiLevelPill(p.level)}</div>${x.sla}${x.counts}${x.facets}${x.place}${spof ? osMore(osSpofTitle(p), spof) : ''}`;
 }
 /* The pane: the status in one sentence on top, the detail folded under the VM list. */
 function osStatusHtml(p) {
@@ -610,7 +631,8 @@ function osBlocks(id, seq) {
   api.owners.getProfile(id).then(p => {
     put('status', osStatusHtml(p));
     const x = osProfileParts(p, { host: n => uiEntityLink('host', n, '', false), datastore: uiDsLink, server: enServerLink });
-    put('profile', osMore(`Vấn đề đang mở (${fmtInt(p.facets.length)}) và SLA`, x.sla + x.counts + x.facets) + osMore('Máy chủ, host, datastore', x.place
+    const spof = osSpofHtml(p, true);
+    put('profile', (spof ? osMore(osSpofTitle(p), spof) : '') + osMore(`Vấn đề đang mở (${fmtInt(p.facets.length)}) và SLA`, x.sla + x.counts + x.facets) + osMore('Máy chủ, host, datastore', x.place
       + (uiCan('capacity') ? `<p><a class="entity-link" href="#/health/path?system=${encodeURIComponent(id)}">Xem đường đi storage của các VM</a></p>` : '')));
   }).catch(() => put('status', uiNote('Chưa đọc được tình trạng hệ thống. Chọn lại hệ thống để thử.', 'warn')));
   const fill = (name, title, html) => html.then((h) => put(name, h && osFold(h, title))).catch(() => {});      // optional block

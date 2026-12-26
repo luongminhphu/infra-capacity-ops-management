@@ -168,14 +168,16 @@ def store(db: Session, found: Dict[str, rules.Finding], paused: Set[str], now: d
 
 
 def run(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
+    from ..owners import spof
     ctx, counts = index.build(db, now)
     cfg = config(db)
     prepare(db, ctx)
     if cfg["X09"]["on"] or cfg["X10"]["on"]:
         index.load_paths(db, ctx)
-    found, paused, _off = evaluate(ctx, cfg)
+    found, paused, off = evaluate(ctx, cfg)
     counts.update(store(db, found, paused, ctx.now, ctx.held))
     counts["paused"] = sorted(paused)
+    spof.save_paused(db, paused | off, ctx.now)
     metrics.record(db, "correlation", [("build", "seconds", (counts.get("ms") or 0) / 1000),
                                        ("build", "serials", counts.get("serials")), ("findings", "open", counts["open"])], at=ctx.now)
     db.commit()
