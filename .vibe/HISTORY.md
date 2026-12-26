@@ -13,17 +13,21 @@ Trạng thái "todo" trong bảng task của file cũ thường không được 
 - X09, X10 tắt sẵn. X10 một phát hiện mỗi host + loại, không bị alarm che; alarm storage chỉ nhận thêm bằng chứng. Host mất kết nối / bảo trì giữ phát hiện cũ (`Ctx.held`).
 - Số đường là bằng chứng, không đổi kết luận đoạn chậm ở `storage/chain.py`.
 **Mở** (1) chưa chạy trên vCenter thật: thời gian đọc (~28 MB mỗi lượt đủ), NVMe-oF, transport của đường chết; bật X09 / X10 sau khi xem số thật; (2) host khởi động lại thì đường chết biến mất, không so số đường giữa các host; (3) LUN đã gỡ khỏi mảng mà chưa detach làm host đọc mỗi giờ; (4) chưa đếm theo HBA; (5) mã quy tắc còn nằm trong CHECK của DB, mỗi quy tắc mới phải đổi tên CHECK.
+## TV-2a — Dọn rác xong bớt được mấy host (#469, 26/12/2026)
+**M** Nối Dọn rác với Mô phỏng capacity: làm hết đề xuất thì mỗi cluster bớt được host nào. Làm trước TV-1 vì không cần dữ liệu VC-5. Gate 1 (BLOCK, nhận hết), Gate 2 (đạt, sửa 4).
+- **QĐ** Không đo được / chưa đọc được / đang nghẽn / vSAN / host bảo trì = nêu lý do, không ra số. Bốn phép: cấp phát và tải thật, ≤ 80 % và N+1 ≤ 100 %, sau 12 tháng tăng trưởng.
+- Chỗ của VM tắt tạm trong 30 ngày vẫn được giữ, nên cluster vừa dọn thật thì 30 ngày sau mới thấy thêm host. Chỉ đếm ngày có ≥ 8 lần đọc, cần 10 ngày.
+- Chỉ hiện khi bớt được nhiều hơn hiện tại; ẩn khi lọc owner hoặc người đọc không có quyền Capacity.
+**Mở** (1) chưa trừ phần HA admission control giữ, có câu nhắc; (2) đỉnh tải cũ hơn 14 ngày chỉ còn 4 lần đọc mỗi ngày; (3) chưa đo thời gian truy vấn trên PostgreSQL của HSC; (4) What-if không hiện tải thật và mức tăng.
 ## VC-4 — Luật cluster, HA và limit của resource pool (#468, 26/12/2026)
 **M** Biết VM nào không tự rời host được trước bảo trì / nâng cấp, pool nào giữ VM lại, luật DRS nào đang bị vi phạm. Chỉ đọc, thêm một lời gọi (thuộc tính resource pool). Gate 1 và Gate 2 mỗi cổng một vòng.
-**QĐ**
-- Fact cluster `rules` / `haReserve`, fact VM `stuck` / `pools` / `haOff` / `drsMode`; thiếu khoá = chưa đọc. Pool gốc bỏ theo kiểu của `parent`, không theo tên.
+- **QĐ** Fact cluster `rules` / `haReserve`, fact VM `stuck` / `pools` / `haOff` / `drsMode`; thiếu khoá = chưa đọc. Pool gốc bỏ theo kiểu của `parent`, không theo tên.
 - Fact đọc theo tên qua `baseline.service.by_name` (bỏ VM trùng tên); quá 24 giờ = "chưa kiểm"; cluster đọc lỗi giữ bản cũ ≤ 48 giờ. Có cluster chưa đọc thì X08 / X11 tạm dừng.
 - `prechange/calc.stuck_vms` dùng chung cho Kiểm tra trước thay đổi và Kế hoạch nâng cấp; không đổi `safe_parallel`. X08 / X11 mức `info` (không Inbox).
 **Mở** (1) chưa chạy trên vCenter thật; nâng mức X08 / X11 sau khi có số đếm ở HSC; (2) chưa đọc reservation / shares, luật thứ tự khởi động VM, tag; (3) `summary.quickStats` của pool rỗng thì không có `pool_cpu` / `pool_ram`.
 ## VC-3 — Đĩa ảo của VM (#467, 26/12/2026)
 **M** Thấy VM nào có đĩa mà backup VMware không chứa, và VM nào chậm vì IOPS limit. Không thêm lời gọi vCenter nào. Gate 1 và Gate 2 mỗi cổng một vòng.
-**QĐ**
-- `cfg_fact_state` của VM có thêm `disks`; thiếu khoá = chưa đọc được, `[]` = không có đĩa.
+- **QĐ** `cfg_fact_state` của VM có thêm `disks`; thiếu khoá = chưa đọc được, `[]` = không có đĩa.
 - `dr/disks.py`: chỉ đĩa independent persistent và RDM physical. Không gọi là lỗi, không có mức: client NetBackup có thể mang tên khác. VM trùng tên thì đếm vào *chưa đọc được*.
 - `iops_limit` luôn là "có thể", không thay nguyên nhân Storage; so với limit nhỏ nhất trên datastore, không cộng dồn.
 **Mở** (1) chưa chạy trên vCenter thật; limit đặt qua storage policy có thể không hiện ở `storageIOAllocation`; (2) danh sách đĩa loại trừ trong policy NetBackup chưa đọc.
@@ -31,27 +35,23 @@ Trạng thái "todo" trong bảng task của file cũ thường không được 
 ## VC-1 — Nhật ký thay đổi đọc đúng event vCenter thật (#465, 26/12/2026) — QĐ: test event vCenter dùng đối tượng `vim.*` thật (tên lớp là `vim.event.X`); đổi cấu hình VM chỉ lưu trường cho phép của `vcenter/vm_changes.py`; `changes.is_note` không là nguyên nhân mạnh; alarm không vào `change_log`. Mở: số event mỗi ngày ở HSC chưa đo; file A.8.32 cắt ở 50.000 thay đổi. Chi tiết `git show 80fed63:.vibe/HISTORY.md`.
 ## DT — Diễn tập khôi phục "Đạt" phải có bằng chứng (#464, 26/12/2026)
 **M** Anh Phú 26/12 13:31 trả lời hai câu còn mở của RV: (1) SLA và điểm sức khoẻ có tính datastore phụ và sự cố ở volume dùng chung không: **Không**; (2) diễn tập ghi "Đạt" có bắt buộc RTO và biên bản không: **Có**.
-**QĐ**
-- SLA và điểm sức khoẻ giữ cách tính hiện tại (datastore chính, sự cố của chính hệ thống). Không đề xuất lại.
+- **QĐ** SLA và điểm sức khoẻ giữ cách tính hiện tại (datastore chính, sự cố của chính hệ thống). Không đề xuất lại.
 - Luật nằm ở `dr/service.add_drill`: "Đạt" cần RTO từ 1 phút và biên bản. Bản "Đạt" cũ còn thiếu giữ nguyên và vẫn được tính, phần thiếu chỉ được giữ khi hệ thống và ngày không đổi. Không thêm CHECK trong DB (khôi phục cấu hình phải nhận dòng cũ).
 - Hoàn tác sửa / xoá đi qua `undo` ở server (`POST /api/dr/drills/{id}/restore`), không gửi lại nội dung: gửi lại sẽ bị luật mới từ chối và mất bản cũ.
 **Mở** (1) RTO 0 chỉ bị chặn khi ghi "Đạt"; Kịch bản mất site vẫn đọc 0 của bản cũ là số đo; (2) hai người cùng sửa một bản trong vài giây: Hoàn tác lấy bản trước lần sửa cuối, lần ra qua audit `dr.drill.restore`.
 ## VN — Mạng ảo vCenter trên trang Tra IP (#463, 26/12/2026)
-**QĐ**
-- `vcenter/network.py` chỉ đọc thuộc tính + `QueryNetworkHint` (20 giây mỗi lượt, thứ tự ngẫu nhiên, host chưa hỏi tới giữ switch hàng xóm cũ tối đa 24 giờ). Đọc lỗi → `extras["network"]` None → giữ bảng cũ và port group của card.
+- **QĐ** `vcenter/network.py` chỉ đọc thuộc tính + `QueryNetworkHint` (20 giây mỗi lượt, thứ tự ngẫu nhiên, host chưa hỏi tới giữ switch hàng xóm cũ tối đa 24 giờ). Đọc lỗi → `extras["network"]` None → giữ bảng cũ và port group của card.
 - `config.hardware.device` nay đọc cho mọi VM; quy tắc baseline vẫn chỉ xét VM bật. Card không cắm và không IP không tham gia ghép Sophos / Zabbix / agent.
 - VLAN lệch chỉ so khi vCenter là access và ô VLAN của IPAM là đúng một số. Port group uplink bị bỏ. `/vlan/{vlan}` thuộc nhóm quyền kiểm kê, ≤ 500 card, có tổng.
 **Mở** (1) VLAN đặt riêng ở từng dvPort, NSX; (2) quy tắc đối soát VLAN và trang danh sách VLAN / báo cáo; (3) thời gian QueryNetworkHint và quyền thấy dvSwitch chưa thử trên vCenter thật.
 ## IP360 — Tra IP nhìn 360 độ quanh máy giữ IP (#462, 26/12/2026)
-**QĐ**
-- `GET /api/ci/{id}/around` cho mọi loại CI, đi theo quan hệ tường minh; tổng tính trên tập đủ, trả ≤ 200 mục; `weak` = danh sách ô ghép theo tên; CI không còn thấy không có nhánh nào. Không trả số thuộc nhóm quyền khác; nhánh không có quyền = None.
+- **QĐ** `GET /api/ci/{id}/around` cho mọi loại CI, đi theo quan hệ tường minh; tổng tính trên tập đủ, trả ≤ 200 mục; `weak` = danh sách ô ghép theo tên; CI không còn thấy không có nhánh nào. Không trả số thuộc nhóm quyền khác; nhánh không có quyền = None.
 - Đường đi sâu nằm trong URL (`ci=12,30`), Back của trình duyệt đúng bước. Thẻ tìm theo tên nên chỉ dùng khi `d.ci.id` trùng CI đang xem.
 - Owner chỉ gán qua hệ thống của VM. VM sai hệ thống → *Đổi hệ thống* (gán tay, quy tắc không đè); đúng hệ thống sai người → *Sửa owner* (mọi VM của hệ thống), chỉ gửi ô đã đổi. Audit `owners.member.assign` có `before`.
 - Cột tuỳ chỉnh IPAM chỉ hiện owner / usage / zone; owner cần quyền `owners`. IP do nguồn người đọc không được xem báo thì nói rõ, không gọi là IP trống. Client backup không tính là trùng IP.
 **Đóng** (1) ở VN. **Mở** (2) hoàn tác đổi hệ thống ghi người hoàn tác là người gán; (3) chưa chạy trên dữ liệu thật của HSC và PostgreSQL.
 ## RV — Rà soát 26/12: thư viện, CI, 6 điểm (#460 và RV-2; 26/12/2026)
-**QĐ**
-- Endpoint dùng `Depends(get_db, scope="function")` (test chặn chỗ quên): fastapi mới giữ phiên DB tới khi client nhận hết response. Test chạy 4 phần trên GitHub, image chỉ build khi đạt; `skip_tests` cho lần build khẩn. Đồng hồ test cố định ở conftest (`TEST_NOW`).
+- **QĐ** Endpoint dùng `Depends(get_db, scope="function")` (test chặn chỗ quên): fastapi mới giữ phiên DB tới khi client nhận hết response. Test chạy 4 phần trên GitHub, image chỉ build khi đạt; `skip_tests` cho lần build khẩn. Đồng hồ test cố định ở conftest (`TEST_NOW`).
 - Volume và VM chờ disk đã hết → sự cố volume đóng, phần còn lại (CPU / RAM) sang sự cố riêng của VM, mở lúc tách, chưa ai nhận (`events._split_off`); storage hoặc contention không đọc được thì không tách. Sự cố VM mở trước volume > 6 giờ: có người nhận thì để riêng, chưa ai nhận thì chỉ chuyển sự kiện.
 - Sự cố trên hạ tầng dùng chung ở Hồ sơ hệ thống / cổng Owner chỉ mang tên, mức của chính hệ thống hoặc phần storage dùng chung. VM chờ 20–50 ms: `cache_entry` `storage.waiting` do leader ghi, đọc qua `events.waiting_vms`.
 - Chập chờn báo mọi loại kênh qua `ops_alerts.sender`, theo mức kênh, quy tắc nguồn, giờ yên lặng, bảo trì; mỗi đối tượng một lần / 6 giờ.

@@ -35,6 +35,14 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     _write_rows(ws2, r2, ["Hệ thống", "Owner", "Số đề xuất", "Tiết kiệm / tháng (đ)"],
                 [[g["system"], g["owner"], g["count"], g["saving"]] for g in d["bySystem"]])
     _widths(ws2, {"A": 36, "B": 30, "C": 12, "D": 20})
+    if d["hostSaving"]:
+        ws4 = wb.create_sheet("Bớt host")
+        r4 = _sheet_title(ws4, "Dọn xong bớt được mấy host", "Tối đa, sau khi làm hết đề xuất trên VM đang bật; host còn lại đủ chỗ 12 tháng theo mức tăng đo được", 10)
+        _write_rows(ws4, r4, ["vCenter", "Cluster", "Số host", "Bớt được khi chưa dọn", "Bớt được sau khi dọn", "Host bỏ", "CPU sau khi bớt (% ngưỡng)", "RAM sau khi bớt (% ngưỡng)",
+                              "License VMware giảm (core, kỳ gia hạn)", "Chưa kết luận vì"],
+                    [[r["vcenterKey"], r["cluster"], r["hosts"], r.get("today"), r.get("after"), ", ".join(r.get("removeHosts") or []), r.get("cpuPct"), r.get("ramPct"),
+                      r.get("licenceCores"), r["why"]] for r in d["hostSaving"]["rows"] + d["hostSaving"]["unsure"]])
+        _widths(ws4, {"A": 12, "B": 26, "C": 9, "D": 14, "E": 14, "F": 44, "G": 14, "H": 14, "I": 20, "J": 44})
     held_sheet(wb, d["held"])
     c = d["cleaned"]
     ws3 = wb.create_sheet("Đã dọn")

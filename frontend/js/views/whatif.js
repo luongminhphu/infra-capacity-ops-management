@@ -732,6 +732,22 @@ function renderWhatifClusterSelect() {
   sel.value = val(cur);
 }
 
+/* "Mô phỏng" of a cluster on Dọn rác hệ thống (?vc=&cluster=): every proposal done and the freed hosts gone, once. */
+async function wiHostSaving(vc, cluster) {
+  uiSetHashParams({ vc: '', cluster: '' });      // a redraw must not run it again
+  let row;
+  try { row = (((rcState.data || await api.showback.reclaim()).hostSaving || {}).rows || []).find(r => r.vcenterKey === vc && r.cluster === cluster); } catch (err) { uiToast(err.message); return; }
+  const here = new Set(appState.hosts.filter(h => inCluster(h, cluster, vc)).map(h => h.host));
+  if (!row || !row.removeHosts.every(h => here.has(h))) { uiToast(`Không mô phỏng được cluster ${cluster}: dữ liệu đang xem không có cluster này hoặc đề xuất đã đổi.`); return; }
+  Object.assign(appState.whatif, { vc, cluster });
+  renderWhatifClusterSelect();
+  renderSimForm();
+  const off = new Set(row.removeHosts), gone = new Set(row.removeVms), size = new Map(row.resizeVms.map(r => [r.vm, r]));
+  const after = wiModel(appState.hosts.filter(h => inCluster(h, cluster) && !off.has(h.host)),
+    appState.vms.filter(v => inCluster(v, cluster) && !gone.has(v.vm)).map(v => ({ ...v, ...size.get(v.vm) })));
+  renderSimResult(cluster, baseModelForCluster(cluster), after, `<p class="panel-sub wi-note">Bỏ host ${esc(row.removeHosts.join(', '))}. ${esc(hsBasis(row))}</p>`, `Dọn rác rồi bớt ${fmtInt(row.after)} host`, true);
+}
+
 let wiRestored = false;
 function renderWhatifView() {
   if (!wiRestored) { wiRestored = true; wiRestoreForm(); }
@@ -739,4 +755,6 @@ function renderWhatifView() {
   renderWhatifClusterSelect();
   renderSimForm();
   renderSimHistory();
+  const q = uiHashParams();
+  if (q.get('cluster')) wiHostSaving(q.get('vc') || '', q.get('cluster'));
 }

@@ -12,7 +12,9 @@ Merge: mỗi PR chờ anh Phú duyệt. Kế hoạch đủ: project files `vcent
 | VC-3 | Đĩa ảo của VM; đĩa ngoài backup VMware, IOPS limit | done (#467) |
 | VC-4 | Quy tắc cluster, HA từng VM, limit của resource pool | done (#468) |
 | VC-5 | Đường host → LUN | chờ anh Phú duyệt merge |
-| TV-1, TV-2 | Bộ đề xuất tối ưu / rủi ro trong các trang sẵn có | todo |
+| TV-2a | Dọn rác xong bớt được mấy host, nối sang Mô phỏng capacity | done (#469) |
+| TV-1 | Nguyên nhân gốc chung của nhiều VM: resource pool, đường tới storage | todo, phần đường làm sau VC-5 |
+| TV-2b | Hồ sơ hệ thống gom điểm lỗi đơn | todo, sau VC-5 |
 
 # Chờ lượt: phần còn lại của LK
 LK: liên kết VMware ↔ storage để chẩn đoán (app → VM → ESXi / datastore → volume → mảng)
@@ -34,6 +36,7 @@ LK-1 → LK-4b đã xong, quyết định còn hiệu lực ở HISTORY.md. LK-5
 
 # Hoãn
 - VC-5: đếm đường theo HBA, so số đường giữa các host, bỏ CHECK mã quy tắc trong DB, khai "một mục Inbox mỗi máy" trên `Rule` thay `XCHECK_PER_CI`: chỉ làm khi thêm quy tắc mới hoặc có số thật.
+- TV-1: nguyên nhân gốc ở uplink vật lý. ICO chỉ có tỷ lệ rớt gói cả VM, không có số đo từng card; làm khi đọc thêm counter `net` của host.
 - VC-4: reservation / shares, luật thứ tự khởi động VM, tag (cần ngoại lệ REST mới); mức X08 / X11: xem lại sau lượt đồng bộ thật.
 - Đổi `VmSnapshot.datastore` sang datastore chứa nhiều dữ liệu nhất: ảnh hưởng tầng Showback và biểu đồ capacity, cần quyết định riêng.
 - Giữ mục *Volume chậm* khi chỉ còn một VM ≥ 20 ms: volume rất đông VM có thể giữ lâu. Xem lại khi có phân bố số thật (cùng dữ liệu LK-5).
