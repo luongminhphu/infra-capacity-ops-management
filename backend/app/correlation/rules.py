@@ -9,7 +9,7 @@ import json
 import ipaddress
 import logging
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
@@ -798,6 +798,11 @@ def _esxi_hosts(c) -> Tuple[Dict[Tuple[str, str], Optional[str]], Set[Tuple[str,
     return clusters, {k for k in clusters if c.host_state.get(k) == ("connected", False)}
 
 
+def _forgotten(have: int, missing: int) -> bool:
+    """A datastore / port group kept off more than a third of the hosts is likely meant to be."""
+    return have >= 2 and missing * 3 <= have + missing
+
+
 @rule("X09", "Host không dùng được datastore của cluster", "warn", ("virtualization",), group="chain", on=False)
 def x09(c, p):
     clusters, judged = _esxi_hosts(c)
@@ -818,7 +823,7 @@ def x09(c, p):
             elif why in paths.NOT_MOUNTED and cluster and cluster != "UNKNOWN":
                 same = lambda h: clusters.get((d.vcenter_key, h)) == cluster  # noqa: E731
                 used, missing = sum(map(same, on)), sum(map(same, info["off"]))
-                if used < 2 or missing * 3 > used + missing:          # a datastore kept off many hosts is likely meant to be
+                if not _forgotten(used, missing):
                     continue
                 level, title = "warn", f"{host} chưa mount datastore {d.name} mà {used} host khác cùng cluster đang dùng"
             else:
@@ -853,6 +858,174 @@ def x10(c, p):
             out.append(Finding("X10", "ci", f"{vc_key(*key)}|{kind}", rows[0]["level"], title, detail,
                                c.ci_by.get(("hypervisor_host", vc_key(*key)))))
     return out
+
+
+# ---------------------------------------------------------------- virtual network of the hosts of a cluster
+SERVICE_TEXT = {"mgmt": "Management", "vmotion": "vMotion", "vsan": "vSAN", "prov": "Provisioning", "ft": "Fault Tolerance"}
+Key = Tuple[str, str]                   # (vCenter, host)
+
+
+def _groups(c) -> Tuple[Dict[Key, Any], Dict[Any, List[Key]], Set[Key]]:
+    """host → its cluster, cluster → hosts (maintenance included: their configuration still counts), hosts that can be judged.
+    A host outside any cluster is a group of its own."""
+    clusters, judged = _esxi_hosts(c)
+    group = {k: (k[0], "cluster", cl) if cl and cl != "UNKNOWN" else (k[0], "host", k[1]) for k, cl in clusters.items()}
+    members = defaultdict(list)
+    for k in sorted(group):
+        members[group[k]].append(k)
+    return group, members, judged
+
+
+def _vnet(c) -> Dict[str, Any]:
+    """Virtual network read in the last day, and the port groups powered-on VMs use in each cluster."""
+    if "vnet" in c.memo:
+        return c.memo["vnet"]
+    group, members, judged = _groups(c)
+    switches, std = defaultdict(list), defaultdict(dict)
+    for s in c.vnet_switches:
+        if c.now - s.captured_at <= FACTS_STALE:
+            switches[(s.vcenter_key, s.host)].append(s)
+    for g in c.vnet_portgroups:
+        if g.kind == "std":
+            std[(g.vcenter_key, g.host)][g.name] = g
+    dvs = {(g.vcenter_key, g.vswitch, g.name) for g in c.vnet_portgroups if g.kind == "dvs"}
+    on = {(v.get("vcenterKey") or "", str(v.get("instanceUuid") or v["vm"])[:255], v["vm"][:255]): v for v in c.vms if v.get("isPoweredOn")}
+    used = defaultdict(lambda: defaultdict(dict))       # cluster → ("std", "", port group) | ("dvs", switch, port group) → VM key → its host
+    for n in c.nets:
+        v = on.get((n.source_key, n.owner_ref, n.owner_name)) if n.owner_kind == "vm" and n.vswitch and n.connected is not False else None
+        key = v and (n.source_key, v.get("host"))
+        if not v or key not in group:
+            continue
+        g = std[key].get(n.portgroup)
+        what = (("std", "", n.portgroup) if g is not None and g.vswitch == n.vswitch
+                else ("dvs", n.vswitch, n.portgroup) if (n.source_key, n.vswitch, n.portgroup) in dvs else None)
+        if what:
+            used[group[key]][what][(n.source_key, v["vm"])] = key
+    c.memo["vnet"] = {"group": group, "members": {g: [k for k in ks if k in switches] for g, ks in members.items()}, "judged": judged & switches.keys(),
+                      "switches": switches, "std": std, "used": used}
+    return c.memo["vnet"]
+
+
+def _hold(c, rid: str, hosts, judged: Set[Key]) -> bool:
+    """Hosts that cannot be judged keep their findings. True: none can, so the rule shows as paused."""
+    c.held.update((rid, vc_key(*k)) for k in hosts if k not in judged)
+    return bool(hosts) and not judged
+
+
+def _some(items: List[str], n: int = 3) -> str:
+    return ", ".join(items[:n]) + (f" và {len(items) - n} mục khác" if len(items) > n else "")
+
+
+def _vms_text(label, vms) -> str:
+    return f"{len(vms)} VM đang bật dùng: {_some([label(k) for k in sorted(vms)])}"
+
+
+def _host_finding(c, rid: str, key: Key, kind: str, level: str, title: str, detail) -> Finding:
+    ci = c.ci_by.get(("hypervisor_host", vc_key(*key)))
+    return Finding(rid, "ci", f"{vc_key(*key)}|{kind}", level, f"{key[1]}: {title}", detail, ci)
+
+
+@rule("X12", "Host thiếu port group hoặc khác VLAN", "warn", ("virtualization",), group="chain", on=False)
+def x12(c, p):
+    net, label = _vnet(c), _vm_label(c)
+    if _hold(c, "X12", net["group"], net["judged"]):
+        return None
+    missing, differs = defaultdict(list), defaultdict(list)       # host → [(port group, evidence)]
+    for grp, used in net["used"].items():
+        hosts = net["members"][grp]
+        for (kind, switch, name), vms in sorted(used.items()):
+            has = ({k for k in hosts if name in net["std"][k]} if kind == "std"
+                   else {k for k in hosts if any(s.kind == "dvs" and s.name == switch for s in net["switches"][k])})
+            if _forgotten(len(has), len(hosts) - len(has)):
+                why = "" if kind == "std" else f"host không nối vào {switch}, "
+                row = (name, ev("vCenter", f"thiếu port group {name}", why + _vms_text(label, vms)))
+                for k in set(hosts) - has:
+                    missing[k].append(row)
+            if kind == "dvs":
+                continue
+            vlan = {k: (net["std"][k][name].vlan_type, net["std"][k][name].vlan or "không gắn VLAN") for k in has if net["std"][k][name].vlan_type != "unknown"}
+            votes, runs = Counter(vlan.values()), Counter(map(vlan.get, vms.values()))
+            if len(votes) < 2:
+                continue
+            ref = max(sorted(votes), key=lambda v: (votes[v], runs[v]))        # most hosts, then most VMs
+            for k, v in vlan.items():
+                if v != ref:
+                    differs[k].append((f"{name}: {v[1]}, nơi khác {ref[1]}", ev("vCenter", f"VLAN của {name}", f"{v[1]}, nơi khác {ref[1]} · " + _vms_text(label, vms))))
+    out = []
+    for kind, rows, text in (("missing", missing, "thiếu {n} port group mà VM của cluster đang dùng"), ("vlan", differs, "{n} port group khác VLAN với các host cùng cluster")):
+        for k in sorted(rows.keys() & net["judged"]):
+            out.append(_host_finding(c, "X12", k, kind, "warn", f"{text.format(n=len(rows[k]))} ({_some([r[0] for r in rows[k]])})",
+                                     [ev("vCenter", "cluster", net["group"][k][2])] + [r[1] for r in rows[k][:8]]))
+    return out
+
+
+@rule("X13", "Host còn một uplink cho VM", "warn", ("virtualization",), group="chain", on=False)
+def x13(c, p):
+    net, label = _vnet(c), _vm_label(c)
+    judged = {k for k in net["judged"] if any(s.uplinks != "[]" for s in net["switches"][k])}      # no physical NIC at all: not read
+    if _hold(c, "X13", net["group"], judged):
+        return None
+    rows = defaultdict(list)                              # (host, kind) → [(switch, words, evidence)]
+    for k in sorted(judged):
+        used = net["used"].get(net["group"][k], {})
+        for s in net["switches"][k]:
+            nics = {u["device"]: u for u in json.loads(s.uplinks)}
+            teams = []                                    # (its physical NICs, its VMs) of every port group in use
+            for (kind, switch, name), vms in used.items():
+                g = net["std"][k].get(name) if kind == "std" else None
+                if s.kind == "std" and g is not None and g.vswitch == s.name:
+                    t = json.loads(g.teaming)
+                    teams.append(({*t.get("active", ()), *t.get("standby", ())} & nics.keys() or nics.keys(), vms))      # order not told: every NIC
+                elif s.kind == kind == "dvs" and switch == s.name:
+                    teams.append((nics.keys(), vms))
+            thin = [(team, vms) for team, vms in teams if team and sum(nics[d]["mbps"] > 0 for d in team) <= 1]
+            if not thin:
+                continue
+            team, vms = set().union(*(t for t, _ in thin)), set().union(*(v for _, v in thin))
+            down = sorted(d for d in team if not nics[d]["mbps"])
+            lost = [d for d in down if paths.confirmed(nics[d].get("downAt"), s.captured_at)]
+            if any(nics[d].get("downAt") for d in down) and not lost:
+                c.held.add(("X13", vc_key(*k)))            # just went down: the next read tells
+                continue
+            left, size = min((sum(nics[d]["mbps"] > 0 for d in t), -len(t)) for t, _ in thin)      # the worst port group, not the union
+            up = [d for d in sorted(team) if nics[d]["mbps"]]
+            words = f"{s.name}: {left}/{-size} card có link"
+            detail = f"có link: {', '.join(up) or 'không card nào'} · mất link: {', '.join(down) or 'không'} · " + _vms_text(label, vms)
+            if lost:
+                detail += f" · mất từ {to_vn_str(parse_iso_utc(min(nics[d]['downAt'] for d in lost)))}"
+            rows[(k, "lost" if lost else "single")].append((words, ev("vCenter", f"switch {s.name}", detail)))
+    return [_host_finding(c, "X13", k, kind, "bad" if kind == "lost" else "warn",
+                          ("mất link, VM còn tối đa một uplink" if kind == "lost" else "VM chỉ có một uplink dùng được") + f" ({_some([r[0] for r in found])})",
+                          [ev("vCenter", "cluster", net["group"][k][2])] + [r[1] for r in found[:8]]) for (k, kind), found in rows.items()]
+
+
+@rule("X14", "MTU của vmkernel lệch trong cluster", "warn", ("virtualization",), group="chain", on=False)
+def x14(c, p):
+    group, members, judged = _groups(c)
+    vmks = defaultdict(list)
+    for n in c.nets:
+        if n.owner_kind == "host" and (n.source_key, n.owner_ref) in group:
+            vmks[(n.source_key, n.owner_ref)].append(n)
+    judged = {k for k in judged if any(n.mtu for n in vmks.get(k, ())) and all(n.mtu or not n.services for n in vmks[k])}
+    if _hold(c, "X14", group, judged):
+        return None
+    rows = defaultdict(list)                              # host → [(words, evidence)]
+    for hosts in members.values():
+        by_service = defaultdict(lambda: defaultdict(list))            # service → host → its vmkernels
+        for k in hosts:
+            for n in vmks.get(k, ()):
+                for svc in (n.services or "").split(","):
+                    if n.mtu and svc in SERVICE_TEXT:
+                        by_service[svc][k].append(n)
+        for svc in sorted(by_service):
+            votes = Counter(tuple(sorted({n.mtu for n in ns})) for ns in by_service[svc].values())      # a host may have two on purpose
+            ref = max(votes, key=lambda m: (votes[m], m[::-1]))        # most hosts, then the larger one
+            want = " / ".join(map(str, ref))
+            for k, ns in by_service[svc].items():
+                for n in sorted((n for n in ns if n.mtu not in ref), key=lambda n: n.nic or ""):
+                    rows[k].append((f"{SERVICE_TEXT[svc]} {n.nic} {n.mtu}, nơi khác {want}", ev("vCenter", f"{n.nic} ({SERVICE_TEXT[svc]})", f"MTU {n.mtu}, {votes[ref]} host dùng {want}")))
+    return [_host_finding(c, "X14", k, "mtu", "warn", f"MTU vmkernel lệch các host cùng cluster ({_some([r[0] for r in rows[k]])})",
+                          [ev("vCenter", "cluster", group[k][2])] + [r[1] for r in rows[k][:8]]) for k in sorted(rows.keys() & judged)]
 
 
 # One plain sentence per rule, "khi nào báo" (Cài đặt → Quy tắc đối soát); {days}… are the rule's own parameters.
@@ -893,6 +1066,9 @@ WHEN = {
     "X07": "Phiếu cấp VM đóng trong {days} ngày qua (tối đa 90) mà VM chưa thấy hoặc cấu hình lệch phiếu.",
     "X09": "Host đang kết nối không dùng được datastore mà host khác dùng được (đọc hai lần cách nhau từ 30 phút); chưa mount chỉ báo khi số host thiếu không quá 1/3 cluster.",
     "X10": "Đường từ host tới LUN bị mất hoặc chỉ còn một, thấy ở hai lần đọc cách nhau từ 30 phút.",
+    "X12": "Host thiếu port group mà VM đang bật của cluster dùng (khi không quá 1/3 số host thiếu), hoặc port group cùng tên mang VLAN khác.",
+    "X13": "Switch mà VM đang bật của cluster dùng chỉ còn tối đa một uplink có link trên host. Card đang chạy rồi mất link phải thấy ở hai lần đọc cách nhau từ 30 phút.",
+    "X14": "Vmkernel cùng dịch vụ (Management, vMotion, vSAN, Provisioning, Fault Tolerance) có MTU khác phần lớn host cùng cluster.",
     "X08": "Luật affinity bắt buộc của DRS bị vi phạm từ 30 phút, không tính lúc cluster có host bảo trì hoặc mất kết nối.",
     "X11": "VM đang bật của hệ thống mức 1–2 nằm trong cluster có HA nhưng HA restart của VM bị tắt.",
     "P01": "VM máy chủ đang chạy không có agent Sophos.",

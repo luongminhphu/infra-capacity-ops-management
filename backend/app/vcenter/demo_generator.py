@@ -205,11 +205,11 @@ def _demo_mac(seed: str) -> str:
 def demo_net(vc_key: str, host_rows: List[Dict[str, Any]], vm_rows: List[Dict[str, Any]]) -> None:
     """NICs the way vcenter/client.vm_nics / host_vnics report them. VM: primary NIC = ipAddress, every 10th VM a
     second NIC; on purpose (correlation demo): the 2nd powered-on VM also holds the 1st one's IP (I01) and the 3rd
-    holds the first iDRAC address (I02). Host: vmk0 management + vmk1 vMotion."""
+    holds the first iDRAC address (I02). Host: vmk0 management + vmk1 vMotion (the 2nd host has another MTU: X14)."""
     for i, h in enumerate(host_rows):
         n = int(hashlib.sha1(f"{vc_key}/{h['host']}".encode()).hexdigest()[:4], 16)
-        h["vnics"] = [{"nic": "vmk0", "mac": _demo_mac(f"{h['host']}/vmk0"), "ip": f"10.10.{n % 200}.{10 + i % 240}", "roles": ["management"]},
-                      {"nic": "vmk1", "mac": _demo_mac(f"{h['host']}/vmk1"), "ip": f"10.11.{n % 200}.{10 + i % 240}", "roles": ["vmotion"]}]
+        h["vnics"] = [{"nic": "vmk0", "mac": _demo_mac(f"{h['host']}/vmk0"), "ip": f"10.10.{n % 200}.{10 + i % 240}", "mtu": 1500, "roles": ["management"]},
+                      {"nic": "vmk1", "mac": _demo_mac(f"{h['host']}/vmk1"), "ip": f"10.11.{n % 200}.{10 + i % 240}", "mtu": 1500 if i == 1 else 9000, "roles": ["vmotion"]}]
     on = [v for v in vm_rows if v["isPoweredOn"]]
     for i, v in enumerate(vm_rows):
         nics = [{"nic": "VM Network", "mac": _demo_mac(v["instanceUuid"]), "ips": [v["ipAddress"]] if v["isPoweredOn"] else []}]
@@ -225,7 +225,7 @@ def demo_net(vc_key: str, host_rows: List[Dict[str, Any]], vm_rows: List[Dict[st
 def collect_network(host_rows: List[Dict[str, Any]], vm_rows: List[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
     """vcenter/network.read shape, and the port group / VLAN on the cards of demo_net. Each host: vSwitch0 (management, vMotion) + dvSwitch-PROD
     (VMs) + one spare NIC. VLAN 100 = the demo IPAM's server VLAN; on purpose every 12th VM sits in VLAN 110 (differs from the IPAM), "Clone
-    Network" is a trunk and the first host has one link down."""
+    Network" is a trunk, the first host has one link down (X13) and the 3rd lacks "PG-LEGACY-40", which the first VM of the 1st host uses (X12)."""
     from .network import _on, access_vlan
     pg = lambda kind, host, name, switch, vlan, **kw: {"kind": kind, "host": host, "name": name, "switch": switch,      # noqa: E731
                                                       **dict(zip(("vlanType", "vlanId", "vlan"), vlan)), "promiscuous": False, "macChanges": False, "forged": False,
@@ -242,13 +242,16 @@ def collect_network(host_rows: List[Dict[str, Any]], vm_rows: List[Dict[str, Any
                      {"host": h["host"], "kind": "dvs", "name": "dvSwitch-PROD", "mtu": 9000, "version": "7.0.3", "hinted": True, "uplinks": [nic(2), nic(3, 0 if i == 0 else 25000)]},
                      {"host": h["host"], "kind": "none", "name": "", "mtu": None, "version": None, "hinted": True, "uplinks": [nic(4, 0)]}]
         own = [pg("std", h["host"], name, "vSwitch0", access_vlan(v), active=["vmnic0"], standby=["vmnic1"]) for name, v in (("Management Network", 10), ("vMotion", 11))]
-        std += own
+        std += own + ([] if i == 2 else [pg("std", h["host"], "PG-LEGACY-40", "vSwitch0", access_vlan(40), active=["vmnic0"], standby=["vmnic1"])])
         for n, p in zip(h["vnics"], own):
             n.update(_on(p))
     by_nic = {"Backup Network": "PG-BACKUP-20", "Clone Network": "PG-TRUNK", "Mgmt Network": "PG-MGMT-30"}
     for i, v in enumerate(vm_rows):
         for n in v["nics"]:
             n.update(_on(dvs[by_nic.get(n["nic"]) or ("PG-SERVER-110" if i % 12 == 5 else "PG-SERVER-100")]), connected=v["isPoweredOn"])
+    legacy = next((v for i, v in enumerate(vm_rows) if v["isPoweredOn"] and v["host"] == host_rows[0]["host"] and i % 12 != 5), None) if host_rows else None
+    if legacy:
+        legacy["nics"][0].update(_on(next(p for p in std if p["name"] == "PG-LEGACY-40")))
     return {"switches": switches, "portgroups": std + list(dvs.values())}
 
 

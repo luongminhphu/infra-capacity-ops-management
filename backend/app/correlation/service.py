@@ -174,7 +174,7 @@ def _switches(db: Session, c: Ci, used: set) -> List[Dict[str, Any]]:
     if not host or c.status != "active":
         return []
     q = db.query(VnetSwitch).filter(VnetSwitch.vcenter_key == (a.get("vcenterKey") or ""), VnetSwitch.host == host)
-    return [{"name": s.name, "kind": s.kind, "mtu": s.mtu, "version": s.version, "uplinks": [{k: v for k, v in u.items() if k != "toldAt"} for u in json.loads(s.uplinks)]}
+    return [{"name": s.name, "kind": s.kind, "mtu": s.mtu, "version": s.version, "uplinks": [{k: v for k, v in u.items() if k not in ("toldAt", "downAt")} for u in json.loads(s.uplinks)]}
             for s in q.order_by(VnetSwitch.id) if c.type != "vm" or s.name in used]
 
 

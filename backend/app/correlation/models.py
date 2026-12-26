@@ -36,6 +36,8 @@ class NetIface(Base):
     vlan_type = Column(String(8))                         # of VLAN_TYPES; with `vlan` as on vnet_portgroup
     vlan = Column(Text)                                   # raw: "120", or the ranges of a trunk
     connected = Column(Boolean)                           # False = card not plugged in (also every card of a powered-off VM)
+    mtu = Column(Integer)                                 # vmkernel only; NULL = not read
+    services = Column(String(64))                         # vmkernel only: codes of net.SERVICES, comma separated
     captured_at = Column(DateTime, nullable=False, default=utcnow)
 
 
@@ -52,7 +54,7 @@ class VnetSwitch(Base):
     name = Column(String(255), nullable=False)
     mtu = Column(Integer)
     version = Column(String(32))
-    uplinks = Column(Text, nullable=False, default="[]")  # [{device, mac, mbps, neighbor, neighborPort, proto, toldAt}]
+    uplinks = Column(Text, nullable=False, default="[]")  # [{device, mac, mbps, neighbor, neighborPort, proto, toldAt, downAt?}]
     captured_at = Column(DateTime, nullable=False, default=utcnow)
 
 
@@ -150,7 +152,7 @@ class IpBinding(Base):
 
 
 FINDING_RULES = ("S01", "S02", "S03", "S04", "S05", "S06", "S07", "S08", "S09", "S10", "S11", "S12", "S13", "S14", "S15",
-                 "I01", "I02", "I03", "I04", "I05", "I07", "I08", "I09", "I10", "I11", "I12", "X01", "X02", "X03", "X04", "X05", "X06", "X07", "X08", "X09", "X10", "X11",
+                 "I01", "I02", "I03", "I04", "I05", "I07", "I08", "I09", "I10", "I11", "I12", "X01", "X02", "X03", "X04", "X05", "X06", "X07", "X08", "X09", "X10", "X11", "X12", "X13", "X14",
                  "P01", "P02", "P03", "P04", "P05", "P06", "P07", "S16")
 FINDING_LEVELS = ("crit", "bad", "warn", "info")
 FINDING_STATES = ("open", "resolved", "ignored")
@@ -161,7 +163,7 @@ class XcheckFinding(Base):
     """One reconciliation finding; `code` is stable across rounds (rule prefix + FNV-1a of rule | subject).
     Gone → resolved; back again → open with the same code; ignored until a date (then open again)."""
     __tablename__ = "xcheck_finding"
-    __table_args__ = (CheckConstraint(_in("rule", FINDING_RULES), name="ck_xcheck_rule_v7"),
+    __table_args__ = (CheckConstraint(_in("rule", FINDING_RULES), name="ck_xcheck_rule_v8"),
                       CheckConstraint(_in("level", FINDING_LEVELS), name="ck_xcheck_level"),
                       CheckConstraint(_in("state", FINDING_STATES), name="ck_xcheck_state"),
                       CheckConstraint(_in("subject_kind", SUBJECT_KINDS), name="ck_xcheck_subject"),

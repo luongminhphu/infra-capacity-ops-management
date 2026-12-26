@@ -49,12 +49,12 @@ def test_vm_nics_from_guest_net():
 
 def test_host_vnics_roles():
     vnics = [_o(device="vmk0", spec=_o(ip=_o(ipAddress="10.10.0.21"), mac="00:50:56:6a:00:01")),
-             _o(device="vmk1", spec=_o(ip=_o(ipAddress="10.11.0.21"), mac="00:50:56:6a:00:02"))]
+             _o(device="vmk1", spec=_o(ip=_o(ipAddress="10.11.0.21"), mac="00:50:56:6a:00:02", mtu=9000))]
     cfg = [_o(nicType="management", selectedVnic=["management.key-vim.host.VirtualNic-vmk0"]),
            _o(nicType="vmotion", selectedVnic=["vmotion.key-vim.host.VirtualNic-vmk1"])]
     assert host_vnics(vnics, cfg) == [
-        {"nic": "vmk0", "mac": "00:50:56:6a:00:01", "ip": "10.10.0.21", "roles": ["management"]},
-        {"nic": "vmk1", "mac": "00:50:56:6a:00:02", "ip": "10.11.0.21", "roles": ["vmotion"]}]
+        {"nic": "vmk0", "mac": "00:50:56:6a:00:01", "ip": "10.10.0.21", "mtu": None, "roles": ["management"]},
+        {"nic": "vmk1", "mac": "00:50:56:6a:00:02", "ip": "10.11.0.21", "mtu": 9000, "roles": ["vmotion"]}]
 
 
 def test_junk_serial_never_makes_a_physical_server():

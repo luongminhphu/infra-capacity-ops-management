@@ -131,7 +131,7 @@ def ensure_schema() -> None:
         "datastore_states": [("backing", "TEXT"), ("hosts", "TEXT")],
         "storage_volume_states": [("latency_read_ms", "FLOAT"), ("latency_write_ms", "FLOAT"), ("latency_ms", "FLOAT"),
                                   ("san_ms", "FLOAT"), ("qos_ms", "FLOAT"), ("iops", "FLOAT"), ("mbps", "FLOAT")],
-        "net_iface": [("portgroup", "VARCHAR(255)"), ("vswitch", "VARCHAR(255)"), ("vlan_type", "VARCHAR(8)"), ("vlan_id", "INTEGER"), ("vlan", "TEXT"), ("connected", "BOOLEAN")],
+        "net_iface": [("portgroup", "VARCHAR(255)"), ("vswitch", "VARCHAR(255)"), ("vlan_type", "VARCHAR(8)"), ("vlan_id", "INTEGER"), ("vlan", "TEXT"), ("connected", "BOOLEAN"), ("mtu", "INTEGER"), ("services", "VARCHAR(64)")],
         "vm_datastore_state": [("iops", "FLOAT"), ("mbps", "FLOAT"), ("latency_ms", "FLOAT")],
         "app_logs": [("request_id", "VARCHAR(64)"), ("pod", "VARCHAR(64)")],
         "ops_incident": [("flap_sent_channels", "TEXT"), ("security", "BOOLEAN NOT NULL DEFAULT FALSE"), ("root_cause", "TEXT"), ("lessons", "TEXT")],
@@ -314,7 +314,7 @@ RETIRED_CHECKS = (("budget_plan_lines", "ck_bpl_source"), ("dc_assets", "ck_dc_a
                   ("budget_plan_lines", "ck_bpl_source_v6"),
                   ("spend_notify_channels", "ck_notify_kind"),
                   ("spend_notify_channels", "ck_notify_target"),
-                  ("xcheck_finding", "ck_xcheck_rule"), ("xcheck_finding", "ck_xcheck_rule_v2"), ("xcheck_finding", "ck_xcheck_rule_v3"), ("xcheck_finding", "ck_xcheck_rule_v4"), ("xcheck_finding", "ck_xcheck_rule_v5"), ("xcheck_finding", "ck_xcheck_rule_v6"),
+                  ("xcheck_finding", "ck_xcheck_rule"), ("xcheck_finding", "ck_xcheck_rule_v2"), ("xcheck_finding", "ck_xcheck_rule_v3"), ("xcheck_finding", "ck_xcheck_rule_v4"), ("xcheck_finding", "ck_xcheck_rule_v5"), ("xcheck_finding", "ck_xcheck_rule_v6"), ("xcheck_finding", "ck_xcheck_rule_v7"),
                   ("serial_index", "ck_serial_index_family"), ("serial_index", "ck_serial_index_ref"),
                   ("itsm_label_map", "ck_itsm_label_field"),
                   ("doc_links", "ck_doc_link_one"),       # v2 also counts opex_id
