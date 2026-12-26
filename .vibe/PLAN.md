@@ -50,6 +50,5 @@ LK-1 → LK-4b đã xong, quyết định còn hiệu lực ở HISTORY.md. LK-5
 
 # Hoãn
 - Đổi `VmSnapshot.datastore` sang datastore chứa nhiều dữ liệu nhất: ảnh hưởng tầng Showback và biểu đồ capacity, cần quyết định riêng.
-- Số SLA và điểm sức khoẻ theo datastore phụ, và sự cố ở volume dùng chung: đổi số đã báo cáo, cần quyết định riêng.
-- RTO / số phút bắt buộc khi diễn tập khôi phục: chờ anh Phú quyết.
 - Giữ mục *Volume chậm* khi chỉ còn một VM ≥ 20 ms: volume rất đông VM có thể giữ lâu. Xem lại khi có phân bố số thật (cùng dữ liệu LK-5).
+- Đổi ghi chú VM có được tính là thao tác trong tỷ lệ thay đổi gây sự cố không: đang tính, xem lại khi có số thật.

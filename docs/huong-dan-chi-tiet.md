@@ -2687,8 +2687,11 @@ Menu **Vận hành → Backup → Khôi phục & DR** (`#/backup/dr`, cần modu
 - **Bản backup khôi phục được**: sau mỗi lần đồng bộ NetBackup, ICO đọc catalog 8 ngày gần nhất (`GET /catalog/images`, chỉ đọc) — bản mới
   nhất còn hạn của từng client. **Immutable**: một bản còn hạn nằm trên storage unit bật WORM (`GET /storage/storage-units`).
   Hệ thống mức 1–2 có VM đã backup nhưng không có bản WORM → CẢNH BÁO.
-- **Sổ diễn tập khôi phục**: admin chọn hệ thống rồi bấm *Ghi lần diễn tập* (hộp thoại; xoá có xác nhận), ghi ngày, hệ thống, VM, người thực hiện, bản backup dùng, RTO đo được, kết quả, số biên bản. Hệ thống mức
+- **Sổ diễn tập khôi phục**: người có mức Thao tác ở nhóm *Backup và DR* chọn hệ thống rồi bấm *Ghi lần diễn tập* (hộp thoại; xoá có xác nhận), ghi ngày, hệ thống, VM, người thực hiện, bản backup dùng, RTO đo được, kết quả, số biên bản. Hệ thống mức
   1–2 chưa diễn tập hoặc lần gần nhất quá 12 tháng → CẢNH BÁO. Lần gần nhất *Không đạt* → CẢNH BÁO và cần diễn tập lại ngay; *Đạt một phần* → THEO DÕI.
+  Kết quả *Đạt* bắt buộc có RTO đo được (từ 1 phút) và biên bản; *Đạt một phần* và *Không đạt* thì không. Lần *Đạt* ghi trước quy định này
+  mà còn thiếu thì giữ nguyên và vẫn được tính; sửa được mọi ô khác, chỉ khi đổi ngày hoặc hệ thống mới phải bổ sung đủ. Sửa hoặc xoá nhầm thì
+  bấm *Hoàn tác* trên thông báo vừa hiện: bản ghi về đúng như trước.
 - **VCSA**: mỗi 6 giờ đọc sức khoẻ và backup file-based của từng vCenter VMware qua vSphere Automation API (mở / đóng phiên `/api/session`,
   còn lại chỉ GET; cần vSphere 7.0 U2+). Sức khoẻ đỏ → VƯỢT NGƯỠNG, vàng / cam → THEO DÕI; chưa có lịch, lần gần nhất lỗi hoặc > 7 ngày không
   có bản thành công → CẢNH BÁO. Không đọc được (quyền) chỉ hiện trên trang.
@@ -2699,7 +2702,7 @@ Kế hoạch diễn tập: hạn của hệ thống mức 1–2 = lần diễn t
 *Sắp đến hạn diễn tập* (≤ 60 ngày hoặc quá hạn); Trang chủ → Lịch việc có mốc *Diễn tập khôi phục* (quá hạn đỏ, ≤ 30 ngày cam, ≤ 60 ngày vàng; khi module Backup bật).
 Trong hộp thoại ghi diễn tập, VM và bản backup dùng được điền sẵn từ VM của hệ thống có bản khôi phục mới nhất (chữ đã gõ được giữ nguyên).
 
-API: `GET /api/dr`, `POST /api/dr/drills`, `DELETE /api/dr/drills/{id}` (ghi: admin), `GET /api/dr/report.pdf|xlsx`.
+API: `GET /api/dr`, `POST /api/dr/drills`, `PUT` / `DELETE /api/dr/drills/{id}`, `POST /api/dr/drills/{id}/restore` (hoàn tác sửa / xoá, 24 giờ; ghi: mức Thao tác), `GET /api/dr/report.pdf|xlsx`.
 
 **Lệch job và catalog** (UI13): VM có bản trong catalog nhưng không khớp job thành công gần nhất trong 30 ngày — bản catalog cũ hơn job quá
 36 giờ hoặc mới hơn job quá 12 giờ — được ghi trên dòng hệ thống, dòng VM và ở kết luận. Kiểm tra trên NetBackup

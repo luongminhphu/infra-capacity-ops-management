@@ -333,6 +333,7 @@
     'addDrill': _apiFn('POST', '/dr/drills', [], 'dr.addDrill'),
     'deleteDrill': _apiFn('DELETE', '/dr/drills/{did}', ['did'], 'dr.deleteDrill'),
     'editDrill': _apiFn('PUT', '/dr/drills/{did}', ['did'], 'dr.editDrill'),
+    'restoreDrill': _apiFn('POST', '/dr/drills/{did}/restore', ['did'], 'dr.restoreDrill'),
     'reportPdf': _apiFn('GET', '/dr/report.pdf', [], 'dr.reportPdf'),
     'reportXlsx': _apiFn('GET', '/dr/report.xlsx', [], 'dr.reportXlsx'),
     'simulatePolicies': _apiFn('POST', '/dr/simulate', [], 'dr.simulatePolicies'),
