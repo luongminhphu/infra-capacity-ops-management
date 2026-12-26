@@ -1,9 +1,8 @@
-# VC-4, Gate 1 (26/12): BLOCK → nhận hết
-- F1 [Blocker] pool gốc luôn có limit = sức chứa cluster → Accepted: bỏ pool có `parent` không phải ResourcePool.
-- F2 [Major] DRS không tự động → Accepted: một dòng mỗi cluster, dòng VM chỉ khi khác cluster. F3 [Major] ngập cảnh báo → Accepted: X08 / X11 mức `info`.
-- F4 [Major] đọc pool hỏng làm hỏng kiểm kê → Accepted: lời gọi riêng. F5 [Major] VM trùng tên → Accepted: `by_name`. F6 [Major] dữ liệu cũ → Accepted: 24 / 48 giờ.
-- F7 `since` thay số lần · F8 bỏ phần lẻ, bỏ cluster một host · F9 lời văn → Accepted.
-# VC-4, Gate 2 (26/12): PASS WITH CONCERNS
-- F1 [Major] Kế hoạch nâng cấp giấu dòng thông tin rồi nói "không thấy VM nào bị giữ lại" → Accepted: hiện mọi dòng VM bị giữ lại.
-- F2 luật trỏ nhóm host rỗng → Accepted: bỏ luật. F3 cluster chưa đọc làm X08 / X11 tự đóng → Accepted: tạm dừng, có log. F5 X02 theo dữ liệu cũ → Accepted.
-- F4 pod cũ khởi động lại giữa lúc rollout thêm lại CHECK v5 → giữ mẫu cũ, ghi bước kiểm trong PR. Q2 host standby / quarantine → không xét luật. Q3 tên vCLS cũ → Accepted.
+# VC-5, Gate 1 (26/12): BLOCK → sửa kế hoạch
+- F1 [Blocker] alarm che X10 → Accepted: X10 không bao giờ bị che. F2 [Major] một phát hiện mỗi host + loại → nhận một phần: không tách từng LUN (mất một HBA ra 40 dòng).
+- F3–F8 [Major] mục Inbox riêng kèm CI, giữ phát hiện khi chưa xét được, `since` thay số lần, LUN không datastore, tắt sẵn, đọc ở bước cuối phiên → Accepted. Đếm theo HBA → Deferred.
+# VC-5, Gate 2 vòng 1 (26/12): PASS WITH CONCERNS
+- F1 [Major] LUN một đường / RAID trong máy phá nhịp 6 giờ → Accepted. F2 [Major] `since` không theo mức độ → Accepted: thêm `low`. F3 [Major] thiếu quy tắc 1 và bản đồ code → Accepted.
+- F4 host mất kết nối, F5 host lỗi kéo cả lô, F7 lọc host, F8 lời văn → Accepted. F6 ngân sách chỉ kiểm giữa hai lời gọi → giữ, ghi trong mã.
+# VC-5, Gate 2 vòng 2 (26/12): PASS WITH CONCERNS, chỉ Minor
+- F1 `known` lỗi làm dừng đồng bộ → Accepted: đọc lại hết. F3 đường chết không có transport → Accepted. F4 X09 đếm host mất kết nối → Accepted. F2 LUN đã gỡ mà chưa detach làm host đọc mỗi giờ → chấp nhận, ghi ở HISTORY.

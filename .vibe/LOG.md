@@ -1,2 +1,2 @@
 # Log
-- VC-4 26/12: Gate 1 một vòng (BLOCK, nhận hết 9 góp ý), Gate 2 một vòng (đạt, sửa 5). Opus tự code vì các phần nhỏ nối vào hàm sẵn có; rà dọn gọn 4 điểm đã sửa, 1 điểm không sửa (Kế hoạch nâng cấp tải fact cả vCenter: đo 48 ms cho 4.000 VM); rà bảo mật không có phát hiện.
+- VC-5 26/12: Gate 1 một vòng (BLOCK, sửa kế hoạch), Gate 2 hai vòng (đạt). Hai task giao sonnet-coder, Opus nối phần còn lại và gộp VC-4. Rà dọn gọn: sửa 9 điểm, để lại 3 (`held` theo dạng chuỗi, `XCHECK_PER_CI`, CHECK mã quy tắc; xem mục Hoãn).
