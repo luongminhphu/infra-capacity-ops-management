@@ -32,7 +32,7 @@ def world(n_vm=34, ram=10, hosts=None, rules=(), **more):
     vms = [vm(f"v{i}", hosts[i % len(hosts)]["host"], ram) for i in range(n_vm)]
     facts = {("vc", "cluster", "C"): {"rules": list(rules)}, **{("vc", "vm", v["vm"]): {"stuck": []} for v in vms}}
     return hosts, vms, {"health": {}, "datastores": {("vc", "shared"): {"hostCount": 5}}, "facts": facts, "vsan": set(), "contended": {K: False},
-                        "growth": {K: {"cpu": 0.0, "ram": 0.0}}, "peak": {K: {"cores": 20.0, "ramGB": 150.0, "days": 30}}, **more}
+                        "growth": {K: {"cpu": 0.0, "ram": 0.0}}, "most": {K: {"vcpu": 0, "ramGB": 0}}, "peak": {K: {"cores": 20.0, "ramGB": 150.0, "days": 30}}, **more}
 
 
 def gone(*names):
@@ -79,8 +79,8 @@ def test_real_load_and_growth_hold_hosts_back():
     ({"vsan": {("vc", "h1")}}, "vSAN"),
     ({"contended": {}}, "chưa có số đo nghẽn"),
     ({"contended": {K: True}}, "đang nghẽn"),
-    ({"peak": {}}, "14 ngày"),
-    ({"peak": {K: {"cores": 20.0, "ramGB": 150.0, "days": 13}}}, "14 ngày"),
+    ({"peak": {}}, "10 ngày"),
+    ({"peak": {K: {"cores": 20.0, "ramGB": 150.0, "days": 9}}}, "10 ngày"),
     ({"growth": {}}, "mức tăng"),
     ({"growth": {K: {"cpu": 1.0, "ram": None}}}, "mức tăng"),
     ({"facts": {}}, "luật DRS")])
@@ -113,6 +113,27 @@ def test_apart_rule_and_the_biggest_vm_need_their_hosts():
     assert hs.cluster(hosts, vms, gone("v0", "v1", "v2", "v3", "v4", "v5"), P, x) is None      # 80 GB fits no host once h3 is lost
 
 
+def test_vms_barred_from_hosts_keep_two_others():
+    hosts, vms, x = world(n_vm=6)                                            # 7 VMs
+    x["facts"][("vc", "vm", "extra")] = {"stuck": []}
+    vms.append(vm("extra", "h0"))
+    assert hs.cluster(hosts, vms, gone("v0"), P, x) is None                  # three can go, today as well
+    vms = [{**v, "ramGB": 30} for v in vms]                                  # 210 GB: one can go today, two after 90 GB less
+    cut = gone("v0", "v1", "v2")
+    assert hs.cluster(hosts, vms, cut, P, x)["after"] == 2
+    vms = [{**v, "ramGB": 20} for v in vms]                                  # 140 → 80 GB: two today, three after
+    assert hs.cluster(hosts, vms, cut, P, x)["removeHosts"] == ["h0", "h1", "h2"]
+    x["facts"][("vc", "cluster", "C")]["rules"] = [{"on": True, "kind": "mustNot", "name": "r", "vms": ["v4"], "hosts": ["h3", "h4"]}]
+    r = hs.cluster(hosts, vms, cut, P, x)                                    # v4 may run on h0, h1, h2 only
+    assert r is None
+
+
+def test_vms_powered_off_for_a_while_still_count():
+    hosts, vms, x = world(most={K: {"vcpu": 136, "ramGB": 380}})             # 340 GB on today, 380 last week
+    assert hs.cluster(hosts, vms, gone("v0", "v1", "v2", "v3"), P, x) is None
+    assert hs.cluster(hosts, vms, gone(*[f"v{i}" for i in range(8)]), P, x)["after"] == 1
+
+
 def test_cuts_of_keeps_whole_vms_and_joins_cpu_with_ram():
     f = lambda n: {"vcenterKey": "vc", "entity": n}      # noqa: E731
     assert hs.cuts_of([("rightsize", f("a"), 4), ("idle", f("b"), None)], {("vc", "a"): 16, ("vc", "c"): 8}) == {
@@ -121,8 +142,8 @@ def test_cuts_of_keeps_whole_vms_and_joins_cpu_with_ram():
 
 def test_history_gives_peak_and_growth(db):  # noqa: F811
     now = dt.datetime(2026, 12, 1, 3)
-    for day in range(40):
-        at = now - dt.timedelta(days=day)
+    for hours in [24 * d + 3 * h for d in range(12) for h in range(8)] + [24 * d for d in range(12, 40)]:      # old days: one read each
+        day, at = hours // 24, now - dt.timedelta(hours=hours)
         run = SnapshotRun(vcenter_key="hsv", started_at=at, finished_at=at, status="ok", source="live")
         db.add(run)
         db.flush()
@@ -133,8 +154,10 @@ def test_history_gives_peak_and_growth(db):  # noqa: F811
     db.commit()
     peak = hs._peaks(db, ["hsv"], now)
     assert set(peak) == {("hsv", "C")} and peak[("hsv", "C")]["cores"] == pytest.approx(16) and peak[("hsv", "C")]["ramGB"] == pytest.approx(80)
-    assert peak[("hsv", "C")]["days"] in (30, 31)
-    g = hs._growth(db, ["hsv"], now)[("hsv", "C")]
+    assert peak[("hsv", "C")]["days"] in (11, 12)
+    growth, most = hs._growth(db, ["hsv"], now)
+    g = growth[("hsv", "C")]
+    assert most[("hsv", "C")] == {"vcpu": 100, "ramGB": 200}
     assert g["cpu"] == 0 and g["ram"] > 40                                    # 161 → 200 GB in 39 days
 
 

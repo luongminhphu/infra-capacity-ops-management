@@ -344,9 +344,9 @@ function rcHostsHtml(h) {
       <td class="wrap" data-label="Host bỏ"><div>${esc(r.removeHosts.join(', '))}<span class="muted-sub">${esc(hsBasis(r))}</span></div></td>
       <td class="num" data-label="CPU · RAM sau khi bớt">${fmtPct(r.cpuPct)} · ${fmtPct(r.ramPct)}</td><td>${navItemVisible('whatif') ? `<a href="${esc(hsHref(r))}">Mô phỏng<span class="sr-only"> ${esc(r.cluster)}</span></a>` : ''}</td></tr>`).join('');
   const unsure = h.unsure.length ? `<p class="muted-sub">Chưa kết luận được: ${esc(h.unsure.map(r => `${r.cluster} (${r.vcenterKey}): ${r.why}`).join('; '))}.</p>` : '';
-  const total = h.rows.reduce((n, r) => n + r.after, 0);
-  const how = 'Phần host còn lại phải đủ chỗ trong 12 tháng tới theo mức tăng ICO đo được: dùng tối đa 80 % lúc bình thường và 100 % khi mất host lớn nhất, xét cả tài nguyên cấp phát lẫn tải thật cao nhất trong 30 ngày. Host có VM không chuyển đi được thì giữ lại. Trước khi gỡ host, kiểm lại phần HA admission control đang giữ.';
-  return `<details class="panel" data-rc-fold="hosts"><summary class="panel-title">Dọn xong bớt được host (${total ? `tối đa ${fmtInt(total)}` : 'chưa có'})</summary><div class="panel-head"><div>
+  const total = h.rows.reduce((n, r) => n + r.after - r.today, 0);
+  const how = 'Phần host còn lại phải đủ chỗ trong 12 tháng tới theo mức tăng ICO đo được: dùng tối đa 80 % lúc bình thường và 100 % khi mất host lớn nhất, xét cả tài nguyên cấp phát lẫn tải thật cao nhất đọc được trong 30 ngày (VM tắt tạm vẫn tính). Host có VM không chuyển đi được thì giữ lại. Trước khi gỡ host, kiểm lại phần HA admission control đang giữ.';
+  return `<details class="panel" data-rc-fold="hosts"><summary class="panel-title">Dọn xong bớt thêm được host (${total ? `tối đa ${fmtInt(total)}` : 'chưa có'})</summary><div class="panel-head"><div>
       <p class="panel-sub">${esc(how)}</p></div></div>
       ${rows ? `<div class="table-scroll" role="region" tabindex="0" aria-label="Host bớt được sau khi dọn"><table class="data-table table-stack" data-ui-sort>
         <thead><tr><th>Cluster</th><th class="num">Bớt được</th><th>Host bỏ</th><th class="num">CPU · RAM sau khi bớt (% ngưỡng)</th><th>Kiểm tra</th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}${unsure}</details>`;
