@@ -110,8 +110,9 @@ function spathDetail(r, d) {
   return `<section class="spath-detail" aria-live="polite"><h3 class="panel-title">${esc(title)}</h3>
     <p>${uiEntityLink('vm', r.vm, r.vcenterKey)} ${uiVmIp(r.ip)} · ${uiEntityLink('host', r.host, r.vcenterKey, false)}</p>
     <dl class="spath-why"><div><dt>Căn cứ</dt><dd>${esc(r.text)}${r.measuredAt ? ` <span class="muted-sub">vCenter đo lúc ${esc(uiDateTime(r.measuredAt, 'short'))}.</span>` : ''}</dd></div>
+      ${r.paths ? `<div><dt>Đường tới LUN</dt><dd>${fmtInt(r.paths.up)}/${fmtInt(r.paths.total)} đường đang sống <span class="muted-sub">đọc lúc ${esc(uiDateTime(r.paths.readAt, 'short'))}.</span></dd></div>` : ''}
       <div><dt>Ảnh hưởng</dt><dd>${others ? `${fmtInt(others)} VM khác dùng cùng datastore ${uiDsLink(r.datastore)}.` : 'Không có VM nào khác trên datastore này.'}${r.iops == null ? '' : ` VM này đang chạy ${fmtInt(r.iops)} IOPS${r.mbps === null ? '' : `, ${fmtNum(r.mbps, 1)} MB/s`} ở đó.`}${arr && arr.reasons.length ? ` Mảng ${esc(arr.name)}: ${esc(arr.reasons.join('; '))}.` : ''}</dd></div>
-      <div><dt>Việc nên làm</dt><dd>${esc(r.slow ? r.action : r.latencyMs === null ? 'Chưa có số đo độ trễ disk của VM này (VM đang tắt hoặc chưa được đọc).' : r.at === 'clear' || r.at === 'unmeasured' ? 'Disk của VM không chậm ở lần đo gần nhất, chưa cần làm gì.' : `Disk của VM này chưa chậm, nhưng ${r.at === 'esxi' ? 'hàng đợi của host tới LUN đang dài' : r.vmMs == null ? 'LUN đang chậm với host' : 'VM đang phải chờ ở datastore này'}. ${r.action}`)}</dd></div></dl></section>`;
+      <div><dt>Việc nên làm</dt><dd>${esc(r.slow || (r.paths && r.paths.dead) ? r.action : r.latencyMs === null ? 'Chưa có số đo độ trễ disk của VM này (VM đang tắt hoặc chưa được đọc).' : r.at === 'clear' || r.at === 'unmeasured' ? 'Disk của VM không chậm ở lần đo gần nhất, chưa cần làm gì.' : `Disk của VM này chưa chậm, nhưng ${r.at === 'esxi' ? 'hàng đợi của host tới LUN đang dài' : r.vmMs == null ? 'LUN đang chậm với host' : 'VM đang phải chờ ở datastore này'}. ${r.action}`)}</dd></div></dl></section>`;
 }
 
 function spathDraw(mount, focus) {

@@ -23,6 +23,7 @@ from .models import AuditLog, User
 from . import vm_ip
 from .cmdb.models import vc_key
 from .shared.text import vn_g
+from .storage import paths
 
 logger = logging.getLogger(__name__)
 
@@ -442,9 +443,17 @@ def alarm_items(db: Session) -> List[Dict[str, Any]]:
     for x in every:
         by_entity.setdefault((x["vcenterKey"], x["entityType"], x["entity"]), []).append(x)
     sensors = {(h["vcenterKey"], h["host"]): h for h in infra.host_health(db) if h["level"] != "ok"}
+    # A storage alarm of a host gets the LUNs behind it (VC-5), read once and only when there is such an alarm.
+    on_storage = lambda a: a["entityType"] == "host" and "storage" in a["alarm"].lower()  # noqa: E731
+    readings, used = {}, {}
+    names = {a["entity"] for a in every if on_storage(a) and not a["acknowledged"]}
+    if names:
+        readings, used = paths.current(db, hosts=names), paths.used_luns(db.query(*paths.USED_COLS))
     for a in every:
         if a["acknowledged"]:
             continue
+        found = paths.problems(a["vcenterKey"], readings.get((a["vcenterKey"], a["entity"])), used) if on_storage(a) else {}
+        luns = [r for rows in found.values() for r in rows][:8]
         out.append(item("alarm", a["level"], _key("alarm", a["vcenterKey"], a["key"], a["status"]),
                         f"Alarm {a['alarm']} — {a['entity']}",
                         f"vCenter {a['vcenterKey']}, {a['entityType']}{(', cluster ' + a['cluster']) if a.get('cluster') else ''}.",
@@ -459,12 +468,14 @@ def alarm_items(db: Session) -> List[Dict[str, Any]]:
                                        ("Alarm đang xem. " if x is a else "Cùng đối tượng. ") + ("Đã xác nhận trên vCenter." if x["acknowledged"] else "Chưa xác nhận."),
                                        x.get("at"), page="infra-alarm", query=f"alarm={quote(x['vcenterKey'] + '|' + x['key'])}")
                                 for x in by_entity.get((a["vcenterKey"], a["entityType"], a["entity"]), [])]
+                        + [_event(r["level"], f"LUN {r['lun']}", paths.lun_text(r)) for r in luns]
                         + [_event(i.get("state") == "red" and "crit" or "bad", f"Cảm biến {i.get('name')}",
                                   f"{i.get('kind') or ''}{(' · ' + str(i['reading'])) if i.get('reading') is not None else ''}".strip(" ·"),
                                   page="infra-health", query=f"host={quote(a['entity'])}")
                            for i in (sensors.get((a["vcenterKey"], a["entity"])) or {}).get("issues", []) if a["entityType"] == "host"],
                         links=([{"label": "Mở trên vSphere Client", "href": a["vsphereUrl"]}] if a.get("vsphereUrl") else [])
                         + _entity_link(a["entityType"], a["entity"], a["vcenterKey"])
+                        + ([{"label": "Đối soát đường tới LUN", "page": "assets-xcheck", "query": "rule=X10"}] if luns else [])
                         + ([{"label": f"Datastore {a['entity']}", "page": "infra-ds", "query": f"ds={quote(a['vcenterKey'] + '|' + a['entity'])}"}]
                            if a["entityType"] == "datastore" else [])
                         + ([{"label": f"Sức khoẻ phần cứng {a['entity']}", "page": "infra-health", "query": f"host={quote(a['entity'])}"}]
@@ -881,7 +892,7 @@ def xcheck_items(db: Session) -> List[Dict[str, Any]]:
     for r in rows:
         meta = RULES.get(r.rule)
         role = "spend:viewer" if meta and meta.role == "spend" else None
-        if r.rule in XCHECK_PER_CI:
+        if r.rule in XCHECK_PER_CI or (r.rule == "X10" and r.level == "bad"):     # a host about to lose a datastore
             hint = {"type": cis[r.ci_id][0], "key": cis[r.ci_id][1]} if r.ci_id in cis else None
             out.append(item("xcheck", r.level, _key("xc", r.code, r.level), f"{r.code} · {r.title}", meta.label if meta else "",
                             page="assets-xcheck", query=f"q={quote(r.code)}", role=role, alert_key=_key("xc", r.code), ci=hint,

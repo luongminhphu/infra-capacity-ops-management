@@ -13,6 +13,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from ..config import VCenterConfig
 from ..shared.identity import norm_naa
+from ..timeutil import iso_z
 from . import vm_changes
 
 CLUSTER_PLAN = [
@@ -297,6 +298,32 @@ def _demo_vm_datastores(cfg: VCenterConfig, vm_rows: List[Dict[str, Any]], by_ds
     return out
 
 
+def collect_paths(host_rows: List[Dict[str, Any]], datastores: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+    """Every host sees every VMFS LUN of its cluster over 4 paths; also fills each datastore's `hosts`. The story, in the first
+    cluster of 3+ hosts with VMs on VMFS: its third host lost half the paths (one LUN three of four), its last one lacks a mount."""
+    since = iso_z(datetime.datetime.utcnow() - datetime.timedelta(hours=2))
+    of: Dict[str, List[str]] = {}
+    for h in host_rows:
+        of.setdefault(h["cluster"], []).append(h["host"])
+    luns: Dict[str, List[str]] = {}
+    for d in datastores:
+        d["hosts"] = {"on": sorted(n for c in d["clusters"] for n in of.get(c, [])), "off": {}}
+        if d["type"] == "VMFS":
+            for c in d["clusters"]:
+                luns.setdefault(c, []).extend(norm_naa(n) for n in d["naa"])
+    out = {n: {k: {"up": 4, "total": 4, "dead": 0} for k in luns.get(c, [])} for c, names in of.items() for n in names}
+    story, names = next(((d, names) for c, names in of.items() if len(names) >= 3
+                         for d in datastores if d["type"] == "VMFS" and d["vmCount"] and c in d["clusters"]), (None, []))
+    if story:
+        for i, key in enumerate(sorted(out[names[2]])):
+            out[names[2]][key] = {"up": 1 if i == 0 else 2, "total": 4, "dead": 3 if i == 0 else 2, "since": since}
+        other = names[-1] if len(names) > 3 else names[0]
+        story["hosts"]["on"].remove(other)
+        story["hosts"]["off"][other] = {"why": "notMounted", "since": since}
+        story["hostCount"] -= 1
+    return out
+
+
 def collect_extras(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows: List[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
     """Datastores sized from the demo VMs (one nearly full and growing, one at the watch level), VM snapshots
     of various ages (incl. short-lived backup snapshots), a few triggered alarms and two hosts with sensor issues."""
@@ -314,7 +341,8 @@ def collect_extras(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows:
     hosts_by_cluster: Dict[str, int] = {}
     for h in host_rows:
         hosts_by_cluster[h["cluster"]] = hosts_by_cluster.get(h["cluster"], 0) + 1
-    vm_datastores = _demo_vm_datastores(cfg, vm_rows, by_ds) if getattr(cfg, "platform", "vmware") == "vmware" else None
+    vmware = getattr(cfg, "platform", "vmware") == "vmware"
+    vm_datastores = _demo_vm_datastores(cfg, vm_rows, by_ds) if vmware else None
     datastores = []
     order = sorted(by_ds, key=lambda n: -by_ds[n]["used"])          # the busiest datastores carry the story
     full_name, watch_name = (order + [None, None])[:2]
@@ -352,8 +380,14 @@ def collect_extras(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows:
         snapshots.append({"vm": v["vm"], "instanceUuid": v.get("instanceUuid"), "cluster": v["cluster"], "host": v.get("host"),
                           "count": len(items), "oldestAt": times[0], "newestAt": times[-1],
                           "sizeGB": round(v["diskUsedGB"] * rnd.uniform(0.02, 0.6), 1), "items": items})
+    host_paths = collect_paths(host_rows, datastores) if vmware else {}
     full = next((x for x in datastores if x["name"] == full_name), None)
     alarms = []
+    for h in host_rows:
+        if any(x["dead"] for x in host_paths.get(h["host"], {}).values()):
+            alarms.append({"key": "alarm-host-path", "entityType": "host", "entity": h["host"], "cluster": h["cluster"],
+                           "alarm": "Cannot connect to storage", "status": "yellow", "at": iso(now - _dt.timedelta(hours=2)),
+                           "acknowledged": False})
     if full:
         alarms.append({"key": "alarm-ds-1", "entityType": "datastore", "entity": full["name"], "cluster": full["clusters"][0],
                        "alarm": "Datastore usage on disk", "status": "red", "at": iso(now - _dt.timedelta(hours=5)), "acknowledged": False})
@@ -385,10 +419,9 @@ def collect_extras(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows:
         a["vimType"] = vim_type.get(a["entityType"])
     agent = ({"agent": {"read": sum(1 for v in vm_rows if v["isPoweredOn"]), "missing": 0, "cut": 0, "denied": False}}
              if getattr(cfg, "platform", "vmware") == "proxmox" else {})
-    vmware = getattr(cfg, "platform", "vmware") == "vmware"
     spbm = ("ok" if cfg.key.endswith("1") else "noPermission") if vmware else None      # other vCenters: no permission, no facts
     access = ({"permissions": collect_permissions(cfg, host_rows, vm_rows), "licenses": collect_licenses(cfg, host_rows),
-               "network": collect_network(host_rows, vm_rows)}
+               "network": collect_network(host_rows, vm_rows), "paths": host_paths}
               if vmware else {})
     return {"datastores": datastores, "snapshots": snapshots, "alarms": alarms, "health": health, **agent, **access,
             "vmDatastores": vm_datastores,

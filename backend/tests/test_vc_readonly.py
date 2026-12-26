@@ -127,6 +127,8 @@ def _write_calls(si):
         "VirtualMachine.*": lambda: read(vim.VirtualMachine, all=True),
         "VirtualMachine.config.extraConfig": lambda: read(vim.VirtualMachine, pathSet=["name", "config.extraConfig"]),
         "HostSystem.config": lambda: read(vim.HostSystem, pathSet=["config"]),
+        "HostSystem.config.storageDevice": lambda: read(vim.HostSystem, pathSet=["config.storageDevice"]),
+        "HostSystem.config.storageDevice.hostBusAdapter": lambda: read(vim.HostSystem, pathSet=["config.storageDevice.hostBusAdapter"]),
         "ManagedEntity.summary": lambda: read(vim.ManagedEntity, pathSet=["summary"]),
         "Network.name": lambda: read(vim.Network, pathSet=["name"]),
     }

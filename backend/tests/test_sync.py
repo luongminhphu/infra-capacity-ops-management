@@ -166,8 +166,8 @@ def test_bulk_retrieval_builds_same_rows(monkeypatch):
     hosts, vms = vc.collect_inventory(NS(key="vc-x"))
     # 6 object types (+ Folder, ResourcePool since G2b), the 3-host / 3-folder types span 2 pages → 8 calls, + 3 batched
     # reads of the configuration baseline (G9a: host config pages, VM devices) + 4 of the virtual network (VN: host pages, distributed switches,
-    # port groups) + 1 of the resource pool limits (VC-4) — whatever the number of VMs.
-    assert collector.calls == 16
+    # port groups) + 1 of the resource pool limits (VC-4) + 2 of the storage paths (VC-5: one batch of 3 hosts) — whatever the number of VMs.
+    assert collector.calls == 18
     by_name = {h["host"]: h for h in hosts}
     assert by_name["esx01"]["cluster"] == "PROD" and by_name["esx01"]["clusterHa"] is True
     assert by_name["esx01"]["clusterDrs"] is False and by_name["esx01"]["cores"] == 32.0

@@ -5,6 +5,15 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). M�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
+## VC-5 — Đường từ host tới LUN (#470, 26/12/2026)
+**M** Biết host nào đang mất đường tới LUN, còn mấy đường, và host nào không dùng được datastore của cluster. Chỉ đọc thêm 2 thuộc tính, không cần quyền mới. Gate 1 một vòng, Gate 2 hai vòng.
+**QĐ**
+- Bảng `host_path_state` (một dòng mỗi host) và cột `datastore_states.hosts`; nhịp đọc và mức ở `storage/paths.py`, việc đọc ở `vcenter/paths.py`, luôn là bước cuối của phiên. Không đọc `hostBusAdapter` (mật khẩu CHAP).
+- Chỉ báo khi hai lần đọc cách nhau từ 30 phút đều thấy; LUN xấu đi xác nhận lại. Chỉ đường chết làm host được đọc sớm (1 giờ).
+- X09, X10 tắt sẵn. X10 một phát hiện mỗi host + loại, không bị alarm che; alarm storage chỉ nhận thêm bằng chứng. Host mất kết nối / bảo trì giữ phát hiện cũ (`Ctx.held`).
+- Số đường là bằng chứng, không đổi kết luận đoạn chậm ở `storage/chain.py`.
+**Mở** (1) chưa chạy trên vCenter thật: thời gian đọc (~28 MB mỗi lượt đủ), NVMe-oF, transport của đường chết; bật X09 / X10 sau khi xem số thật; (2) host khởi động lại thì đường chết biến mất, không so số đường giữa các host; (3) LUN đã gỡ khỏi mảng mà chưa detach làm host đọc mỗi giờ; (4) chưa đếm theo HBA; (5) mã quy tắc còn nằm trong CHECK của DB, mỗi quy tắc mới phải đổi tên CHECK.
+
 ## TV-2a — Dọn rác xong bớt được mấy host (#469, 26/12/2026)
 **M** Nối Dọn rác với Mô phỏng capacity: làm hết đề xuất thì mỗi cluster bớt được host nào. Làm trước TV-1 vì không cần dữ liệu VC-5. Gate 1 (BLOCK, nhận hết), Gate 2 (đạt, sửa 4).
 - **QĐ** Không đo được / chưa đọc được / đang nghẽn / vSAN / host bảo trì = nêu lý do, không ra số. Bốn phép: cấp phát và tải thật, ≤ 80 % và N+1 ≤ 100 %, sau 12 tháng tăng trưởng.
@@ -23,17 +32,8 @@ Trạng thái "todo" trong bảng task của file cũ thường không được 
 - `dr/disks.py`: chỉ đĩa independent persistent và RDM physical. Không gọi là lỗi, không có mức: client NetBackup có thể mang tên khác. VM trùng tên thì đếm vào *chưa đọc được*.
 - `iops_limit` luôn là "có thể", không thay nguyên nhân Storage; so với limit nhỏ nhất trên datastore, không cộng dồn.
 **Mở** (1) chưa chạy trên vCenter thật; limit đặt qua storage policy có thể không hiện ở `storageIOAllocation`; (2) danh sách đĩa loại trừ trong policy NetBackup chưa đọc.
-## VC-2 — Khoá chỉ đọc vCenter trong mã (#466, 26/12/2026)
-**M** Dù tài khoản lỡ có quyền ghi hay code viết sai, không lệnh ghi nào rời khỏi ICO. Gate 1 và Gate 2 mỗi cổng một vòng.
-- **QĐ** `vcenter/readonly.py` là danh sách cho phép viết tay, bọc `InvokeMethod` của kết nối. Bộ đọc mới khai ở đó; `test_vc_readonly.py` buộc danh sách đúng bằng những gì bộ đọc gửi.
-- Lỗi bị chặn không được là OSError (bộ đọc hiểu là mất kết nối). Đọc alarm lỗi = None, giữ alarm cũ. Không còn đường dự phòng đọc từng đối tượng.
-**Mở** (1) chưa chạy trên vCenter thật: sau deploy xem dòng *đã chặn* ở Quyền quản trị vCenter phải trống trên cả 4 vCenter; (2) hai việc ở mục Hoãn của PLAN.
-## VC-1 — Nhật ký thay đổi đọc đúng event vCenter thật (#465, 26/12/2026)
-**M** Bước đầu loạt đọc sâu vCenter (anh Phú 26/12 14:16, 15:01). Lộ trình VC-1 → TV-2 ở PLAN. Gate 1 và Gate 2 mỗi cổng một vòng.
-- **QĐ** Tên lớp pyVmomi là `vim.event.X`: từ G6 tới VC-1 chưa event thật nào được lưu. Test event vCenter phải dùng đối tượng `vim.*` thật, không dùng lớp giả.
-- Đổi cấu hình VM chỉ lưu trường cho phép của `vcenter/vm_changes.py`, không lưu câu gốc, extraConfig, ghi chú. Giá trị chỉ ghi khi `configSpec` và `configChanges` khớp nhau.
-- `changes.is_note` (chỉ đổi tham số khác) không là nguyên nhân mạnh. Alarm không vào `change_log`. Host mất kết nối khi đang bảo trì không mở sự cố.
-**Mở** (1) số event mỗi ngày và định dạng `configChanges` ở HSC chưa đo; (2) file A.8.32 cắt ở 50.000 thay đổi mới nhất.
+## VC-2 — Khoá chỉ đọc vCenter trong mã (#466, 26/12/2026) — QĐ: `vcenter/readonly.py` là danh sách cho phép viết tay, bọc `InvokeMethod`; `test_vc_readonly.py` buộc danh sách đúng bằng những gì bộ đọc gửi; lỗi bị chặn không được là OSError; đọc alarm lỗi giữ alarm cũ. Mở: sau deploy, dòng *đã chặn* ở Quyền quản trị vCenter phải trống trên cả 4 vCenter; hai việc ở mục Hoãn của PLAN. Chi tiết `git show 80fed63:.vibe/HISTORY.md`.
+## VC-1 — Nhật ký thay đổi đọc đúng event vCenter thật (#465, 26/12/2026) — QĐ: test event vCenter dùng đối tượng `vim.*` thật (tên lớp là `vim.event.X`); đổi cấu hình VM chỉ lưu trường cho phép của `vcenter/vm_changes.py`; `changes.is_note` không là nguyên nhân mạnh; alarm không vào `change_log`. Mở: số event mỗi ngày ở HSC chưa đo; file A.8.32 cắt ở 50.000 thay đổi. Chi tiết `git show 80fed63:.vibe/HISTORY.md`.
 ## DT — Diễn tập khôi phục "Đạt" phải có bằng chứng (#464, 26/12/2026)
 **M** Anh Phú 26/12 13:31 trả lời hai câu còn mở của RV: (1) SLA và điểm sức khoẻ có tính datastore phụ và sự cố ở volume dùng chung không: **Không**; (2) diễn tập ghi "Đạt" có bắt buộc RTO và biên bản không: **Có**.
 - **QĐ** SLA và điểm sức khoẻ giữ cách tính hiện tại (datastore chính, sự cố của chính hệ thống). Không đề xuất lại.

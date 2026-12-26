@@ -39,7 +39,7 @@ def config(db: Session) -> Dict[str, Dict[str, Any]]:
     out = {}
     for rid, r in rules.RULES.items():
         s = saved.get(rid, {})
-        out[rid] = {"on": s.get("on", True) is not False, **{k: s[k] if _param(s.get(k)) else d for k, d in r.params.items()}}
+        out[rid] = {"on": s.get("on", r.on) is not False, **{k: s[k] if _param(s.get(k)) else d for k, d in r.params.items()}}
     return out
 
 
@@ -136,7 +136,7 @@ def evaluate(c: index.Ctx, cfg: Dict[str, Dict[str, Any]]):
     return found, paused, off
 
 
-def store(db: Session, found: Dict[str, rules.Finding], paused: Set[str], now: dt.datetime) -> Dict[str, int]:
+def store(db: Session, found: Dict[str, rules.Finding], paused: Set[str], now: dt.datetime, held=()) -> Dict[str, int]:
     """Set-based diff. Loads only the live rows (+ resolved ones found again); a row still true is written only when it changed
     or its last_seen is older than index.TOUCH_MINUTES."""
     have = {f.code: f for f in db.query(XcheckFinding).filter(
@@ -158,7 +158,7 @@ def store(db: Session, found: Dict[str, rules.Finding], paused: Set[str], now: d
             row.state, row.resolved_at = "open", None
             n["reopened"] += 1
     for code, row in have.items():
-        if code in found or row.state == "resolved" or row.rule in paused:
+        if code in found or row.state == "resolved" or row.rule in paused or (row.rule, row.subject.rsplit("|", 1)[0]) in held:
             continue
         row.state, row.resolved_at = "resolved", now           # condition gone (or rule switched off)
         n["resolved"] += 1
@@ -171,8 +171,10 @@ def run(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
     ctx, counts = index.build(db, now)
     cfg = config(db)
     prepare(db, ctx)
+    if cfg["X09"]["on"] or cfg["X10"]["on"]:
+        index.load_paths(db, ctx)
     found, paused, _off = evaluate(ctx, cfg)
-    counts.update(store(db, found, paused, ctx.now))
+    counts.update(store(db, found, paused, ctx.now, ctx.held))
     counts["paused"] = sorted(paused)
     metrics.record(db, "correlation", [("build", "seconds", (counts.get("ms") or 0) / 1000),
                                        ("build", "serials", counts.get("serials")), ("findings", "open", counts["open"])], at=ctx.now)

@@ -12,13 +12,14 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, undefer
 
 from ..cmdb.query import parse_attrs
 from .. import data_access, features, source_status
 from ..cmdb.models import Ci, CiKey, CiLink, primary_links, vc_key
 from ..config import get_settings
 from ..shared.identity import ip_for_identity, is_junk_serial, norm_serial, usable_serial
+from ..storage import paths
 from ..monitoring.devices import is_fresh
 from .models import IpBinding, NetIface, SerialAlias, SerialIndex
 
@@ -52,6 +53,10 @@ class Ctx:
     dc: List[Any] = field(default_factory=list)
     zbx: List[Tuple[Any, Optional[str]]] = field(default_factory=list)   # (zbx_device, Zabbix host name) of the declared Zabbix sources
     opex: List[Tuple] = field(default_factory=list)
+    host_state: Dict[Tuple[str, str], Tuple[str, bool]] = field(default_factory=dict)  # (vCenter, host) → (connection, maintenance)
+    datastores: List[Any] = field(default_factory=list)              # datastore_states of the declared vCenters
+    host_paths: Dict[Tuple[str, str], Dict[str, Any]] = field(default_factory=dict)  # storage/paths.current
+    held: Set[Tuple[str, str]] = field(default_factory=set)         # (rule, subject prefix) a rule could not judge this round
     ipam_hosts: List[Any] = field(default_factory=list)
     ipam_nets: List[Any] = field(default_factory=list)
     nets: List[Any] = field(default_factory=list)
@@ -405,6 +410,16 @@ def _write_bindings(db: Session, c: Ctx, rows: List[Dict[str, Any]]) -> Dict[str
     for i in range(0, len(new), CHUNK):
         db.bulk_insert_mappings(IpBinding, new[i:i + CHUNK])
     return {"bindingsOpened": opened, "bindingsEnded": ended}
+
+
+def load_paths(db: Session, c: Ctx) -> None:
+    """What X09 / X10 read; only when one of them is on."""
+    from ..models import DatastoreState, HostHealthState
+    vkeys = c.configured.get("virtualization") or [""]
+    c.host_state = {(h.vcenter_key, h.host): (h.connection, bool(h.maintenance))
+                    for h in db.query(HostHealthState).filter(HostHealthState.vcenter_key.in_(vkeys))}
+    c.datastores = db.query(DatastoreState).options(undefer(DatastoreState.hosts)).filter(DatastoreState.vcenter_key.in_(vkeys)).all()
+    c.host_paths = paths.current(db, c.now)
 
 
 def build(db: Session, now: Optional[dt.datetime] = None) -> Tuple[Ctx, Dict[str, Any]]:
