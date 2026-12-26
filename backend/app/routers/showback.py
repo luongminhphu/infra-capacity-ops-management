@@ -30,12 +30,12 @@ def _report(db: Session, year: Optional[int], osc: OwnerScope, user: User) -> Di
 
 @router.get("", summary="Báo cáo chi phí showback theo hệ thống và phòng ban")
 def report(year: Optional[int] = YEAR, osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user),
-           db: Session = Depends(get_db)):
+           db: Session = Depends(get_db, scope="function")):
     return FastJSON(_report(db, year, osc, user))
 
 
 @router.put("/prices/{year}", dependencies=[Depends(require_feature("spend"))], summary="Lưu đơn giá showback của một năm tài chính")
-def save_prices(year: int, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("admin")), db: Session = Depends(get_db)):
+def save_prices(year: int, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("admin")), db: Session = Depends(get_db, scope="function")):
     """VND per unit per month of a fiscal year; replaces every price of that year."""
     try:
         service.save_prices(db, year, data, user.username)
@@ -48,7 +48,7 @@ def save_prices(year: int, data: Dict[str, Any] = Body(...), user: User = Depend
 
 @router.get("/report.xlsx", summary="Tải Excel báo cáo showback")
 def report_xlsx(year: Optional[int] = YEAR, osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user),
-                db: Session = Depends(get_db)):
+                db: Session = Depends(get_db, scope="function")):
     from ..excel_showback import build_xlsx
     d = _report(db, year, osc, user)
     return attachment(build_xlsx(d), f"ICO_Showback_{d['year']}.xlsx")
@@ -56,7 +56,7 @@ def report_xlsx(year: Optional[int] = YEAR, osc: OwnerScope = Depends(owner_scop
 
 @router.get("/report.pdf", summary="Tải PDF báo cáo showback")
 def report_pdf(year: Optional[int] = YEAR, osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user),
-               db: Session = Depends(get_db)):
+               db: Session = Depends(get_db, scope="function")):
     from ..report_showback import build_pdf
     d = _report(db, year, osc, user)
     return attachment(build_pdf(d, user.display_name or user.username), f"ICO_Showback_{d['year']}.pdf")
@@ -68,7 +68,7 @@ def _reclaim(db: Session, osc: OwnerScope) -> Dict[str, Any]:
 
 
 @router.get("/reclaim", summary="Dọn rác hệ thống: đề xuất thu hồi và tiền tiết kiệm")
-def reclaim(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def reclaim(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     """Dọn rác hệ thống: VM tắt lâu / không dùng / thừa vCPU / RAM / snapshot cũ / datastore không còn VM, mỗi dòng có tiền tiết kiệm mỗi tháng (showback/reclaim.py)."""
     from ..owners.service import find_vms
     d = _reclaim(db, osc)
@@ -81,13 +81,13 @@ def reclaim(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(g
 
 
 @router.get("/reclaim.xlsx", summary="Tải Excel dọn rác hệ thống")
-def reclaim_xlsx(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def reclaim_xlsx(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     from ..excel_reclaim import build_xlsx
     return attachment(build_xlsx(_reclaim(db, osc)), "ICO_Don_rac_he_thong.xlsx")
 
 
 @router.post("/reclaim/scan", status_code=202, summary="Quét ngay file mồ côi trên datastore")
-def scan_datastores(request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def scan_datastores(request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     """One datastore per opted-in vCenter, in the background (read-only, same limits as the scheduled scan)."""
     if not any(c.ds_scan for c in get_settings().vmware_vcenters()):
         raise HTTPException(409, "Chưa vCenter nào bật quét file datastore.")
@@ -100,6 +100,6 @@ def scan_datastores(request: Request, user: User = Depends(require_admin), db: S
 
 
 @router.get("/reclaim/scan-runs/{run_id}", summary="Tiến độ lượt quét ngay datastore")
-def scan_run(run_id: str, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def scan_run(run_id: str, user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     """run.status `skipped` = another scan holds the lock."""
     return jobruns.run_state(db, "dsscan", run_id)

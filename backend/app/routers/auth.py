@@ -58,7 +58,7 @@ def auth_config():
 
 
 @router.post("/login", response_model=UserOut, summary="Đăng nhập bằng tên và mật khẩu")
-def login(payload: LoginRequest, request: Request, response: Response, db: Session = Depends(get_db)):
+def login(payload: LoginRequest, request: Request, response: Response, db: Session = Depends(get_db, scope="function")):
     ip = login_guard.client_ip(request)
     login_guard.check(ip, payload.username or "")
     if not get_settings().password_enabled_for(payload.username or ""):
@@ -109,7 +109,7 @@ def oidc_login(next: Optional[str] = Query(default="/")):
 @router.get("/oidc/callback", summary="Nhận kết quả đăng nhập Microsoft Entra ID")
 def oidc_callback(request: Request, code: Optional[str] = None, state: Optional[str] = None,
                   error: Optional[str] = None, error_description: Optional[str] = None,
-                  db: Session = Depends(get_db)):
+                  db: Session = Depends(get_db, scope="function")):
     s = get_settings()
     if not s.entra_enabled():
         raise HTTPException(404, "Chưa bật đăng nhập Entra ID")
@@ -184,7 +184,7 @@ def passkey_login_options(request: Request):
 
 
 @router.post("/passkey/login/verify", response_model=UserOut, summary="Xác minh passkey để đăng nhập")
-def passkey_login_verify(request: Request, response: Response, data: dict = Body(...), db: Session = Depends(get_db)):
+def passkey_login_verify(request: Request, response: Response, data: dict = Body(...), db: Session = Depends(get_db, scope="function")):
     from webauthn.helpers import base64url_to_bytes
     st = passkeys.read_state(request, "auth")
     user = passkeys.finish_authentication(db, request, base64url_to_bytes(st["c"]), passkeys.parse_credential(data.get("credential")))
@@ -198,7 +198,7 @@ def passkey_login_verify(request: Request, response: Response, data: dict = Body
 
 
 @router.post("/passkey/invite", summary="Thông tin lời mời đăng ký passkey")
-def passkey_invite_info(data: dict = Body(...), db: Session = Depends(get_db)):
+def passkey_invite_info(data: dict = Body(...), db: Session = Depends(get_db, scope="function")):
     """What the invite landing page shows (account name only). POST: the token never sits in a URL / access log."""
     inv = passkeys.find_invite(db, data.get("token") if isinstance(data.get("token"), str) else None)
     user = db.get(User, inv.user_id)
@@ -229,7 +229,7 @@ def require_recent(request: Request, action: str = "thay đổi passkey") -> Non
 
 
 @router.post("/passkey/register/options", summary="Lấy thử thách đăng ký passkey")
-def passkey_register_options(request: Request, data: dict = Body(default={}), db: Session = Depends(get_db)):
+def passkey_register_options(request: Request, data: dict = Body(default={}), db: Session = Depends(get_db, scope="function")):
     invite = data.get("invite") if isinstance(data.get("invite"), str) else None
     user, inv = _register_target(request, db, invite)
     _local_user_or_403(user)
@@ -240,7 +240,7 @@ def passkey_register_options(request: Request, data: dict = Body(default={}), db
 
 
 @router.post("/passkey/register/verify", summary="Xác minh và lưu passkey mới")
-def passkey_register_verify(request: Request, response: Response, data: dict = Body(...), db: Session = Depends(get_db)):
+def passkey_register_verify(request: Request, response: Response, data: dict = Body(...), db: Session = Depends(get_db, scope="function")):
     from webauthn.helpers import base64url_to_bytes
     from ..models import PasskeyInvite
     from ..spend import service
@@ -271,7 +271,7 @@ def passkey_register_verify(request: Request, response: Response, data: dict = B
 
 
 @router.get("/passkeys", summary="Passkey của tài khoản đang đăng nhập")
-def my_passkeys(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def my_passkeys(user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     rows = db.query(UserPasskey).filter(UserPasskey.user_id == user.id).order_by(UserPasskey.created_at).all()
     s = get_settings()
     return {"items": [passkeys.passkey_out(p) for p in rows], "local": (user.auth_source or "local") == "local",
@@ -281,7 +281,7 @@ def my_passkeys(user: User = Depends(get_current_user), db: Session = Depends(ge
 
 @router.delete("/passkeys/{passkey_id}", summary="Xoá passkey của tài khoản đang đăng nhập")
 def delete_my_passkey(passkey_id: int, request: Request, response: Response, user: User = Depends(get_current_user),
-                      db: Session = Depends(get_db)):
+                      db: Session = Depends(get_db, scope="function")):
     from ..spend import service
     require_recent(request)
     pk = db.query(UserPasskey).filter(UserPasskey.id == passkey_id, UserPasskey.user_id == user.id).first()
@@ -302,7 +302,7 @@ def delete_my_passkey(passkey_id: int, request: Request, response: Response, use
 
 @router.post("/reauth", summary="Xác nhận lại bằng mật khẩu cho thao tác nhạy cảm")
 def reauth_password(request: Request, response: Response, data: dict = Body(...), user: User = Depends(get_current_user),
-                    db: Session = Depends(get_db)):
+                    db: Session = Depends(get_db, scope="function")):
     """Step-up with the password (accounts without a passkey yet). Throttled like /login: a stolen
     session cookie must not allow unlimited password guesses."""
     ip = login_guard.client_ip(request)
@@ -318,7 +318,7 @@ def reauth_password(request: Request, response: Response, data: dict = Body(...)
 
 @router.post("/passkey/reauth/verify", summary="Xác nhận lại bằng passkey cho thao tác nhạy cảm")
 def passkey_reauth_verify(request: Request, response: Response, data: dict = Body(...), user: User = Depends(get_current_user),
-                          db: Session = Depends(get_db)):
+                          db: Session = Depends(get_db, scope="function")):
     """Step-up with one of the signed-in user's own passkeys (same options endpoint as sign-in)."""
     from webauthn.helpers import base64url_to_bytes
     st = passkeys.read_state(request, "auth")
@@ -333,7 +333,7 @@ def passkey_reauth_verify(request: Request, response: Response, data: dict = Bod
 
 
 @router.post("/logout", summary="Đăng xuất và xoá phiên")
-def logout(response: Response, vco_session: Optional[str] = Cookie(default=None), db: Session = Depends(get_db)):
+def logout(response: Response, vco_session: Optional[str] = Cookie(default=None), db: Session = Depends(get_db, scope="function")):
     response.delete_cookie(COOKIE_NAME, path="/")
     # Revoke on the server too (SEC-11 / SEC2-04): a copied cookie stops working now, not at expiry.
     # session_version is per account, so this signs the user out on every device.

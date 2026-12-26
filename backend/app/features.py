@@ -37,7 +37,7 @@ def ensure_feature(db: Session, key: str) -> None:
 
 def require_feature(key: str):
     """Router dependency: a hidden module's API answers 404, like the page in the menu."""
-    def _dep(db: Session = Depends(get_db)) -> None:
+    def _dep(db: Session = Depends(get_db, scope="function")) -> None:
         ensure_feature(db, key)
     _dep.feature = key         # read by api_catalog
     return _dep

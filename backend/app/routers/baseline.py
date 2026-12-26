@@ -17,12 +17,12 @@ router = APIRouter(prefix="/api/baseline", tags=["baseline"])
 
 
 @router.get("", summary="Báo cáo lệch cấu hình so với baseline")
-def report(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def report(user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     return service.report(db)
 
 
 @router.put("/rules/{rule}", summary="Bật / tắt hoặc đổi tham số một quy tắc baseline")
-def save_rule(rule: str, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def save_rule(rule: str, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     reason = str(data.get("reason") or "").strip()[:500]
     # turning a control off hides its findings (ISO evidence): it needs a reason, kept in the audit log
     if data.get("enabled") is False and not reason and any(r["rule"] == rule and r["enabled"] for r in service.rules(db)):
@@ -35,7 +35,7 @@ def save_rule(rule: str, data: Dict[str, Any] = Body(...), user: User = Depends(
 
 
 @router.post("/exceptions", summary="Thêm ngoại lệ cho quy tắc baseline")
-def add_exception(data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db)):
+def add_exception(data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db, scope="function")):
     from ..spend.fiscal import today_vn
     try:
         e = service.add_exception(db, data, user.username, today_vn())
@@ -45,7 +45,7 @@ def add_exception(data: Dict[str, Any] = Body(...), user: User = Depends(require
 
 
 @router.delete("/exceptions/{eid}", summary="Xoá ngoại lệ của quy tắc baseline")
-def delete_exception(eid: int, user: User = Depends(require_operate), db: Session = Depends(get_db)):
+def delete_exception(eid: int, user: User = Depends(require_operate), db: Session = Depends(get_db, scope="function")):
     e = db.get(CfgException, eid)
     if e is None:
         raise HTTPException(404, "Không có ngoại lệ này.")
@@ -55,12 +55,12 @@ def delete_exception(eid: int, user: User = Depends(require_operate), db: Sessio
 
 
 @router.get("/report.xlsx", summary="Tải Excel báo cáo lệch cấu hình")
-def report_xlsx(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def report_xlsx(user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     from ..excel_baseline import build_xlsx
     return attachment(build_xlsx(service.report(db)), "ICO_Baseline_cau_hinh.xlsx")
 
 
 @router.get("/report.pdf", summary="Tải PDF báo cáo lệch cấu hình")
-def report_pdf(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def report_pdf(user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     from ..report_baseline import build_pdf
     return attachment(build_pdf(service.report(db), user.display_name or user.username), "ICO_Baseline_cau_hinh.pdf")

@@ -436,6 +436,7 @@ def _ensure_checks(conn) -> None:
 
 
 def get_db():
+    """Always Depends(get_db, scope="function"): by default FastAPI closes it only after the client has read the whole response."""
     db = SessionLocal()
     try:
         yield db

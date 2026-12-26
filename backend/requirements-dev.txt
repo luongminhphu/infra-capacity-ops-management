@@ -1,0 +1,5 @@
+-r requirements.txt
+pytest==9.2.0
+httpx2==2.18.2  # fastapi TestClient
+moto==5.2.7  # S3 giả cho tests/test_blobstore.py
+time-machine==3.6.0  # ngày cố định của bộ test (tests/conftest.py)

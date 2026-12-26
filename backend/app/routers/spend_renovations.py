@@ -59,13 +59,13 @@ def _group_out(g: RenovationCostGroup) -> Dict[str, Any]:
 
 
 @router.get("/renovation-groups", summary="Danh sách nhóm chi phí cải tạo")
-def list_groups(user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+def list_groups(user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db, scope="function")):
     return {ws: [_group_out(g) for g in gs] for ws, gs in groups_by_ws(db).items()}
 
 
 @router.put("/renovation-groups", summary="Lưu nhóm chi phí cải tạo")
 def save_groups(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("admin")),
-                db: Session = Depends(get_db)):
+                db: Session = Depends(get_db, scope="function")):
     """Full list per workstream: existing ids are updated, new rows created. Groups in use are deactivated, never deleted."""
     existing = {g.id: g for gs in groups_by_ws(db).values() for g in gs}
     for ws in rv.WORKSTREAMS:
@@ -360,7 +360,7 @@ def _filtered(db: Session, kind: Optional[str], state: str = "all", limit: int =
 
 
 @router.get("/renovations", summary="Danh sách dự án cải tạo")
-def list_projects(kind: Optional[str] = None, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+def list_projects(kind: Optional[str] = None, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db, scope="function")):
     """kind = renovation | it; no kind = both (each row carries `kind`)."""
     if kind not in (None, "", "renovation", "it"):
         _invalid("Loại dự án không hợp lệ.")
@@ -368,7 +368,7 @@ def list_projects(kind: Optional[str] = None, user: User = Depends(require_spend
 
 
 @router.get("/renovations/search", summary="Tìm dự án cải tạo")
-def search_projects(q: str = "", user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+def search_projects(q: str = "", user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db, scope="function")):
     """Projects by code / name and documents of projects whose extracted text contains q (declared before `/renovations/{code}`)."""
     q = q.strip()
     if not (2 <= len(rv.norm_text(q)) and len(q) <= 80):
@@ -377,7 +377,7 @@ def search_projects(q: str = "", user: User = Depends(require_spend("viewer")), 
 
 
 @router.get("/renovations/portfolio.xlsx", summary="Tải Excel danh mục dự án cải tạo")
-def portfolio_xlsx(kind: str = "", state: str = "all", user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+def portfolio_xlsx(kind: str = "", state: str = "all", user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db, scope="function")):
     """One row per project (same numbers as the list). Declared before `/renovations/{code}`."""
     if kind not in ("", "it", "renovation") or state not in ("all", "open", "closed"):
         _invalid("Bộ lọc không hợp lệ.")
@@ -393,7 +393,7 @@ def portfolio_xlsx(kind: str = "", state: str = "all", user: User = Depends(requ
 
 @router.post("/renovations", summary="Tạo dự án cải tạo")
 def create_project(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
-                   db: Session = Depends(get_db)):
+                   db: Session = Depends(get_db, scope="function")):
     kind = data.get("kind") or "renovation"
     if kind not in ("renovation", "it"):
         _invalid("Loại dự án không hợp lệ.")
@@ -413,7 +413,7 @@ def create_project(request: Request, data: Dict[str, Any] = Body(...), user: Use
 
 
 @router.get("/renovations/{code}", summary="Chi tiết dự án cải tạo")
-def get_project(code: str, history: Optional[str] = None, sameTags: bool = False, similar: bool = False, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+def get_project(code: str, history: Optional[str] = None, sameTags: bool = False, similar: bool = False, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db, scope="function")):
     ids = None
     if history:
         try:
@@ -426,7 +426,7 @@ def get_project(code: str, history: Optional[str] = None, sameTags: bool = False
 
 @router.put("/renovations/{code}", summary="Cập nhật dự án cải tạo")
 def update_project(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
-                   db: Session = Depends(get_db)):
+                   db: Session = Depends(get_db, scope="function")):
     p = _project(db, code)
     if data.get("kind") not in (None, "", p.kind):
         _invalid("Không đổi được loại dự án sau khi tạo.")
@@ -449,7 +449,7 @@ def update_project(code: str, request: Request, data: Dict[str, Any] = Body(...)
 
 
 @router.delete("/renovations/{code}", summary="Xoá dự án cải tạo")
-def delete_project(code: str, request: Request, user: User = Depends(require_spend("admin")), db: Session = Depends(get_db)):
+def delete_project(code: str, request: Request, user: User = Depends(require_spend("admin")), db: Session = Depends(get_db, scope="function")):
     p = _project(db, code)
     if db.query(QuoteRequest.id).filter_by(renovation_project_id=p.id).first():
         raise HTTPException(409, "Dự án đang gắn gói báo giá — bỏ liên kết trước khi xoá.")
@@ -469,7 +469,7 @@ def delete_project(code: str, request: Request, user: User = Depends(require_spe
 
 @router.put("/renovations/{code}/costs", summary="Lưu chi phí của dự án cải tạo")
 def save_costs(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
-               db: Session = Depends(get_db)):
+               db: Session = Depends(get_db, scope="function")):
     """[{groupId, kind, amount|null, note}] — null removes the value. Thực chi needs an approver."""
     p = _project(db, code, "renovation")
     if p.status == "closed" and not has_role(user, "approver"):
@@ -559,13 +559,13 @@ def awarded_from_quotes(db: Session, p: RenovationProject) -> Dict[str, Any]:
 
 
 @router.get("/renovations/{code}/quote-mapping", summary="Ánh xạ báo giá vào nhóm chi phí")
-def quote_mapping(code: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+def quote_mapping(code: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db, scope="function")):
     m = awarded_from_quotes(db, _project(db, code, "renovation"))
     return {"amounts": {str(k): v for k, v in m["amounts"].items()}, "unmatched": m["unmatched"], "requests": m["requests"]}
 
 
 @router.post("/renovations/{code}/pull-quotes", summary="Kéo số liệu từ báo giá vào dự án")
-def pull_quotes(code: str, request: Request, user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+def pull_quotes(code: str, request: Request, user: User = Depends(require_spend("editor")), db: Session = Depends(get_db, scope="function")):
     """Báo giá trúng per cost group = lines of the selected quotation of each linked request (before VAT)."""
     p = _project(db, code, "renovation")
     if p.status == "closed":
@@ -596,7 +596,7 @@ def pull_quotes(code: str, request: Request, user: User = Depends(require_spend(
 
 @router.put("/renovations/{code}/line-group", summary="Gán dòng chi phí vào nhóm")
 def set_line_group(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
-                   db: Session = Depends(get_db)):
+                   db: Session = Depends(get_db, scope="function")):
     p = _project(db, code, "renovation")
     if p.status == "closed":
         raise HTTPException(409, "Dự án đã chốt.")
@@ -655,7 +655,7 @@ def _milestone(db: Session, p: RenovationProject, mid: int) -> ProjectMilestone:
 
 @router.put("/renovations/{code}/phase", summary="Chuyển giai đoạn dự án cải tạo")
 def set_phase(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
-              db: Session = Depends(get_db)):
+              db: Session = Depends(get_db, scope="function")):
     p = _open_project(db, code)
     new = _phase(data.get("phase"))
     _gate(user, p.phase, new)
@@ -670,7 +670,7 @@ def set_phase(code: str, request: Request, data: Dict[str, Any] = Body(...), use
 
 @router.post("/renovations/{code}/milestones", summary="Thêm mốc tiến độ")
 def add_milestone(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
-                  db: Session = Depends(get_db)):
+                  db: Session = Depends(get_db, scope="function")):
     p = _open_project(db, code)
     phase = _phase(data.get("phase") or p.phase)
     m = ProjectMilestone(project_id=p.id, phase=phase, created_by=user.username,
@@ -684,7 +684,7 @@ def add_milestone(code: str, request: Request, data: Dict[str, Any] = Body(...),
 
 @router.put("/renovations/{code}/milestones/{mid}", summary="Sửa mốc tiến độ")
 def update_milestone(code: str, mid: int, request: Request, data: Dict[str, Any] = Body(...),
-                     user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+                     user: User = Depends(require_spend("editor")), db: Session = Depends(get_db, scope="function")):
     p = _open_project(db, code)
     m = _milestone(db, p, mid)
     old_phase, was_done = m.phase, m.done_at is not None
@@ -709,7 +709,7 @@ def update_milestone(code: str, mid: int, request: Request, data: Dict[str, Any]
 
 @router.delete("/renovations/{code}/milestones/{mid}", summary="Xoá mốc tiến độ")
 def delete_milestone(code: str, mid: int, request: Request, user: User = Depends(require_spend("editor")),
-                     db: Session = Depends(get_db)):
+                     db: Session = Depends(get_db, scope="function")):
     p = _open_project(db, code)
     m = _milestone(db, p, mid)
     _gate_milestone(user, m.phase, m.phase, False, m.done_at is not None)
@@ -721,7 +721,7 @@ def delete_milestone(code: str, mid: int, request: Request, user: User = Depends
 
 # ================================================================ close
 @router.post("/renovations/{code}/close", summary="Chốt dự án cải tạo")
-def close_project(code: str, request: Request, user: User = Depends(require_spend("approver")), db: Session = Depends(get_db)):
+def close_project(code: str, request: Request, user: User = Depends(require_spend("approver")), db: Session = Depends(get_db, scope="function")):
     """Chốt thực chi: groups without thực chi take báo giá trúng (source noted); the project becomes history."""
     p = _open_project(db, code)
     costs = db.query(RenovationCost).filter_by(project_id=p.id).all()
@@ -742,7 +742,7 @@ def close_project(code: str, request: Request, user: User = Depends(require_spen
 
 
 @router.post("/renovations/{code}/reopen", summary="Mở lại dự án cải tạo")
-def reopen_project(code: str, request: Request, user: User = Depends(require_spend("approver")), db: Session = Depends(get_db)):
+def reopen_project(code: str, request: Request, user: User = Depends(require_spend("approver")), db: Session = Depends(get_db, scope="function")):
     p = _project(db, code)
     if p.status != "closed" or p.is_historical:
         raise HTTPException(409, "Chỉ mở lại được dự án đã chốt (không phải dự án lịch sử nhập từ file).")
@@ -788,7 +788,7 @@ def _project_doc(db: Session, p: RenovationProject, doc_id: int) -> DocItem:
 async def add_document(code: str, request: Request, file: UploadFile = File(...), category: str = Form(...), title: Optional[str] = Form(None),
                        docNumber: Optional[str] = Form(None), issuedOn: Optional[str] = Form(None),
                        vendor: Optional[str] = Form(None), amount: Optional[str] = Form(None), serials: Optional[str] = Form(None),
-                       user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+                       user: User = Depends(require_spend("editor")), db: Session = Depends(get_db, scope="function")):
     p = _doc_project(db, code, user)
     cols = _doc_fields(dict(category=category, title=title, docNumber=docNumber, issuedOn=issuedOn,
                             vendor=vendor, amount=amount, serials=serials))
@@ -813,7 +813,7 @@ async def add_document(code: str, request: Request, file: UploadFile = File(...)
 
 @router.put("/renovations/{code}/documents/{doc_id}", summary="Sửa thông tin tài liệu dự án")
 def update_document(code: str, doc_id: int, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
-                    db: Session = Depends(get_db)):
+                    db: Session = Depends(get_db, scope="function")):
     p = _doc_project(db, code, user)
     it = _project_doc(db, p, doc_id)
     for k, v in _doc_fields(data).items():
@@ -824,7 +824,7 @@ def update_document(code: str, doc_id: int, request: Request, data: Dict[str, An
 
 
 @router.delete("/renovations/{code}/documents/{doc_id}", summary="Xoá tài liệu dự án")
-def delete_document(code: str, doc_id: int, request: Request, user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+def delete_document(code: str, doc_id: int, request: Request, user: User = Depends(require_spend("editor")), db: Session = Depends(get_db, scope="function")):
     p = _doc_project(db, code, user)
     it = _project_doc(db, p, doc_id)
     row = db.get(SpendFile, it.file_id)
@@ -838,7 +838,7 @@ def delete_document(code: str, doc_id: int, request: Request, user: User = Depen
 
 
 @router.get("/renovations/{code}/documents/{doc_id}/file", summary="Tải tài liệu của dự án")
-def download_document(code: str, doc_id: int, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+def download_document(code: str, doc_id: int, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db, scope="function")):
     row = db.get(SpendFile, _project_doc(db, _project(db, code), doc_id).file_id)
     return _download(doc_bundles.read_file(row), row.original_name, row.mime)
 
@@ -867,7 +867,7 @@ def _preview(db: Session, res: rv.SummarizeResult) -> Dict[str, Any]:
 
 @router.post("/renovations/import", summary="Nhập dự án cải tạo cũ từ Excel (xem trước / áp dụng)")
 async def import_summarize(request: Request, file: UploadFile = File(...), apply: Optional[str] = Form(default=None),
-                           user: User = Depends(require_spend("admin")), db: Session = Depends(get_db)):
+                           user: User = Depends(require_spend("admin")), db: Session = Depends(get_db, scope="function")):
     """Without `apply`: preview. With `apply` = {"projects": [{floor, year, kind, name, include}]}: create / update
     historical projects (status closed) and their amounts; unknown labels become new cost groups."""
     data = await files.read_upload(file)
@@ -983,13 +983,13 @@ def _export_data(db: Session, p: RenovationProject) -> Dict[str, Any]:
 
 
 @router.get("/renovations/{code}/export.xlsx", summary="Tải Excel dự án cải tạo")
-def export_xlsx(code: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+def export_xlsx(code: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db, scope="function")):
     p = _project(db, code)
     return _download(excel_renovation.build_xlsx(_export_data(db, p)), f"{_slug(p)}.xlsx",
                      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
 @router.get("/renovations/{code}/export.pdf", summary="Tải PDF dự án cải tạo")
-def export_pdf(code: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+def export_pdf(code: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db, scope="function")):
     p = _project(db, code)
     return _download(report_renovation.build_pdf(_export_data(db, p), user.username), f"{_slug(p)}.pdf", "application/pdf")

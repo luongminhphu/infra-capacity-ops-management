@@ -26,12 +26,12 @@ class ConfirmBody(BaseModel):
 
 
 @router.get("", summary="Quyền quản trị trên các vCenter và phát hiện V01–V04")
-def report(vcenter: Optional[str] = None, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def report(vcenter: Optional[str] = None, user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     return service.report(db, vcenter=vcenter)
 
 
 @router.post("/confirm", summary="Xác nhận các quyền đã rà soát")
-def confirm(body: ConfirmBody, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def confirm(body: ConfirmBody, user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     out = service.confirm(db, [(i.id, i.grantHash) for i in body.items], user.username, body.note)
     db.add(AuditLog(username=user.username, action="vcaccess.confirm", detail=json.dumps(out, ensure_ascii=False)))
     db.commit()
@@ -39,12 +39,12 @@ def confirm(body: ConfirmBody, user: User = Depends(require_admin), db: Session 
 
 
 @router.get("/report.pdf", summary="Tải PDF quyền quản trị vCenter")
-def report_pdf(vcenter: Optional[str] = None, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def report_pdf(vcenter: Optional[str] = None, user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     from ..report_vcaccess import build_pdf
     return attachment(build_pdf(service.report(db, vcenter=vcenter), user.display_name or user.username), f"ICO_Quyen_quan_tri_vCenter_{stamp()}.pdf")
 
 
 @router.get("/report.xlsx", summary="Tải Excel quyền quản trị vCenter")
-def report_xlsx(vcenter: Optional[str] = None, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def report_xlsx(vcenter: Optional[str] = None, user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     from ..excel_vcaccess import build_xlsx
     return attachment(build_xlsx(service.report(db, vcenter=vcenter)), f"ICO_Quyen_quan_tri_vCenter_{stamp()}.xlsx")

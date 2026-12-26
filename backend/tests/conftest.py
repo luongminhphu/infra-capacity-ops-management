@@ -1,7 +1,10 @@
 """Test environment: a throw-away SQLite database and one demo NetBackup server,
 set before any app module creates the SQLAlchemy engine."""
+import datetime
 import os
 import tempfile
+
+import time_machine
 
 _db = os.path.join(tempfile.mkdtemp(prefix="ico-test-"), "test.db")
 os.environ.setdefault("DATABASE_URL", f"sqlite:///{_db}")
@@ -12,6 +15,10 @@ os.environ.setdefault("ENABLE_SCHEDULER", "false")
 os.environ.setdefault("NETBACKUP_1_DEMO", "true")
 os.environ.setdefault("NETBACKUP_1_KEY", "nbu-test")
 os.environ.setdefault("NETBACKUP_1_HOST", "nbu-master.test.local")
+
+# Much test data is written for the end of 2026, so the suite runs on that day: CI decides whether an image is built and must not
+# turn red with the calendar. TEST_NOW=<ISO date> tries another day (some data then no longer fits).
+time_machine.travel(datetime.datetime.fromisoformat(os.environ.get("TEST_NOW", "2026-12-15T02:00:00+00:00")), tick=True).start()
 
 
 import pytest  # noqa: E402

@@ -78,7 +78,7 @@ def recently_authenticated(token: Optional[str]) -> bool:
 
 def get_session_user(
     vco_session: Optional[str] = Cookie(default=None),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ) -> User:
     """Authentication only: a valid session of any access scope. Use only for endpoints an owner-scope user must
     reach (who am I, sign out, the owner portal via owners/access.py); everything else uses get_current_user."""

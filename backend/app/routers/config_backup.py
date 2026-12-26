@@ -32,7 +32,7 @@ def _audit(db: Session, user: User, request: Request, action: str, **detail) -> 
 
 
 @router.post("/export", summary="Tải file cấu hình (mã hoá bí mật bằng mật khẩu file)")
-def export_config(body: ExportBody, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def export_config(body: ExportBody, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     require_recent(request, STEP_UP)
     if len(body.passphrase) < crypto.MIN_PASSPHRASE:
         raise HTTPException(400, f"Mật khẩu file cần ít nhất {crypto.MIN_PASSPHRASE} ký tự.")
@@ -42,12 +42,12 @@ def export_config(body: ExportBody, request: Request, user: User = Depends(requi
 
 
 @router.get("/attachments", summary="Kế hoạch các gói file đính kèm Chi phí")
-def attachment_plan(user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def attachment_plan(user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     return {"parts": attachments.plan(db)}
 
 
 @router.get("/attachments/{part}", summary="Tải một gói file đính kèm (khoảng id theo kế hoạch)")
-def attachment_part(part: int, first: int, last: int, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def attachment_part(part: int, first: int, last: int, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     try:
         data = attachments.part(db, part, first, last)
     except LookupError:
@@ -62,13 +62,13 @@ async def _read_upload(request: Request, file: UploadFile) -> bytes:
 
 @router.post("/restore/preview", summary="Xem trước file cấu hình trước khi khôi phục")
 async def restore_preview(request: Request, file: UploadFile = File(...), passphrase: str = Form(...),
-                          user: User = Depends(require_admin), db: Session = Depends(get_db)):
+                          user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     return await run_in_threadpool(restore.preview, db, await _read_upload(request, file), passphrase, user)
 
 
 @router.post("/restore", summary="Khôi phục cấu hình từ file (ghi đè các nhóm có trong file)")
 async def restore_apply(request: Request, file: UploadFile = File(...), passphrase: str = Form(...), overwrite: bool = Form(False),
-                        user: User = Depends(require_admin), db: Session = Depends(get_db)):
+                        user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     require_recent(request, STEP_UP)          # before the upload is read
     out = await run_in_threadpool(restore.apply, db, await _read_upload(request, file), passphrase, user, overwrite)
     _audit(db, user, request, "config_backup.restore", overwrite=overwrite, groups=out["groups"], droppedChannels=out["droppedChannels"])
@@ -77,7 +77,7 @@ async def restore_apply(request: Request, file: UploadFile = File(...), passphra
 
 @router.post("/restore/attachments", summary="Nạp một gói file đính kèm Chi phí vào kho file")
 async def restore_attachments(request: Request, file: UploadFile = File(...), user: User = Depends(require_admin),
-                              db: Session = Depends(get_db)):
+                              db: Session = Depends(get_db, scope="function")):
     out = await run_in_threadpool(attachments.restore_part, db, await _read_upload(request, file))
     _audit(db, user, request, "config_backup.attachments_restore", **out)
     return out
@@ -85,7 +85,7 @@ async def restore_attachments(request: Request, file: UploadFile = File(...), us
 
 @router.post("/restore/relink", summary="Gán lại VM theo file cấu hình (gán tay, miễn trừ agent, bảo trì)")
 async def restore_relink(request: Request, file: UploadFile = File(...), passphrase: str = Form(...),
-                         user: User = Depends(require_admin), db: Session = Depends(get_db)):
+                         user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     out = await run_in_threadpool(relink.apply, db, await _read_upload(request, file), passphrase)
     _audit(db, user, request, "config_backup.relink", matched=out["matched"], kept=out["kept"], unmatched=out["unmatched"])
     return out

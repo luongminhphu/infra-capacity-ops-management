@@ -101,7 +101,7 @@ def _editable(db: Session, sid: int, user: User) -> SizingScenario:
 
 
 @router.get("", summary="Danh sách kịch bản sizing đã lưu")
-def list_scenarios(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def list_scenarios(db: Session = Depends(get_db, scope="function"), user: User = Depends(get_current_user)):
     q = db.query(SizingScenario).options(defer(SizingScenario.data))
     if not is_admin(user):
         q = q.filter(or_(func.lower(SizingScenario.owner) == _me(user), SizingScenario.shared.is_(True)))
@@ -109,12 +109,12 @@ def list_scenarios(db: Session = Depends(get_db), user: User = Depends(get_curre
 
 
 @router.get("/{sid}", summary="Chi tiết một kịch bản sizing")
-def get_scenario(sid: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def get_scenario(sid: int, db: Session = Depends(get_db, scope="function"), user: User = Depends(get_current_user)):
     return _out(_visible(db, sid, user), user, True)
 
 
 @router.post("", summary="Lưu kịch bản sizing mới")
-def create_scenario(body: ScenarioCreate, request: Request, db: Session = Depends(get_db), user: User = Depends(require_operate)):
+def create_scenario(body: ScenarioCreate, request: Request, db: Session = Depends(get_db, scope="function"), user: User = Depends(require_operate)):
     if db.query(func.count(SizingScenario.id)).filter(SizingScenario.owner == _me(user)).scalar() >= MAX_PER_OWNER:
         raise HTTPException(409, f"Đã có {MAX_PER_OWNER} kịch bản — xoá bớt bản cũ trước khi lưu bản mới.")
     r = SizingScenario(name=body.name.strip(), owner=_me(user), shared=body.shared, data=_dump(body.data),
@@ -129,7 +129,7 @@ def create_scenario(body: ScenarioCreate, request: Request, db: Session = Depend
 
 
 @router.put("/{sid}", summary="Cập nhật kịch bản sizing")
-def update_scenario(sid: int, body: ScenarioUpdate, request: Request, db: Session = Depends(get_db), user: User = Depends(require_operate)):
+def update_scenario(sid: int, body: ScenarioUpdate, request: Request, db: Session = Depends(get_db, scope="function"), user: User = Depends(require_operate)):
     r = _editable(db, sid, user)
     # optimistic lock in the database (UPDATE … WHERE row_version = expected): two writers of the same version → one gets 409
     res = db.execute(update(SizingScenario).where(SizingScenario.id == r.id, SizingScenario.row_version == body.rowVersion)
@@ -153,7 +153,7 @@ def update_scenario(sid: int, body: ScenarioUpdate, request: Request, db: Sessio
 
 
 @router.delete("/{sid}", summary="Xoá một kịch bản sizing")
-def delete_scenario(sid: int, request: Request, db: Session = Depends(get_db), user: User = Depends(require_operate)):
+def delete_scenario(sid: int, request: Request, db: Session = Depends(get_db, scope="function"), user: User = Depends(require_operate)):
     r = _editable(db, sid, user)
     audit(db, user, "sizing_scenario.delete", client_ip(request), id=r.id, name=r.name, shared=bool(r.shared))
     db.delete(r)

@@ -33,19 +33,19 @@ def _listing(db: Session, user: User, osc: OwnerScope, status: Optional[str], mo
 @router.get("", summary="Danh sách máy chủ Dell từ OME kèm mức sức khoẻ")
 def servers(status: Optional[str] = Query(default=None, pattern=LEVEL_RX), model: Optional[str] = Query(default=None, max_length=128),
             warrantyDays: Optional[int] = Query(default=None, ge=0, le=3650), osc: OwnerScope = Depends(owner_scope_query),
-            user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+            user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     return _listing(db, user, osc, status, model, warrantyDays)
 
 
 @router.get("/servers/{source_key}/{device_id}", summary="Chi tiết một máy chủ Dell từ OME")
-def server_detail(source_key: str, device_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def server_detail(source_key: str, device_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     return service.detail(db, source_key[:64], device_id, today_vn(), _opex_ok(db, user))
 
 
 @router.get("/report.pdf", summary="Tải PDF báo cáo máy chủ")
 def report_pdf(status: Optional[str] = Query(default=None, pattern=LEVEL_RX), model: Optional[str] = Query(default=None, max_length=128),
                warrantyDays: Optional[int] = Query(default=None, ge=0, le=3650), osc: OwnerScope = Depends(owner_scope_query),
-               user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+               user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     from ..report_hardware import build_pdf
     data = _listing(db, user, osc, status, model, warrantyDays)
     return attachment(build_pdf(data, user.display_name or user.username), "ICO_Suc_khoe_phan_cung.pdf")
@@ -54,7 +54,7 @@ def report_pdf(status: Optional[str] = Query(default=None, pattern=LEVEL_RX), mo
 @router.get("/report.xlsx", summary="Tải Excel báo cáo máy chủ")
 def report_xlsx(status: Optional[str] = Query(default=None, pattern=LEVEL_RX), model: Optional[str] = Query(default=None, max_length=128),
                 warrantyDays: Optional[int] = Query(default=None, ge=0, le=3650), osc: OwnerScope = Depends(owner_scope_query),
-                user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+                user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     from ..excel_hardware import build_xlsx
     data = _listing(db, user, osc, status, model, warrantyDays)
     data["firmwareRows"] = service.firmware_rows(db, [(i["sourceKey"], i["deviceId"]) for i in data["items"]])

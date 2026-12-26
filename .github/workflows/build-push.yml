@@ -12,7 +12,13 @@ on:
       - "docs/huong-dan-su-dung.md"
       - ".dockerignore"
       - ".github/workflows/build-push.yml"
-  workflow_dispatch: {}
+  pull_request: {}          # tests only
+  workflow_dispatch:
+    inputs:
+      skip_tests:
+        description: "Build khẩn, không chạy test"
+        type: boolean
+        default: false
 
 # A newer push to main supersedes a build still running; :latest always ends at the newest commit.
 concurrency:
@@ -23,8 +29,45 @@ env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}-app
 
+permissions:
+  contents: read
+
 jobs:
+  test:
+    if: ${{ !inputs.skip_tests }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3]
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+
+      - name: System packages of the image (WeasyPrint, fonts)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libpango-1.0-0 libharfbuzz-subset0 libpangocairo-1.0-0 \
+            libcairo2 libgdk-pixbuf-2.0-0 libffi8 shared-mime-info fonts-dejavu-core fonts-noto-core fonts-inter
+
+      - run: pip install -r requirements-dev.txt
+
+      # Every test file belongs to exactly one part, new ones included.
+      - run: python -m pytest -q --durations=5 $(ls tests/test_*.py | awk 'NR % 4 == ${{ matrix.part }}')
+
   build-and-push:
+    needs: test
+    # skip_tests leaves `test` skipped, which alone would skip this job too
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && (needs.test.result == 'success' || inputs.skip_tests) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

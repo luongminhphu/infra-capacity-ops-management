@@ -126,7 +126,7 @@ def _chosen_quote(db: Session, p: Proposal) -> Optional[Quotation]:
 @router.get("", summary="Danh sách hợp đồng")
 def list_contracts(response: Response, status: Optional[str] = None, opex: Optional[str] = None, capex: Optional[str] = None,
                    q: Optional[str] = None, offset: int = Query(default=0, ge=0), limit: int = Query(default=500, ge=1, le=2000),
-                   user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+                   user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db, scope="function")):
     """Newest first. Paged (audit API-05): the body stays a list, X-Total-Count / X-Has-More carry the total."""
     qry = db.query(Contract)
     if status in contracts.STATUS_LABELS:
@@ -155,7 +155,7 @@ def list_contracts(response: Response, status: Optional[str] = None, opex: Optio
 
 
 @router.get("/steps", summary="Đếm hợp đồng theo bước")
-def count_steps(user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+def count_steps(user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db, scope="function")):
     """Every contract (no filter, no paging) bucketed by its next step and counted when its schedule exceeds its value."""
     rows = db.query(Contract).all()
     facts = workflow.contract_facts(db, rows)
@@ -172,7 +172,7 @@ def count_steps(user: User = Depends(require_spend("viewer")), db: Session = Dep
 
 @router.post("", summary="Tạo hợp đồng")
 def create_contract(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
-                    db: Session = Depends(get_db)):
+                    db: Session = Depends(get_db, scope="function")):
     title = service._text(data.get("title"), "tên hợp đồng", 255, required=True, field="title")
     opex_code, capex_code = (data.get("opexCode") or "").strip(), (data.get("capexCode") or "").strip()
     if bool(opex_code) == bool(capex_code):
@@ -216,13 +216,13 @@ def create_contract(request: Request, data: Dict[str, Any] = Body(...), user: Us
 
 
 @router.get("/{code}", summary="Chi tiết một hợp đồng")
-def get_contract(code: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+def get_contract(code: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db, scope="function")):
     return _detail(db, service.contract_by_code(db, code))
 
 
 @router.put("/{code}", summary="Sửa hợp đồng")
 def update_contract(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
-                    db: Session = Depends(get_db)):
+                    db: Session = Depends(get_db, scope="function")):
     """Title, vendor and note only; the link to Opex / Capex never changes (create a new contract)."""
     c = service.contract_by_code(db, code)
     if c.status in ("final", "signed"):
@@ -239,7 +239,7 @@ def update_contract(code: str, request: Request, data: Dict[str, Any] = Body(...
 
 @router.put("/{code}/value", summary="Sửa giá trị hợp đồng")
 def set_value(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("approver")),
-              db: Session = Depends(get_db)):
+              db: Session = Depends(get_db, scope="function")):
     """Any status, signed included: the signed value may differ from the quotation. null = back to the Opex / Capex budget."""
     c = service.contract_by_code(db, code)
     if "value" not in data:
@@ -257,7 +257,7 @@ def set_value(code: str, request: Request, data: Dict[str, Any] = Body(...), use
 @router.post("/{code}/versions", summary="Tải lên phiên bản mới của hợp đồng")
 async def upload_version(code: str, request: Request, file: UploadFile = File(...), editorParty: str = Form(...),
                          baseVersion: int = Form(...), note: Optional[str] = Form(default=None),
-                         user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+                         user: User = Depends(require_spend("editor")), db: Session = Depends(get_db, scope="function")):
     c = service.contract_by_code(db, code)
     if c.status not in ("draft", "negotiating"):
         raise HTTPException(409, "Hợp đồng đã chốt — không nhận version mới.")
@@ -301,7 +301,7 @@ async def upload_version(code: str, request: Request, file: UploadFile = File(..
 
 @router.get("/{code}/diff", summary="So sánh hai phiên bản hợp đồng")
 def diff_versions(code: str, from_: int = Query(alias="from", ge=1), to: int = Query(ge=1),
-                  user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+                  user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db, scope="function")):
     c = service.contract_by_code(db, code)
     if from_ >= to:
         raise HTTPException(400, "Chọn version cũ hơn ở “từ” và mới hơn ở “đến”.")
@@ -324,7 +324,7 @@ def diff_versions(code: str, from_: int = Query(alias="from", ge=1), to: int = Q
 
 @router.post("/{code}/diff/ai", summary="Tóm tắt bằng AI khác biệt giữa hai phiên bản hợp đồng")
 def diff_ai_summary(code: str, from_: int = Query(alias="from", ge=1), to: int = Query(ge=1),
-                    user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+                    user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db, scope="function")):
     """A8 — AI summary of the from→to changes (topic, risk for the buyer). Same access as the diff."""
     from .. import ai_advanced, ai_platform
     from ..shared import ai_transport as transport
@@ -339,7 +339,7 @@ def diff_ai_summary(code: str, from_: int = Query(alias="from", ge=1), to: int =
 
 # ---------------------------------------------------------------- status
 @router.post("/{code}/negotiate", summary="Chuyển hợp đồng sang đàm phán")
-def start_negotiation(code: str, request: Request, user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+def start_negotiation(code: str, request: Request, user: User = Depends(require_spend("editor")), db: Session = Depends(get_db, scope="function")):
     c = service.contract_by_code(db, code)
     if c.status != "draft":
         raise HTTPException(409, "Chỉ hợp đồng nháp mới chuyển sang đàm phán.")
@@ -352,7 +352,7 @@ def start_negotiation(code: str, request: Request, user: User = Depends(require_
 
 @router.post("/{code}/finalize", summary="Chốt phiên bản hợp đồng")
 def finalize(code: str, request: Request, data: Dict[str, Any] = Body(default={}), user: User = Depends(require_spend("approver")),
-             db: Session = Depends(get_db)):
+             db: Session = Depends(get_db, scope="function")):
     c = service.contract_by_code(db, code)
     if c.status not in ("draft", "negotiating"):
         raise HTTPException(409, "Hợp đồng đã chốt.")
@@ -383,7 +383,7 @@ def finalize(code: str, request: Request, data: Dict[str, Any] = Body(default={}
 
 @router.post("/{code}/sign", summary="Tải bản ký và đánh dấu hợp đồng đã ký")
 async def sign(code: str, request: Request, file: UploadFile = File(...), signedAt: Optional[str] = Form(default=None),
-               user: User = Depends(require_spend("approver")), db: Session = Depends(get_db)):
+               user: User = Depends(require_spend("approver")), db: Session = Depends(get_db, scope="function")):
     """Signed scan after Final, or straight away for an old contract archived without Word versions."""
     c = service.contract_by_code(db, code)
     direct = c.status in ("draft", "negotiating") and c.current_version_no == 0
@@ -417,7 +417,7 @@ async def sign(code: str, request: Request, file: UploadFile = File(...), signed
 
 
 @router.post("/{code}/purge/cancel", summary="Huỷ lịch xoá vĩnh viễn hợp đồng")
-def cancel_purge(code: str, request: Request, user: User = Depends(require_spend("admin")), db: Session = Depends(get_db)):
+def cancel_purge(code: str, request: Request, user: User = Depends(require_spend("admin")), db: Session = Depends(get_db, scope="function")):
     c = service.contract_by_code(db, code)
     if c.purge_due_at is None or c.purge_done_at is not None:
         raise HTTPException(409, "Không có lịch xoá nào đang chờ.")
@@ -429,7 +429,7 @@ def cancel_purge(code: str, request: Request, user: User = Depends(require_spend
 
 
 @router.post("/{code}/purge/resume", summary="Khôi phục lịch xoá vĩnh viễn hợp đồng")
-def resume_purge(code: str, request: Request, user: User = Depends(require_spend("admin")), db: Session = Depends(get_db)):
+def resume_purge(code: str, request: Request, user: User = Depends(require_spend("admin")), db: Session = Depends(get_db, scope="function")):
     c = service.contract_by_code(db, code)
     if c.purge_cancelled_at is None or c.purge_done_at is not None:
         raise HTTPException(409, "Lịch xoá không ở trạng thái đã huỷ.")
@@ -442,7 +442,7 @@ def resume_purge(code: str, request: Request, user: User = Depends(require_spend
 
 
 @router.get("/{code}/history", summary="Lịch sử thay đổi của hợp đồng")
-def contract_history(code: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+def contract_history(code: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db, scope="function")):
     c = service.contract_by_code(db, code)
     rows = (db.query(AuditLog).filter(AuditLog.action.like("spend.contract.%"), AuditLog.detail.like(f'%"code": "{c.code}"%'))
             .order_by(AuditLog.at.desc()).limit(200).all())
@@ -450,7 +450,7 @@ def contract_history(code: str, user: User = Depends(require_spend("viewer")), d
 
 
 @router.delete("/{code}", summary="Xoá hợp đồng")
-def delete_contract(code: str, request: Request, user: User = Depends(require_spend("admin")), db: Session = Depends(get_db)):
+def delete_contract(code: str, request: Request, user: User = Depends(require_spend("admin")), db: Session = Depends(get_db, scope="function")):
     c = service.contract_by_code(db, code)
     if c.status in ("final", "signed"):
         raise HTTPException(409, "Hợp đồng đã chốt / đã ký không xoá được.")
@@ -482,7 +482,7 @@ def delete_contract(code: str, request: Request, user: User = Depends(require_sp
 
 
 @router.post("/purge/run", summary="Chạy xoá vĩnh viễn các hợp đồng đã đến hạn")
-def run_purge(request: Request, user: User = Depends(require_spend("admin")), db: Session = Depends(get_db)):
+def run_purge(request: Request, user: User = Depends(require_spend("admin")), db: Session = Depends(get_db, scope="function")):
     """Run the purge now (the daily job does it too); only contracts whose waiting time is over."""
     service.audit(db, user, request, "spend.contract.purge_run")
     db.commit()

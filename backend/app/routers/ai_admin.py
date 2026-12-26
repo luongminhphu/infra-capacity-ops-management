@@ -33,7 +33,7 @@ def _out(c) -> Dict[str, Any]:
 
 
 @router.get("/ai/status", summary="Các tác vụ AI đang bật cho người dùng")
-def ai_status(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def ai_status(user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     """What the UI may offer: which tasks are on (no key, no budget detail for non-admins)."""
     c = ai_platform.config(db)
     on = ai_platform.enabled(c)
@@ -41,7 +41,7 @@ def ai_status(user: User = Depends(get_current_user), db: Session = Depends(get_
 
 
 @router.get("/admin/ai", summary="Cấu hình AI, hạn mức và mức dùng")
-def get_ai(user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def get_ai(user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     return {**_out(ai_platform.config(db)), "usage": ai_platform.usage_report(db)}
 
 
@@ -56,7 +56,7 @@ def _int(v: Any, label: str, lo: int, hi: int) -> int:
 
 
 @router.put("/admin/ai", summary="Lưu cấu hình AI và hạn mức")
-def put_ai(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def put_ai(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     c = db.get(SpendAiConfig, 1) or SpendAiConfig(id=1, updated_by=user.username)
     provider = data.get("provider", c.provider or "none")
     if provider not in ("none", "anthropic"):
@@ -100,7 +100,7 @@ def put_ai(request: Request, data: Dict[str, Any] = Body(...), user: User = Depe
 
 
 @router.post("/admin/ai/test", summary="Thử kết nối AI")
-def test_ai(user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def test_ai(user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     try:
         return {"ok": True, "message": transport.test_connection(ai_platform.config(db))}
     except transport.AiError as exc:
@@ -110,7 +110,7 @@ def test_ai(user: User = Depends(require_admin), db: Session = Depends(get_db)):
 
 
 @router.post("/ai/home-brief", summary="Bản tin AI cho trang chủ")
-def home_brief(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def home_brief(user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     """A1 — bản tin trang chủ from the user's own inbox (role-filtered) and the capacity brief."""
     try:
         ai_platform.check(db, "home_brief", user)          # before building facts / masker (cheap refusal)

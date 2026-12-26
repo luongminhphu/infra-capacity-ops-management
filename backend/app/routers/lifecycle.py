@@ -27,12 +27,12 @@ def _kind(kind: str) -> str:
 
 
 @router.get("", summary="Báo cáo vòng đời phiên bản, bản vá và chứng chỉ TLS")
-def report(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def report(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     return service.report(db, osc=osc)
 
 
 @router.post("/scan", summary="Đọc chứng chỉ TLS ngay bằng handshake")
-def scan_now(user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def scan_now(user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     """Read every TLS certificate now (TLS handshake only), instead of waiting for the daily scan."""
     from .. import data_access
     from ..config import get_settings
@@ -44,7 +44,7 @@ def scan_now(user: User = Depends(require_admin), db: Session = Depends(get_db))
 
 @router.post("/import/{kind}", summary="Thay bảng EoGS hoặc VMSA bằng file Excel")
 async def import_table(kind: str, request: Request, file: UploadFile = File(...), user: User = Depends(require_operate),
-                       db: Session = Depends(get_db)):
+                       db: Session = Depends(get_db, scope="function")):
     """Replace the EoGS or VMSA table with the rows of an .xlsx (layout of the template)."""
     _kind(kind)
     data = await read_upload(request, file)
@@ -57,7 +57,7 @@ async def import_table(kind: str, request: Request, file: UploadFile = File(...)
 
 
 @router.post("/eogs", summary="Thêm hoặc sửa một dòng EoGS")
-def add_eogs(data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db)):
+def add_eogs(data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db, scope="function")):
     """Add or update one EoGS row (product + version line)."""
     try:
         r = service.clean_eogs(data)
@@ -70,7 +70,7 @@ def add_eogs(data: Dict[str, Any] = Body(...), user: User = Depends(require_oper
 
 
 @router.delete("/{kind}/{rid}", summary="Xoá một dòng EoGS hoặc VMSA")
-def delete_row(kind: str, rid: int, user: User = Depends(require_operate), db: Session = Depends(get_db)):
+def delete_row(kind: str, rid: int, user: User = Depends(require_operate), db: Session = Depends(get_db, scope="function")):
     row = db.get(TABLES[_kind(kind)], rid)
     if row is None:
         raise HTTPException(404, "Không có dòng này.")
@@ -85,12 +85,12 @@ def template(kind: str, user: User = Depends(get_current_user)):
 
 
 @router.get("/report.xlsx", summary="Tải Excel báo cáo vòng đời và bảo mật")
-def report_xlsx(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def report_xlsx(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     from ..excel_lifecycle import build_xlsx
     return attachment(build_xlsx(service.report(db, osc=osc)), "ICO_Vong_doi_bao_mat.xlsx")
 
 
 @router.get("/report.pdf", summary="Tải PDF báo cáo vòng đời và bảo mật")
-def report_pdf(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def report_pdf(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     from ..report_lifecycle import build_pdf
     return attachment(build_pdf(service.report(db, osc=osc), user.display_name or user.username), "ICO_Vong_doi_bao_mat.pdf")

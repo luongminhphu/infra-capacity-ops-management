@@ -69,14 +69,14 @@ def list_systems(response: Response, q: str = Query("", max_length=80), owner: s
                  department: str = Query("", max_length=128), project: str = Query("", max_length=128),
                  criticality: Optional[int] = Query(None, ge=1, le=4), env: str = Query("", max_length=8),
                  status: str = Query("active", max_length=8), offset: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=500),
-                 user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+                 user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     rows = paginate(service.listing(db, q, owner, department, project, criticality, env, status), response, offset, limit)
     counts = service.member_counts(db, (s.id for s in rows))
     return {"items": [service.out(s, counts.get(s.id, 0)) for s in rows], "canManage": service.can_manage(user)}
 
 
 @router.get("/facets", summary="Giá trị lọc và nhãn mức quan trọng của danh mục hệ thống")
-def facets(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def facets(user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     return {**service.facets(db), "envs": [{"value": k, "label": v} for k, v in service.ENV_LABELS.items()],
             "criticality": [{"value": k, "label": v} for k, v in service.CRITICALITY_LABELS.items()],
             "canManage": service.can_manage(user)}
@@ -86,18 +86,18 @@ def facets(user: User = Depends(get_current_user), db: Session = Depends(get_db)
 def coverage(q: str = Query("", max_length=400), vcenter: str = Query("", max_length=2000), offset: int = Query(0, ge=0),
              limit: int = Query(100, ge=1, le=500), cluster: str = Query("", max_length=4000),
              power: str = Query("", pattern="^(on|off)?$"), folder: str = Query("", max_length=255), ids: bool = Query(False),
-             user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+             user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     return service.coverage(db, q, vcenter, offset, limit, cluster, power, folder, ids)
 
 
 @router.get("/export.xlsx", summary="Tải Excel danh mục hệ thống và owner")
-def export_xlsx(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def export_xlsx(user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     data = excel.export(db)
     return attachment(data, "he-thong-owner.xlsx")
 
 
 @router.get("/report.pdf", summary="Tải PDF báo cáo VM theo hệ thống")
-def report_pdf(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def report_pdf(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     from .. import report_systems
     from ..owners import inventory
     data = report_systems.build_pdf(inventory.build(db, osc, show_backup=can(user, "backup")), user.display_name or user.username)
@@ -105,7 +105,7 @@ def report_pdf(osc: OwnerScope = Depends(owner_scope_query), user: User = Depend
 
 
 @router.get("/report.xlsx", summary="Tải Excel báo cáo VM theo hệ thống")
-def report_xlsx(compare: Optional[str] = Query(None, max_length=16), osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def report_xlsx(compare: Optional[str] = Query(None, max_length=16), osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     from .. import excel_systems
     from ..owners import inventory
     cmp: Union[bool, str, None] = None if compare == "0" else (compare or True)
@@ -124,12 +124,12 @@ def _draft_args(period: Optional[str], due: Optional[str]):
 
 
 @router.get("/mail-template", summary="Mẫu email rà soát ISO 27001 đang dùng")
-def mail_template(user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
+def mail_template(user: User = Depends(require_owner_admin), db: Session = Depends(get_db, scope="function")):
     return mail_drafts.get_template(db)
 
 
 @router.put("/mail-template", summary="Lưu mẫu email rà soát ISO 27001")
-def save_mail_template(data: Dict[str, Any] = Body(...), user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
+def save_mail_template(data: Dict[str, Any] = Body(...), user: User = Depends(require_owner_admin), db: Session = Depends(get_db, scope="function")):
     try:
         out = mail_drafts.save_template(db, user, data.get("subject"), data.get("body"))
     except mail_drafts.Invalid as exc:
@@ -139,7 +139,7 @@ def save_mail_template(data: Dict[str, Any] = Body(...), user: User = Depends(re
 
 
 @router.delete("/mail-template", summary="Đặt lại mẫu email rà soát về mặc định")
-def reset_mail_template(user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
+def reset_mail_template(user: User = Depends(require_owner_admin), db: Session = Depends(get_db, scope="function")):
     out = mail_drafts.reset_template(db, user)
     db.commit()
     return out
@@ -147,7 +147,7 @@ def reset_mail_template(user: User = Depends(require_owner_admin), db: Session =
 
 @router.get("/mail-drafts", summary="Danh sách bản nháp email rà soát theo owner")
 def mail_draft_list(period: str = Query("", max_length=16), due: str = Query("", max_length=10),
-                    osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
+                    osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(require_owner_admin), db: Session = Depends(get_db, scope="function")):
     p, d = _draft_args(period, due)
     res = mail_drafts.owners(db, osc)
     drafted = mail_drafts.drafted_at(db, p)
@@ -175,7 +175,7 @@ def _sender(user: User) -> str:
 @router.post("/mail-drafts/preview", name="post_mail_draft_preview", summary="Xem trước bản nháp email với mẫu đang soạn")
 def mail_draft_preview(owner: str = Query(..., max_length=255), systems: str = Query("", max_length=2000), period: str = Query("", max_length=16), due: str = Query("", max_length=10),
                        data: Optional[Dict[str, Any]] = Body(default=None), osc: OwnerScope = Depends(owner_scope_query),
-                       user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
+                       user: User = Depends(require_owner_admin), db: Session = Depends(get_db, scope="function")):
     """GET = the saved template; POST {subject, body} = preview of an unsaved template (nothing stored)."""
     p, d = _draft_args(period, due)
     tpl = mail_drafts.get_template(db)
@@ -192,7 +192,7 @@ def mail_draft_preview(owner: str = Query(..., max_length=255), systems: str = Q
 @router.get("/mail-drafts/download", summary="Tải bản nháp email rà soát (.eml hoặc .zip)")
 def mail_draft_download(owner: str = Query("", max_length=255), systems: str = Query("", max_length=2000), period: str = Query("", max_length=16), due: str = Query("", max_length=10),
                         osc: OwnerScope = Depends(owner_scope_query),
-                        user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
+                        user: User = Depends(require_owner_admin), db: Session = Depends(get_db, scope="function")):
     p, d = _draft_args(period, due)
     tpl = mail_drafts.get_template(db)
     sender = _sender(user)
@@ -214,18 +214,18 @@ def mail_draft_download(owner: str = Query("", max_length=255), systems: str = Q
 
 
 @router.get("/vm/{ci_id}", summary="Hệ thống chứa một VM")
-def system_of_vm(ci_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def system_of_vm(ci_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     return {"system": service.system_of_vm(db, ci_id), "canManage": service.can_manage(user)}
 
 
 @router.get("/{system_id}", summary="Chi tiết một hệ thống")
-def get_system(system_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def get_system(system_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     s = service.get(db, system_id)
     return {**service.out(s, service.member_counts(db, [s.id]).get(s.id, 0)), "canManage": service.can_manage(user)}
 
 
 @router.get("/{system_id}/profile", summary="Hồ sơ hệ thống: VM, nơi chạy, trạng thái, sự cố")
-def get_profile(system_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def get_profile(system_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     """Hồ sơ hệ thống: VM + IP, nơi chạy, trạng thái theo nguồn, sự cố, đối soát (owners/profile.py)."""
     from ..features import get_features
     from ..owners import profile
@@ -235,14 +235,14 @@ def get_profile(system_id: int, user: User = Depends(get_current_user), db: Sess
 
 
 @router.get("/{system_id}/members", summary="Danh sách VM thuộc hệ thống")
-def get_members(system_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def get_members(system_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     service.get(db, system_id)
     return {"items": service.members(db, system_id)}
 
 
 @router.post("", summary="Tạo hệ thống mới")
 def create_system(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_owner_admin),
-                  db: Session = Depends(get_db)):
+                  db: Session = Depends(get_db, scope="function")):
     s = _invalid(lambda: service.create(db, user, data, client_ip(request)))
     db.commit()
     return service.out(s, 0)
@@ -250,7 +250,7 @@ def create_system(request: Request, data: Dict[str, Any] = Body(...), user: User
 
 @router.put("/{system_id}", summary="Cập nhật thông tin hệ thống")
 def update_system(system_id: int, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_owner_admin),
-                  db: Session = Depends(get_db)):
+                  db: Session = Depends(get_db, scope="function")):
     s = service.get(db, system_id)
     _invalid(lambda: service.update_system(db, user, s, data, client_ip(request)))
     db.commit()
@@ -258,7 +258,7 @@ def update_system(system_id: int, request: Request, data: Dict[str, Any] = Body(
 
 
 @router.delete("/{system_id}", summary="Xoá hệ thống chưa còn VM")
-def delete_system(system_id: int, request: Request, user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
+def delete_system(system_id: int, request: Request, user: User = Depends(require_owner_admin), db: Session = Depends(get_db, scope="function")):
     service.delete(db, user, service.get(db, system_id), client_ip(request))      # 409 while the system still has VMs
     db.commit()
     return {"ok": True}
@@ -266,7 +266,7 @@ def delete_system(system_id: int, request: Request, user: User = Depends(require
 
 @router.post("/{system_id}/members", summary="Gán VM vào hệ thống")
 def add_members(system_id: int, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_owner_admin),
-                db: Session = Depends(get_db)):
+                db: Session = Depends(get_db, scope="function")):
     s = service.get(db, system_id)
     res = _invalid(lambda: service.assign(db, user, s, _ids(data), bool(data.get("move")), client_ip(request)))
     db.commit()
@@ -275,7 +275,7 @@ def add_members(system_id: int, request: Request, data: Dict[str, Any] = Body(..
 
 @router.delete("/{system_id}/members", summary="Gỡ VM khỏi hệ thống")
 def remove_members(system_id: int, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_owner_admin),
-                   db: Session = Depends(get_db)):
+                   db: Session = Depends(get_db, scope="function")):
     s = service.get(db, system_id)
     n = service.unassign(db, user, s, _ids(data), client_ip(request))
     db.commit()
@@ -284,7 +284,7 @@ def remove_members(system_id: int, request: Request, data: Dict[str, Any] = Body
 
 @router.post("/import/preview", summary="Xem trước kết quả nhập hệ thống từ Excel")
 async def import_preview(request: Request, file: UploadFile = File(...), user: User = Depends(require_owner_admin),
-                         db: Session = Depends(get_db)):
+                         db: Session = Depends(get_db, scope="function")):
     data = await read_upload(request, file, MAX_BYTES)
     try:
         return await run_in_threadpool(lambda: excel.public_plan(excel.plan(db, excel.parse(data))))
@@ -294,7 +294,7 @@ async def import_preview(request: Request, file: UploadFile = File(...), user: U
 
 @router.post("/import/commit", summary="Nhập hệ thống và owner từ Excel")
 async def import_commit(request: Request, file: UploadFile = File(...), user: User = Depends(require_owner_admin),
-                        db: Session = Depends(get_db)):
+                        db: Session = Depends(get_db, scope="function")):
     data = await read_upload(request, file, MAX_BYTES)
 
     def _run():

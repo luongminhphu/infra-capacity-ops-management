@@ -208,7 +208,7 @@ def _build(payload: SizingPayload) -> Dict[str, Any]:
 
 
 @router.post("/pdf", summary="Tải PDF kết quả sizing")
-def sizing_pdf(payload: SizingPayload, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def sizing_pdf(payload: SizingPayload, user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     vms, params, profiles = _inputs(payload)
     if not vms or not any(v.qty > 0 for v in vms):
         raise HTTPException(status_code=422, detail="Danh sách VM trống — không có gì để lập đề xuất.")
@@ -262,7 +262,7 @@ def sizing_defaults(user: User = Depends(get_current_user)):
 
 
 @router.post("/ai-narrative", summary="Nhận định AI cho phương án sizing")
-def sizing_ai_narrative(payload: SizingPayload, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def sizing_ai_narrative(payload: SizingPayload, user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     """A7 — AI explanation of the computed option, risks, questions for the customer."""
     from .. import ai_advanced, ai_platform
     from ..shared import ai_transport as transport
@@ -359,7 +359,7 @@ def sizing_template(user: User = Depends(get_current_user)):
 
 
 @router.post("/export", summary="Tải Excel kết quả sizing")
-def sizing_export(payload: SizingPayload, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def sizing_export(payload: SizingPayload, user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     """Dashboard-style workbook (see excel_sizing.py): Dashboard with KPI tiles and native charts,
     then detail sheets as formatted Excel tables."""
     from .. import excel_sizing

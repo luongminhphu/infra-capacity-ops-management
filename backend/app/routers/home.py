@@ -174,7 +174,7 @@ def help_guide(user: User = Depends(get_current_user)):
 
 @router.get("/inbox", summary="Hộp việc cần xử lý từ mọi module")
 def get_inbox(show: str = Query(default="open", pattern="^(open|all|done)$"), fresh: bool = False,
-              user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+              user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     """Items of every module the user may see; `open` hides items marked done or snoozed (`hidden` counts them)."""
     today = today_vn()
     items, errors = inbox.collect(db, use_cache=not fresh)
@@ -302,7 +302,7 @@ MAX_BULK_ACKS = 200
 
 
 @router.post("/inbox/ack", summary="Đánh dấu xong, hoãn hoặc khôi phục mục trong hộp việc")
-def ack_item(data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db)):
+def ack_item(data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db, scope="function")):
     """One item (`key`) or several (`keys`, ≤ MAX_BULK_ACKS: "Ẩn / xong cả nhóm") marked done, snoozed or restored."""
     raw = data.get("keys") if isinstance(data.get("keys"), list) else [data.get("key")]
     keys = list(dict.fromkeys(str(k or "")[:255] for k in raw if k))
@@ -383,7 +383,7 @@ def _assignments(db: Session, keys: List[str]) -> Dict[str, Dict[str, Any]]:
 
 
 @router.get("/inbox/assignees", summary="Người có thể nhận xử lý một mục trong hộp việc")
-def inbox_assignees(key: str = "", user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def inbox_assignees(key: str = "", user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     """People one item can be given to: only when the caller sees the item, and only people who see it too
     (name only — no email, role or login details). Not a user directory."""
     items, _ = inbox.collect(db)
@@ -398,7 +398,7 @@ def inbox_assignees(key: str = "", user: User = Depends(get_current_user), db: S
 
 @router.post("/inbox/assign", summary="Giao hoặc bỏ giao người xử lý một mục")
 def assign_item(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate),
-                db: Session = Depends(get_db)):
+                db: Session = Depends(get_db, scope="function")):
     """Set or clear "Ai xử lý" of an inbox item. The caller must see the item, and the assignee too
     (otherwise the item would vanish from their inbox)."""
     key = str(data.get("key") or "")[:255]
@@ -444,7 +444,7 @@ def assign_item(request: Request, data: Dict[str, Any] = Body(...), user: User =
 
 
 @router.get("/agenda", summary="Lịch việc sắp tới: hết hạn, đợt thanh toán, mốc dự án")
-def agenda(days: int = Query(default=120, ge=7, le=400), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def agenda(days: int = Query(default=120, ge=7, le=400), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     """Dated events of the next `days` days (and overdue ones): Opex expiry, payment instalments,
     license expiry, quotation validity, project milestones."""
     today = today_vn()
@@ -536,7 +536,7 @@ def _can_mute(user: User, source: str, features: Dict[str, bool]) -> bool:
 
 
 @router.put("/agenda/mute", summary="Bỏ qua nhắc hoặc nhắc lại một khoản đến hạn")
-def mute_renewal(data: Dict[str, Any] = Body(...), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def mute_renewal(data: Dict[str, Any] = Body(...), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     """"Bỏ qua nhắc" (muted = true) or "Nhắc lại". The permission follows the source of the object."""
     source, ref, muted, reason = data.get("source"), data.get("ref"), data.get("muted"), data.get("reason")
     if source not in RENEWAL_SOURCES or not isinstance(ref, str) or not 0 < len(ref) <= 160 or not isinstance(muted, bool):
@@ -567,12 +567,12 @@ def mute_renewal(data: Dict[str, Any] = Body(...), user: User = Depends(get_curr
 
 
 @router.get("/me/prefs", summary="Đọc tuỳ chọn cá nhân")
-def get_prefs(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def get_prefs(user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     return _stored_prefs(db.get(UserPref, user.username))
 
 
 @router.put("/me/prefs", summary="Lưu tuỳ chọn cá nhân")
-def put_prefs(data: Dict[str, Any] = Body(...), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def put_prefs(data: Dict[str, Any] = Body(...), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     if len(json.dumps(data, ensure_ascii=False, default=str).encode()) > MAX_PREFS_BYTES:
         raise HTTPException(413, "Tuỳ chọn quá lớn.")
     # Merge: each screen sends only its own keys (home: inbox / agenda, ui.js: theme, history, reports).
@@ -585,6 +585,6 @@ def put_prefs(data: Dict[str, Any] = Body(...), user: User = Depends(get_current
 
 
 @router.post("/admin/ops-alerts/run", summary="Kiểm tra cảnh báo vận hành ngay")
-def run_ops_alerts(user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def run_ops_alerts(user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     """Check operations alerts now (normally after each scheduled sync)."""
     return ops_alerts.check_and_notify(db)

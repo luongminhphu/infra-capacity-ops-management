@@ -25,7 +25,7 @@ docker compose up -d --build
 docker compose logs -f app
 
 # Test backend (SQLite tạm, NetBackup demo — xem backend/tests/conftest.py)
-cd backend && pip install -r requirements.txt pytest httpx && python -m pytest tests -q
+cd backend && pip install -r requirements-dev.txt && python -m pytest tests -q
 
 # Chạy thử không cần vCenter/NetBackup thật
 VCENTER_1_DEMO=true NETBACKUP_1_DEMO=true ...

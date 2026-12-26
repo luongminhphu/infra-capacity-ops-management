@@ -20,7 +20,7 @@ router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
 @router.get("/trend", summary="Chuỗi CPU / RAM toàn tổ chức theo ngày và dự báo đầy")
 def trend_history(
     days: int = Query(default=90, ge=1, le=365),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     """Org-wide daily used-vs-total CPU/RAM series from persisted
@@ -128,7 +128,7 @@ def resource_history(
     months: int = Query(default=12, description="Look-back window: 3, 6 or 12 months"),
     group: str = Query(default="cluster", pattern="^(vcenter|cluster)$"),
     clusters: Optional[str] = Query(default=None, description="Comma-separated cluster names to include (omit = every cluster)"),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     """CPU/RAM change over time per cluster (default — one cluster = one
@@ -158,7 +158,7 @@ def vm_changes(
     months: int = Query(default=12),
     clusters: Optional[str] = Query(default=None, description="Comma-separated cluster names to include (omit = every cluster)"),
     hosts: Optional[str] = Query(default=None, description="Comma-separated host names to include (omit = every host)"),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     """VMs added / removed per cluster between the first and the latest
@@ -175,7 +175,7 @@ def executive_overview(
     group: str = Query(default="cluster", pattern="^(vcenter|cluster)$"),
     days: int = Query(default=90, ge=1, le=365, description="Trend window, as /api/dashboard/trend?days="),
     osc: OwnerScope = Depends(owner_scope_query),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     """Everything the Executive page loads, in one request (audit API-02). Each piece is

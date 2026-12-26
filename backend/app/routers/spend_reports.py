@@ -55,7 +55,7 @@ def _download(content: bytes, media: str, name: str) -> Response:
 
 @router.post("/budget", summary="Báo cáo ngân sách (dữ liệu JSON)")
 def budget_json(data: Dict[str, Any] = Body(default={}), user: User = Depends(require_spend("viewer")),
-                db: Session = Depends(get_db)):
+                db: Session = Depends(get_db, scope="function")):
     f, r, _ = _build(db, data)
     out = report.to_json(r)
     out["scopeLabel"] = report.filter_summary(db, f)
@@ -86,25 +86,25 @@ def _xlsx(db: Session, data: Dict[str, Any], request: Request, user: User) -> Re
 
 @router.post("/budget.pdf", summary="Tải PDF báo cáo ngân sách")
 def budget_pdf_post(request: Request, data: Dict[str, Any] = Body(default={}), user: User = Depends(require_spend("viewer")),
-                    db: Session = Depends(get_db)):
+                    db: Session = Depends(get_db, scope="function")):
     return _pdf(db, data, request, user)
 
 
 @router.get("/budget.pdf", summary="Tải PDF báo cáo ngân sách theo bộ lọc đã lưu")
 def budget_pdf_get(request: Request, filters: Optional[str] = Query(default=None), user: User = Depends(require_spend("viewer")),
-                   db: Session = Depends(get_db)):
+                   db: Session = Depends(get_db, scope="function")):
     return _pdf(db, _from_query(filters), request, user)
 
 
 @router.post("/budget.xlsx", summary="Tải Excel báo cáo ngân sách")
 def budget_xlsx_post(request: Request, data: Dict[str, Any] = Body(default={}), user: User = Depends(require_spend("viewer")),
-                     db: Session = Depends(get_db)):
+                     db: Session = Depends(get_db, scope="function")):
     return _xlsx(db, data, request, user)
 
 
 @router.get("/budget.xlsx", summary="Tải Excel báo cáo ngân sách theo bộ lọc đã lưu")
 def budget_xlsx_get(request: Request, filters: Optional[str] = Query(default=None), user: User = Depends(require_spend("viewer")),
-                    db: Session = Depends(get_db)):
+                    db: Session = Depends(get_db, scope="function")):
     return _xlsx(db, _from_query(filters), request, user)
 
 
@@ -119,14 +119,14 @@ def _filter_out(row: SpendSavedFilter, user: User) -> Dict[str, Any]:
 
 
 @router.get("/filters", summary="Danh sách bộ lọc báo cáo đã lưu")
-def list_filters(user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+def list_filters(user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db, scope="function")):
     rows = (db.query(SpendSavedFilter).filter(or_(SpendSavedFilter.owner_username == user.username, SpendSavedFilter.shared.is_(True)))
             .order_by(SpendSavedFilter.name).limit(200).all())
     return [_filter_out(r, user) for r in rows]
 
 
 @router.post("/filters", summary="Lưu bộ lọc báo cáo")
-def save_filter(data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+def save_filter(data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db, scope="function")):
     name = str(data.get("name") or "").strip()
     if not name or len(name) > 100:
         raise HTTPException(400, "Tên bộ lọc bắt buộc, tối đa 100 ký tự.")
@@ -149,7 +149,7 @@ def save_filter(data: Dict[str, Any] = Body(...), user: User = Depends(require_s
 
 
 @router.delete("/filters/{filter_id}", summary="Xoá bộ lọc báo cáo đã lưu")
-def delete_filter(filter_id: int, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+def delete_filter(filter_id: int, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db, scope="function")):
     row = db.get(SpendSavedFilter, filter_id)
     # Not found and not yours answer the same (no hint that another user's filter exists).
     if row is None or (row.owner_username != user.username and not has_role(user, "admin")):

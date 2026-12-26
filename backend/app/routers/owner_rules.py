@@ -50,7 +50,7 @@ def _draft(db: Session, data: Dict[str, Any]):
 
 
 @router.get("/rules", summary="Quy tắc gán owner tự động và kết quả chạy thử")
-def get_rules(user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
+def get_rules(user: User = Depends(require_owner_admin), db: Session = Depends(get_db, scope="function")):
     p = engine.plan(db)
     return {"rules": [engine.rule_out(r) for r in db.query(OwnerRule).order_by(OwnerRule.priority, OwnerRule.id)],
             "attributes": engine.attr_names(db), "kinds": [{"value": k, "label": engine.KIND_LABELS[k]} for k in engine.UI_KINDS],
@@ -58,14 +58,14 @@ def get_rules(user: User = Depends(require_owner_admin), db: Session = Depends(g
 
 
 @router.post("/rules/preview", summary="Chạy thử bộ quy tắc gán owner đang soạn")
-def preview_rules(data: Dict[str, Any] = Body(...), user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
+def preview_rules(data: Dict[str, Any] = Body(...), user: User = Depends(require_owner_admin), db: Session = Depends(get_db, scope="function")):
     rules, names = _draft(db, data)
     return engine.public_plan(db, engine.plan(db, [dict(r, id=i) for i, r in enumerate(rules)], names))
 
 
 @router.put("/rules", summary="Lưu bộ quy tắc gán owner tự động")
 def save_rules(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_owner_admin),
-               db: Session = Depends(get_db)):
+               db: Session = Depends(get_db, scope="function")):
     rules, names = _draft(db, data)
     db.query(OwnerRule).delete(synchronize_session=False)
     for r in rules:
@@ -77,7 +77,7 @@ def save_rules(request: Request, data: Dict[str, Any] = Body(...), user: User = 
 
 
 @router.post("/rules/run", summary="Chạy ngay quy tắc gán owner tự động")
-def run_rules(user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
+def run_rules(user: User = Depends(require_owner_admin), db: Session = Depends(get_db, scope="function")):
     return engine.run(db, user.username)
 
 
@@ -90,7 +90,7 @@ def _proposal_out(p: OwnerProposal, systems: Dict[int, str]) -> Dict[str, Any]:
 
 @router.get("/proposals", summary="Danh sách đề xuất gán owner chờ duyệt")
 def list_proposals(status: str = Query("open", max_length=10), user: User = Depends(require_owner_admin),
-                   db: Session = Depends(get_db)):
+                   db: Session = Depends(get_db, scope="function")):
     q = db.query(OwnerProposal)
     if status != "all":
         q = q.filter(OwnerProposal.status == status)
@@ -111,7 +111,7 @@ def _open(db: Session, pid: int) -> OwnerProposal:
 
 @router.post("/proposals/{pid}/accept", summary="Chấp nhận đề xuất gán owner")
 def accept_proposal(pid: int, request: Request, data: Dict[str, Any] = Body(default={}), user: User = Depends(require_owner_admin),
-                    db: Session = Depends(get_db)):
+                    db: Session = Depends(get_db, scope="function")):
     p = _open(db, pid)
     body = {"name": p.system_name or "", "ownerEmail": p.owner_email or "", **{k: v for k, v in data.items() if k in service.FIELDS}}
     try:
@@ -124,7 +124,7 @@ def accept_proposal(pid: int, request: Request, data: Dict[str, Any] = Body(defa
 
 
 @router.post("/proposals/{pid}/dismiss", summary="Bỏ qua đề xuất gán owner")
-def dismiss_proposal(pid: int, request: Request, user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
+def dismiss_proposal(pid: int, request: Request, user: User = Depends(require_owner_admin), db: Session = Depends(get_db, scope="function")):
     p = _open(db, pid)
     p.status, p.decided_by, p.decided_at = "dismissed", user.username, dt.datetime.utcnow()
     service.audit(db, user, "owners.proposal.dismiss", client_ip(request), key=p.key)
@@ -133,7 +133,7 @@ def dismiss_proposal(pid: int, request: Request, user: User = Depends(require_ow
 
 
 @router.post("/proposals/{pid}/reopen", summary="Mở lại đề xuất gán owner đã bỏ qua")
-def reopen_proposal(pid: int, request: Request, user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
+def reopen_proposal(pid: int, request: Request, user: User = Depends(require_owner_admin), db: Session = Depends(get_db, scope="function")):
     p = db.get(OwnerProposal, pid)
     if p is None:
         raise HTTPException(404, "Không có đề xuất này.")

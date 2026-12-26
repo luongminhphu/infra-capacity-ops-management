@@ -39,14 +39,14 @@ def _scope(db: Session, p: OwnerPrincipal):
 
 
 @router.get("/systems", summary="Hệ thống mà owner đang quản lý hoặc đứng thay")
-def my_systems(p: OwnerPrincipal = Depends(get_owner_user), db: Session = Depends(get_db)):
+def my_systems(p: OwnerPrincipal = Depends(get_owner_user), db: Session = Depends(get_db, scope="function")):
     systems = _scope(db, p)
     counts = service.member_counts(db, (s.id for s in systems))
     return {"items": [service.out(s, counts.get(s.id, 0)) for s in systems], "accessScope": p.user.access_scope or "full"}
 
 
 @router.get("/showback", summary="Chi phí hạ tầng hằng tháng của hệ thống do owner quản lý")
-def my_showback(p: OwnerPrincipal = Depends(get_owner_user), db: Session = Depends(get_db)):
+def my_showback(p: OwnerPrincipal = Depends(get_owner_user), db: Session = Depends(get_db, scope="function")):
     """Monthly infrastructure cost of the systems this user owns / backs up (showback G9e) — never another owner's."""
     from ..showback import service as showback
     ids = [s.id for s in _scope(db, p)]
@@ -59,7 +59,7 @@ def my_showback(p: OwnerPrincipal = Depends(get_owner_user), db: Session = Depen
 
 
 @router.get("/systems/{system_id}/profile", summary="Hồ sơ của một hệ thống thuộc owner")
-def my_system_profile(system_id: int, p: OwnerPrincipal = Depends(get_owner_user), db: Session = Depends(get_db)):
+def my_system_profile(system_id: int, p: OwnerPrincipal = Depends(get_owner_user), db: Session = Depends(get_db, scope="function")):
     """Hồ sơ hệ thống (owners/profile.py) of one system the caller owns / deputises — 404 for any other id."""
     from ..owners import profile
     s = db.get(System, system_id)
@@ -69,7 +69,7 @@ def my_system_profile(system_id: int, p: OwnerPrincipal = Depends(get_owner_user
 
 
 @router.get("/overview", summary="Tình trạng tổng hợp mọi hệ thống của owner")
-def my_overview(p: OwnerPrincipal = Depends(get_owner_user), db: Session = Depends(get_db)):
+def my_overview(p: OwnerPrincipal = Depends(get_owner_user), db: Session = Depends(get_db, scope="function")):
     """Status of all the systems the caller owns / deputises in one block (verdict of the portal's "Mọi hệ thống" view)."""
     from ..owners import profile
     return profile.overview(db, [s.id for s in _scope(db, p)], _reader(p))
@@ -77,7 +77,7 @@ def my_overview(p: OwnerPrincipal = Depends(get_owner_user), db: Session = Depen
 
 @router.get("/vms", summary="Danh sách VM của owner kèm IP")
 def my_vms(system: Optional[int] = Query(default=None, ge=1), p: OwnerPrincipal = Depends(get_owner_user),
-           db: Session = Depends(get_db)):
+           db: Session = Depends(get_db, scope="function")):
     if system is not None:
         s = db.get(System, system)
         if s is None or s.status != "active" or not p.allows(s.id):
@@ -122,7 +122,7 @@ def _campaign_or_404(db: Session, p: OwnerPrincipal, cid: int):
 
 
 @router.get("/reviews", summary="Các kỳ rà soát owner cần xác nhận")
-def my_reviews(p: OwnerPrincipal = Depends(get_reviewer), db: Session = Depends(get_db)):
+def my_reviews(p: OwnerPrincipal = Depends(get_reviewer), db: Session = Depends(get_db, scope="function")):
     from ..owners import review
     from ..owners.models import ReviewCampaign
     from sqlalchemy import func
@@ -136,7 +136,7 @@ def my_reviews(p: OwnerPrincipal = Depends(get_reviewer), db: Session = Depends(
 
 
 @router.get("/reviews/{cid}", summary="Chi tiết một kỳ rà soát của owner")
-def my_review(cid: int, p: OwnerPrincipal = Depends(get_reviewer), db: Session = Depends(get_db)):
+def my_review(cid: int, p: OwnerPrincipal = Depends(get_reviewer), db: Session = Depends(get_db, scope="function")):
     from ..owners import review
     c = _campaign_or_404(db, p, cid)
     rows = review.visible_items(db, p, c.id).order_by(review.ReviewItem.flagged.desc(), review.ReviewItem.vm_name).limit(MAX_VMS).all()
@@ -146,7 +146,7 @@ def my_review(cid: int, p: OwnerPrincipal = Depends(get_reviewer), db: Session =
 
 
 @router.put("/reviews/{cid}/items", summary="Owner xác nhận kết quả rà soát cho nhiều VM")
-def decide_mine(cid: int, data: dict = Body(...), p: OwnerPrincipal = Depends(get_reviewer), db: Session = Depends(get_db)):
+def decide_mine(cid: int, data: dict = Body(...), p: OwnerPrincipal = Depends(get_reviewer), db: Session = Depends(get_db, scope="function")):
     """One decision for several of the caller's items. Any id outside the caller's scope → 404 for the whole request."""
     from ..owners import review
     c = _campaign_or_404(db, p, cid)

@@ -32,7 +32,7 @@ def page_ids() -> frozenset:
 
 
 @router.post("/nav", status_code=204, summary="Ghi một lượt chuyển trang")
-def nav(body: NavIn, db: Session = Depends(get_db), _: User = Depends(get_current_user)) -> Response:
+def nav(body: NavIn, db: Session = Depends(get_db, scope="function"), _: User = Depends(get_current_user)) -> Response:
     ids = page_ids()
     if body.to not in ids or (body.from_ and body.from_ not in ids) or body.via not in PAGE_VIA:
         raise HTTPException(400, "Trang hoặc cách đến không hợp lệ.")

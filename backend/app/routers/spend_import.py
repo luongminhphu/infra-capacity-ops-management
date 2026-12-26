@@ -51,7 +51,7 @@ async def _write(db: Session, work, conflict: str):
 
 @router.post("/preview", summary="Xem trước dữ liệu Opex hoặc Capex nhập từ Excel")
 async def preview(request: Request, kind: str = KIND, file: UploadFile = File(...),
-                  user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+                  user: User = Depends(require_spend("editor")), db: Session = Depends(get_db, scope="function")):
     _need_role(kind, user)
     data = await read_upload(request, file, MAX_BYTES)
 
@@ -66,7 +66,7 @@ async def preview(request: Request, kind: str = KIND, file: UploadFile = File(..
 
 @router.post("/commit", summary="Nhập dữ liệu Opex hoặc Capex từ Excel")
 async def commit(request: Request, kind: str = KIND, skipErrors: bool = False, file: UploadFile = File(...),
-                 user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+                 user: User = Depends(require_spend("editor")), db: Session = Depends(get_db, scope="function")):
     _need_role(kind, user)
     data = await read_upload(request, file, MAX_BYTES)
 
@@ -78,13 +78,13 @@ async def commit(request: Request, kind: str = KIND, skipErrors: bool = False, f
 
 
 @router.get("/batches", summary="Lần nhập Opex / Capex gần đây của tôi (24 giờ)")
-def batches(user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+def batches(user: User = Depends(require_spend("editor")), db: Session = Depends(get_db, scope="function")):
     return {"batches": importer.recent_batches(db, user)}
 
 
 @router.post("/undo", summary="Hoàn tác lần nhập Opex hoặc Capex")
 async def undo(request: Request, batch: str = Body(..., embed=True, pattern="^[0-9a-f]{16}$"),
-               user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+               user: User = Depends(require_spend("editor")), db: Session = Depends(get_db, scope="function")):
     out, file_rows = await _write(db, lambda: importer.undo(db, batch, user, request),
                                   "Dữ liệu vừa bị thay đổi bởi thao tác khác — thử lại.")
     for f in file_rows:
@@ -93,7 +93,7 @@ async def undo(request: Request, batch: str = Body(..., embed=True, pattern="^[0
 
 
 @router.get("/template.xlsx", summary="Tải Excel mẫu để nhập dữ liệu")
-def template(kind: str = KIND, user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+def template(kind: str = KIND, user: User = Depends(require_spend("editor")), db: Session = Depends(get_db, scope="function")):
     from openpyxl import Workbook
     from openpyxl.worksheet.datavalidation import DataValidation
     from ..excel_style import _section, _sheet_title, _widths, _write_rows, to_bytes

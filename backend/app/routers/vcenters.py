@@ -44,13 +44,13 @@ def _vcenter_public(cfg, db: Session, user: User):
 
 
 @router.get("", summary="Danh sách vCenter và trạng thái đồng bộ")
-def list_vcenters(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def list_vcenters(db: Session = Depends(get_db, scope="function"), user: User = Depends(get_current_user)):
     settings = get_settings()
     return [_vcenter_public(cfg, db, user) for cfg in settings.vcenters()]
 
 
 @router.post("/{key}/sync", summary="Đồng bộ một vCenter ngay")
-def sync_one(key: str, db: Session = Depends(get_db), user: User = Depends(require_admin)):
+def sync_one(key: str, db: Session = Depends(get_db, scope="function"), user: User = Depends(require_admin)):
     settings = get_settings()
     cfg = next((c for c in settings.vcenters() if c.key == key), None)
     if not cfg:

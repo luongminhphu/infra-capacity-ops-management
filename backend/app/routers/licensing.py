@@ -61,7 +61,7 @@ def _scope(vcenter: Optional[str], cluster: Optional[str], run_meta, clusters: O
 # ---------------------------------------------------------------------------
 
 @router.get("/clusters", summary="Danh sách cluster trong phạm vi vCenter")
-def clusters_list(vcenter: Optional[str] = Query(default="all"), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def clusters_list(vcenter: Optional[str] = Query(default="all"), db: Session = Depends(get_db, scope="function"), user: User = Depends(get_current_user)):
     """Every cluster in the vCenter scope (no cluster filter) — drives the
     purchase-scope selector so a subset of production clusters can be licensed first."""
     hosts, vms, _ = data_access.get_latest_combined(db, _scope_keys(vcenter), include_import=True)
@@ -84,7 +84,7 @@ def clusters_list(vcenter: Optional[str] = Query(default="all"), db: Session = D
 @router.get("/inventory", summary="Kiểm kê VM và host phục vụ đánh giá license")
 def inventory(vcenter: Optional[str] = Query(default="all"), cluster: Optional[str] = Query(default=None),
               clusters: Optional[str] = Query(default=None),
-              db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+              db: Session = Depends(get_db, scope="function"), user: User = Depends(get_current_user)):
     """ESXi hardware inventory (vCenter → cluster → host) + VM OS classification."""
     hosts, classified, run_meta = _load_inventory(db, vcenter, cluster, clusters)
     rules = _rules(db)
@@ -136,12 +136,12 @@ class OverrideIn(BaseModel):
 
 
 @router.get("/overrides", summary="Danh sách phân loại HĐH đã chỉnh tay")
-def list_overrides(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def list_overrides(db: Session = Depends(get_db, scope="function"), user: User = Depends(get_current_user)):
     return [_override_dict(o) for o in db.query(VmOsOverride).order_by(VmOsOverride.updated_at.desc()).all()]
 
 
 @router.put("/overrides", summary="Thêm hoặc sửa phân loại HĐH của VM")
-def upsert_override(payload: OverrideIn, db: Session = Depends(get_db), user: User = Depends(require_operate)):
+def upsert_override(payload: OverrideIn, db: Session = Depends(get_db, scope="function"), user: User = Depends(require_operate)):
     if payload.category not in os_classify.CATEGORIES:
         raise HTTPException(400, f"category phải thuộc {os_classify.CATEGORIES}")
     # Select-then-insert can race (double click, two users); the partial unique indexes created in
@@ -180,7 +180,7 @@ def _same_override(db: Session, vcenter_key: Optional[str], instance_uuid: Optio
 
 
 @router.delete("/overrides/{override_id}", summary="Xoá một phân loại HĐH đã chỉnh tay")
-def delete_override(override_id: int, db: Session = Depends(get_db), user: User = Depends(require_operate)):
+def delete_override(override_id: int, db: Session = Depends(get_db, scope="function"), user: User = Depends(require_operate)):
     row = db.query(VmOsOverride).filter(VmOsOverride.id == override_id).first()
     if not row:
         raise HTTPException(404, "Không tìm thấy override")
@@ -221,13 +221,13 @@ class RuleVerifyIn(BaseModel):
 
 
 @license_router.get("/rules", summary="Danh sách bộ quy tắc license và phiên bản")
-def list_rules(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def list_rules(db: Session = Depends(get_db, scope="function"), user: User = Depends(get_current_user)):
     rules_mod.seed_rule_sets(db)
     return rules_mod.list_rules(db)
 
 
 @license_router.post("/rules/{rule_id}/versions", summary="Thêm phiên bản cho bộ quy tắc license")
-def new_rule_version(rule_id: int, payload: RuleVersionIn, db: Session = Depends(get_db), user: User = Depends(require_admin)):
+def new_rule_version(rule_id: int, payload: RuleVersionIn, db: Session = Depends(get_db, scope="function"), user: User = Depends(require_admin)):
     base = db.query(LicenseRuleSet).filter(LicenseRuleSet.id == rule_id).first()
     if not base:
         raise HTTPException(404, "Không tìm thấy rule")
@@ -236,7 +236,7 @@ def new_rule_version(rule_id: int, payload: RuleVersionIn, db: Session = Depends
 
 
 @license_router.post("/rules/{rule_id}/activate", summary="Kích hoạt một bộ quy tắc license")
-def activate_rule(rule_id: int, db: Session = Depends(get_db), user: User = Depends(require_admin)):
+def activate_rule(rule_id: int, db: Session = Depends(get_db, scope="function"), user: User = Depends(require_admin)):
     r = db.query(LicenseRuleSet).filter(LicenseRuleSet.id == rule_id).first()
     if not r:
         raise HTTPException(404, "Không tìm thấy rule")
@@ -246,7 +246,7 @@ def activate_rule(rule_id: int, db: Session = Depends(get_db), user: User = Depe
 
 
 @license_router.post("/rules/{rule_id}/deactivate", summary="Ngừng kích hoạt một bộ quy tắc license")
-def deactivate_rule(rule_id: int, db: Session = Depends(get_db), user: User = Depends(require_admin)):
+def deactivate_rule(rule_id: int, db: Session = Depends(get_db, scope="function"), user: User = Depends(require_admin)):
     r = db.query(LicenseRuleSet).filter(LicenseRuleSet.id == rule_id).first()
     if not r:
         raise HTTPException(404, "Không tìm thấy rule")
@@ -256,7 +256,7 @@ def deactivate_rule(rule_id: int, db: Session = Depends(get_db), user: User = De
 
 
 @license_router.post("/rules/{rule_id}/verify", summary="Kiểm tra bộ quy tắc license")
-def verify_rule(rule_id: int, payload: RuleVerifyIn, db: Session = Depends(get_db), user: User = Depends(require_admin)):
+def verify_rule(rule_id: int, payload: RuleVerifyIn, db: Session = Depends(get_db, scope="function"), user: User = Depends(require_admin)):
     r = db.query(LicenseRuleSet).filter(LicenseRuleSet.id == rule_id).first()
     if not r:
         raise HTTPException(404, "Không tìm thấy rule")
@@ -283,7 +283,7 @@ class EntitlementIn(BaseModel):
 
 
 @license_router.get("/entitlements", summary="Danh sách quyền sử dụng license")
-def list_entitlements(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def list_entitlements(db: Session = Depends(get_db, scope="function"), user: User = Depends(get_current_user)):
     return {"items": _entitlements(db, _sees_prices(user)), "products": assess_mod.PRODUCT_LABEL, "orgWide": sorted(assess_mod.EXTRA_PRODUCTS),
             "metrics": {"core": "core", "pack2": "pack 2 core", "pack16": "pack 16 core", "cpu": "CPU (legacy)", "device": "thiết bị"},
             "allowedMetrics": {p: list(m) for p, m in assess_mod.ALLOWED_METRICS.items()},
@@ -313,7 +313,7 @@ def _apply_ent(row: LicenseEntitlement, p: EntitlementIn, user: User):
 
 
 @license_router.post("/entitlements", summary="Thêm quyền sử dụng license")
-def create_entitlement(payload: EntitlementIn, db: Session = Depends(get_db), user: User = Depends(require_operate)):
+def create_entitlement(payload: EntitlementIn, db: Session = Depends(get_db, scope="function"), user: User = Depends(require_operate)):
     row = LicenseEntitlement()
     _apply_ent(row, payload, user)
     db.add(row)
@@ -323,7 +323,7 @@ def create_entitlement(payload: EntitlementIn, db: Session = Depends(get_db), us
 
 
 @license_router.put("/entitlements/{ent_id}", summary="Cập nhật quyền sử dụng license")
-def update_entitlement(ent_id: int, payload: EntitlementIn, db: Session = Depends(get_db), user: User = Depends(require_operate)):
+def update_entitlement(ent_id: int, payload: EntitlementIn, db: Session = Depends(get_db, scope="function"), user: User = Depends(require_operate)):
     row = db.query(LicenseEntitlement).filter(LicenseEntitlement.id == ent_id).first()
     if not row:
         raise HTTPException(404, "Không tìm thấy entitlement")
@@ -334,7 +334,7 @@ def update_entitlement(ent_id: int, payload: EntitlementIn, db: Session = Depend
 
 
 @license_router.delete("/entitlements/{ent_id}", summary="Xoá quyền sử dụng license")
-def delete_entitlement(ent_id: int, db: Session = Depends(get_db), user: User = Depends(require_operate)):
+def delete_entitlement(ent_id: int, db: Session = Depends(get_db, scope="function"), user: User = Depends(require_operate)):
     row = db.query(LicenseEntitlement).filter(LicenseEntitlement.id == ent_id).first()
     if not row:
         raise HTTPException(404, "Không tìm thấy entitlement")
@@ -379,7 +379,7 @@ def _run_assess(db: Session, vcenter: Optional[str], cluster: Optional[str], clu
 @license_router.get("/assess", summary="Đánh giá license trực tiếp theo phạm vi")
 def assess_live(vcenter: Optional[str] = Query(default="all"), cluster: Optional[str] = Query(default=None),
                 clusters: Optional[str] = Query(default=None),
-                db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+                db: Session = Depends(get_db, scope="function"), user: User = Depends(get_current_user)):
     result, _ = _run_assess(db, vcenter, cluster, clusters, _sees_prices(user))
     return result
 
@@ -410,7 +410,7 @@ def _same_scope(a: Dict[str, Any], b: Dict[str, Any]) -> bool:
 
 
 @license_router.post("/assessments", summary="Lưu bản chụp đánh giá license")
-def create_snapshot(payload: SnapshotIn, db: Session = Depends(get_db), user: User = Depends(require_operate)):
+def create_snapshot(payload: SnapshotIn, db: Session = Depends(get_db, scope="function"), user: User = Depends(require_operate)):
     result, inputs = _run_assess(db, payload.vcenter, payload.cluster, payload.clusters)
     scope_json = json.dumps(result["scope"], ensure_ascii=False, default=str)
     if not payload.title and not payload.note:      # the newest snapshot already says this: point at it instead of a copy
@@ -430,13 +430,13 @@ def create_snapshot(payload: SnapshotIn, db: Session = Depends(get_db), user: Us
 
 
 @license_router.get("/assessments", summary="Danh sách bản chụp đánh giá license")
-def list_snapshots(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def list_snapshots(db: Session = Depends(get_db, scope="function"), user: User = Depends(get_current_user)):
     rows = db.query(LicenseAssessment).order_by(LicenseAssessment.created_at.desc()).limit(100).all()
     return [_snap_meta(s) for s in rows]
 
 
 @license_router.get("/assessments/{snap_id}", summary="Chi tiết một bản chụp đánh giá license")
-def get_snapshot(snap_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def get_snapshot(snap_id: int, db: Session = Depends(get_db, scope="function"), user: User = Depends(get_current_user)):
     s = db.query(LicenseAssessment).filter(LicenseAssessment.id == snap_id).first()
     if not s:
         raise HTTPException(404, "Không tìm thấy snapshot")
@@ -446,7 +446,7 @@ def get_snapshot(snap_id: int, db: Session = Depends(get_db), user: User = Depen
 
 
 @license_router.post("/assessments/{snap_id}/recompute", summary="Tính lại một bản chụp đánh giá license")
-def recompute_snapshot(snap_id: int, db: Session = Depends(get_db), user: User = Depends(require_operate)):
+def recompute_snapshot(snap_id: int, db: Session = Depends(get_db, scope="function"), user: User = Depends(require_operate)):
     """Re-run the engine on the stored inputs and compare hashes — proves the
     snapshot is reproducible independent of the current inventory."""
     s = db.query(LicenseAssessment).filter(LicenseAssessment.id == snap_id).first()
@@ -459,7 +459,7 @@ def recompute_snapshot(snap_id: int, db: Session = Depends(get_db), user: User =
 
 
 @license_router.delete("/assessments/{snap_id}", summary="Xoá một bản chụp đánh giá license")
-def delete_snapshot(snap_id: int, db: Session = Depends(get_db), user: User = Depends(require_operate)):
+def delete_snapshot(snap_id: int, db: Session = Depends(get_db, scope="function"), user: User = Depends(require_operate)):
     s = db.query(LicenseAssessment).filter(LicenseAssessment.id == snap_id).first()
     if not s:
         raise HTTPException(404, "Không tìm thấy snapshot")
@@ -480,7 +480,7 @@ class WhatifIn(BaseModel):
 
 
 @license_router.post("/whatif", summary="Mô phỏng what-if cho license")
-def whatif(payload: WhatifIn, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def whatif(payload: WhatifIn, db: Session = Depends(get_db, scope="function"), user: User = Depends(get_current_user)):
     if payload.scenario.get("type") not in whatif_mod.SCENARIO_TYPES:
         raise HTTPException(400, f"scenario.type phải thuộc {whatif_mod.SCENARIO_TYPES}")
     hosts, classified, run_meta = _load_inventory(db, payload.vcenter, None)   # capacity needs every cluster
@@ -509,7 +509,7 @@ def _ascii_slug(v: str) -> str:
 def report_pdf(vcenter: Optional[str] = Query(default="all"), cluster: Optional[str] = Query(default=None),
                clusters: Optional[str] = Query(default=None), snapshot: Optional[int] = Query(default=None),
                preparedBy: Optional[str] = Query(default=None),
-               db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+               db: Session = Depends(get_db, scope="function"), user: User = Depends(get_current_user)):
     """Executive summary of license demand/shortfall per cluster — from the live
     scope or from a stored snapshot (same renderer, so the PDF matches the UI)."""
     snap_meta = None
@@ -543,19 +543,19 @@ def _asset_summary(db: Session) -> Dict[str, Any]:
 
 
 @license_router.get("/vsphere", summary="License vSphere đọc từ vCenter")
-def vsphere_licenses(vcenter: Optional[str] = Query(None, max_length=64), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def vsphere_licenses(vcenter: Optional[str] = Query(None, max_length=64), db: Session = Depends(get_db, scope="function"), user: User = Depends(get_current_user)):
     from ..vclicense import service
     return service.report(db, _scope_keys(vcenter))
 
 
 @router.get("/summary", summary="Tổng hợp tài sản và license toàn tổ chức")
-def asset_summary(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def asset_summary(db: Session = Depends(get_db, scope="function"), user: User = Depends(get_current_user)):
     return _asset_summary(db)
 
 
 @router.get("/summary/items", summary="Danh sách đối tượng sau một con số của Tổng hợp tài sản")
 def asset_summary_items(group: str = Query(..., max_length=200), type: Optional[str] = Query(None, max_length=64),
-                        platform: Optional[str] = Query(None, max_length=64), state: Optional[str] = Query(None, max_length=16), db: Session = Depends(get_db),
+                        platform: Optional[str] = Query(None, max_length=64), state: Optional[str] = Query(None, max_length=16), db: Session = Depends(get_db, scope="function"),
                         user: User = Depends(get_current_user)):
     from ..licensing import summary
     try:
@@ -565,14 +565,14 @@ def asset_summary_items(group: str = Query(..., max_length=200), type: Optional[
 
 
 @router.get("/summary.pdf", summary="Tải PDF tổng hợp tài sản và license")
-def asset_summary_pdf(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def asset_summary_pdf(db: Session = Depends(get_db, scope="function"), user: User = Depends(get_current_user)):
     from ..downloads import attachment, stamp
     from ..report_asset_summary import build_pdf
     return attachment(build_pdf(_asset_summary(db), user.display_name or user.username), f"ICO_Tong_hop_tai_san_{stamp()}.pdf")
 
 
 @router.get("/summary.xlsx", summary="Tải Excel tổng hợp tài sản và license")
-def asset_summary_xlsx(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def asset_summary_xlsx(db: Session = Depends(get_db, scope="function"), user: User = Depends(get_current_user)):
     from ..downloads import attachment, stamp
     from ..excel_asset_summary import build_xlsx
     return attachment(build_xlsx(_asset_summary(db)), f"ICO_Tong_hop_tai_san_{stamp()}.xlsx")

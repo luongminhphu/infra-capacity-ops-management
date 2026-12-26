@@ -172,7 +172,7 @@ def build(app) -> List[Dict[str, Any]]:
                 "method": method, "path": route.path, "name": route.name, "jsName": _camel(route.name),
                 "group": tag, "groupLabel": label, "ns": ns, "summary": route.summary or "",
                 "pathParams": re.findall(r"{(\w+)(?::\w+)?}", route.path),
-                "queryParams": [{"name": q.name, "required": bool(q.required)} for q in flat.query_params],
+                "queryParams": [{"name": q.name, "required": q.field_info.is_required()} for q in flat.query_params],
                 "body": body, "access": access_of(route), "area": _area_out(area_of(route)), "feature": _feature_of(route),
             })
     return sorted(items, key=lambda i: (i["ns"], i["path"], i["method"]))

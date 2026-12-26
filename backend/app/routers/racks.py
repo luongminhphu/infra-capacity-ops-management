@@ -53,12 +53,12 @@ def _site(db: Session, site: Optional[str]):
 
 
 @router.get("", summary="Rack: U đã dùng, công suất và mức")
-def list_racks(site: Optional[str] = Query(None), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def list_racks(site: Optional[str] = Query(None), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     return FastJSON(service.report(db, utcnow(), _site(db, site)))
 
 
 @router.get("/overlay", summary="Lớp phủ sơ đồ phòng: tuổi, bảo hành, sự cố, owner theo tủ")
-def rack_overlay(site: Optional[str] = Query(None), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def rack_overlay(site: Optional[str] = Query(None), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     s = get_settings()
     out = overlay.build(db, today_vn(), _site(db, site), s.asset_age_limit_months, s.asset_age_warn_months)
     for lenses in out["racks"].values():
@@ -68,19 +68,19 @@ def rack_overlay(site: Optional[str] = Query(None), user: User = Depends(get_cur
 
 @router.get("/fit", summary="Đặt thêm máy vào rack nào")
 def fit(u: int = Query(..., ge=1, le=60), w: int = Query(..., ge=1, le=20000), kg: Optional[float] = Query(None, ge=0, le=5000),
-        site: Optional[str] = Query(None), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+        site: Optional[str] = Query(None), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     return service.fit(db, utcnow(), u, w, _site(db, site), kg)
 
 
 @router.get("/report.pdf", summary="Tải PDF báo cáo Rack & điện")
-def report_pdf(site: Optional[str] = Query(None), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def report_pdf(site: Optional[str] = Query(None), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     from ..report_racks import build_pdf
     rep = service.report(db, utcnow(), _site(db, site))
     return attachment(build_pdf(rep, user.display_name or user.username), f"ICO_Rack_dien{site_suffix(rep)}_{stamp()}.pdf")
 
 
 @router.get("/report.xlsx", summary="Tải Excel báo cáo Rack & điện")
-def report_xlsx(site: Optional[str] = Query(None), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def report_xlsx(site: Optional[str] = Query(None), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     from ..excel_racks import build_xlsx
     rep = service.report(db, utcnow(), _site(db, site))
     return attachment(build_xlsx(rep), f"ICO_Rack_dien{site_suffix(rep)}_{stamp()}.xlsx")
@@ -88,7 +88,7 @@ def report_xlsx(site: Optional[str] = Query(None), user: User = Depends(get_curr
 
 @router.get("/elevation.pdf", summary="Tải PDF bản vẽ mặt tủ")
 def elevation_pdf(site: Optional[str] = Query(None), rack: Optional[int] = Query(None), user: User = Depends(get_current_user),
-                  db: Session = Depends(get_db)):
+                  db: Session = Depends(get_db, scope="function")):
     from ..report_rack_elevation import build
     rep = service.report(db, utcnow(), _site(db, site))
     if rack is not None and not any(r["id"] == rack for r in rep["racks"]):
@@ -121,7 +121,7 @@ def _write(request: Request, db: Session, user: User, save, obj, data: Dict[str,
 
 
 @router.post("/sites", summary="Thêm site")
-def create_site(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db)):
+def create_site(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db, scope="function")):
     s = _write(request, db, user, service.save_site, None, data, "racks.site.create", "Đã có site cùng mã.")
     db.commit()
     return {"id": s.id}
@@ -129,7 +129,7 @@ def create_site(request: Request, data: Dict[str, Any] = Body(...), user: User =
 
 @router.put("/sites/{site_id}", summary="Sửa site")
 def update_site(site_id: int, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate),
-                db: Session = Depends(get_db)):
+                db: Session = Depends(get_db, scope="function")):
     s = _write(request, db, user, service.save_site, _get(db, DcSite, site_id, "Không có site này."), data, "racks.site.update",
                "Đã có site cùng mã.")
     db.commit()
@@ -137,7 +137,7 @@ def update_site(site_id: int, request: Request, data: Dict[str, Any] = Body(...)
 
 
 @router.delete("/sites/{site_id}", summary="Xoá site")
-def delete_site(site_id: int, request: Request, user: User = Depends(require_operate), db: Session = Depends(get_db)):
+def delete_site(site_id: int, request: Request, user: User = Depends(require_operate), db: Session = Depends(get_db, scope="function")):
     s = _get(db, DcSite, site_id, "Không có site này.")
     try:
         service.delete_site(db, s)
@@ -149,7 +149,7 @@ def delete_site(site_id: int, request: Request, user: User = Depends(require_ope
 
 
 @router.post("/cages", summary="Thêm khu vực lồng quây")
-def create_cage(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db)):
+def create_cage(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db, scope="function")):
     c = _write(request, db, user, service.save_cage, None, data, "racks.cage.create", "Đã có khu vực cùng tên.")
     db.commit()
     return {"id": c.id}
@@ -157,7 +157,7 @@ def create_cage(request: Request, data: Dict[str, Any] = Body(...), user: User =
 
 @router.put("/cages/{cage_id}", summary="Sửa khu vực lồng quây")
 def update_cage(cage_id: int, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate),
-                db: Session = Depends(get_db)):
+                db: Session = Depends(get_db, scope="function")):
     c = _write(request, db, user, service.save_cage, _get(db, DcCage, cage_id, "Không có khu vực này."), data, "racks.cage.update",
                "Đã có khu vực cùng tên.")
     db.commit()
@@ -165,7 +165,7 @@ def update_cage(cage_id: int, request: Request, data: Dict[str, Any] = Body(...)
 
 
 @router.delete("/cages/{cage_id}", summary="Xoá khu vực lồng quây")
-def delete_cage(cage_id: int, request: Request, user: User = Depends(require_operate), db: Session = Depends(get_db)):
+def delete_cage(cage_id: int, request: Request, user: User = Depends(require_operate), db: Session = Depends(get_db, scope="function")):
     c = _get(db, DcCage, cage_id, "Không có khu vực này.")
     _audit(db, request, user, "racks.cage.delete", {"id": c.id, "name": c.name})
     service.delete_cage(db, c)
@@ -174,7 +174,7 @@ def delete_cage(cage_id: int, request: Request, user: User = Depends(require_ope
 
 
 @router.get("/types", summary="Mẫu thiết bị và model chưa có mẫu")
-def list_types(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def list_types(user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     return service.types(db)
 
 
@@ -186,7 +186,7 @@ def _model(t: DcDeviceType) -> str:
 
 
 @router.post("/types", summary="Thêm mẫu thiết bị")
-def create_type(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db)):
+def create_type(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db, scope="function")):
     t = _write(request, db, user, service.save_type, None, data, "racks.type.create", _TYPE_CLASH,
                name_of=_model)
     db.commit()
@@ -195,7 +195,7 @@ def create_type(request: Request, data: Dict[str, Any] = Body(...), user: User =
 
 @router.put("/types/{type_id}", summary="Sửa mẫu thiết bị")
 def update_type(type_id: int, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate),
-                db: Session = Depends(get_db)):
+                db: Session = Depends(get_db, scope="function")):
     t = _write(request, db, user, service.save_type, _get(db, DcDeviceType, type_id, "Không có mẫu này."), data, "racks.type.update",
                _TYPE_CLASH, name_of=_model)
     db.commit()
@@ -203,7 +203,7 @@ def update_type(type_id: int, request: Request, data: Dict[str, Any] = Body(...)
 
 
 @router.delete("/types/{type_id}", summary="Xoá mẫu thiết bị")
-def delete_type(type_id: int, request: Request, user: User = Depends(require_operate), db: Session = Depends(get_db)):
+def delete_type(type_id: int, request: Request, user: User = Depends(require_operate), db: Session = Depends(get_db, scope="function")):
     t = _get(db, DcDeviceType, type_id, "Không có mẫu này.")
     _audit(db, request, user, "racks.type.delete", {"id": t.id, "model": t.model})
     service.delete_type(db, t)
@@ -212,7 +212,7 @@ def delete_type(type_id: int, request: Request, user: User = Depends(require_ope
 
 
 @router.get("/import/template.xlsx", summary="Tải Excel mẫu nhập vị trí thiết bị")
-def import_template(user: User = Depends(require_operate), db: Session = Depends(get_db)):
+def import_template(user: User = Depends(require_operate), db: Session = Depends(get_db, scope="function")):
     return attachment(importer.template(db), f"ICO_mau_vi_tri_thiet_bi_{stamp()}.xlsx")
 
 
@@ -242,13 +242,13 @@ async def _import(request: Request, file: UploadFile, allow_move: bool, user: Us
 
 @router.post("/import/preview", summary="Xem trước nhập vị trí thiết bị từ Excel")
 async def import_preview(request: Request, allowMove: bool = False, file: UploadFile = File(...), user: User = Depends(require_operate),
-                         db: Session = Depends(get_db)):
+                         db: Session = Depends(get_db, scope="function")):
     return await _import(request, file, allowMove, user, db, False)
 
 
 @router.post("/import/commit", summary="Nhập vị trí thiết bị từ Excel")
 async def import_commit(request: Request, allowMove: bool = False, file: UploadFile = File(...), user: User = Depends(require_operate),
-                        db: Session = Depends(get_db)):
+                        db: Session = Depends(get_db, scope="function")):
     return await _import(request, file, allowMove, user, db, True)
 
 
@@ -266,7 +266,7 @@ def _save(request: Request, db: Session, user: User, r, data: Dict[str, Any], ac
 
 @router.post("", summary="Thêm rack")
 def create_rack(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate),
-                db: Session = Depends(get_db)):
+                db: Session = Depends(get_db, scope="function")):
     """`cloneFrom` (rack id) + `cloneItems` (default true): also copy that rack's passive items, in the same transaction."""
     src, with_items = data.get("cloneFrom"), data.get("cloneItems", True)
     if src is not None and type(src) is not int:           # bool is an int subclass: not an id
@@ -282,7 +282,7 @@ def create_rack(request: Request, data: Dict[str, Any] = Body(...), user: User =
 
 @router.put("/placement/{asset_id}", summary="Đặt thiết bị vào rack")
 def place(asset_id: int, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate),
-          db: Session = Depends(get_db)):
+          db: Session = Depends(get_db, scope="function")):
     a = db.get(DcAsset, asset_id)
     if not a:
         raise HTTPException(404, "Không có thiết bị này.")
@@ -313,18 +313,18 @@ def _save_item(request: Request, db: Session, user: User, item, rack, data: Dict
 
 @router.post("/{rack_id}/items", summary="Thêm thiết bị thụ động vào rack")
 def create_item(rack_id: int, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate),
-                db: Session = Depends(get_db)):
+                db: Session = Depends(get_db, scope="function")):
     return _save_item(request, db, user, None, _get(db, DcRack, rack_id, "Không có rack này."), data, "racks.item.create")
 
 
 @router.put("/items/{item_id}", summary="Sửa thiết bị thụ động")
 def update_item(item_id: int, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate),
-                db: Session = Depends(get_db)):
+                db: Session = Depends(get_db, scope="function")):
     return _save_item(request, db, user, _get(db, DcRackItem, item_id, "Không có thiết bị thụ động này."), None, data, "racks.item.update")
 
 
 @router.delete("/items/{item_id}", summary="Xoá thiết bị thụ động")
-def delete_item(item_id: int, request: Request, user: User = Depends(require_operate), db: Session = Depends(get_db)):
+def delete_item(item_id: int, request: Request, user: User = Depends(require_operate), db: Session = Depends(get_db, scope="function")):
     i = _get(db, DcRackItem, item_id, "Không có thiết bị thụ động này.")
     _item_audit(db, request, user, "racks.item.delete", i)
     service.delete_item(db, i)
@@ -346,19 +346,19 @@ def _save_reservation(request: Request, db: Session, user: User, res, rack, data
 
 @router.post("/{rack_id}/reservations", summary="Giữ chỗ trong rack cho dự án")
 def create_reservation(rack_id: int, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate),
-                       db: Session = Depends(get_db)):
+                       db: Session = Depends(get_db, scope="function")):
     return _save_reservation(request, db, user, None, _get(db, DcRack, rack_id, "Không có rack này."), data, "racks.reservation.create")
 
 
 @router.put("/reservations/{res_id}", summary="Sửa chỗ giữ")
 def update_reservation(res_id: int, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate),
-                       db: Session = Depends(get_db)):
+                       db: Session = Depends(get_db, scope="function")):
     return _save_reservation(request, db, user, _get(db, DcReservation, res_id, "Không có chỗ giữ này."), None, data,
                              "racks.reservation.update")
 
 
 @router.delete("/reservations/{res_id}", summary="Xoá chỗ giữ")
-def delete_reservation(res_id: int, request: Request, user: User = Depends(require_operate), db: Session = Depends(get_db)):
+def delete_reservation(res_id: int, request: Request, user: User = Depends(require_operate), db: Session = Depends(get_db, scope="function")):
     res = _get(db, DcReservation, res_id, "Không có chỗ giữ này.")
     _audit(db, request, user, "racks.reservation.delete", {"id": res.id, "rackId": res.rack_id, "project": res.project})
     service.delete_reservation(db, res)
@@ -368,7 +368,7 @@ def delete_reservation(res_id: int, request: Request, user: User = Depends(requi
 
 @router.post("/{rack_id}/check", summary="Kiểm kê tủ: so mã đã quét với sơ đồ")
 def check_rack(rack_id: int, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate),
-               db: Session = Depends(get_db)):
+               db: Session = Depends(get_db, scope="function")):
     r = _get(db, DcRack, rack_id, "Không có rack này.")
     args = (db, r, data.get("codes", []), data.get("ticked", []))
     try:
@@ -383,12 +383,12 @@ def check_rack(rack_id: int, request: Request, data: Dict[str, Any] = Body(...),
 
 @router.put("/{rack_id}", summary="Sửa rack")
 def update_rack(rack_id: int, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate),
-                db: Session = Depends(get_db)):
+                db: Session = Depends(get_db, scope="function")):
     return _save(request, db, user, _get(db, DcRack, rack_id, "Không có rack này."), data, "racks.update")
 
 
 @router.delete("/{rack_id}", summary="Xoá rack")
-def delete_rack(rack_id: int, request: Request, user: User = Depends(require_operate), db: Session = Depends(get_db)):
+def delete_rack(rack_id: int, request: Request, user: User = Depends(require_operate), db: Session = Depends(get_db, scope="function")):
     r = _get(db, DcRack, rack_id, "Không có rack này.")
     _audit(db, request, user, "racks.delete", {"id": r.id, "name": r.name})
     service.delete_rack(db, r, user.username, client_ip(request))

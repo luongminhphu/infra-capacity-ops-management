@@ -21,14 +21,14 @@ DATA_URL_RE = re.compile(r"^data:(image/(?:png|jpeg|jpg|svg\+xml|webp));base64,(
 
 
 @router.get("", summary="Ngưỡng và tiêu chí đang áp dụng")
-def get_current_thresholds(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def get_current_thresholds(db: Session = Depends(get_db, scope="function"), user: User = Depends(get_current_user)):
     settings = get_settings()
     policy = data_access.get_effective_policy(db, settings)
     return vars(policy)
 
 
 @router.put("", summary="Cập nhật ngưỡng và tiêu chí")
-def update_thresholds(payload: SettingsUpdate, db: Session = Depends(get_db), user: User = Depends(require_admin)):
+def update_thresholds(payload: SettingsUpdate, db: Session = Depends(get_db, scope="function"), user: User = Depends(require_admin)):
     updates = payload.dict(exclude_none=True)
     for key, value in updates.items():
         # Booleans are stored as "true"/"false" so capacity.parse_bool reads
@@ -46,7 +46,7 @@ def update_thresholds(payload: SettingsUpdate, db: Session = Depends(get_db), us
 
 
 @router.get("/logo", summary="Logo công ty dùng trong báo cáo")
-def get_logo(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def get_logo(db: Session = Depends(get_db, scope="function"), user: User = Depends(get_current_user)):
     """Returns the stored company logo as a ready-to-use data URI, or null
     fields when none has been uploaded yet."""
     row = db.query(ReportLogo).filter(ReportLogo.id == 1).first()
@@ -60,7 +60,7 @@ def get_logo(db: Session = Depends(get_db), user: User = Depends(get_current_use
 
 
 @router.put("/logo", summary="Tải lên logo công ty cho báo cáo")
-def upload_logo(payload: LogoUpload, db: Session = Depends(get_db), user: User = Depends(require_admin)):
+def upload_logo(payload: LogoUpload, db: Session = Depends(get_db, scope="function"), user: User = Depends(require_admin)):
     """Stores the company logo (sent as a data URL from FileReader) so it can be
     embedded on Executive/Technical PDF report covers."""
     match = DATA_URL_RE.match(payload.data_url.strip())
@@ -86,7 +86,7 @@ def upload_logo(payload: LogoUpload, db: Session = Depends(get_db), user: User =
 
 
 @router.delete("/logo", summary="Xoá logo công ty")
-def delete_logo(db: Session = Depends(get_db), user: User = Depends(require_admin)):
+def delete_logo(db: Session = Depends(get_db, scope="function"), user: User = Depends(require_admin)):
     row = db.query(ReportLogo).filter(ReportLogo.id == 1).first()
     if row:
         db.delete(row)
@@ -96,13 +96,13 @@ def delete_logo(db: Session = Depends(get_db), user: User = Depends(require_admi
 
 
 @router.get("/documents", summary="Mã tài liệu, phiên bản, phân loại, ô ký của báo cáo")
-def list_documents(db: Session = Depends(get_db), user: User = Depends(require_admin)):
+def list_documents(db: Session = Depends(get_db, scope="function"), user: User = Depends(require_admin)):
     return {"items": documents.listing(db), "kinds": doc_registry.KINDS, "areas": doc_registry.AREAS,
             "classifications": doc_registry.CLASSIFICATIONS}
 
 
 @router.put("/documents/{key}", summary="Sửa mã, phiên bản, phân loại, ô ký của một báo cáo")
-def update_document(key: str, payload: DocumentUpdate, request: Request, db: Session = Depends(get_db), user: User = Depends(require_admin)):
+def update_document(key: str, payload: DocumentUpdate, request: Request, db: Session = Depends(get_db, scope="function"), user: User = Depends(require_admin)):
     try:
         out = documents.save(db, key, payload.code, payload.version, payload.classification, user.username, payload.signers)
     except KeyError:

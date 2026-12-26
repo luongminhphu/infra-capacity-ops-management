@@ -34,12 +34,12 @@ def _data(db: Session, osc: OwnerScope, reverse: bool = True):
 
 
 @router.get("", summary="Ma trận tuân thủ agent tiêu chuẩn của VM")
-def report(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def report(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     return FastJSON(_data(db, osc))
 
 
 @router.get("/report.xlsx", summary="Tải Excel tuân thủ agent tiêu chuẩn")
-def report_xlsx(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def report_xlsx(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     from ..excel_agents import build_xlsx
     return attachment(build_xlsx(_data(db, osc)), "ICO_Tuan_thu_agent.xlsx")
 
@@ -50,17 +50,17 @@ def _pdf(view: str, name: str, osc: OwnerScope, user: User, db: Session):
 
 
 @router.get("/report-technical.pdf", summary="Tải PDF tuân thủ agent bản kỹ thuật")
-def report_technical(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def report_technical(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     return _pdf("technical", "ICO_Tuan_thu_agent_ky_thuat.pdf", osc, user, db)
 
 
 @router.get("/report-executive.pdf", summary="Tải PDF tuân thủ agent bản điều hành")
-def report_executive(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def report_executive(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     return _pdf("executive", "ICO_Tuan_thu_agent_dieu_hanh.pdf", osc, user, db)
 
 
 @router.get("/exemptions", summary="Danh sách miễn trừ agent còn hạn hoặc mới hết hạn")
-def exemptions(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def exemptions(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     from ..correlation.service import scope_ci_ids
     from ..vm_ip import attach
     since = to_vn_date(utcnow()) - dt.timedelta(days=EXPIRED_SHOWN_DAYS)
@@ -85,7 +85,7 @@ def _audit(db: Session, user: User, action: str, detail: dict) -> None:
 
 
 @router.delete("/exemptions/{exemption_id}", summary="Bỏ miễn trừ agent")
-def exemption_delete(exemption_id: int, user: User = Depends(require_operate), db: Session = Depends(get_db)):
+def exemption_delete(exemption_id: int, user: User = Depends(require_operate), db: Session = Depends(get_db, scope="function")):
     ex = db.get(StdAgentExemption, exemption_id)
     if not ex:
         raise HTTPException(404, "Không có miễn trừ này.")
@@ -117,12 +117,12 @@ def _rules_view(db: Session) -> dict:
 
 
 @router.get("/appliance-rules", summary="Quy tắc loại trừ appliance khỏi agent")
-def appliance_rules_get(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def appliance_rules_get(user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     return _rules_view(db)
 
 
 @router.put("/appliance-rules", summary="Thay danh sách quy tắc loại trừ appliance")
-def appliance_rules_put(body: RulesBody, user: User = Depends(require_operate), db: Session = Depends(get_db)):
+def appliance_rules_put(body: RulesBody, user: User = Depends(require_operate), db: Session = Depends(get_db, scope="function")):
     rules = [r.model_dump() for r in body.rules]
     if not all(compliance.check_rule(r) for r in rules):
         raise HTTPException(422, "Giá trị hoặc lý do của một quy tắc quá dài.")
@@ -172,14 +172,14 @@ def _upsert_exemptions(db: Session, user: User, ids: set, agents: List[str], rea
 
 
 @router.post("/exemptions/batch", summary="Miễn trừ nhiều agent cho nhiều VM một lần")
-def exemptions_batch(body: ExemptionBatchBody, user: User = Depends(require_operate), db: Session = Depends(get_db)):
+def exemptions_batch(body: ExemptionBatchBody, user: User = Depends(require_operate), db: Session = Depends(get_db, scope="function")):
     ids, agents = set(body.ciIds), sorted(set(body.agents))
     _upsert_exemptions(db, user, ids, agents, body.reason, body.expiresOn, "agent.exemption.batch", {"agents": agents})
     return {"ok": True, "count": len(ids) * len(agents)}
 
 
 @router.post("/appliances", summary="Đánh dấu VM là appliance, không áp dụng agent")
-def appliances_set(body: AppliancesBody, user: User = Depends(require_operate), db: Session = Depends(get_db)):
+def appliances_set(body: AppliancesBody, user: User = Depends(require_operate), db: Session = Depends(get_db, scope="function")):
     ids = set(body.ciIds)
     _upsert_exemptions(db, user, ids, ["all"], body.reason, body.expiresOn, "agent.appliance.set", {})
     return {"ok": True, "count": len(ids)}
