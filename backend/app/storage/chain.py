@@ -81,7 +81,7 @@ def _paths(reading: Optional[Dict[str, Any]], naas: List[str]) -> Optional[Dict[
     if not got:
         return None
     x = min(got, key=lambda x: (x["up"], -x["dead"]))
-    return {"up": x["up"], "total": x["total"], "dead": x["dead"], "readAt": iso_z(reading["at"])}
+    return {"up": x["up"], "total": x["total"], "dead": x["dead"], "confirmed": paths.confirmed(x.get("since"), reading["at"]), "readAt": iso_z(reading["at"])}
 
 
 def _hop(ds: DatastoreState, luns: Dict[str, List[float]], measured: Optional[dt.datetime], corr, reading: Optional[Dict[str, Any]], host: str) -> Tuple[Dict[str, Any], Optional[StorageVolumeState], Optional[Dict[str, Any]], bool]:

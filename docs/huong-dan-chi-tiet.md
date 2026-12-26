@@ -2216,6 +2216,7 @@ Mở một sự cố là thấy hai khối, tính bằng luật từ dữ liệu
 | VM tạo mới, bật, đổi cấu hình bên dưới cluster / host / datastore | trung bình khi từ 3 % số VM, ít hơn: thấp |
 | Datastore: VM tăng dung lượng nhiều nhất trong 7 ngày trước, tổng từ 10 GB | trung bình |
 | Từ 3 đối tượng cùng loại lỗi trong cùng lượt đọc, chiếm từ 30 % số đối tượng dưới một nơi chung | trung bình |
+| Sự cố nghẽn đang mở: VM của sự cố nằm trong nhóm bị một resource pool giữ lại, hoặc chờ disk trên host đang mất đường tới LUN (xem *Nguyên nhân chung của nhiều VM*); theo số đo mới nhất, có ghi giờ đo | trung bình |
 
   - Thay đổi nằm trong khoảng bắt đầu lỗi được ghi “cũng có thể là thao tác xử lý” và không xếp cao.
   - Sự kiện đã mở hơn 24 giờ trước đó (vd datastore đầy 90 % nhiều tuần) xuống mục *Đang có sẵn từ trước*, không tính là nguyên nhân.
@@ -2646,6 +2647,17 @@ cấu hình) · *Thừa tài nguyên* (có đề xuất giảm vCPU / RAM, đún
 | Mạng rớt gói | ≥ 0,1 % gói rớt trong ≥ 3 lần đồng bộ liên tiếp |
 | Vượt một NUMA node | vCPU nhiều hơn số core của một NUMA node, và VM đang chậm hoặc CPU hot-add che NUMA |
 | Vừa có thay đổi | VM đang chậm và có người sửa VM trong 24 giờ trước lúc bắt đầu chậm |
+
+**Nguyên nhân chung của nhiều VM** (đầu trang, chỉ hiện khi có): xử lý một chỗ thay vì từng VM. Bấm *Xem … VM* để lọc danh sách đúng các VM đó.
+
+| Nơi chung | Khi nào nêu |
+|---|---|
+| Resource pool | Từ 3 VM có nguyên nhân *CPU limit* / *Memory limit của resource pool* và chỉ vào cùng một pool, chiếm từ 20 % số VM đo được trong pool |
+| Host mất đường tới LUN | Từ 3 VM trên một host chờ disk ≥ 20 ms ở datastore mà host đang mất từ nửa số đường, hai lần đọc cách nhau ≥ 30 phút đều thấy. Luôn là *có thể* |
+
+- Không nêu host mất đường khi số đo cho thấy chậm ở mảng hoặc do QoS, hay khi VM ở host khác cũng chậm ở đúng datastore đó mà host ấy không mất đường (hoặc chưa đọc được đường).
+- Volume chậm, host hết CPU và cluster nghẽn đã có mục riêng nên không lặp ở đây. Uplink vật lý chưa xét: ICO chưa đọc số gói rớt của từng card mạng.
+- Khối này ẩn khi lọc theo owner: pool và host là chung, chỉ nhìn VM của vài owner thì không tính đúng tỷ lệ.
 
 - IOPS limit: vCenter chỉ cho số IOPS theo VM và datastore, không theo đĩa, nên VM có nhiều đĩa chung datastore thì ICO không nói được đĩa nào chạm limit. ESXi tính một lệnh lớn hơn
   32 KB thành nhiều lệnh, nên ICO xét cả MB/s. ICO chỉ thấy limit đặt trên đĩa; limit đặt qua storage policy có thể không hiện.
