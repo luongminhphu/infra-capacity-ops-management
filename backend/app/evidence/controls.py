@@ -209,6 +209,9 @@ def a813(c: Ctx) -> Dict[str, Any]:
                       ("Hệ thống mức 1–2 thiếu bản immutable", s["noImmutable"])], "files": files}
 
 
+CHANGE_ROWS = 50_000         # newest changes written to the A.8.32 file: DRS alone can make thousands a day
+
+
 def a832(c: Ctx) -> Dict[str, Any]:
     from ..events import changes as change_log
     from ..itsm.link import KIND_LABELS as REQ_LABELS
@@ -228,13 +231,14 @@ def a832(c: Ctx) -> Dict[str, Any]:
     book = lambda: _xlsx("Quản lý thay đổi", c.label, [  # noqa: E731
         ("Thay đổi vCenter", ["Thời điểm (giờ VN)", "vCenter", "Loại", "Người thực hiện", "Đối tượng", "IP", "Nội dung"],
          [[vn_time(x["at"]), x["vcenterKey"], x["kindLabel"], x["user"],
-           x["object"], x.get("ip"), x["message"]] for x in change_log.between(c.db, c.lo, c.hi)[::-1]]),
+           x["object"], x.get("ip"), x["message"]] for x in change_log.between(c.db, c.lo, c.hi, limit=CHANGE_ROWS)[::-1]]),
         ("Yêu cầu ServiceDesk", ["Mã yêu cầu", "Ngày tạo (giờ VN)", "Loại", "Tiêu đề", "Người yêu cầu", "Trạng thái", "Ngày duyệt",
                                  "VM đã ghép"],
          [[r.req_id, to_vn_str(r.created_at), REQ_LABELS.get(r.kind, r.kind), r.subject, r.requester_name, r.status,
            to_vn_str(r.approved_at) if r.approved_at else "", ", ".join(sorted(vms.get(r.id, [])))] for r in reqs])])
     return {"empty": not n and not reqs, "missing": "Chưa đọc được thay đổi vCenter hay yêu cầu ServiceDesk nào" if never else None,
-            "facts": [("Thay đổi ghi nhận trên vCenter", n), ("Yêu cầu ServiceDesk", len(reqs)),
+            "facts": [("Thay đổi ghi nhận trên vCenter", n), *([("Thay đổi mới nhất có trong file", CHANGE_ROWS)] if n > CHANGE_ROWS else []),
+                      ("Yêu cầu ServiceDesk", len(reqs)),
                       ("Yêu cầu đã ghép được VM", sum(1 for r in reqs if vms.get(r.id)))],
             "files": lambda: [("Nhat_ky_thay_doi.xlsx", book())]}
 

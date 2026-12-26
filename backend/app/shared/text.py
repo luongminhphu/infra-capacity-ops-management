@@ -85,6 +85,11 @@ def vn_num(v: Any, decimals: int = 0) -> str:
     return s.replace(",", "\u00a7").replace(".", ",").replace("\u00a7", ".")
 
 
+def vn_1(v: Any) -> str:
+    """vn_num with one decimal, none when whole: 100 -> "100", 1.5 -> "1,5"."""
+    return vn_num(v, 0 if float(v) == int(v) else 1)
+
+
 def vn_g(v: Any) -> str:
     """Short form like format(v, "g") with a Vietnamese decimal comma: 1.5 -> "1,5", 2.0 -> "2"."""
     return format(float(v), "g").replace(".", ",")

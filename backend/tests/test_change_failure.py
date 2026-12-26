@@ -57,7 +57,6 @@ def test_failure_stats_and_api(app_, admin, db):
     chg("vm_reconfigured", T, vm1)                     # 17:00 VN, incident on vm1 at +10 h → failed
     chg("vm_created", T - dt.timedelta(days=1, hours=8), vm2)   # 09:00 VN, no incident
     chg("vm_powered_off", T + dt.timedelta(days=1, hours=6), vm2)   # 23:00 VN, no incident
-    chg("alarm_status", T, vm1)                        # not a change action
     chg("ha_vm_restarted", T, vm1)                     # point-in-time event, not a change action
     chg("vm_migrated", T + H, vm1, None)                # DRS move: no user, not counted
     chg("vm_reconfigured", NOW - H, vm1)                # window still open: not counted

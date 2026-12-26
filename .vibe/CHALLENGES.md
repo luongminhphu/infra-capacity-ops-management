@@ -1,10 +1,10 @@
-# VN, Gate 1 và Gate 2 (26/12): PASS WITH CONCERNS, mọi góp ý đã xử lý
-- Gate 1 F1–F10 → Accepted hết: hạn giờ QueryNetworkHint, giữ card khi đọc lỗi, NIC tham chiếu từ CI, bỏ uplink, cắt chuỗi + esc, ghép theo device key, đọc tách, baseline chỉ VM bật, `vmsWithNic`, card không cắm.
-- Gate 2 F1 [Major] danh sách VLAN trunk dài vượt 255 ký tự trên PostgreSQL → Accepted: cột `vlan` là Text, không cắt; test 70 VLAN.
-- F2 thứ tự host có thể không xoay → Accepted: ngẫu nhiên. F3 switch hàng xóm cũ không có tuổi → Accepted: bỏ sau 24 giờ hoặc khi mất link. F4 "VLAN PVLAN" → Accepted.
-- F5 pod cũ ghi đè card trong lúc rollout → tự hết sau rollout, ghi trong PR.
-# IP360, Gate 1 hai vòng và Gate 2 (26/12): PASS WITH CONCERNS, mọi góp ý đã xử lý
-- Gate 2 F1 [Major] cờ ghép theo tên mất ở liên kết chạm đối tượng đang xem → Accepted: `_Walk.weak_ids`, test với tâm host, máy chủ, datastore, VM.
-- F2 nhãn gắn sai ô → Accepted cùng F1. F3 CI không còn thấy vẫn vẽ liên kết cũ → Accepted: nhánh rỗng, ẩn sơ đồ.
-- F4 trường IPAM thừa → Accepted, bỏ `comment`. F5 nguồn Sophos chặn ở một nơi → Accepted: lọc ở `_readable`, trang nói rõ có nguồn không được xem (`closed`).
-- Q1 người chỉ có `capacity` thấy ô máy chủ vật lý → giữ, giống `/impact`; không trả serial riêng.
+# VC-1, Gate 1 (26/12): hai Blocker, mọi góp ý đã nhận (bản đủ: project files `vcenter-depth/phan-bien.md`)
+- [Blocker] chữ trong guestinfo giả được dòng "numCPU: 1 -> 9" → Accepted: spec và chữ phải khớp (D2).
+- [Blocker] spec gửi lại giá trị cũ thành thay đổi giả → Accepted cùng D2.
+- [Major] dòng cũ đã lưu bí mật → hết hiệu lực: chưa dòng thật nào được lưu (D4).
+# Gate 2 (26/12): PASS WITH CONCERNS
+- F1 [Major] event alarm và DRS lần đầu đổ vào bảng → Accepted: bỏ alarm, chặn 50.000 dòng ở file A.8.32. DRS giữ, có bộ lọc loại.
+- F2 [Major] sự cố HA / host, X06, *đã dọn* bắt đầu chạy với event thật → Accepted: host mất kết nối khi bảo trì không mở sự cố, ghi vào tài liệu và PR.
+- F3 [Minor] giả được giá trị "trước" qua ghi chú nhiều dòng → Rejected: chỉ người đang đổi cấu hình VM làm được; cắt ở dấu nháy đầu sẽ mất phần lớn thay đổi thật.
+- F4 [Minor] scrub thừa → Accepted, xoá. F5 event lạ làm kẹt con trỏ, đĩa đổi dung lượng không đọc được → Accepted.
+- Chưa trả lời được trong cloud: số event mỗi ngày và định dạng chữ thật của `configChanges` ở HSC.

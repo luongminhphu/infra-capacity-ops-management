@@ -270,8 +270,7 @@ function incEventsHtml(events, link) {
 }
 
 /* vCenter event message without the trailing class name ("… (VmClonedEvent)"): the detail keeps that name in ⓘ. */
-const chgMsg = (c) => (c.message || '').replace(/\s*\([A-Za-z]+Event\)\s*$/, '')
-  .replace(/^Reconfigured (.+?): numCPU ([\d.]+) → ([\d.]+)$/, (m, vm, a, b) => `Đổi cấu hình ${vm}: vCPU ${uiNumber(+a)} → ${uiNumber(+b)}`);
+const chgMsg = (c) => (c.message || '').replace(/\s*\([A-Za-z]+Event\)\s*$/, '');
 
 /* Event of the CI timeline / incident row → timeline point. */
 const incEventPoint = (e, lane) => ({ t: Date.parse(e.at), lane, level: e.level, href: e.incidentId ? `#/incidents?id=${e.incidentId}` : '',

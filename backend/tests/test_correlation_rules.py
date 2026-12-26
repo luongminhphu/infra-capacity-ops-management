@@ -220,6 +220,11 @@ def test_x02_three_of_four_vms_on_one_server_is_75_percent():
     f = run("X02", c)
     assert len(f) == 1 and "3/4" in f[0].title and f[0].ci_id == 31
     assert run("X02", c, pct=80) == []
+    c.systems = {11: sys1, 12: sys1}                                    # both VMs of the system on one server
+    assert "2/2" in run("X02", c)[0].title
+    c.systems = {11: sys1, 14: sys1}                                    # one on each of two servers: nothing better to do
+    assert run("X02", c) == []
+    assert run("X02", c, pct=30) == []
 
 
 def test_x03_server_without_any_owner():

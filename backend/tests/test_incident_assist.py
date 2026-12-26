@@ -87,9 +87,10 @@ class World:
         self.db.add(OpsEvent(at=at, source=source, ci_id=ci, incident_id=iid, event_key=key or f"{source}|{ci}", level=level, transition=transition, title=title))
         self.db.flush()
 
-    def chg(self, ci, kind, at, user="LAB\\an", name="x"):
+    def chg(self, ci, kind, at, user="LAB\\an", name="x", state=None):
         self.n += 1
-        self.db.add(ChangeLog(at=at, vcenter_key=VC, vc_event_id=self.n, kind=kind, ci_id=ci, user_name=user, object_type="vm", object_name=name, detail="{}"))
+        self.db.add(ChangeLog(at=at, vcenter_key=VC, vc_event_id=self.n, kind=kind, ci_id=ci, user_name=user, object_type="vm", object_name=name,
+                              detail=json.dumps({"changeState": state} if state else {})))
 
     def run(self, at, vms):
         """vms = [(name, host, datastore, used GB)]"""
@@ -208,6 +209,17 @@ def test_cluster_capacity_host_in_maintenance_and_new_vms(w):
     r, got = _causes(w, w.inc(cl, "capacity", "Cluster tl-cl: CPU 95 % · RAM 80 %"))
     assert got == [("load", "high", "Host vào bảo trì: tl-esx1"), ("load", "medium", "Tạo VM: 4 VM trong 24 giờ trước")]
     assert [(v["vm"], v["ip"]) for v in r["causes"][1]["vms"]] == [("tl-v3", "10.9.0.7"), ("tl-v2", None), ("tl-v1", None)]        # rule 9
+
+
+def test_a_note_on_a_vm_is_no_strong_cause(w):
+    vm, host = w.ci("vm", "tl-app"), w.ci("hypervisor_host", "tl-h")
+    w.link(vm, host, "hosted_on")
+    w.chg(vm, "vm_reconfigured", T - 5 * M, name="tl-app", state="other")
+    assert _causes(w, w.inc(vm))[1] == [("change", "low", "Đổi cấu hình VM: tl-app")]
+    assert [g for g in _causes(w, w.inc(host, "capacity", "Host tl-h: CPU 95 %"))[1] if g[0] == "load"] == []
+    w.chg(vm, "vm_reconfigured", T - 6 * M, name="tl-app", state="resource")          # an older real one still counts
+    assert [g[0] for g in _causes(w, w.inc(host, "capacity", "Host tl-h: CPU 95 %"))[1]].count("load") == 1
+    assert _causes(w, w.inc(vm))[1][0][1] != "low"
 
 
 def test_datastore_growth(w):

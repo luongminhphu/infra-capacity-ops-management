@@ -13,6 +13,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from ..config import VCenterConfig
 from ..shared.identity import norm_naa
+from . import vm_changes
 
 CLUSTER_PLAN = [
     # (cluster, hosts, cores/host, RAM GB/host, sockets, vendor/model, ESXi version/build, cpu model)
@@ -637,6 +638,10 @@ def collect_config(host_rows: List[Dict[str, Any]], vm_rows: List[Dict[str, Any]
 DEMO_USERS = ("administrator@vsphere.local", "CORP\\nguyen.van.a", "CORP\\tran.thi.b", "svc-veeam@vsphere.local")
 
 
+def _demo_resize(old, new) -> Dict[str, Any]:
+    return {"changes": [{"key": "vcpu", "from": int(old), "to": int(new)}], "changeState": "resource"}
+
+
 def collect_events(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows: List[Dict[str, Any]], since, until) -> List[Dict[str, Any]]:
     """vCenter events in (since, until], same shape as vcenter/events.parse: per 10-minute bucket a seeded handful of power /
     reconfigure / migrate / maintenance events, and once a day an HA story (host failed → its VMs restarted elsewhere) to show
@@ -654,6 +659,7 @@ def collect_events(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows:
         t0 = _dt.datetime.fromtimestamp(b * step, _dt.timezone.utc).replace(tzinfo=None)
 
         def ev(n, kind, etype, otype, oname, user=None, msg="", **detail):
+            msg = vm_changes.describe(detail) if "changeState" in detail else msg
             out.append({"id": b * 10 + n, "at": t0 + _dt.timedelta(seconds=37 * n), "kind": kind, "eventType": etype, "userName": user,
                         "objectType": otype, "objectName": oname, "message": msg, "detail": {"eventType": etype, **detail}})
         if b % 144 == 41:                                           # once a day: one HA failover
@@ -666,7 +672,7 @@ def collect_events(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows:
             continue
         if b % 144 == 60 and "changed" in slow:                     # once a day: before the VM of DEMO_SLOW got slow (_demo_changed_at)
             v = slow["changed"]
-            ev(7, "vm_reconfigured", "VmReconfiguredEvent", "vm", v["vm"], DEMO_USERS[1], f"Reconfigured {v['vm']}: numCPU 2 → {v['vcpu']:g}")
+            ev(7, "vm_reconfigured", "VmReconfiguredEvent", "vm", v["vm"], DEMO_USERS[1], **_demo_resize(2, v["vcpu"]))
         if b % 144 == 97:                                           # once a day: a VM cloned / deployed by a person
             v = rnd.choice(vm_rows)
             etype = rnd.choice(("VmClonedEvent", "VmDeployedEvent"))
@@ -675,7 +681,9 @@ def collect_events(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows:
             v, user = rnd.choice(vm_rows), rnd.choice(DEMO_USERS)
             kind = rnd.choice(("vm_powered_off", "vm_powered_on", "vm_reconfigured", "vm_migrated", "vm_migrated"))
             if kind == "vm_reconfigured":
-                ev(n, kind, "VmReconfiguredEvent", "vm", v["vm"], user, f"Reconfigured {v['vm']}: numCPU {v['vcpu']} → {v['vcpu'] + 2}")
+                ev(n, kind, "VmReconfiguredEvent", "vm", v["vm"], user, **(
+                    {"changes": [{"key": "disk", "op": "add", "gb": 100.0}], "changeState": "resource"} if b % 5 == 0
+                    else {"changes": [], "changeState": "other"} if b % 5 == 1 else _demo_resize(v["vcpu"], v["vcpu"] + 2)))
             elif kind == "vm_migrated":
                 to = rnd.choice([h for h in host_rows if h["cluster"] == v["cluster"]] or host_rows)["host"]
                 ev(n, kind, "DrsVmMigratedEvent", "vm", v["vm"], None, f"DRS di chuyển {v['vm']} sang {to}",

@@ -187,3 +187,15 @@ def test_incident_of_one_off_events_closes_after_the_correlation_window(db, grap
     ev.record_transitions(db, none, now=T0 + dt.timedelta(hours=2))
     db.refresh(inc)
     assert (inc.status, inc.resolved_by) == ("resolved", "system")
+
+
+def test_host_lost_in_maintenance_is_no_incident(db, graph):
+    def e(i, kind, minute, host="g6-esx01"):
+        return {"id": i, "at": T0 + dt.timedelta(minutes=minute), "kind": kind, "eventType": "x", "userName": None, "objectType": "host",
+                "objectName": host, "message": "", "detail": {}}
+    changes.store(db, VC, [e(1, "host_maintenance_enter", 0), e(2, "host_connection_lost", 5), e(3, "host_maintenance_exit", 30),
+                           e(4, "host_connection_lost", 60), e(5, "host_connection_lost", 5, "g6-esx02")], T0)
+    db.flush()
+    assert [p["key"] for p in ev._points(db)] == [f"vce|{VC}|5", f"vce|{VC}|4"]
+    db.flush()
+    assert ev._points(db) == []

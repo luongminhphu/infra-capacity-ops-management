@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from ..cmdb.models import vc_key
 from ..shared.text import like_pattern
 from ..timeutil import to_iso_utc as _iso
+from ..vcenter import vm_changes
 from .models import CHANGE_KINDS, ChangeCursor, ChangeLog
 
 logger = logging.getLogger(__name__)
@@ -21,12 +22,12 @@ logger = logging.getLogger(__name__)
 KIND_LABELS = {"vm_created": "Tạo VM", "vm_removed": "Xoá VM", "vm_reconfigured": "Đổi cấu hình VM", "vm_migrated": "Di chuyển VM",
                "vm_powered_on": "Bật VM", "vm_powered_off": "Tắt VM", "host_connection_lost": "Host mất kết nối",
                "host_maintenance_enter": "Host vào bảo trì", "host_maintenance_exit": "Host ra khỏi bảo trì",
-               "ha_vm_restarted": "HA khởi động lại VM", "ha_host_failed": "HA: host lỗi", "alarm_status": "Alarm đổi trạng thái"}
+               "ha_vm_restarted": "HA khởi động lại VM", "ha_host_failed": "HA: host lỗi"}
 # Timeline lanes (fixed order): kind -> lane label.
 KIND_GROUP = {"vm_created": "Tạo / xoá VM", "vm_removed": "Tạo / xoá VM", "vm_reconfigured": "Cấu hình / nguồn VM",
               "vm_powered_on": "Cấu hình / nguồn VM", "vm_powered_off": "Cấu hình / nguồn VM", "vm_migrated": "Di chuyển VM",
               "host_connection_lost": "Host", "host_maintenance_enter": "Host", "host_maintenance_exit": "Host",
-              "ha_vm_restarted": "HA / alarm", "ha_host_failed": "HA / alarm", "alarm_status": "HA / alarm"}
+              "ha_vm_restarted": "HA", "ha_host_failed": "HA"}
 LANES = list(dict.fromkeys(KIND_GROUP.values()))
 LANE_OF = {k: LANES.index(v) for k, v in KIND_GROUP.items()}
 _UNSET = object()      # "scope ids not computed yet" (None means unrestricted)
@@ -34,8 +35,8 @@ _UNSET = object()      # "scope ids not computed yet" (None means unrestricted)
 POINT_LEVEL = {"ha_host_failed": "crit", "host_connection_lost": "crit", "ha_vm_restarted": "bad"}
 BEFORE_INCIDENT = dt.timedelta(hours=24)
 FAIL_WINDOW = BEFORE_INCIDENT
-# Operator actions (what a change-failure rate is about): not the point-in-time incidents and not alarm noise.
-CHANGE_ACTIONS = tuple(k for k in CHANGE_KINDS if k not in POINT_LEVEL and k != "alarm_status")
+# Operator actions (what a change-failure rate is about): not the point-in-time incidents.
+CHANGE_ACTIONS = tuple(k for k in CHANGE_KINDS if k not in POINT_LEVEL)
 MAX_LIST = 1000
 
 
@@ -73,6 +74,11 @@ def store(db: Session, vcenter: str, events: Optional[List[Dict[str, Any]]], unt
     elif until > row.until:
         row.until = until
     return len(new)
+
+
+def is_note(kind: str, detail: Optional[str]) -> bool:
+    """A reconfigure that touched no vCPU, RAM, disk or NIC (a note, an advanced parameter): nothing that slows a VM or adds load."""
+    return kind == "vm_reconfigured" and json.loads(detail or "{}").get("changeState") == vm_changes.OTHER
 
 
 def out(r: ChangeLog, cis: Dict[int, Dict[str, Any]]) -> Dict[str, Any]:

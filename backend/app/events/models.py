@@ -80,7 +80,7 @@ class OpsEventOpen(Base):
 
 CHANGE_KINDS = ("vm_created", "vm_removed", "vm_reconfigured", "vm_migrated", "vm_powered_on", "vm_powered_off",
                 "host_connection_lost", "host_maintenance_enter", "host_maintenance_exit", "ha_vm_restarted",
-                "ha_host_failed", "alarm_status")
+                "ha_host_failed")
 
 
 class ChangeLog(Base):

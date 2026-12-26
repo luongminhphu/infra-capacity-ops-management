@@ -25,6 +25,7 @@ from .. import data_access, infra
 from ..capacity import cpu_collecting
 from ..dsfiles import rules as dsrules
 from ..dsfiles.models import KINDS as FILE_KINDS, DsFileFinding
+from ..events.changes import is_note
 from ..events.models import ChangeLog
 from ..models import CacheEntry, DatastoreState, VmSnapshotState
 from ..shared.identity import datastore_backing_key
@@ -157,9 +158,10 @@ def _object(r: Dict[str, Any], cur: Now) -> Optional[Dict[str, Any]]:
 def _decide(it: Item, outcome: str, left: Optional[float], cur: Now) -> None:
     ev = None
     if outcome in EVENT:
-        ev = (cur.db.query(ChangeLog).filter(ChangeLog.vcenter_key == it.vcenter_key, ChangeLog.kind == EVENT[outcome], ChangeLog.object_name == it.name,
-                                             ChangeLog.at >= it.last_seen - dt.timedelta(days=1), ChangeLog.at <= cur.at)
-              .order_by(ChangeLog.at.desc()).first())
+        evs = (cur.db.query(ChangeLog).filter(ChangeLog.vcenter_key == it.vcenter_key, ChangeLog.kind == EVENT[outcome], ChangeLog.object_name == it.name,
+                                              ChangeLog.at >= it.last_seen - dt.timedelta(days=1), ChangeLog.at <= cur.at)
+               .order_by(ChangeLog.at.desc()))
+        ev = next((e for e in evs if not is_note(e.kind, e.detail)), None)
     it.state, it.outcome, it.decided_at = "done", outcome, cur.at
     it.done_at, it.done_by = (ev.at, ev.user_name) if ev else (it.noticed_at, None)
     cut_effect.resized(it, it.done_at)

@@ -476,8 +476,26 @@ def _points(db: Session) -> List[Dict[str, Any]]:
             .order_by(ChangeLog.at, ChangeLog.id).limit(500).all())
     for r in rows:
         r.handled = True
+    planned = _planned(db, rows)
     return [{"source": "vcenter", "key": vce_event_key(r), "level": POINT_LEVEL[r.kind], "ciId": r.ci_id,
-             "title": f"{KIND_LABELS[r.kind]}: {r.object_name or '—'}", "detail": r.message or "", "at": r.at} for r in rows]
+             "title": f"{KIND_LABELS[r.kind]}: {r.object_name or '—'}", "detail": r.message or "", "at": r.at} for r in rows if r.id not in planned]
+
+
+def _planned(db: Session, rows: List[Any]) -> Set[int]:
+    """Ids of the "host lost" rows whose host was in maintenance at that time (patch, reboot): no incident."""
+    from .models import ChangeLog
+    lost = [r for r in rows if r.kind == "host_connection_lost" and r.object_name]
+    if not lost:
+        return set()
+    marks = (db.query(ChangeLog.vcenter_key, ChangeLog.object_name, ChangeLog.at, ChangeLog.kind)
+             .filter(ChangeLog.kind.in_(("host_maintenance_enter", "host_maintenance_exit")), ChangeLog.object_name.in_({r.object_name for r in lost}))
+             .order_by(ChangeLog.at, ChangeLog.id).all())
+    out = set()
+    for r in lost:
+        last = [m.kind for m in marks if (m.vcenter_key, m.object_name) == (r.vcenter_key, r.object_name) and m.at <= r.at][-1:]
+        if last == ["host_maintenance_enter"]:
+            out.add(r.id)
+    return out
 
 
 def vce_event_key(r) -> str:

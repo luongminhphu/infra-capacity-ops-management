@@ -1,29 +1,34 @@
 # Kế hoạch
-# VN — Mạng vCenter: vSwitch, port group, VLAN (26/12/2026)
-Yêu cầu của anh Phú 26/12/2026 14:15 (giờ VN): "Lấy thêm dữ liệu chuyên sâu network, vlan trên vcenter vswitch"; 14:16: cần mở quyền gì thì cấp thêm nhưng nguyên tắc vẫn là read only, không tác động ngược hệ thống.
-Mục tiêu: trên trang Tra IP, mỗi card mạng của VM / vmkernel cho biết port group, VLAN, switch ảo, card vật lý và cổng switch vật lý; bấm VLAN ra mọi port group + VM cùng VLAN; báo khi VLAN trên vCenter khác IPAM.
-Merge: chờ anh Phú duyệt PR này (uỷ quyền 13:44 ghi cho #462).
+# VC-1 — Nhật ký thay đổi: đọc đúng event thật, ghi rõ trước / sau, không lưu bí mật (26/12/2026)
+Yêu cầu của anh Phú 26/12/2026 14:16 (giờ VN): đọc đầy đủ và sâu nhất thông tin vCenter, chỉ đọc; 14:24: sau đó làm bộ đề xuất tối ưu / chẩn đoán lỗi trong tính năng sẵn có; 15:01 chọn "Cả 7 PR, theo thứ tự".
+Mục tiêu: *Đổi cấu hình VM* cho biết đổi gì, từ bao nhiêu sang bao nhiêu; không giữ chữ tự do của VM; Trợ lý sự cố và "Vì sao VM chậm" không đổ lỗi cho việc sửa ghi chú.
+Merge: mỗi PR chờ anh Phú duyệt.
+
+## Loạt đọc sâu (lộ trình đủ: project files `vcenter-depth/lo-trinh.md`)
+| Bước | Nội dung | Trạng thái |
+|---|---|---|
+| VC-1 | Event thật vào nhật ký, trước / sau khi đổi cấu hình, X02 | review |
+| VC-2 | Khoá chỉ đọc trong code (quan sát rồi chặn), trang quyền đang có, đếm lời gọi | todo |
+| VC-3 | Đĩa ảo của VM | todo |
+| VC-4 | Quy tắc cluster, resource pool | todo |
+| VC-5 | Đường host → LUN | todo |
+| TV-1, TV-2 | Bộ đề xuất tối ưu / rủi ro trong các trang sẵn có | todo |
 
 ## Ngoài phạm vi
-Phần đọc sâu còn lại của vCenter (thread riêng "Đọc sâu toàn bộ thông tin vCenter"); trang danh sách VLAN / xuất báo cáo; quy tắc đối soát mới; VLAN đặt đè ở từng dvPort (FetchDVPorts); SAN switch; NSX.
+Đọc lùi event trước lúc nâng cấp; các bước VC-2 trở đi.
 
 ## Quyết định
-- D1 `vcenter/network.py`: chỉ thuộc tính `config.network.{vswitch,portgroup,pnic,proxySwitch,vnic}` của host, `DistributedVirtualSwitch.{name,uuid,summary.productInfo}`, `DistributedVirtualPortgroup.{name,key,config}`, `config.hardware.device` của VM (đọc chung một lần với `config_facts`, nay cho mọi VM) + một phương thức đọc `HostNetworkSystem.QueryNetworkHint` (System.Read, CDP / LLDP) theo host, ngân sách 20 giây, lỗi / hết giờ thì bỏ, không làm hỏng kiểm kê. Ghi vào quy tắc 1.
-- D2 Hai bảng thay theo vCenter: `vnet_switch` (host × switch, MTU, phiên bản, uplinks JSON) và `vnet_portgroup` (kind std / dvs, host rỗng cho dvs, vlan_type access / trunk / pvlan / none / nsx / unknown, vlan_id, vlan chữ, chính sách bảo mật, thứ tự uplink). Đọc lỗi (`extras["network"]` None) thì giữ bảng cũ.
-- D3 `net_iface` thêm cột nullable `portgroup`, `vswitch`, `vlan_id`, `vlan`, `connected`. Port group chuẩn thuộc từng host: VLAN lấy theo host VM đang chạy.
-- D4 Card ảo ghép với guest.net theo MAC; card không có trong guest.net thêm dòng không IP. Card không nối (VM tắt) và không có IP KHÔNG tham gia ghép Sophos / Zabbix / agent (`builder._vm_inputs`): bản sao tắt cùng MAC sẽ làm mất ghép đúng một ứng viên.
-- D5 VLAN lệch chỉ so khi vCenter là access (1–4094) và ô VLAN của IPAM chứa đúng một số.
-- D6 `GET /api/correlation/vlan/{1..4094}` (nhóm quyền inventory): port group mang VLAN + trunk có chứa VLAN, card mạng (≤ 500, có tổng) kèm CI + IP, dải IPAM cùng VLAN. Trang dùng lại ô tra: gõ "VLAN 120".
-- D7 DEMO sinh cùng dạng: vSwitch0 (quản trị, vMotion), dvSwitch (VM), VLAN khớp IPAM demo + một ca lệch, một trunk, một uplink đứt.
+- D1 `vcenter/vm_changes.py` thuần: chỉ các trường cho phép. Không bao giờ lưu `fullFormattedMessage` của event đổi cấu hình, extraConfig, annotation.
+- D2 Một giá trị được ghi khi `configSpec` (có kiểu) và `configChanges.modified` (chữ) khớp giá trị mới: chữ có thể bị giả qua guestinfo, spec có thể gửi lại giá trị cũ. Không có chữ thì chỉ ghi giá trị mới.
+- D3 `changeState` resource / other / unknown nằm trong `detail` (không thêm cột). other: tin cậy thấp ở Trợ lý sự cố, bỏ khỏi *tăng tải* và *Vì sao VM chậm*.
+- D4 Không cần viết lại dòng cũ: `parse` từ G6 luôn so tên lớp sai nên chưa từng lưu event thật nào, bí mật chưa vào database.
+- D5 X02 cần từ 2 VM trên cùng một máy.
+- D6 Phát hiện khi viết test bằng đối tượng pyVmomi thật: tên lớp là `vim.event.X` nên `parse` bỏ mọi event thật từ G6; hai event bảo trì sai tên; HA host lỗi nằm ở `failedHost`; thiếu `DrsVmPoweredOnEvent`. Sửa hết; bỏ `AlarmStatusChangedEvent` (không nơi nào dùng, nhiều dòng nhất).
+- D7 Host mất kết nối khi đang bảo trì không mở sự cố. File bằng chứng A.8.32 ghi tối đa 50.000 thay đổi mới nhất, nói rõ khi cắt.
 
 ## Tiêu chí hoàn thành
-- [ ] Test với đối tượng pyVmomi thật (std, dvs, trunk, pvlan, NSX, uplink đứt, CDP, LLDP, hint lỗi); test ghép MAC, VM tắt không ảnh hưởng ghép Sophos; test API VLAN + quyền; đọc lỗi giữ dữ liệu cũ.
-- [ ] `pytest tests -q` pass, pyflakes sạch, `ui_audit.js` assets/ip ở 1440 + 390 px.
-
-| ID | Mô tả | Rủi ro | Trạng thái |
-|----|-------|--------|------------|
-| VN-1 | Đọc + lưu + demo | Cao | done |
-| VN-2 | API mạng / VLAN + trang Tra IP + tài liệu | TB | done |
+- [ ] Test với `vim.event.*` thật: mọi loại đang theo dõi có trong pyVmomi, trước / sau, giả mạo qua guestinfo, giá trị gửi lại, đĩa, card.
+- [ ] `pytest tests -q` pass, pyflakes sạch, `ui_audit.js` incidents/changes ở 1440 + 390 px.
 
 # Chờ lượt: phần còn lại của LK
 LK: liên kết VMware ↔ storage để chẩn đoán (app → VM → ESXi / datastore → volume → mảng)

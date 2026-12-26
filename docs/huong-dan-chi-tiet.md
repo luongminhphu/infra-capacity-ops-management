@@ -1601,7 +1601,7 @@ Thiết kế: `docs/design/ico-correlation.md` (nghiệp vụ) và `docs/design/
   - theo IP — I01 xung đột IP, I02 IP quản lý trùng IP khách, I03 IP vừa đổi chủ, I04 client backup theo IP trỏ máy khác,
     I05 VM bật không báo IP, I07 client backup khớp nhiều VM, I08–I12 so với GestióIP (chưa khai, khai mà không ai dùng, sai tên,
     sai serial / MAC, ngoài mọi network);
-  - theo chuỗi liên kết — X01 máy hỏng chạy hệ thống mức 1–2, X02 hệ thống quan trọng dồn ≥ 50 % vào một máy, X03 máy không thuộc
+  - theo chuỗi liên kết — X01 máy hỏng chạy hệ thống mức 1–2, X02 hệ thống quan trọng dồn từ 2 VM và ≥ 50 % vào một máy, X03 máy không thuộc
     owner nào; P01–P05 bảo vệ endpoint (mục Sophos dưới đây).
   - Quy tắc chỉ chạy khi nguồn nó cần đang *Kết nối tốt*; nguồn lỗi thì phát hiện cũ giữ nguyên, không tự “hết”.
 - **Bỏ qua / Đã xử lý**: admin hoặc owner admin (quy tắc Opex S06, S07, S10–S13: thêm vai trò Chi phí từ editor). Bỏ qua cần lý do,
@@ -1757,7 +1757,7 @@ KPI 12 tháng: mỗi chỉ số một ô có số hiện tại, đường 12 th�
     lượt quét xác nhận về sau tính vào tháng xác nhận, nên cộng các tháng ra đúng số 12 tháng. VM rời danh sách mà chưa có gì xác nhận đếm riêng, không gọi là đã dọn.
   - **Không cộng** số này với tiền trong kết quả rà soát owner: hai nơi có thể nói về cùng một VM.
 - **Rủi ro đơn điểm** (quy tắc đối soát): X04 mọi VM đang bật của một hệ thống cùng có dữ liệu trên một datastore, kể cả datastore phụ từ 24 giờ (CẢNH BÁO nếu mức 1–2),
-  X05 hệ thống mức 1–2 chỉ có một VM đang bật; cùng X02 (≥ 50 % VM dồn một máy chủ).
+  X05 hệ thống mức 1–2 chỉ có một VM đang bật; cùng X02 (từ 2 VM và ≥ 50 % VM dồn một máy chủ).
 - **VM tạo / xoá không có phiếu ServiceDesk** (quy tắc đối soát X06, CẢNH BÁO, 30 ngày, dung sai 14 ngày): sự kiện tạo VM (gồm clone /
   deploy / register) cần liên kết chắc chắn tới yêu cầu *VM provisioning*; sự kiện xoá cần liên kết tới yêu cầu *Decommission* có
   khoảng thời gian chứa sự kiện. Bỏ qua sự kiện không có người thực hiện và VM `vCLS-*`. Quy tắc tạm dừng khi còn nguồn ServiceDesk
@@ -2196,8 +2196,16 @@ Menu **Vận hành → Sự cố & thay đổi → Nhật ký thay đổi** (`#/
   - Mỗi vCenter giữ một con trỏ; lần đầu đọc lùi 24 giờ.
   - Một lần đọc trả đủ 1.000 event thì cửa sổ được chia đôi và đọc lại.
   - Đọc lỗi thì con trỏ không đổi, vòng sau đọc lại đúng cửa sổ đó.
-  - 12 loại event: tạo (gồm clone / deploy / register) / xoá / đổi cấu hình / di chuyển VM (vMotion, DRS, relocate), bật / tắt VM, host mất kết nối, host vào /
-    ra bảo trì, HA khởi động lại VM, HA phát hiện host lỗi, alarm đổi trạng thái.
+  - 11 loại event: tạo (gồm clone / deploy / register) / xoá / đổi cấu hình / di chuyển VM (vMotion, DRS, relocate), bật / tắt VM, host mất kết nối, host vào /
+    ra bảo trì, HA khởi động lại VM, HA phát hiện host lỗi. Alarm không vào đây vì đã có ở *Sức khoẻ hạ tầng*.
+  - Host mất kết nối khi đang bảo trì (vá, khởi động lại) có trong nhật ký nhưng không mở sự cố.
+  - Bản trước VC-1 không giữ được event nào của vCenter thật, nên nhật ký chỉ đầy đủ từ lần nâng cấp này. Từ đó sự cố HA / host mất kết nối, quy tắc X06
+    và việc xác nhận *đã dọn* bắt đầu dựa trên event thật.
+- **Đổi cấu hình VM** ghi rõ trước và sau, ví dụ *vCPU 8 → 4, RAM 16 → 8 GB, thêm đĩa 100 GB*.
+  - ICO chỉ lưu một danh sách cố định: vCPU, core mỗi socket, RAM, limit / reservation, hot-add, thêm / bớt / sửa thiết bị và dung lượng đĩa.
+    **Không lưu câu mô tả gốc của vCenter**, vì câu đó có thể chứa tham số nâng cao của VM (guestinfo, cloud-init, mật khẩu) và ghi chú.
+  - Một giá trị chỉ được ghi khi hai phần của event khớp nhau. Không đọc chắc được thì ghi *Có đổi cấu hình, chưa rõ nội dung*.
+  - Chỉ đổi tham số khác (ghi chú, tham số nâng cao) thì ghi *Tham số khác…*. Loại này không được coi là nguyên nhân làm chậm VM hoặc tăng tải.
 - **Người thực hiện** là tài khoản vCenter ghi trong event; DRS / HA không có người nên ghi *hệ thống*. Lọc theo loại, người,
   thời gian, tên đối tượng và bộ lọc Owner. VM luôn kèm IP.
 - **Chi tiết một thay đổi**: bấm một dòng mở khung bên phải (điện thoại: sheet; URL `?sel=`, phím mũi tên, nút quay lại).

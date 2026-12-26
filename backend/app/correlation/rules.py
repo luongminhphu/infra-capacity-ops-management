@@ -584,7 +584,7 @@ def x02(c, p):
         if not cnt:
             continue
         srv, n = max(cnt.items(), key=lambda kv: (kv[1], -kv[0]))
-        if n * 100 >= pct * len(vms):
+        if n >= 2 and n * 100 >= pct * len(vms):                # one VM on each server is spread out, whatever its share
             s = c.systems[vms[0]]
             out.append(Finding("X02", "ci", f"{code}|{srv}", "warn",
                                f"{code} {s['name']} (mức {s['criticality']}): {n}/{len(vms)} VM đang bật nằm trên máy {_ci_name(c, srv)}",
@@ -737,7 +737,7 @@ WHEN = {
     "I11": "Serial hoặc MAC khai trong IPAM khác với máy đang giữ IP.",
     "I12": "IP đang dùng không thuộc network nào khai trong IPAM.",
     "X01": "Máy chủ báo lỗi phần cứng mức VƯỢT NGƯỠNG đang chạy VM của hệ thống quan trọng.",
-    "X02": "Hệ thống mức 1–2 có từ {pct} % VM đang bật nằm trên một máy chủ.",
+    "X02": "Hệ thống mức 1–2 có từ 2 VM và từ {pct} % VM đang bật nằm trên một máy chủ.",
     "X03": "Máy chủ đang chạy VM nhưng không VM nào thuộc hệ thống có owner.",
     "X04": "Hệ thống có từ 2 VM đang bật mà tất cả có dữ liệu trên cùng một datastore.",
     "X05": "Hệ thống mức 1–2 chỉ có một VM đang bật.",

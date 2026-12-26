@@ -62,7 +62,7 @@ def _hot_days(db: Session, vms: List[Dict[str, Any]], now: dt.datetime) -> Dict[
 
 def _changes(db: Session, rows: Dict[Key, Dict[str, Any]]) -> Dict[Key, List[Dict[str, Any]]]:
     """What people changed on each slow VM in the 24 hours before it got slow, newest first."""
-    from ..events.changes import CHANGE_ACTIONS, KIND_LABELS
+    from ..events.changes import CHANGE_ACTIONS, KIND_LABELS, is_note
     from ..events.models import ChangeLog
     since = {k: parse_iso_utc(r["hotSince"]) for k, r in rows.items() if r.get("hotSince")}
     out: Dict[Key, List[Dict[str, Any]]] = {}
@@ -73,7 +73,10 @@ def _changes(db: Session, rows: Dict[Key, Dict[str, Any]]) -> Dict[Key, List[Dic
             key = (c.vcenter_key, c.object_name)
             got = out.setdefault(key, [])
             if key in since and since[key] - BEFORE <= c.at <= since[key] and len(got) < MAX_CHANGES:
-                got.append({"at": to_vn_str(c.at, "%H:%M %d/%m"), "label": KIND_LABELS[c.kind], "user": c.user_name})
+                if is_note(c.kind, c.detail):
+                    continue
+                what = f": {c.message}" if c.kind == "vm_reconfigured" and c.message else ""
+                got.append({"at": to_vn_str(c.at, "%H:%M %d/%m"), "label": KIND_LABELS[c.kind] + what, "user": c.user_name})
     return out
 
 
