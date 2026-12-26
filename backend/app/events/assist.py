@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session, defer
 from .. import vm_ip
 from ..cmdb.impact import DependencyGraph
 from ..shared.levels import LEVEL_RANK, LEVEL_TEXT
-from ..timeutil import to_iso_utc as _iso
+from ..timeutil import to_iso_utc as _iso, to_vn_str
 from ..vcaccess.rules import SYSTEM_USER_RE, split_principal
 from . import changes, service
 from .models import ChangeCursor, ChangeLog, OpsEvent, OpsIncident
@@ -288,6 +288,31 @@ def _shared_cause(db: Session, deps: DependencyGraph, ev: OpsEvent, ci_type: str
                                            f"{best[2]} trên {best[3]} đối tượng nằm dưới đây.", ev.at, best[1])]
 
 
+def _root_causes(db: Session, inc: OpsIncident, ev: OpsEvent, base: Any) -> List[Dict[str, Any]]:
+    """One resource pool or host behind many slow VMs of the cluster (contention/roots.py). Judged on the latest figures, so only while the
+    incident is open and only for what it is about: a VM must be among the VMs of the root, a host must be the root."""
+    from ..cmdb.models import Ci, vc_key
+    from ..contention import advice, service as contention
+    from ..contention.rules import LATENCY
+    kinds = {"vm": "vm", "hypervisor_host": "host", "cluster": ""}
+    if ev.source != "contention" or inc.status == "resolved" or base.type not in kinds:
+        return []
+    vc = _vc(base)
+    row = contention.for_entity(db, kinds[base.type], base.name, vc) if kinds[base.type] else {"cluster": base.name}
+    if not row or not row["cluster"] or (base.type == "hypervisor_host" and (row["latencyMs"] or 0) < LATENCY[0]):
+        return []
+    found, at = advice.cluster_roots(db, vc, row["cluster"])
+    out = []
+    for r in found:
+        if (base.type == "vm" and base.name not in r["vms"]) or (base.type == "hypervisor_host" and (r["kind"], r["name"]) != ("paths", base.name)):
+            continue
+        ci = db.query(Ci.id).filter(Ci.type == ("hypervisor_host" if r["kind"] == "paths" else "cluster"),
+                                    Ci.source_key == vc_key(vc, r["name"] if r["kind"] == "paths" else row["cluster"])).first()
+        out.append(_cause("root", "medium", r["title"],
+                          f"{r['text']} {r['action']} Theo số đo lúc {to_vn_str(at, '%H:%M %d/%m')}.", None, ci and ci[0]))
+    return out
+
+
 def _gaps(db: Session, base: Any, vc: str, since: dt.datetime) -> List[str]:
     if base is None:
         return ["Sự cố không gắn với đối tượng nào trong sổ CI nên không tìm được phần liên quan."]
@@ -437,6 +462,7 @@ def assist(db: Session, iid: int) -> Dict[str, Any]:
                     up[c] = up.get(c, True) and weak
             causes, standing = _event_causes(db, ev, own, up, hidden, t, lag, poll)
             causes += _volume_load(db, events)
+            causes += _root_causes(db, inc, ev, base)
             if ev.source in ("capacity", "contention", "datastore") and base.type in ("cluster", "hypervisor_host", "datastore"):
                 causes += _load_causes(db, ev.source, base, set(deps.reach(base.id, deps.down)), t)
             if ev.source == "datastore" and base.type == "datastore":
@@ -486,9 +512,9 @@ khả dĩ do luật của hệ thống xếp hạng (có độ tin cậy và b�
 def ai_facts(a: Dict[str, Any]) -> Dict[str, Any]:
     """Rule results only. Left out: notes and maintenance window texts (free text) and the names of the people behind the changes."""
     def one(c: Dict[str, Any]) -> Dict[str, Any]:
-        maint = c["kind"] == "maint"                              # its title and note are free text
+        maint = c["kind"] == "maint"                              # its title and note are free text; a root names its resource pool, which is not masked
         return {"kind": c["kind"], "confidence": c["confidence"], "title": "Trong cửa sổ bảo trì" if maint else c["title"],
-                "detail": "" if maint else c["detail"], "at": c["at"],
+                "detail": "" if maint or c["kind"] == "root" else c["detail"], "at": c["at"],
                 "object": (c["ci"] or {}).get("name"), "objectType": (c["ci"] or {}).get("type"),
                 "vms": [{k: v.get(k) for k in ("vm", "gb", "how") if v.get(k) is not None} for v in c.get("vms") or []]}
     return {"event": a["event"], "lagMinutes": a["lagMinutes"], "causes": [one(c) for c in a["causes"]], "standing": [one(c) for c in a["standing"]],

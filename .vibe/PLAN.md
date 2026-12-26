@@ -1,8 +1,8 @@
 # Kế hoạch
-# VC-5 — Đường từ host tới LUN (26/12/2026)
+# TV-1 — Nguyên nhân chung của nhiều VM (26/12/2026)
 Yêu cầu của anh Phú 26/12/2026 14:16 (giờ VN): đọc đầy đủ và sâu nhất thông tin vCenter, chỉ đọc, không tác động ngược; 14:24: sau đó làm bộ đề xuất tối ưu / chẩn đoán lỗi trong tính năng sẵn có; 15:01 chọn "Cả 7 PR, theo thứ tự"; 17:08: được chạy song song nhiều agent khi không trùng, không xung đột.
-Mục tiêu: biết host nào đang mất đường tới LUN và host nào không dùng được datastore của cluster, trước khi nó thành sự cố.
-Merge: mỗi PR chờ anh Phú duyệt. Kế hoạch đủ: project files `vcenter-depth/vc5-ke-hoach.md`. Quyết định: HISTORY.md mục VC-5.
+Mục tiêu: nhiều VM chậm vì cùng một resource pool hoặc cùng một host mất đường tới LUN thì ICO chỉ ra một nơi cần xử lý, ở Hiệu suất VM và Trợ lý sự cố.
+Merge: mỗi PR chờ anh Phú duyệt. Kế hoạch đủ: project files `vcenter-depth/tv1-ke-hoach.md`. Quyết định: HISTORY.md mục TV-1.
 
 ## Loạt đọc sâu (lộ trình đủ: project files `vcenter-depth/lo-trinh.md`)
 | Bước | Nội dung | Trạng thái |
@@ -14,7 +14,7 @@ Merge: mỗi PR chờ anh Phú duyệt. Kế hoạch đủ: project files `vcent
 | VC-5 | Đường host → LUN | done (#470) |
 | ML | Quy tắc cấu hình mạng host bị lệch (X12–X14, Đối soát) | chờ anh Phú duyệt merge |
 | TV-2a | Dọn rác xong bớt được mấy host, nối sang Mô phỏng capacity | done (#469) |
-| TV-1 | Nguyên nhân gốc chung của nhiều VM: resource pool, đường tới storage | todo, phần đường làm sau VC-5 |
+| TV-1 | Nguyên nhân gốc chung của nhiều VM: resource pool, đường tới storage | done (#471) |
 | TV-2b | Hồ sơ hệ thống gom điểm lỗi đơn | todo, sau VC-5 |
 
 # Chờ lượt: phần còn lại của LK
