@@ -149,9 +149,12 @@ def build(db: Session, month: str, today: Optional[dt.date] = None) -> Dict[str,
         for src in ITEM_SOURCES:
             rows = sorted((it for it in got if it["source"] == src and it["level"] in rank and not it["role"]      # what only some roles may see is not mailed
                            and not (it.get("feature") and not on(it["feature"]))), key=lambda it: (rank[it["level"]], it["title"]))
+            top = {}                                       # one line per title, at its worst level, worst first
+            for it in rows:
+                top.setdefault(it["title"], {"level": it["level"], "title": it["title"]})
             out[src] = {"label": inbox.SOURCE_LABELS.get(src, src), "error": src in errors,
                         "counts": {lv: sum(1 for it in rows if it["level"] == lv) for lv in rank},
-                        "top": list({it["title"]: {"level": it["level"], "title": it["title"]} for it in reversed(rows)}.values())[::-1][:TOP_ITEMS]}
+                        "top": list(top.values())[:TOP_ITEMS]}
         return out
 
     def dr():

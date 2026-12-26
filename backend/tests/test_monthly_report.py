@@ -192,6 +192,14 @@ def test_items_leave_out_role_gated_ones_and_repeated_titles(db, monkeypatch):  
     assert got["counts"]["crit"] == 3 and [t["title"] for t in got["top"]] == ["Trùng", "Z"]
 
 
+def test_repeated_title_keeps_its_worst_level_and_place(db, monkeypatch):  # noqa: F811
+    from app import inbox
+    monkeypatch.setattr(inbox, "_compute", lambda *_: ([inbox.item("lifecycle", lv, t + lv, t) for lv, t in (("warn", "A"), ("bad", "B"), ("crit", "A"))], []))
+    d = service.build(db, "2026-10", dt.date(2026, 11, 2))
+    assert [(t["level"], t["title"]) for t in d["items"]["lifecycle"]["top"]] == [("crit", "A"), ("bad", "B")]
+    assert (d["decisions"][0]["level"], d["decisions"][0]["title"], d["decisions"][0]["more"]) == ("crit", "A", 1)
+
+
 def test_incident_trend_starts_at_the_first_recorded_month(db):  # noqa: F811
     from app.events.models import OpsIncident
     for i, at in enumerate((dt.datetime(2026, 8, 5), dt.datetime(2026, 8, 6), dt.datetime(2026, 10, 3), dt.datetime(2026, 11, 1))):

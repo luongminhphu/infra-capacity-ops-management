@@ -2,6 +2,7 @@
 VM counts without double counting, demo data for both vendors."""
 import datetime as dt
 import json
+import urllib.error
 from types import SimpleNamespace as NS
 
 import pytest
@@ -13,7 +14,7 @@ from app.contention.models import ContentionState
 from app.database import SessionLocal
 from app.models import DatastoreState, StorageArrayState, StorageVolumeState, VmDatastoreState
 from app.shared.identity import norm_naa
-from app.storage import StorageConfig, StorageError, netapp, parent_name, pure
+from app.storage import StorageConfig, StorageError, http, netapp, parent_name, pure
 from app.vcenter import demo_generator, extras
 from test_spend_opex import app_  # noqa: F401  (fixture)
 
@@ -148,6 +149,21 @@ def test_ontap_retries_without_metric_unless_refused_access(status):
     else:
         with pytest.raises(StorageError):
             netapp._with_metric(C(), "/api/storage/luns", {"fields": "name"})
+
+
+@pytest.mark.parametrize("cause, reads", [(urllib.error.URLError("refused"), 1), (TimeoutError("timed out"), 2)])
+def test_ontap_unreachable_is_not_read_twice(monkeypatch, cause, reads):
+    """Through the real client: no connection = one read; an answer that never came may be the metric field's fault = read without it."""
+    calls = []
+
+    def _open(self, req, path):
+        calls.append(req.full_url)
+        raise cause
+    monkeypatch.setattr(http.JsonClient, "_open", _open)
+    c = netapp.OntapClient(StorageConfig("n1", "N", "netapp", "ontap.local", username="u", password="p"))
+    with pytest.raises(StorageError):
+        netapp._with_metric(c, "/api/storage/luns", {"fields": "name"})
+    assert len(calls) == reads and "metric" in calls[0] and "metric" not in "".join(calls[1:])
 
 
 def test_demo_both_vendors(db, monkeypatch):
