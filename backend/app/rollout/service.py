@@ -58,9 +58,8 @@ class Inputs:
         from ..cmdb.registry import chunks
         from ..hardware.models import HwDeviceState, HwFirmwareState, HwSourceState
         from ..lifecycle import service as lifecycle
-        from ..models import DatastoreState, HostHealthState
+        from ..prechange.service import host_state
         from ..spend.fiscal import today_vn
-        from ..correlation.models import NetIface
         st, keys = get_settings(), _vc_keys()
         self.now, self.today, self.ome_hours, self.keys = now, today_vn(now), st.ome_inventory_hours, keys
         self.vlcm = vlcm_service.rows(db, keys, now)
@@ -69,17 +68,10 @@ class Inputs:
         if light:
             self.vms = []
         else:
-            self.health = {(vc, h): {"maintenance": m, "connection": c} for vc, h, m, c in
-                           db.query(HostHealthState.vcenter_key, HostHealthState.host, HostHealthState.maintenance, HostHealthState.connection)
-                           .filter(HostHealthState.vcenter_key.in_(keys or [""]))}
-            self.datastores = {(vc, n): {"hostCount": hc, "vmCount": vmc} for vc, n, hc, vmc in
-                               db.query(DatastoreState.vcenter_key, DatastoreState.name, DatastoreState.host_count, DatastoreState.vm_count)
-                               .filter(DatastoreState.vcenter_key.in_(keys or [""]))}
+            self.health, self.datastores, self.vsan = host_state(db, keys)
             self.facts = placement(db, keys, now)
             self.policy = data_access.get_effective_policy(db, st)
             self.vmsa, self.eogs = lifecycle.vmsa_rows(db), [e for e in lifecycle.eogs_rows(db) if e["product"] == "esxi"]
-            self.vsan = {(k, ref) for k, ref in db.query(NetIface.source_key, NetIface.owner_ref)
-                         .filter(NetIface.role == "vsan", NetIface.owner_kind == "host", NetIface.source_kind == "vcenter")}
         self.tags = {(h["vcenterKey"], h["host"]): usable_serial(h.get("serial")) for h in self.hosts}
         count: Dict[str, int] = defaultdict(int)
         for t in self.tags.values():

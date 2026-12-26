@@ -211,12 +211,12 @@ def helps(rows: List[Dict[str, Any]], raw: Dict[Any, Dict[str, Any]], short: Dic
 
 
 def report(db: Session, osc=None, now: Optional[dt.datetime] = None, mem: Optional[Dict[Any, Any]] = None) -> Dict[str, Any]:
-    """mem: the Zabbix memory per VM when the caller already has it."""
+    """mem: the Zabbix memory per VM when the caller already has it. `cuts` = what the proposals change, for host_saving (not JSON)."""
     from .. import data_access, features
     from ..config import get_settings
     from ..contention.service import shortages
     from ..monitoring.service import vm_metrics
-    from . import calc, service as showback
+    from . import calc, host_saving, service as showback
     now = now or dt.datetime.utcnow()
     vms = data_access.get_latest_combined(db, None)[1]
     sb = showback.report(db, osc=osc, with_basis=False, vms=vms)      # owner filter: VMs outside the scope are not in it
@@ -265,4 +265,5 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None, mem: Option
     return {"year": sb["year"], "items": rows, "byKind": by_kind, "pricesMissing": not priced,
             "unpricedCuts": unpriced,
             "bySystem": sorted(by_sys.values(), key=lambda g: -g["saving"]), "scan": scan, "cpuHistory": cpu_history(vms, cost), "held": held(vms, cost, picked),
+            "cuts": host_saving.cuts_of(picked, ram_after),
             "total": {"count": len(rows), "saving": sum(r["saving"] for r in rows)}}

@@ -6,7 +6,7 @@ from typing import Any, Dict, Optional
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 
-from .. import config, jobruns, observability
+from .. import access, config, jobruns, observability
 from ..collectors import scheduler
 from ..config import get_settings
 from ..database import get_db
@@ -62,16 +62,19 @@ def report_pdf(year: Optional[int] = YEAR, osc: OwnerScope = Depends(owner_scope
     return attachment(build_pdf(d, user.display_name or user.username), f"ICO_Showback_{d['year']}.pdf")
 
 
-def _reclaim(db: Session, osc: OwnerScope) -> Dict[str, Any]:
-    from ..showback import reclaim, reclaim_track
-    return {**reclaim.report(db, osc), "cleaned": reclaim_track.cleaned(db, osc)}
+def _reclaim(db: Session, osc: OwnerScope, user: User) -> Dict[str, Any]:
+    from ..showback import host_saving, reclaim, reclaim_track
+    d = reclaim.report(db, osc)
+    cuts = d.pop("cuts")
+    show = not osc.active and access.can(user, "capacity")      # hosts are shared by every owner
+    return {**d, "cleaned": reclaim_track.cleaned(db, osc), "hostSaving": host_saving.report(db, cuts) if show else None}
 
 
 @router.get("/reclaim", summary="Dọn rác hệ thống: đề xuất thu hồi và tiền tiết kiệm")
 def reclaim(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     """Dọn rác hệ thống: VM tắt lâu / không dùng / thừa vCPU / RAM / snapshot cũ / datastore không còn VM, mỗi dòng có tiền tiết kiệm mỗi tháng (showback/reclaim.py)."""
     from ..owners.service import find_vms
-    d = _reclaim(db, osc)
+    d = _reclaim(db, osc, user)
     vms = [r for r in d["items"] if not r.get("object")]
     found = find_vms(db, [(r["vm"].lower(), r["vcenterKey"] or "") for r in vms])
     for r in vms:      # the CI id lets the page assign a system to the ticked rows; ambiguous names get none
@@ -83,7 +86,7 @@ def reclaim(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(g
 @router.get("/reclaim.xlsx", summary="Tải Excel dọn rác hệ thống")
 def reclaim_xlsx(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     from ..excel_reclaim import build_xlsx
-    return attachment(build_xlsx(_reclaim(db, osc)), "ICO_Don_rac_he_thong.xlsx")
+    return attachment(build_xlsx(_reclaim(db, osc, user)), "ICO_Don_rac_he_thong.xlsx")
 
 
 @router.post("/reclaim/scan", status_code=202, summary="Quét ngay file mồ côi trên datastore")

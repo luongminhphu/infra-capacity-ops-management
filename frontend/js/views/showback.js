@@ -333,6 +333,24 @@ function rcHeldHtml(held) {
         <thead><tr><th>VM</th><th>Hệ thống</th><th class="num">vCPU</th><th>Lý do</th></tr></thead><tbody>${rows}</tbody></table></div>
       ${held.length > 200 ? uiNote(`Đang hiện 200 / ${fmtInt(held.length)} VM, tải Excel để xem đủ.`) : ''}</details>`;
 }
+const hsHref = (r) => `#/simulate?${new URLSearchParams({ vc: r.vcenterKey, cluster: r.cluster })}`;
+/* What the number stands on, also under the simulation of the same clean-up (whatif.js). */
+const hsBasis = (r) => `Tối đa, sau khi làm hết ${fmtInt(r.removeVms.length + r.resizeVms.length)} đề xuất trên VM đang bật${r.today ? `; không cần dọn đã bớt được ${fmtInt(r.today)}` : ''}. Bỏ host khác thì số có thể nhỏ hơn.${
+  r.licenceCores ? ` License VMware giảm ${fmtInt(r.licenceCores)} core, chỉ ở kỳ gia hạn.` : ''}`;
+/* Hosts the clean-up would free (showback/host_saving.report); null = the owner filter is on. */
+function rcHostsHtml(h) {
+  if (!h || !(h.rows.length + h.unsure.length)) return '';
+  const rows = h.rows.map(r => `<tr><td>${esc(r.cluster)}<span class="muted-sub">${esc(r.vcenterKey)}</span></td><td class="num" data-label="Bớt được">${fmtInt(r.after)} / ${fmtInt(r.hosts)} host</td>
+      <td class="wrap" data-label="Host bỏ"><div>${esc(r.removeHosts.join(', '))}<span class="muted-sub">${esc(hsBasis(r))}</span></div></td>
+      <td class="num" data-label="CPU · RAM sau khi bớt">${fmtPct(r.cpuPct)} · ${fmtPct(r.ramPct)}</td><td>${navItemVisible('whatif') ? `<a href="${esc(hsHref(r))}">Mô phỏng<span class="sr-only"> ${esc(r.cluster)}</span></a>` : ''}</td></tr>`).join('');
+  const unsure = h.unsure.length ? `<p class="muted-sub">Chưa kết luận được: ${esc(h.unsure.map(r => `${r.cluster} (${r.vcenterKey}): ${r.why}`).join('; '))}.</p>` : '';
+  const total = h.rows.reduce((n, r) => n + r.after - r.today, 0);
+  const how = 'Phần host còn lại phải đủ chỗ trong 12 tháng tới theo mức tăng ICO đo được: dùng tối đa 80 % lúc bình thường và 100 % khi mất host lớn nhất, xét cả tài nguyên cấp phát lẫn tải thật cao nhất đọc được trong 30 ngày (VM tắt tạm vẫn tính). Host có VM không chuyển đi được thì giữ lại. Trước khi gỡ host, kiểm lại phần HA admission control đang giữ.';
+  return `<details class="panel" data-rc-fold="hosts"><summary class="panel-title">Dọn xong bớt thêm được host (${total ? `tối đa ${fmtInt(total)}` : 'chưa có'})</summary><div class="panel-head"><div>
+      <p class="panel-sub">${esc(how)}</p></div></div>
+      ${rows ? `<div class="table-scroll" role="region" tabindex="0" aria-label="Host bớt được sau khi dọn"><table class="data-table table-stack" data-ui-sort>
+        <thead><tr><th>Cluster</th><th class="num">Bớt được</th><th>Host bỏ</th><th class="num">CPU · RAM sau khi bớt (% ngưỡng)</th><th>Kiểm tra</th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}${unsure}</details>`;
+}
 async function renderReclaimView() {
   const mount = $('#reclaimMount');
   if (!mount) return;
@@ -411,6 +429,7 @@ function rcDraw(mount) {
       ...Object.values(d.byKind).filter(k => k.object !== 'file' && k.count).map(k => k.object ? { label: k.label, value: fmtInt(k.count), sub: 'ứng viên · không gắn tiền' }
         : noPrice ? { label: k.label, value: fmtInt(k.count), sub: 'đề xuất' } : { label: k.label, value: sbMoney(k.saving), sub: `${fmtInt(k.count)} đề xuất` }),
       ...(files.count ? [{ label: 'File mồ côi', value: fmtInt(files.count), sub: `ứng viên · tối đa ${fmtNum(files.gb, 1)} GB · không gắn tiền` }] : [])])}
+    ${rcHostsHtml(d.hostSaving)}
     ${rcHeldHtml(d.held)}
     ${rcCleanedHtml(d.cleaned)}
     <details class="panel" data-rc-fold="systems"><summary class="panel-title">Theo hệ thống (${fmtInt(d.bySystem.length)})</summary><div class="panel-head"><div>
