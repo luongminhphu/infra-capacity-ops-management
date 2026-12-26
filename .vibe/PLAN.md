@@ -7,7 +7,7 @@ Merge: mỗi PR chờ anh Phú duyệt.
 ## Loạt đọc sâu (lộ trình đủ: project files `vcenter-depth/lo-trinh.md`)
 | Bước | Nội dung | Trạng thái |
 |---|---|---|
-| VC-1 | Event thật vào nhật ký, trước / sau khi đổi cấu hình, X02 | review |
+| VC-1 | Event thật vào nhật ký, trước / sau khi đổi cấu hình, X02 | chờ anh Phú duyệt merge |
 | VC-2 | Khoá chỉ đọc trong code (quan sát rồi chặn), trang quyền đang có, đếm lời gọi | todo |
 | VC-3 | Đĩa ảo của VM | todo |
 | VC-4 | Quy tắc cluster, resource pool | todo |
@@ -27,8 +27,8 @@ Merge: mỗi PR chờ anh Phú duyệt.
 - D7 Host mất kết nối khi đang bảo trì không mở sự cố. File bằng chứng A.8.32 ghi tối đa 50.000 thay đổi mới nhất, nói rõ khi cắt.
 
 ## Tiêu chí hoàn thành
-- [ ] Test với `vim.event.*` thật: mọi loại đang theo dõi có trong pyVmomi, trước / sau, giả mạo qua guestinfo, giá trị gửi lại, đĩa, card.
-- [ ] `pytest tests -q` pass, pyflakes sạch, `ui_audit.js` incidents/changes ở 1440 + 390 px.
+- [x] Test với `vim.event.*` thật: mọi loại đang theo dõi có trong pyVmomi, trước / sau, giả mạo qua guestinfo, giá trị gửi lại, đĩa, card.
+- [x] `pytest tests -q` pass, pyflakes sạch, `ui_audit.js` incidents/changes ở 1440 + 390 px.
 
 # Chờ lượt: phần còn lại của LK
 LK: liên kết VMware ↔ storage để chẩn đoán (app → VM → ESXi / datastore → volume → mảng)
