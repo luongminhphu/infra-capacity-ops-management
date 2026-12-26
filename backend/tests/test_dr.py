@@ -190,7 +190,7 @@ def test_page_report_adds_the_last_good_job(db, monkeypatch):  # noqa: F811
     from app.timeutil import to_iso_utc
     now = dt.datetime.utcnow().replace(microsecond=0)
     rows = [{"clientKey": k, "vm": k} for k in ("vm-a", "vm-b", "vm-c", None)]
-    monkeypatch.setattr(service, "report", lambda _db, osc=None: {"systems": [{"vmRows": rows}]})
+    monkeypatch.setattr(service, "report", lambda *_a, **_k: {"systems": [{"vmRows": rows}]})
     job = lambda i, key, hours, status=0, **kw: BackupJob(nbu_key="n", job_id=i, client_key=key, status=status, **{      # noqa: E731
         "category": "backup", "state": "DONE", "start_time": now - dt.timedelta(hours=hours), "end_time": now - dt.timedelta(hours=hours - 1), **kw})
     db.add_all([job(1, "vm-a", 50), job(2, "vm-a", 26, 1), job(3, "vm-a", 2, 129), job(4, "vm-a", 3, 0, category="copy"),

@@ -33,6 +33,12 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
                 [[LV[v["level"]], v["vcenterKey"], v["schedules"], v["lastJobAt"], v["lastJobStatus"], v["lastSuccessAt"], "; ".join(v["reasons"])]
                  for v in d["vcsa"]])
     _widths(wc, {"A": 14, "B": 14, "C": 10, "D": 22, "E": 12, "F": 22, "G": 60})
+    wk = wb.create_sheet("Đĩa không backup")
+    r = _sheet_title(wk, "Đĩa không nằm trong backup VMware", d["disks"]["note"], 10)
+    _write_rows(wk, r, ["Kết luận", "VM", "IP", "vCenter", "Hệ thống", "Đĩa", "Loại", "GB", "Policy", "Việc cần làm"],
+                [[v["stateLabel"], v["vm"], v["ip"], v["vcenterKey"], v["system"], x["name"], x["why"], x["gb"], ", ".join(v["policies"]), v["note"]]
+                 for v in d["disks"]["rows"] for x in v["disks"]])
+    _widths(wk, {"A": 28, "B": 32, "C": 15, "D": 10, "E": 30, "F": 16, "G": 14, "H": 10, "I": 36, "J": 60})
     wd = wb.create_sheet("Diễn tập")
     r = _sheet_title(wd, "Sổ diễn tập khôi phục", "", 9)
     _write_rows(wd, r, ["Ngày", "Hệ thống", "VM", "Người thực hiện", "Bản backup dùng", "RTO đo được (phút)", "Kết quả", "Biên bản", "Ghi chú"],

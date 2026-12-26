@@ -55,7 +55,7 @@ def _policies(cfg: NetBackupConfig, vm_names: List[str]) -> List[Dict[str, Any]]
          "hour": 16, "fullDay": 6, "gb": (15, 60), "stu": "stu-msdp-01"},
         {"name": "ORA-DB-DAILY", "type": "Oracle", "active": True, "clients": ["oradb01", "oradb02"], "hour": 19,
          "fullDay": 6, "gb": (400, 1200), "stu": "stu-msdp-01"},
-        {"name": "SQL-DB-DAILY", "type": "MS-SQL-Server", "active": True, "clients": ["sqldb01", "sqldb02", "sqldb03"], "hour": 18,
+        {"name": "SQL-DB-DAILY", "type": "MS-SQL-Server", "active": True, "clients": ["sqldb01", "sqldb02", "sqldb03", *(v for v in vms if v.endswith("-vm-012"))], "hour": 18,
          "fullDay": 6, "gb": (80, 400), "stu": "stu-msdp-01"},
         {"name": "NBU-CATALOG", "type": "NBU-Catalog", "active": True, "clients": [master], "hour": 21, "fullDay": 0,
          "gb": (40, 60), "stu": "stu-advdisk-01"},

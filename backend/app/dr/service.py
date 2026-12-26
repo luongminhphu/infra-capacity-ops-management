@@ -315,12 +315,19 @@ def vm_backups(db: Session, vm_rows: Dict[Any, Dict[str, Any]], now: dt.datetime
     return out
 
 
+def full_report(db: Session, osc=None, today: Optional[dt.date] = None) -> Dict[str, Any]:
+    """`report` + `disks` (VMs with a disk that a VMware backup leaves out): the page, the PDF / Excel and the ISO evidence."""
+    from . import disks
+    members = system_members(db)
+    return {**report(db, today, osc=osc, members=members), "disks": disks.report(db, members, osc)}
+
+
 def page_report(db: Session, osc=None) -> Dict[str, Any]:
-    """`report` for the page: + `lastSuccessAt` of each VM with a catalog image: its newest good backup job of the last JOB_DAYS days, so the page can say
+    """`full_report` for the page: + `lastSuccessAt` of each VM with a catalog image: its newest good backup job of the last JOB_DAYS days, so the page can say
     when job history and catalog disagree (same check as Client & RPO). One query per 500 clients."""
     from ..cmdb.registry import chunks
     from ..models import BackupJob as J
-    rep = report(db, osc=osc)
+    rep = full_report(db, osc)
     rows = [r for s in rep["systems"] for r in s["vmRows"] if r["clientKey"]]
     last: Dict[str, dt.datetime] = {}
     for keys in chunks(sorted({r["clientKey"] for r in rows})):

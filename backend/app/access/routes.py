@@ -76,7 +76,7 @@ FAMILY_AREA = {
 # Block of a composite payload → its area; a reader without it gets None (access.prune). Pages that are built from several
 # areas on purpose (điểm sức khoẻ, sẵn sàng ransomware, kiểm tra trước thay đổi, báo cáo tháng, sự cố, liên thông tủ, Dọn rác, bằng chứng ISO) count as their own area.
 CARD_AREA = {
-    **dict.fromkeys(("capacity", "clusterStatus", "findings", "contention", "plan", "level", "levelReasons", "zabbix", "storagePath"), "capacity"),
+    **dict.fromkeys(("capacity", "clusterStatus", "findings", "contention", "plan", "level", "levelReasons", "zabbix", "storagePath", "vdisks"), "capacity"),
     "backup": "backup", **dict.fromkeys(("cfgFindings", "agents"), "security"), **dict.fromkeys(("ome", "dcAssets"), "dcim"),
     "os": ("license", "inventory"), "xcheck": "inventory", "system": "owners", **dict.fromkeys(("itsm", "provision"), "demand"),
 }

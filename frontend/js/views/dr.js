@@ -113,6 +113,7 @@ function drRender(mount, deep, keep) {
       <p class="panel-sub">Hệ thống mức 1–2 có hạn diễn tập trong 60 ngày tới, đã quá hạn hoặc lần gần nhất không đạt.</p>
       <div class="table-scroll"><table class="data-table table-stack" data-ui-sort data-fold="3"><thead><tr><th>Tình trạng</th><th>Hệ thống</th><th class="num">Mức quan trọng</th><th>Diễn tập gần nhất</th><th>Hạn</th></tr></thead>
         <tbody>${bkCells(dueRows, ['', 'Hệ thống', 'Mức quan trọng', 'Diễn tập gần nhất', 'Hạn']) || uiEmptyRow(5, 'Không có hệ thống nào sắp đến hạn diễn tập.')}</tbody></table></div></section>
+    ${drDisksHtml(d.disks)}
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">VCSA — sức khoẻ và backup${uiInfo('VCSA (vCenter Server Appliance) là máy ảo chạy vCenter. Mất VCSA thì không quản trị được cluster, nên cần bản backup file-based mới.', 'VCSA')}</div>
       <div class="table-scroll"><table class="data-table table-stack table-stack-prose" data-ui-sort data-fold="3"><thead><tr><th>Mức</th><th>vCenter</th><th>Sức khoẻ</th><th>Backup gần nhất</th><th>Lý do</th></tr></thead>
         <tbody>${bkCells(vcsa, ['', 'vCenter', 'Sức khoẻ', 'Backup gần nhất', 'Lý do']) || uiEmptyRow(5, 'Chưa đọc VCSA nào (mỗi 6 giờ một lần).')}</tbody></table></div></section>
@@ -127,6 +128,19 @@ function drRender(mount, deep, keep) {
     if (drState.sel) drSelect(drState.sel, !!deep);
     if (deep) uiRevealSplit(mount);
   }
+}
+
+/* Disks a VMware backup leaves out (dr/disks.py): no level on purpose, an application may back them up under another name. */
+function drDisksHtml(d) {
+  const cols = ['', 'Hệ thống', 'Đĩa', 'GB', 'Policy', 'Kết luận'];
+  const rows = d.rows.map(r => `<tr><td><div>${uiEntityLink('vm', r.vm, r.vcenterKey, false)}<span class="muted-sub mono">${esc(r.ip || '—')}</span></div></td>
+      <td>${r.systemId ? uiSystemLink(r.systemId, r.system) : '—'}</td><td>${r.disks.map(x => `<div>${esc(x.name)} ${uiTag(x.why)}</div>`).join('')}</td>
+      <td class="num" data-v="${esc(r.gb)}">${uiNumber(r.gb, 0)}</td><td class="wrap">${esc(r.policies.join(', ') || '—')}</td>
+      <td class="wrap"><div>${uiTag(r.stateLabel)}<span class="muted-sub">${esc(r.note)}</span></div></td></tr>`).join('');
+  return `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Đĩa không nằm trong backup VMware</div>
+      <p class="panel-sub">${esc(d.note)}</p>
+      <div class="table-scroll"><table class="data-table table-stack table-stack-prose" data-ui-sort data-fold="3"><thead><tr><th>VM</th><th>Hệ thống</th><th>Đĩa</th><th class="num">GB</th><th>Policy</th><th>Kết luận</th></tr></thead>
+        <tbody>${bkCells(rows, cols) || uiEmptyRow(6, 'Không thấy VM nào có đĩa nằm ngoài backup VMware.')}</tbody></table></div></section>`;
 }
 
 /* Select a system row: mark it, keep the deep link, show its VMs in the pane (phones: a full-screen sheet). */
