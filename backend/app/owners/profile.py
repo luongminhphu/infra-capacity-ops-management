@@ -6,7 +6,7 @@ Reads only what the leader already wrote each round — no module is recomputed 
   * where they run: host → physical server (ci_link hosted_on / runs_on) and datastore (stored_on);
   * the CI state = ops_event_open (open events per CI and source, written by events.run) for the VMs and what they run on;
   * open incidents (G5), reconciliation findings (đợt E), backup client links, Sophos agent (attrs.sophos).
-Eight indexed queries whatever the size of the system.
+About twenty indexed queries whatever the size of the system.
 """
 from collections import Counter, defaultdict
 from typing import Any, Dict, List, Optional, Set
@@ -57,10 +57,10 @@ def _sees(user):
     return (lambda area: True) if user is None else (lambda area: can_open(user, area))
 
 
-def _open_incidents(db: Session, related: Set[int], events, sees, waiting: Dict[int, Set[int]]) -> List[Any]:
+def _open_incidents(db: Session, related: Set[int], events, sees, waiting: Dict[int, Set[int]], shown=lambda src, cid, title: title) -> List[Any]:
     """[(incident, level, title)], newest first: unresolved incidents on these CIs, on storage they share, or on a volume one of the VMs waits for.
     Named and graded by the storage they share, else by the worst event of these CIs — the incident's own title and level may be those of a VM
-    of another system. events = open events on `related` that this reader sees (source, ci, level, title, incident id); waiting = waiting_vms()."""
+    of another system. events = open events on `related` that this reader sees (source, ci, level, title, incident id); waiting = waiting_vms(); shown = the title this reader may see."""
     from ..access.routes import SOURCE_AREA
     from ..events.models import OpsEvent, OpsEventOpen, OpsIncident
     from ..events.service import on_storage_of
@@ -86,7 +86,7 @@ def _open_incidents(db: Session, related: Set[int], events, sees, waiting: Dict[
     offer(shared)
     offer((iid, lv, t) for _s, _c, lv, t, iid in events)
     rest = [i.id for i in rows if i.id not in named]          # a one-off event (HA restart), or this part of it has cleared
-    offer((iid, lv, t) for iid, src, lv, t in db.query(OpsEvent.incident_id, OpsEvent.source, OpsEvent.level, OpsEvent.title).filter(
+    offer((iid, lv, shown(src, cid, t)) for iid, src, cid, lv, t in db.query(OpsEvent.incident_id, OpsEvent.source, OpsEvent.ci_id, OpsEvent.level, OpsEvent.title).filter(
         OpsEvent.incident_id.in_(rest), OpsEvent.ci_id.in_(related), OpsEvent.level.isnot(None)).order_by(OpsEvent.id) if area(src)) if rest else None
     return [(i, *named.get(i.id, (i.peak_level, "Sự cố ở hạ tầng dùng chung"))) for i in rows]
 
@@ -98,11 +98,12 @@ def build(db: Session, system_id: int, spend_ok: bool, user=None) -> Dict[str, A
     from ..correlation.service import visible
     from ..events.models import OpsEventOpen
     from ..events.service import waiting_vms
-    from .models import SystemMember
+    from . import spof
+    from .models import System, SystemMember
     vm_ids = [c for (c,) in db.query(SystemMember.ci_id).filter(SystemMember.system_id == system_id)]
     if not vm_ids:
         return {"vms": [], "facets": [], "placement": {"host": [], "server": [], "datastore": []}, "level": "ok",
-                "counts": {"vms": 0, "on": 0}, "incidents": [], "findings": []}
+                "counts": {"vms": 0, "on": 0}, "incidents": [], "findings": [], "spof": None}
     links = db.query(CiLink.from_ci, CiLink.to_ci, CiLink.relation).filter(CiLink.from_ci.in_(vm_ids), primary_links()).all()
     host_of = {f: t for f, t, r in links if r == "hosted_on"}
     ds_of = defaultdict(list)
@@ -119,12 +120,19 @@ def build(db: Session, system_id: int, spend_ok: bool, user=None) -> Dict[str, A
                                                                   IpBinding.role == "guest").order_by(IpBinding.ip)):
         ips.setdefault(cid, ip)
     sees = _sees(user)
-    events = [e for e in db.query(OpsEventOpen.source, OpsEventOpen.ci_id, OpsEventOpen.level, OpsEventOpen.title, OpsEventOpen.incident_id).filter(
+    system = db.get(System, system_id)
+    own = set(vm_ids)
+
+    def shown(src: str, cid: Optional[int], title: str) -> str:
+        """For an owner (user None): the reconciliation of a shared server or host names the systems and VMs of others."""
+        return title if user is not None or src != "xcheck" or cid in own else "Phát hiện đối soát trên hạ tầng dùng chung"
+    events = [(e[0], e[1], e[2], shown(e[0], e[1], e[3]), e[4]) for e in db.query(OpsEventOpen.source, OpsEventOpen.ci_id, OpsEventOpen.level, OpsEventOpen.title, OpsEventOpen.incident_id).filter(
         OpsEventOpen.ci_id.in_(related)) if sees(SOURCE_AREA.get(e[0], "settings"))]
-    incidents = _open_incidents(db, related, events, sees, waiting_vms(db))[:50]
+    incidents = _open_incidents(db, related, events, sees, waiting_vms(db), shown)[:50]
     findings = (visible(db.query(XcheckFinding.code, XcheckFinding.rule, XcheckFinding.level, XcheckFinding.title, XcheckFinding.ci_id),
                         spend_ok)                           # Opex findings only for users who may see Chi phí
-                .filter(XcheckFinding.state == "open", XcheckFinding.ci_id.in_(related), XcheckFinding.level != "info")
+                .filter(XcheckFinding.state == "open", XcheckFinding.level != "info",      # a shared server / datastore also carries other systems' findings
+                        or_(XcheckFinding.ci_id.in_(related) & XcheckFinding.rule.notin_(spof.OF_SYSTEM), spof.mine(system.code)))
                 .order_by(XcheckFinding.level, XcheckFinding.code).limit(100).all()) if sees("inventory") else []
 
     from ..endpoint.service import protected_vm_ids
@@ -160,12 +168,14 @@ def build(db: Session, system_id: int, spend_ok: bool, user=None) -> Dict[str, A
     level = worst(*(f["level"] for f in facets), *(lv for _i, lv, _t in incidents)) if facets or incidents else "ok"
     from ..events import sla
     slarow = (sla.report(db, None, [system_id], related={system_id: related})["items"] or [None])[0] if sees("change") else None
-    return {"vms": vms, "facets": facets, "level": level, "placement": placement, "sla": slarow,
+    single = spof.for_system(db, system, on, {v: server_of[h] for v, h in host_of.items() if h in server_of}, ds_of, sees, user is None)
+    return {"vms": vms, "spof": single, "facets": facets, "level": level, "placement": placement, "sla": slarow,
             "counts": {"vms": len(vms), "on": len(on), "noBackup": len(no_backup) if sees("backup") else None,
                        "sophos": sum(1 for v in on if v["sophos"]) if sees("security") else None,
                        "incidents": len(incidents) if sees("incidents") else None, "findings": len(findings) if sees("inventory") else None},
             "incidents": [{"id": i.id, "title": title, "level": lv, "status": i.status, "openedAt": to_iso_utc(i.opened_at)} for i, lv, title in incidents],
-            "findings": [{"code": c, "rule": r, "level": lv, "title": t, "ciId": ci} for c, r, lv, t, ci in findings]}
+            "findings": [{"code": c, "rule": r, "level": lv, "ciId": ci,      # on shared hardware the title may name other systems: not for an owner
+                          "title": t if user is not None or ci in own or r in spof.OF_SYSTEM else None} for c, r, lv, t, ci in findings]}
 
 
 def overview(db: Session, system_ids: List[int], user=None) -> Dict[str, Any]:

@@ -1693,6 +1693,12 @@ KPI 12 tháng: mỗi chỉ số một ô có số hiện tại, đường 12 th�
   hệ thống, ở cổng Owner khi chọn một hệ thống (`/api/owner/systems/{id}/profile`, chỉ hệ thống của mình) và trong công cụ `he_thong`
   của Hỏi ICO. Sự cố trên hạ tầng dùng chung hiện tên và mức theo sự kiện của chính hệ thống hoặc của phần dùng chung, không nêu tên VM
   của hệ thống khác.
+  - **Điểm hỏng đơn** (`owners/spof.py`): gom kết quả các luật đã có về những chỗ chỉ cần hỏng một thứ là hệ thống dừng hoặc không tự phục hồi: chỉ có
+    một VM (X05), mọi VM dồn một máy chủ (X02) hoặc một datastore (X04), datastore chỉ một host thấy, HA của cluster đang tắt (Lệch cấu hình), VM bị
+    tắt HA (X11), luật tách VM đang bị vi phạm (X08, chỉ khi hai VM của chính hệ thống chung một host), host còn tối đa một đường tới LUN (X10), host
+    không dùng được datastore (X09). Bấm mã để mở luật gốc; nơi này không tạo cảnh báo và không đổi mức của hệ thống.
+  - *Chưa kiểm được* nêu rõ lý do: quy tắc đang tắt (X09, X10 tắt sẵn) hoặc vừa bật mà chưa chạy lượt nào, host mất kết
+    nối hoặc đang bảo trì, chưa có dữ liệu trong 24 giờ, hoặc nền tảng không phải VMware. X02, X05, X11 chỉ xét hệ thống mức 1–2 nên ghi *Không áp dụng* ở mức 3–4. Mục nằm ở đây **không** có nghĩa là an toàn. Mục đã bỏ qua hoặc có ngoại lệ nằm riêng ở *Đã chấp nhận*, kèm lý do và hạn.
 **Khai một cửa sổ bảo trì**: (1) đặt tên, chọn phạm vi và đối tượng; (2) chọn giờ bắt đầu, kết thúc (lặp lại nếu cần) rồi *Lưu* — cửa sổ lẻ có *Hoàn tác*;
 (3) xem dòng đang chạy / sắp tới ở đầu bảng; việc tương tự lần sau bấm *Nhân bản*.
 **Xem SLA tháng**: (1) chọn tháng (giữ trên địa chỉ trang); (2) đọc kết luận và các dòng đầu bảng (thấp nhất so mục tiêu đứng trước); (3) *Xuất danh sách* để gửi. Tháng trước lần đầu ICO ghi nhận sự kiện hiện “Chưa tính SLA”, không phải 100 %; tháng có dữ liệu một phần kèm ghi chú ngày bắt đầu (trang, PDF, Excel).

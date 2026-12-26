@@ -62,7 +62,7 @@ def test_profile_of_a_system(db, monkeypatch):
                 OpsEventOpen(source="capacity", event_key="cap|1", ci_id=vm2, level="warn", title="RAM VM thừa"),
                 OpsIncident(ci_id=srv, root_ci_id=srv, group_key=f"ci:{srv}", source="hardware", title="PSU 2 hỏng", status="open",
                             peak_level="crit", opened_at=T0, event_count=1),
-                XcheckFinding(code="X02-AAAAA", rule="X02", subject_kind="ci", subject="x", ci_id=srv, level="warn", title="Dồn một máy",
+                XcheckFinding(code="X02-AAAAA", rule="X02", subject_kind="ci", subject=f"SYS-0001|{srv}", ci_id=srv, level="warn", title="Dồn một máy",
                               detail="[]", state="open", first_seen=T0, last_seen=T0),
                 XcheckFinding(code="S07-BBBBB", rule="S07", subject_kind="serial", subject="y", ci_id=srv, level="warn",
                               title="Opex OPX-1 ghi host khác", detail="[]", role_hint="spend", state="open", first_seen=T0, last_seen=T0)])

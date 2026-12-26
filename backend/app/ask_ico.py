@@ -276,7 +276,11 @@ class Toolbox:
             for o, s in zip(out, rows):
                 p = profile.build(self.db, s.id, spend_ok, self.user)
                 o["tinh_trang"] = {"muc": p["level"], "dem": p["counts"],
-                                   "theo_mang": [{"mang": f["label"], "muc": f["level"], "so_muc": f["count"]} for f in p["facets"]]}
+                                   "theo_mang": [{"mang": f["label"], "muc": f["level"], "so_muc": f["count"]} for f in p["facets"]],
+                                   "diem_hong_don": p["spof"] and {
+                                       "co": [{"loai": x["label"], "pham_vi": "dừng cả hệ thống" if x["stop"] else "một phần", "ma": x["code"]} for x in p["spof"]["items"]],
+                                       "da_chap_nhan": len(p["spof"]["accepted"]), "da_kiem_khong_co": p["spof"]["clear"],
+                                       "chua_kiem": [f"{x['label']}: {x['why']}" for x in p["spof"]["unchecked"]], "khong_ap_dung": p["spof"]["skipped"]}}
         return {"tong": len(rows[:MAX_LIST]), "rut_gon": len(rows) > MAX_LIST, "he_thong": out}
 
     def trang_thai_nguon(self, a):
