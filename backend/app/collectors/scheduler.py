@@ -159,6 +159,8 @@ def _sync_vcenter_locked(db: Session, cfg: VCenterConfig, settings: Settings) ->
         platform = getattr(cfg, "platform", "vmware")
         from ..events import changes
         events_since = changes.cursor(db, cfg.key)            # G6: vCenter events are read from here on
+        from ..storage import paths as host_paths
+        paths_known = host_paths.known(db, cfg.key)           # VC-5: which hosts are due for the path read
         db.rollback()                                        # no transaction stays open while vCenter answers
         if cfg.demo:
             host_rows, vm_rows = demo_generator.collect_inventory(cfg)
@@ -176,7 +178,7 @@ def _sync_vcenter_locked(db: Session, cfg: VCenterConfig, settings: Settings) ->
                     f"Không đọc được {PLATFORM_LABELS[platform]} '{cfg.name}' ({cfg.host}): {exc}") from exc
         else:
             # same session: inventory + datastores / snapshots / alarms / host health (read-only)
-            host_rows, vm_rows, extras = vcenter_client.collect_inventory_full(cfg, events_since)
+            host_rows, vm_rows, extras = vcenter_client.collect_inventory_full(cfg, events_since, paths_known)
         # The run row is written only once vCenter has answered: no DB transaction (and, on
         # SQLite, no database write lock) stays open while waiting on the network.
         run = SnapshotRun(vcenter_key=cfg.key, source="live", status="ok", started_at=started_at)
@@ -240,6 +242,11 @@ def _sync_vcenter_locked(db: Session, cfg: VCenterConfig, settings: Settings) ->
                     net.store_network(db, cfg.key, network, now)
         except Exception:  # noqa: BLE001
             logger.warning("Virtual network not stored for %s", cfg.key, exc_info=True)
+        try:
+            with db.begin_nested():                 # paths are optional data too (VC-5)
+                host_paths.store(db, cfg.key, extras, host_rows, now)
+        except Exception:  # noqa: BLE001
+            logger.warning("Storage paths not stored for %s", cfg.key, exc_info=True)
         from ..baseline import service as baseline
         baseline.store(db, cfg.key, extras, now)    # configuration facts (G9a), evaluated on read
         try:

@@ -18,6 +18,7 @@ from .. import data_access, features, source_status
 from ..cmdb.models import Ci, CiKey, CiLink, primary_links, vc_key
 from ..config import get_settings
 from ..shared.identity import ip_for_identity, is_junk_serial, norm_serial, usable_serial
+from ..storage import paths
 from ..monitoring.devices import is_fresh
 from .models import IpBinding, NetIface, SerialAlias, SerialIndex
 
@@ -51,6 +52,10 @@ class Ctx:
     dc: List[Any] = field(default_factory=list)
     zbx: List[Tuple[Any, Optional[str]]] = field(default_factory=list)   # (zbx_device, Zabbix host name) of the declared Zabbix sources
     opex: List[Tuple] = field(default_factory=list)
+    host_state: Dict[Tuple[str, str], Tuple[str, bool]] = field(default_factory=dict)  # (vCenter, host) → (connection, maintenance)
+    datastores: List[Any] = field(default_factory=list)              # datastore_states of the declared vCenters
+    host_paths: Dict[Tuple[str, str], Dict[str, Any]] = field(default_factory=dict)  # storage/paths.current
+    held: Set[Tuple[str, str]] = field(default_factory=set)         # (rule, subject prefix) a rule could not judge this round
     ipam_hosts: List[Any] = field(default_factory=list)
     ipam_nets: List[Any] = field(default_factory=list)
     nets: List[Any] = field(default_factory=list)
@@ -96,7 +101,7 @@ class Ctx:
 def load(db: Session, now: Optional[dt.datetime] = None) -> Ctx:
     from ..hardware.models import HwDeviceState, HwDiskState, HwPartState, HwWarranty
     from ..ipam.models import IpamHost, IpamNetwork
-    from ..models import DcAsset, StorageArrayState
+    from ..models import DatastoreState, DcAsset, HostHealthState, StorageArrayState
     c = Ctx(now=now or dt.datetime.utcnow())
     c.statuses = source_status.status_all(db, c.now)
     for s in c.statuses:
@@ -128,6 +133,10 @@ def load(db: Session, now: Optional[dt.datetime] = None) -> Ctx:
     c.platform = {v.key: getattr(v, "platform", "vmware") for v in get_settings().vcenters()}
     vkeys = c.configured.get("virtualization", [])
     c.hosts, c.vms, _ = data_access.get_latest_combined(db, vkeys, include_import=False) if vkeys else ([], [], None)
+    c.host_state = {(h.vcenter_key, h.host): (h.connection, bool(h.maintenance))
+                    for h in db.query(HostHealthState).filter(HostHealthState.vcenter_key.in_(vkeys or [""]))}
+    c.datastores = db.query(DatastoreState).filter(DatastoreState.vcenter_key.in_(vkeys or [""])).all()
+    c.host_paths = paths.current(db, c.now)
     hw = c.configured.get("hardware") or [""]
     c.ome = db.query(HwDeviceState).filter(HwDeviceState.source_key.in_(hw)).all()
     c.disks = db.query(HwDiskState).filter(HwDiskState.source_key.in_(hw)).all()

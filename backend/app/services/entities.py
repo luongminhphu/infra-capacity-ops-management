@@ -27,11 +27,12 @@ from ..baseline import service as baseline
 from ..contention import advice, service as contention
 from ..cmdb import query as cq
 from ..config import noise_networks
-from ..models import User, utcnow
+from ..models import DatastoreState, User, utcnow
 from ..shared.identity import is_noise_ip, norm_ip, norm_serial, short_name
 from ..shared.text import like_pattern
 from ..spend.roles import has_role
-from ..storage import chain
+from ..storage import chain, paths as lun_paths
+from ..timeutil import iso_z
 from ..vcenter.perf import vm_key
 
 PER_TYPE = 8
@@ -463,8 +464,19 @@ def host_card(db: Session, user: User, name: str, vcenter: str = "") -> Dict[str
         "ci": cq.card_extras(db, user, cq.find(db, "hypervisor_host", f"{h.get('vcenterKey') or ''}:{h['host']}")),
         "cfgFindings": baseline.for_entity(db, "host", h["host"], h.get("vcenterKey") or ""),
         "contention": contention.for_entity(db, "host", h["host"], h.get("vcenterKey") or ""),
+        "paths": _host_paths(db, h.get("vcenterKey") or "", h["host"]),
     }
     return prune(user, out)
+
+
+def _host_paths(db: Session, vc: str, host: str) -> Optional[Dict[str, Any]]:
+    """Paths of one host to its LUNs (VC-5); None = no current reading."""
+    reading = lun_paths.current(db, vcenter_key=vc, host=host).get((vc, host))
+    if reading is None:
+        return None
+    found = lun_paths.problems(vc, reading, lun_paths.used_luns(db.query(DatastoreState).filter(DatastoreState.vcenter_key == vc)))
+    rows = [{"kind": k, **{x: r[x] for x in ("lun", "up", "total", "datastore", "vms")}} for k in lun_paths.KINDS for r in found.get(k, [])]
+    return {"at": iso_z(reading["at"]), "luns": len(reading["luns"]), "problems": rows[:20], "more": max(0, len(rows) - 20)}
 
 
 def _ome_block(db: Session, serial: Optional[str], user: User, features: Dict[str, bool], brief: bool = False) -> Optional[Dict[str, Any]]:
@@ -693,7 +705,6 @@ def _ds_storage(db: Session, ds) -> Optional[Dict[str, Any]]:
 def datastore_card(db: Session, user: User, ci_id: int) -> Dict[str, Any]:
     """Datastore by CI id: capacity (latest state), the array volume behind it, VMs on it, impact."""
     from ..cmdb.models import Ci, CiLink
-    from ..models import DatastoreState
     c = cq.visible_ci(db, user, ci_id)
     if c.type != "datastore":
         raise HTTPException(404, "CI này không phải datastore.")

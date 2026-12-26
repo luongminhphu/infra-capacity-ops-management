@@ -1534,6 +1534,23 @@ với NetApp đoạn giữa host và mảng chỉ dừng ở *Chưa kết luận
 - Lối vào khác: thẻ VM → *Đường đi storage* → **Xem sơ đồ**; *VM trên mảng này* → **Xem sơ đồ đường đi**; hộp chi tiết hệ thống → *Máy chủ, host, datastore*. Mở theo VM hoặc hệ thống thì hiện cả datastore không chậm.
 - Trang theo bộ lọc vCenter và Owner; mở theo một mảng hoặc một VM thì không theo bộ lọc Owner vì mảng dùng chung. Vẽ tối đa 40 VM chậm nhất, số trên bộ lọc tính cả phần còn lại. Số đo cũ hơn 6 giờ có báo trên trang. Không có quyền Hệ thống & Owner thì không có cột Hệ thống.
 
+### Đường từ host tới LUN
+
+ICO đọc từ vCenter (chỉ thuộc tính `config.storageDevice.multipathInfo` và `scsiLun`, không cần thêm quyền) số đường của từng host ESXi tới từng LUN, và host nào dùng được từng datastore.
+
+- **Nhịp đọc theo từng host:** 6 giờ một lần khi bình thường, 1 giờ một lần khi host đang có vấn đề hoặc lần đọc trước không được trả lời. Vấn đề chỉ được tính khi hai lần đọc cách nhau từ 30 phút đều thấy. Số đọc quá 24 giờ không còn được dùng.
+- **Nơi hiện:** thẻ host (khối *Đường tới LUN*), thẻ VM và sơ đồ *Đường đi storage* (số đường của host tới LUN đang xét), mục Inbox của alarm vCenter về storage (thêm từng LUN lỗi của host). Đường còn lại không đổi kết luận đoạn nào chậm, chỉ là bằng chứng.
+- **Hai quy tắc đối soát tắt sẵn:** **X09** (host không dùng được datastore của cluster) và **X10** (LUN mất đường hoặc còn một đường). Xem số thật rồi bật ở Cài đặt → Đối soát & mô phỏng → Quy tắc đối soát. Host mất kết nối, đang bảo trì hoặc chưa đọc được giữ nguyên phát hiện cũ.
+
+| Loại (X10) | Nghĩa |
+|---|---|
+| Mất đường | LUN có datastore, có đường chết và còn tối đa một đường sống (mức CẢNH BÁO, vào Inbox theo từng host) |
+| Mất một phần đường | Có đường chết nhưng còn từ hai đường sống, hoặc LUN không có datastore còn đường sống |
+| Chỉ một đường | Datastore dùng chung mà host chỉ có một đường (không tính LUN boot riêng của host) |
+| Không còn datastore | Mọi đường chết và không datastore nào trên LUN: đã gỡ khỏi mảng mà chưa detach, hoặc là RDM |
+
+Giới hạn: host khởi động lại thì đường chết biến khỏi danh sách nên số đường mất không còn thấy (4 còn 2 không báo); chưa kiểm với NVMe-oF; cluster hai host thiếu mount không kết luận được.
+
 ### IPAM — nguồn GestióIP
 
 ICO đọc danh sách IP khai báo từ **GestióIP 3.5** (module API thương mại của GestióIP) để đối chiếu với IP thực tế mà vCenter,

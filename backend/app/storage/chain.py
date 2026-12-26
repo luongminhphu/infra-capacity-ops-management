@@ -18,9 +18,9 @@ from ..contention.rules import LATENCY, QUEUE_MS
 from ..models import DatastoreState, DsTopVm, StorageVolumeState, VmDatastoreState
 from ..shared.identity import norm_naa
 from ..shared.text import vn_num
-from ..timeutil import iso_z
+from ..timeutil import iso_z, to_vn_str
 from ..vcenter.perf import LOAD_COVER, vm_key
-from . import parent_name
+from . import parent_name, paths
 from .collector import volume_entity
 
 SLOW_MS = LATENCY[0]
@@ -75,7 +75,16 @@ def _volume(v: StorageVolumeState, arrays: Dict[str, Any]) -> Dict[str, Any]:
             "latencyMs": v.latency_ms, "latencyReadMs": v.latency_read_ms, "latencyWriteMs": v.latency_write_ms, "sanMs": v.san_ms, "iops": v.iops, "mbps": v.mbps, "readAt": iso_z(v.captured_at)}
 
 
-def _hop(ds: DatastoreState, luns: Dict[str, List[float]], measured: Optional[dt.datetime], corr) -> Tuple[Dict[str, Any], Optional[StorageVolumeState], Optional[Dict[str, Any]], bool]:
+def _paths(reading: Optional[Dict[str, Any]], naas: List[str]) -> Optional[Dict[str, Any]]:
+    """Paths of the host to the worst LUN of the datastore (storage/paths.py); None = not measured."""
+    got = [x for n in naas if (x := (reading or {}).get("luns", {}).get(paths.lun_key(n)))]
+    if not got:
+        return None
+    x = min(got, key=lambda x: (x["up"], -x["dead"]))
+    return {"up": x["up"], "total": x["total"], "dead": x["dead"], "single": x["up"] == 1 and not x["dead"], "readAt": iso_z(reading["at"])}
+
+
+def _hop(ds: DatastoreState, luns: Dict[str, List[float]], measured: Optional[dt.datetime], corr, reading=None) -> Tuple[Dict[str, Any], Optional[StorageVolumeState], Optional[Dict[str, Any]], bool]:
     """One datastore as a host sees it (the same for every VM of that host), the volume it is judged with and its figures, is it a LUN. The verdict is that of its
     slowest measured extent."""
     by_naa, _by_nfs, _ips, arrays = corr
@@ -94,7 +103,10 @@ def _hop(ds: DatastoreState, luns: Dict[str, List[float]], measured: Optional[dt
             "deviceMs": lun[0] if lun else None, "queueMs": lun[1] if lun else None, "measuredAt": iso_z(measured) if lun else None,
             "arrayMs": figures and figures["latencyMs"], "arrayName": arrays[vol.source_key].name if vol is not None else None,
             "qosMs": figures and figures["qosMs"],
-            **locate(lun, figures, gap)}
+            **locate(lun, figures, gap), "paths": _paths(reading, naas)}
+    p = hop["paths"]
+    if p and (p["dead"] or p["up"] <= 1):          # evidence only: `at` stays what the latencies say
+        hop["text"] += f" Host còn {p['up']}/{p['total']} đường tới LUN này (đọc lúc {to_vn_str(reading['at'], '%H:%M %d/%m')})."
     return hop, vol, figures, bool(naas)
 
 
@@ -122,6 +134,7 @@ def hops(db: Session, vms: Iterable[Dict[str, Any]], corr=None, inventory: Optio
         ContentionState.kind == "host", ContentionState.vcenter_key.in_(vcs), ContentionState.luns.isnot(None),
         ContentionState.name.in_({v.get("host") for v in vms} - {None}))}
     corr = corr or infra._correlation(db)
+    readings = paths.current(db, now)
     seen: Dict[tuple, tuple] = {}                                 # (vCenter, host, datastore) → _hop
     out: Dict[Key, List[Dict[str, Any]]] = {}
     for v in vms:
@@ -133,7 +146,7 @@ def hops(db: Session, vms: Iterable[Dict[str, Any]], corr=None, inventory: Optio
                 continue
             at = (vc, host, d.ds_key)
             if at not in seen:
-                seen[at] = _hop(d, *luns.get((vc, host), ({}, None)), corr)
+                seen[at] = _hop(d, *luns.get((vc, host), ({}, None)), corr, readings.get((vc, host)))
             hop, vol, figures, is_lun = seen[at]
             row = {**hop, "usedGB": gb, "iops": iops, "mbps": mbps, "vmMs": None, "waitMs": hop["deviceMs"], "pusher": None}
             if not is_lun and ms is not None:                     # NFS: no figure per LUN, but the VM's own wait is known
@@ -403,7 +416,7 @@ def path_map(db: Session, vms: List[Dict[str, Any]], inventory: List[Dict[str, A
         r.update(_vm_facts(v, ms, s), vmKey=vm_key(v), slow=(ms or 0) >= SLOW_MS)
         for h in mine:
             vol = next((x for x in h["volumes"] if x["judged"]), None) or next((x for x in h["volumes"] if x["sourceKey"] == array), None) or next(iter(h["volumes"]), None)
-            rows.append({**r, **{k: h[k] for k in ("dsKey", "datastore", "vmCount", "at", "text", "queueMs", "deviceMs", "arrayMs", "qosMs", "vmMs", "waitMs", "iops", "mbps", "measuredAt")},
+            rows.append({**r, **{k: h[k] for k in ("dsKey", "datastore", "vmCount", "at", "text", "queueMs", "deviceMs", "arrayMs", "qosMs", "vmMs", "waitMs", "iops", "mbps", "measuredAt", "paths")},
                          "arrayMs": h["arrayMs"] if h["waitMs"] is not None or vol is None else vol["latencyMs"],       # the host may not say which LUN; the array still does
                          "volume": vol, "moreVolumes": max(0, len(h["volumes"]) - 1), "hot": hot(h), "action": storage_actions(h)})
     # one array, then one volume, is one block of the diagram: the block with the most slow VMs first

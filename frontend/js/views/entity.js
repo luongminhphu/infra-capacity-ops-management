@@ -283,6 +283,7 @@ function enHostAreas(d, p) {
     ...(d.cfgFindings ? [{ ...enConfigArea(d, []), body: enConfigHtml(d.cfgFindings) }] : [])];
   if (d.ome) out.push(enOmeArea(d.ome));
   out.push(enContentionArea(d.contention, false, ''));
+  out.push(enPathsArea(d.paths));
   if (cl) out.push({ key: 'cluster', tag: `${fmtInt(cl.hosts)} host`, action: uiEntityLink('cluster', cl.name, d.vcenterKey), text: esc(`${cl.name}: ${fmtInt(cl.hosts)} host, ${fmtInt(cl.vms)} VM, capacity ${String(cl.overall.text).toLowerCase()}${
     cl.overall.cls !== 'crit' && buildHostRows().some(h => h.cluster === cl.name && h.vcenterKey === d.vcenterKey && h.overall.cls === 'crit') ? ' (tổng), có host vượt ngưỡng' : ''}`),
     body: enPanel(`Cluster ${esc(cl.name)} ${uiPill(cl.overall.cls, cl.overall.text)}`, enDl([['Host', enVal(cl.hosts)], ['VM', enVal(cl.vms)], ['CPU', enPct(cl.cpuPct)], ['RAM', enPct(cl.ramPct)],
@@ -292,6 +293,21 @@ function enHostAreas(d, p) {
   if (d.devices) out.push(enWarrantyArea(d.devices, 'Chưa có khoản Opex nào khai báo thiết bị này (Opex → Thiết bị liên quan → tên host).'));
   out.push(enImpactArea(d, 'host', 'hosted_on:in', enOutageTarget(p, d)));
   return out;
+}
+
+// level and name of each kind of problem path
+const EN_LUN_LEVEL = { lost: 'bad', degraded: 'warn', single: 'warn', unused: 'warn' };
+const EN_LUN_KIND = { lost: 'Mất đường', degraded: 'Mất một phần', single: 'Chỉ một đường', unused: 'Không còn datastore' };
+/* Host → LUN paths (VC-5): the problem LUNs stand out, else one line; null = no current reading. */
+function enPathsArea(p) {
+  if (!p) return { key: 'paths', tag: 'chưa đo', text: 'Chưa đo đường tới LUN' };
+  const at = `đọc lúc ${uiDateTime(p.at, 'short')}`;
+  if (!p.problems.length) return { key: 'paths', lv: 'ok', tag: 'không có lỗi', text: esc(`${fmtInt(p.luns)} LUN, không có lỗi đường nào thấy qua hai lần đọc, ${at}`) };
+  const n = p.problems.length + p.more;
+  return { key: 'paths', lv: enWorstLv(p.problems.map(r => EN_LUN_LEVEL[r.kind])), tag: 'cần xem', text: esc(`${fmtInt(n)} / ${fmtInt(p.luns)} LUN cần xem, ${at}`),
+    body: enPanel('', `<div class="table-scroll"><table class="data-table"><thead><tr><th>Tình trạng</th><th>LUN</th><th class="num">Đường sống</th><th>Datastore</th><th class="num">VM</th></tr></thead><tbody>${p.problems.map(r => `<tr>
+      <td>${uiLevelPill(EN_LUN_LEVEL[r.kind])} ${EN_LUN_KIND[r.kind]}</td><td class="mono">${esc(r.lun)}</td><td class="num">${fmtInt(r.up)}/${fmtInt(r.total)}</td><td>${r.datastore ? uiDsLink(r.datastore) : '—'}</td><td class="num">${enVal(r.vms)}</td></tr>`).join('')}</tbody></table></div>
+      ${p.more ? `<p class="muted-sub">Còn ${fmtInt(p.more)} LUN khác.</p>` : ''}`) };
 }
 
 function enServerAreas(d) {
@@ -447,7 +463,7 @@ function enStorageArea(hops, d) {
       v.parent && `trong FlexVol ${esc(v.parent)}`, `mảng đo: đọc ${ms(v.latencyReadMs)}, ghi ${ms(v.latencyWriteMs)}`, v.sanMs === null ? '' : `truyền tới host ${ms(v.sanMs)}`,
       v.iops === null ? '' : `${fmtInt(v.iops)} IOPS`, `đọc lúc ${uiDateTime(v.readAt, 'short')}`], [i ? 'is-more' : '', at === 2 && v.array === h.arrayName ? 'is-slow' : ''].filter(Boolean).join(' ')));
     return `<div class="en-hop"><p>${uiTag(h.label)} ${esc(h.text)}${h.pusher ? ` ${esc(h.pusher)}.` : ''}</p>
-      <ol class="en-hop-path">${step('Host ESXi', esc(d.host || '—'), [`hàng đợi ${ms(h.queueMs)}`, h.measuredAt ? `đo lúc ${uiDateTime(h.measuredAt, 'short')}` : ''], at === 0 ? 'is-slow' : '')}
+      <ol class="en-hop-path">${step('Host ESXi', esc(d.host || '—'), [`hàng đợi ${ms(h.queueMs)}`, h.paths ? `đường tới LUN ${fmtInt(h.paths.up)}/${fmtInt(h.paths.total)}` : '', h.measuredAt ? `đo lúc ${uiDateTime(h.measuredAt, 'short')}` : ''], at === 0 ? 'is-slow' : '')}
         ${step('Datastore', uiDsLink(h.datastore), [h.usedGB === null ? '' : `VM dùng ${uiNumber(h.usedGB, 0)} GB`, h.iops == null ? '' : `VM này: ${fmtInt(h.iops)} IOPS${h.mbps === null ? '' : `, ${uiNumber(h.mbps, 1)} MB/s`}`,
           h.vmMs == null ? `thiết bị trả lời ${ms(h.deviceMs)}` : `VM chờ ${ms(h.vmMs)}`], at === 1 ? 'is-slow' : '')}
         ${vols.join('') || step('Volume', '—', ['không khớp volume nào của mảng đã khai'])}</ol>
@@ -461,10 +477,10 @@ function enStorageArea(hops, d) {
 
 const EN_AREAS = { events: 'Sự kiện & thay đổi', backup: 'Backup', storage: 'Đường đi storage', agents: 'Agent tiêu chuẩn', sophos: 'Sophos', contention: 'Hiệu suất',
   zabbix: 'Giám sát Zabbix', config: 'Cấu hình & tuân thủ', itsm: 'Yêu cầu ServiceDesk', impact: 'Tác động & liên kết', capacity: 'Capacity', ome: 'Dell OME',
-  xcheck: 'Đối soát dữ liệu', score: 'Điểm sức khoẻ', cluster: 'Cluster', hosts: 'Host ảo hoá trên máy', dcassets: 'Thiết bị Data Center', devices: 'Bảo hành / hợp đồng' };
+  paths: 'Đường tới LUN', xcheck: 'Đối soát dữ liệu', score: 'Điểm sức khoẻ', cluster: 'Cluster', hosts: 'Host ảo hoá trên máy', dcassets: 'Thiết bị Data Center', devices: 'Bảo hành / hợp đồng' };
 const EN_KIND = { vm: 'VM', host: 'Host', server: 'Máy chủ vật lý', datastore: 'Datastore' };
 // the areas (rows) a role may see; a key that is not here holds names only
-const EN_SEES = { events: ['incidents', 'change', 'capacity', 'inventory'], backup: 'backup', agents: 'security', sophos: 'security', contention: 'capacity', storage: 'capacity', zabbix: 'capacity', config: ['security', 'capacity'],
+const EN_SEES = { events: ['incidents', 'change', 'capacity', 'inventory'], backup: 'backup', agents: 'security', sophos: 'security', contention: 'capacity', storage: 'capacity', paths: 'capacity', zabbix: 'capacity', config: ['security', 'capacity'],
   itsm: 'demand', capacity: 'capacity', score: 'capacity', cluster: 'capacity', ome: 'dcim', dcassets: 'dcim', xcheck: 'inventory' };
 const enSeen = (areas) => areas.filter(a => uiCan(EN_SEES[a.key]));
 const enAreaName = (a) => a.name || EN_AREAS[a.key];

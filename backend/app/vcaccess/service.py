@@ -14,7 +14,7 @@ from .text import KPI
 
 # optional parts of one vCenter read (vcenter/client.py): None in extras = that part could not be read
 PARTS = {"alarms": "cảnh báo vCenter", "config": "cấu hình host và VM", "network": "mạng ảo", "permissions": "phân quyền", "licenses": "license vSphere",
-         "perf": "số đo hiệu suất", "events": "nhật ký sự kiện"}
+         "perf": "số đo hiệu suất", "events": "nhật ký sự kiện", "paths": "đường tới LUN"}
 STALE = dt.timedelta(hours=26)
 NOTE = "Không gồm Global Permission (SSO) và thành viên group — xem ở vSphere Client."
 

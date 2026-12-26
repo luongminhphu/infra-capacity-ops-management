@@ -10,15 +10,17 @@ import ipaddress
 import re
 from collections import defaultdict
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 from ..config import noise_networks
 from ..endpoint import HEALTH_TEXT
+from ..cmdb.models import vc_key
+from ..storage import paths
 from .index import CHANGE_DAYS, PROVISION_DAYS, vm_ci_of
 from ..hardware.warranty import CASES as _CASES
 from ..itsm import fulfil
 from ..shared.codes import fnv_code
-from ..timeutil import to_vn_str
+from ..timeutil import parse_iso_utc, to_vn_str
 from ..shared.identity import is_noise_ip, norm_mac, short_name, usable_serial
 
 RUNNING = ("host", "ome_device", "storage_controller", "zbx_device")        # serial rows proving a device is running
@@ -53,14 +55,15 @@ class Rule:
     params: Dict[str, int] = field(default_factory=dict)       # thresholds editable in Cài đặt → Cảnh báo
     role: Optional[str] = None                                 # "spend": Opex data (Chi phí editor may ignore)
     group: str = "serial"
+    on: bool = True                                            # default when nothing was saved
 
 
 RULES: Dict[str, Rule] = {}
 
 
-def rule(rid, label, level, needs=(), params=None, role=None, group="serial"):
+def rule(rid, label, level, needs=(), params=None, role=None, group="serial", on=True):
     def deco(fn):
-        RULES[rid] = Rule(rid, label, level, tuple(needs), fn, dict(params or {}), role, group)
+        RULES[rid] = Rule(rid, label, level, tuple(needs), fn, dict(params or {}), role, group, on)
         return fn
     return deco
 
@@ -707,6 +710,76 @@ def x07(c, p):
     return out
 
 
+# ---------------------------------------------------------------- host → datastore / LUN (VC-5)
+NOT_MOUNTED = ("notMounted", "unmounted")
+WHY_TEXT = {"notMounted": "chưa mount", "unmounted": "đã unmount", "AllPathsDown_Start": "mất mọi đường (APD)",
+            "AllPathsDown_Timeout": "mất mọi đường quá thời gian chờ (APD)", "PermanentDeviceLoss": "mảng báo mất thiết bị (PDL)"}
+
+
+def _esxi_hosts(c) -> Tuple[Dict[Tuple[str, str], Optional[str]], Set[Tuple[str, str]]]:
+    """(vCenter, host) → cluster of every VMware host in the inventory, and those that can be judged this round."""
+    clusters = {(h.get("vcenterKey") or "", h["host"]): h.get("cluster") for h in c.hosts
+                if c.platform.get(h.get("vcenterKey") or "", "vmware") == "vmware"}
+    return clusters, {k for k in clusters if c.host_state.get(k) == ("connected", False)}
+
+
+@rule("X09", "Host không dùng được datastore của cluster", "warn", ("virtualization",), group="chain", on=False)
+def x09(c, p):
+    clusters, judged = _esxi_hosts(c)
+    blind = {d.vcenter_key for d in c.datastores if d.hosts is None}
+    c.held.update(("X09", vc_key(*k)) for k in clusters if k not in judged or k[0] in blind)
+    out = []
+    for d in c.datastores:
+        info = json.loads(d.hosts or "{}")
+        naas = json.loads(d.backing or "{}").get("naa") or []
+        for host, x in sorted((info.get("off") or {}).items()):
+            key, why = (d.vcenter_key, host), x["why"]
+            if key not in judged or not paths.confirmed(x.get("since"), d.captured_at):
+                continue
+            cluster, on = clusters[key], info.get("on") or []
+            reason = WHY_TEXT.get(why, "không truy cập được")
+            if why not in NOT_MOUNTED and on:
+                level, title = "bad", f"{host} không truy cập được datastore {d.name} ({reason}), {len(on)} host khác vẫn dùng được"
+            elif why in NOT_MOUNTED and cluster and cluster != "UNKNOWN":
+                same = lambda h: clusters.get((d.vcenter_key, h)) == cluster  # noqa: E731
+                used, missing = sum(map(same, on)), sum(map(same, info["off"]))
+                if used < 2 or missing * 3 > used + missing:          # a datastore kept off many hosts is likely meant to be
+                    continue
+                level, title = "warn", f"{host} chưa mount datastore {d.name} mà {used} host khác cùng cluster đang dùng"
+            else:
+                continue
+            detail = [ev("Ảo hoá", "cluster", cluster or "—"), ev("Ảo hoá", "lý do", reason), ev("Ảo hoá", "VM trên datastore", d.vm_count),
+                      ev("Ảo hoá", "từ", to_vn_str(parse_iso_utc(x["since"])))]
+            reading = c.host_paths.get(key)
+            for naa in naas:
+                lun = reading and reading["luns"].get(paths.lun_key(naa))
+                detail.append(ev("Host", f"LUN {naa}", f"thấy ({lun['up']}/{lun['total']} đường)" if lun else
+                                 "không thấy LUN → kiểm zoning, masking" if reading else "chưa đo"))
+            out.append(Finding("X09", "ci", f"{vc_key(*key)}|{d.ds_key}", level, title, detail,
+                               c.ci_by.get(("hypervisor_host", vc_key(*key)))))
+    return out
+
+
+X10_TITLES = {paths.LOST: "{n} LUN datastore mất đường, còn tối đa một", paths.DEGRADED: "{n} LUN mất một phần đường",
+              paths.SINGLE: "{n} LUN datastore dùng chung chỉ có một đường",
+              paths.UNUSED: "{n} LUN mất hết đường, không có datastore (đã gỡ khỏi mảng mà chưa detach, hoặc là RDM)"}
+
+
+@rule("X10", "LUN mất đường hoặc còn một đường", "warn", ("virtualization",), group="chain", on=False)
+def x10(c, p):
+    clusters, judged = _esxi_hosts(c)
+    c.held.update(("X10", vc_key(*k)) for k in clusters if k not in judged or k not in c.host_paths)
+    used = paths.used_luns(c.datastores)
+    out = []
+    for key in sorted(judged):
+        for kind, rows in paths.problems(key[0], c.host_paths.get(key), used).items():
+            title = f"{key[1]}: {X10_TITLES[kind].format(n=len(rows))}; nặng nhất {rows[0]['lun']} ({paths.lun_text(rows[0])})"
+            detail = [ev("Host", "số LUN", len(rows))] + [ev("Host", f"LUN {r['lun']}", paths.lun_text(r)) for r in rows[:8]]
+            out.append(Finding("X10", "ci", f"{vc_key(*key)}|{kind}", "bad" if kind == paths.LOST else "warn", title, detail,
+                               c.ci_by.get(("hypervisor_host", vc_key(*key)))))
+    return out
+
+
 # One plain sentence per rule, "khi nào báo" (Cài đặt → Quy tắc đối soát); {days}… are the rule's own parameters.
 WHEN = {
     "S01": "Serial thấy đang chạy ở nguồn hạ tầng nhưng không có trong sổ thiết bị DC.",
@@ -743,6 +816,8 @@ WHEN = {
     "X05": "Hệ thống mức 1–2 chỉ có một VM đang bật.",
     "X06": "VM được tạo hoặc xoá trong {days} ngày qua (tối đa 90) mà không có phiếu ServiceDesk (cho phiếu xoá chậm {grace_days} ngày).",
     "X07": "Phiếu cấp VM đóng trong {days} ngày qua (tối đa 90) mà VM chưa thấy hoặc cấu hình lệch phiếu.",
+    "X09": "Host đang kết nối không dùng được datastore mà host khác dùng được (đọc hai lần cách nhau từ 30 phút); chưa mount chỉ báo khi số host thiếu không quá 1/3 cluster.",
+    "X10": "Đường từ host tới LUN bị mất hoặc chỉ còn một, thấy ở hai lần đọc cách nhau từ 30 phút.",
     "P01": "VM máy chủ đang chạy không có agent Sophos.",
     "P02": "Sophos báo sức khoẻ của agent là xấu hoặc đáng ngờ.",
     "P03": "Tamper protection của agent đang tắt.",

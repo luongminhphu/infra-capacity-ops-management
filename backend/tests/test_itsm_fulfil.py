@@ -235,7 +235,7 @@ def test_x07_findings_only_for_diff_and_missing(db, ok_sources):  # noqa: F811
     assert rules.RULES["X07"].fn(_x07_ctx(db, configured={"virtualization": ["vc1"]}), {"days": 60}) == []
     from app.correlation.models import FINDING_RULES, XcheckFinding
     assert "X07" in FINDING_RULES
-    assert "ck_xcheck_rule_v5" in {c.name for c in XcheckFinding.__table__.constraints}
+    assert "ck_xcheck_rule_v6" in {c.name for c in XcheckFinding.__table__.constraints}
 
 
 def test_provision_api_and_files(db, ok_sources):  # noqa: F811

@@ -820,6 +820,7 @@ class DatastoreState(Base):
     backing = Column(Text, nullable=True)                       # JSON {naa: [...], nfsHost, nfsPath} — storage correlation
     host_count = Column(Integer, nullable=False, default=0)
     vm_count = Column(Integer, nullable=False, default=0)
+    hosts = Column(Text, nullable=True)                         # JSON {on: [host], off: {host: {why, since}}}; NULL = not known (VC-5)
     captured_at = Column(DateTime, nullable=False, default=utcnow)
 
 
@@ -905,6 +906,19 @@ class HostHealthState(Base):
     maintenance = Column(Boolean, nullable=False, default=False)
     issues = Column(Text, nullable=False, default="[]")        # JSON [{kind, name, state, reading}]
     captured_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class HostPathState(Base):
+    """Paths from one ESXi host to its LUNs (VC-5, storage/paths.py): the last reading, updated in place."""
+    __tablename__ = "host_path_state"
+    __table_args__ = (UniqueConstraint("vcenter_key", "host", name="uq_host_path_state"),)
+
+    id = Column(Integer, primary_key=True)
+    vcenter_key = Column(String(64), nullable=False)
+    host = Column(String(255), nullable=False)
+    luns = Column(Text, nullable=True)                          # JSON {lun: {up, total, dead, since?}}
+    captured_at = Column(DateTime, nullable=True)               # last answer; NULL = never answered
+    tried_at = Column(DateTime, nullable=False, default=utcnow)
 
 
 class StorageArrayState(Base):
@@ -1090,6 +1104,8 @@ _json(ImportMapping.headers_json, list, "Tiêu đề cột của file nhập", n
 _json(ImportMapping.mapping_json, dict, "Ánh xạ cột", nullable=False)
 _json(DatastoreState.clusters, list, "Cluster gắn datastore", nullable=False)
 _json(DatastoreState.backing, dict, "Thông tin LUN / NFS của datastore")
+_json(DatastoreState.hosts, dict, "Host dùng được datastore")
+_json(HostPathState.luns, dict, "Đường từ host tới LUN")
 _json(StorageArrayState.controllers, list, "Bộ điều khiển mảng lưu trữ", nullable=False)
 _json(StorageArrayState.hardware_issues, list, "Linh kiện lỗi của mảng lưu trữ", nullable=False)
 _json(StorageArrayState.nfs_endpoints, list, "Địa chỉ NFS của mảng lưu trữ", nullable=False)
