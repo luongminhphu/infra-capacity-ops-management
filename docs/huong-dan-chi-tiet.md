@@ -221,7 +221,7 @@ và theo cluster (cùng engine với PDF).
   bảo hành / hợp đồng Opex có khai báo thiết bị này (nếu có vai trò Chi phí).
 - **VM**: một trang, không tab. Đầu trang có tên, IP, mức chung và một câu kết luận; mức chung chỉ là AN TOÀN khi có phần đã đo được, nếu không
   ghi "chưa đủ dữ liệu". *Cần xử lý* gồm các phần nặng hơn AN TOÀN; *Thông tin* gồm định danh, nơi chạy (vCenter › cluster › host › máy chủ
-  vật lý; chỉ *datastore chính*, VM có đĩa trên nhiều datastore ghi "+N"), hệ thống & owner (gán); *Các phần khác* là phần còn lại. Bấm
+  vật lý; mọi datastore có dữ liệu, *chính* đứng đầu), hệ thống & owner (gán); *Các phần khác* là phần còn lại. Bấm
   *Chi tiết* để mở từng phần: sự kiện, backup, agent tiêu chuẩn, Sophos, nghẽn, Zabbix, cấu hình & tuân thủ, phiếu ServiceDesk, tác động.
   Khung xem trước Ctrl + K dùng cùng dữ kiện.
 
@@ -1048,6 +1048,14 @@ Sau mỗi vòng đồng bộ, pod leader dựng lại **sổ CI** từ dữ li�
   datastore, datastore *nằm trên* volume (NAA: chắc chắn; đường dẫn NFS: **ghép theo tên**), volume *thuộc* mảng.
   Opex chỉ khai tên host → *bảo hành* host, **ghép theo tên**. VM *được backup bởi* client: luôn **ghép theo tên**
   (tên VM, hostname trong guest hoặc IP — ghi trong `matchedBy`). Liên kết ghép theo tên không dùng để gom sự cố.
+- **Datastore phụ, volume phụ** (LK-4a): VM *lưu trên* mọi datastore có dữ liệu của nó, datastore *nằm trên* mọi volume / LUN phía sau, LUN
+  ONTAP *nằm trên* cả FlexVol chứa nó và mảng. Datastore chính là datastore ghi ở kiểm kê; các liên kết thêm mang `attrs.secondary`.
+  - Datastore phụ mới thấy là liên kết chưa chắc trong 24 giờ đầu (proxy backup gắn nóng đĩa của VM khác), sau đó mới chắc chắn; mất một
+    vòng thì đếm lại từ đầu. Ngày đầu sau nâng cấp mọi datastore phụ đều chưa chắc.
+  - *Dùng mọi liên kết*: tác động, thẻ đối tượng, Hồ sơ thiết bị, lớp phủ tủ. *Bỏ liên kết chưa đủ 24 giờ*: Trợ lý sự cố, bộ lọc Owner ở
+    Sự cố, quy tắc X04.
+  - *Chỉ datastore chính*: SLA, điểm sức khoẻ, Hồ sơ hệ thống, cửa sổ bảo trì trên datastore, gom sự cố. Vì vậy sự cố ở datastore phụ
+    chưa tính vào SLA và điểm của hệ thống.
 - Dựng lại không tạo trùng (chạy hai lần liên tiếp không đổi dữ liệu). Liên kết phản ánh hiện trạng: VM chuyển host thì
   liên kết cũ bị bỏ. CI không còn thấy quá `CMDB_RETIRE_DAYS` (mặc định 7) ngày → **retired**, không xoá; nguồn mất kết
   nối lâu hơn số ngày này thì CI của nguồn đó cũng chuyển retired. Thấy lại → active, giữ nguyên id.
@@ -1067,22 +1075,22 @@ Thẻ đối tượng (Ctrl + K → chọn một kết quả) đọc từ sổ C
 - **Mọi thẻ** có thêm hai mục:
   - **Tác động** — "Nếu đối tượng này lỗi: N host, M VM, K client backup…": những gì phụ thuộc vào đối tượng, tối đa 4 tầng
     (máy chủ vật lý → host → VM → client backup; mảng lưu trữ → volume → datastore → VM; cluster → host → VM). Thiết bị DC và
-    Opex là hồ sơ, không tính vào tác động. Số đối tượng nối qua liên kết ghép theo tên được nêu riêng.
+    Opex là hồ sơ, không tính vào tác động. Số đối tượng nối qua liên kết chưa chắc (ghép theo tên / IP, datastore mới thấy) được nêu riêng.
     Nút **Đồ thị tác động** vẽ đối tượng gốc và các CI bị ảnh hưởng theo tầng (Cytoscape.js 3.30.4, nạp khi bấm), đọc từ trái
     sang phải: mỗi tầng một cột, gốc ở góc trên trái, mỗi đối tượng một hàng (client backup cùng hàng với VM của nó), nên nhãn
     không chồng nhau dù nhiều đối tượng; dòng chú giải trên đồ thị nêu thứ tự loại theo tầng. Hình nút theo loại, viền + ký hiệu
-    (✖ ▲ ●) theo mức sự kiện đang mở, VM ghi tên và IP trên hai dòng, nét đứt = liên kết ghép theo tên, nét mờ = liên kết phụ
+    (✖ ▲ ●) theo mức sự kiện đang mở, VM ghi tên và IP trên hai dòng, nét đứt = liên kết chưa chắc, nét mờ = liên kết phụ
     ngoài cây (vd VM trên datastore thứ hai). Rê chuột lên một nút để làm nổi nhánh của nó; bấm nút mở thẻ CI đó. Chữ giữ cỡ cố
     định: đồ thị lớn thì cuộn khung (chuột / bàn phím); trên màn cảm ứng kéo vùng trống để di chuyển đồ thị. **Xem bảng** cho cùng dữ liệu (loại, tên, IP, trạng thái, tầng) và là chế độ mặc định ở màn hình ≤ 480 px. Tối đa
     300 CI, quá thì ghi chú "Đã cắt". `GET /api/ci/{id}/impact` trả thêm `edges`, `ip` (VM), `state`.
   - **Liên kết** — nhóm theo quan hệ (chạy trên host, lưu trên datastore, client backup, máy chủ vật lý…), mỗi nhóm hiện 12 mục
-    đầu; liên kết ghép theo tên / IP có nhãn **ghép theo tên**.
+    đầu; liên kết ghép theo tên / IP có nhãn **ghép theo tên**, datastore chưa đủ 24 giờ có nhãn **mới thấy**.
 - **Host**: *Service Tag* mở thẻ máy chủ vật lý. Bảo hành / hợp đồng lấy qua máy chủ vật lý (cùng serial — chắc chắn); host
   không báo serial thì ghép theo tên host khai trong Opex và có nhãn *ghép theo tên*.
 - **VM**: client backup lấy theo liên kết *được backup bởi* của sổ CI (trước lần dựng sổ đầu tiên: theo tên / IP như cũ).
 - **Máy chủ vật lý** (`/api/entities/server/{serial}`, serial viết kiểu nào cũng được): hãng, model, nguồn ghi nhận, host ảo hoá
   chạy trên máy, dòng Thiết bị Data Center, Opex bảo hành (cần quyền xem Chi phí).
-- **Datastore** (`/api/entities/datastore/{id}`): dung lượng, % đã dùng, cluster, mảng và volume / LUN phía sau (mở được),
+- **Datastore** (`/api/entities/datastore/{id}`): dung lượng, % đã dùng, cluster, mọi volume / LUN phía sau và mảng của chúng (mở được),
   VM trên datastore.
 - **Đối tượng khác** (mảng, volume, cluster, client backup, thiết bị DC): thẻ chung `#/entity?type=ci&id=…` — thuộc tính,
   khoá, liên kết, tác động.
@@ -1626,7 +1634,8 @@ KPI 12 tháng: mỗi chỉ số một ô có số hiện tại, đường 12 th�
 **Xem SLA tháng**: (1) chọn tháng (giữ trên địa chỉ trang); (2) đọc kết luận và các dòng đầu bảng (thấp nhất so mục tiêu đứng trước); (3) *Xuất danh sách* để gửi. Tháng trước lần đầu ICO ghi nhận sự kiện hiện “Chưa tính SLA”, không phải 100 %; tháng có dữ liệu một phần kèm ghi chú ngày bắt đầu (trang, PDF, Excel).
 
 - **Cửa sổ bảo trì** (Sự cố & thay đổi → Cửa sổ bảo trì; khai / xoá: admin hoặc quản trị Hệ thống & Owner): phạm vi toàn bộ, một hệ
-  thống (VM + hạ tầng bên dưới) hoặc một đối tượng (host / máy chủ / datastore và những gì chạy trên nó), tối đa 14 ngày. Trong cửa sổ,
+  thống (VM + hạ tầng bên dưới) hoặc một đối tượng (host / máy chủ / datastore và những gì chạy trên nó; mảng / volume thì phủ volume và
+  datastore bên dưới, không phủ VM nên cảnh báo backup, CPU của VM vẫn gửi, và không trừ vào SLA của hệ thống), tối đa 14 ngày. Trong cửa sổ,
   cảnh báo của đối tượng trong phạm vi được giữ nguyên — không gửi cảnh báo mới, không báo “Đã hết” giả; sự cố vẫn ghi lại.
   - **Đối tượng** chọn bằng ô tìm: gõ tên hoặc IP rồi chọn một dòng gợi ý (IP chỉ có ở VM và máy chủ vật lý).
   - **Sửa / xoá**: cửa sổ lẻ, không thuộc kế hoạch nâng cấp và chưa kết thúc quá 31 ngày sửa được. Xoá luôn hỏi lại; cửa sổ chưa bắt đầu xoá xong có *Hoàn tác*.
@@ -1722,7 +1731,7 @@ KPI 12 tháng: mỗi chỉ số một ô có số hiện tại, đường 12 th�
   - Đề xuất tự hết trong 7 ngày (VM được dùng lại…) không tính là đã dọn. Việc đã kết luận giữ 36 tháng. Báo cáo tháng xếp theo ngày kết luận; tiền đĩa được
     lượt quét xác nhận về sau tính vào tháng xác nhận, nên cộng các tháng ra đúng số 12 tháng. VM rời danh sách mà chưa có gì xác nhận đếm riêng, không gọi là đã dọn.
   - **Không cộng** số này với tiền trong kết quả rà soát owner: hai nơi có thể nói về cùng một VM.
-- **Rủi ro đơn điểm** (quy tắc đối soát): X04 mọi VM đang bật của một hệ thống nằm trên cùng một datastore (CẢNH BÁO nếu mức 1–2),
+- **Rủi ro đơn điểm** (quy tắc đối soát): X04 mọi VM đang bật của một hệ thống cùng có dữ liệu trên một datastore, kể cả datastore phụ từ 24 giờ (CẢNH BÁO nếu mức 1–2),
   X05 hệ thống mức 1–2 chỉ có một VM đang bật; cùng X02 (≥ 50 % VM dồn một máy chủ).
 - **VM tạo / xoá không có phiếu ServiceDesk** (quy tắc đối soát X06, CẢNH BÁO, 30 ngày, dung sai 14 ngày): sự kiện tạo VM (gồm clone /
   deploy / register) cần liên kết chắc chắn tới yêu cầu *VM provisioning*; sự kiện xoá cần liên kết tới yêu cầu *Decommission* có
@@ -1743,7 +1752,8 @@ nút cùng tên trên thẻ host / cluster / datastore mở thẳng trang này).
 
 - **Kết luận**: Sẵn sàng / Cần xem lại / Không nên làm theo mức xấu nhất trong các lý do (sức chứa còn lại sau khi trừ mục tiêu — cluster trừ thêm host lớn nhất,
   backup trong RPO, sự cố đang mở, cửa sổ bảo trì trùng). Nguồn không kiểm được (dữ liệu vCenter cũ hơn 24 giờ, NetBackup lỗi) = “Không kiểm được”, kết luận tối đa là Cần xem lại.
-- **Giới hạn**: VM chỉ ghép theo datastore chính (datastore phụ của VM không có trong dữ liệu kiểm kê). Trang không áp bộ lọc owner: kết luận và người nhận luôn tính trên toàn bộ VM bị ảnh hưởng.
+- **Mục tiêu là datastore**: tính mọi VM có dữ liệu trên đó, kể cả khi đó là datastore phụ. VM chỉ gắn ISO được nêu số lượng, không liệt kê.
+- **Giới hạn**: nguồn không báo datastore phụ (Proxmox VE, Nutanix) thì VM chỉ ghép theo datastore chính. Trang không áp bộ lọc owner: kết luận và người nhận luôn tính trên toàn bộ VM bị ảnh hưởng.
 - **Người nhận / nháp email**: owner, Cc (phó owner + email hỗ trợ), hệ thống, số VM; VM / hệ thống không có người nhận được đếm riêng. Tải nháp .eml (một owner) hoặc .zip (mọi owner) — chỉ nháp, ICO không gửi; cần admin hoặc quản trị Hệ thống & Owner.
 - **Mở cửa sổ bảo trì** (cùng quyền): tạo cửa sổ phạm vi một đối tượng cho mục tiêu. Cửa sổ trên cluster giờ phủ cả host và VM của cluster và giữ im cảnh báo của chúng;
   quy tắc này áp cả cửa sổ cluster tạo trước đây, nên SLA xem trực tiếp có thể khác PDF tháng đã lưu.

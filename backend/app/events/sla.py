@@ -79,7 +79,7 @@ def windows(db: Session, start: dt.datetime, end: dt.datetime) -> List[MaintWind
 
 def covered_cis(db: Session, wins: List[MaintWindow]) -> Tuple[bool, Set[int]]:
     """(an "all" window is among them, CI ids covered by the others): system → its related CIs; ci → that CI and what
-    runs on it / is stored on it (hosted_on / runs_on / stored_on / member_of, upstream to downstream: cluster → hosts → VMs)."""
+    `ci_cover` puts under it."""
     from ..owners.profile import related_cis
     if any(w.scope == "all" for w in wins):
         return True, set()
@@ -92,19 +92,22 @@ def covered_cis(db: Session, wins: List[MaintWindow]) -> Tuple[bool, Set[int]]:
     return False, ids
 
 
-def ci_cover(db: Session, ci_ids: Set[int]) -> Dict[int, Set[int]]:
-    """CI → itself + what runs on it / is stored on it (cluster / server → hosts → their VMs; datastore → VMs). Two queries for all.
-    A window on a cluster covers its hosts and their VMs (member_of: from host to cluster)."""
-    from ..cmdb.models import CiLink
+def ci_cover(db: Session, ci_ids: Set[int], storage: bool = True) -> Dict[int, Set[int]]:
+    """CI → itself + what runs on it / is stored on it (cluster / server → hosts → their VMs; datastore → the VMs whose main datastore
+    it is). Two queries for all. A window on a cluster covers its hosts and their VMs (member_of: from host to cluster); one on an
+    array / volume covers the volumes and datastores below, not the VMs: their backup and CPU items must keep alerting.
+    storage=False leaves that last part out: the SLA drops all downtime of a system any CI of which is covered."""
+    from ..cmdb.models import CiLink, primary_links
     if not ci_ids:
         return {}
+    rels = ("hosted_on", "runs_on", "member_of", "stored_on") + (("backed_by", "on") if storage else ())
     below: Dict[int, Set[int]] = defaultdict(set)
-    for f, t in db.query(CiLink.from_ci, CiLink.to_ci).filter(CiLink.to_ci.in_(ci_ids),
-                                                              CiLink.relation.in_(("hosted_on", "runs_on", "stored_on", "member_of"))):
+    for f, t in db.query(CiLink.from_ci, CiLink.to_ci).filter(CiLink.to_ci.in_(ci_ids), CiLink.relation.in_(rels),
+                                                              (CiLink.relation != "stored_on") | primary_links()):
         below[t].add(f)
     hop = {f for s in below.values() for f in s}
     second: Dict[int, Set[int]] = defaultdict(set)
-    for f, t in db.query(CiLink.from_ci, CiLink.to_ci).filter(CiLink.to_ci.in_(hop or {-1}), CiLink.relation == "hosted_on"):
+    for f, t in db.query(CiLink.from_ci, CiLink.to_ci).filter(CiLink.to_ci.in_(hop or {-1}), CiLink.relation.in_(("hosted_on", "backed_by"))):
         second[t].add(f)
     return {c: {c} | below[c] | {v for h in below[c] for v in second[h]} for c in ci_ids}
 
@@ -311,7 +314,7 @@ def _load(db: Session, start: dt.datetime, end: dt.datetime, system_ids: Optiona
         iq = iq.filter((OpsIncident.ci_id.in_(cis or {-1})) | (OpsIncident.root_ci_id.in_(cis or {-1})))
     wins = windows(db, start, end)
     return {"systems": systems, "rel": rel, "incidents": iq.all(), "wins": wins,
-            "cover": ci_cover(db, {w.scope_id for w in wins if w.scope == "ci" and w.scope_id})}
+            "cover": ci_cover(db, {w.scope_id for w in wins if w.scope == "ci" and w.scope_id}, storage=False)}
 
 
 def _rows(d: Dict[str, Any], start: dt.datetime, end: dt.datetime) -> List[Dict[str, Any]]:

@@ -335,11 +335,12 @@ def test_vcenter_solution_users_are_not_people():
 
 def test_strong_link_wins_over_weak_between_the_same_cis(w):
     from app.cmdb.impact import DependencyGraph
+    from app.cmdb.models import primary_links
     a, b = w.ci("vm", "a"), w.ci("hypervisor_host", "b")
     w.link(a, b, "hosted_on")
     w.link(a, b, "runs_on", "weak")
     w.db.flush()
-    g = DependencyGraph(w.db)
+    g = DependencyGraph(w.db, primary_links())
     assert g.reach(a, g.up) == {b: False} and set(g.reach(b, g.down, strong=True)) == {a}
 
 

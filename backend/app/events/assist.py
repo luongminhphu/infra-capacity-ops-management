@@ -154,10 +154,10 @@ def _vc(ci: Any) -> str:
 
 
 def _place_at(db: Session, deps: DependencyGraph, vm: Any, t: dt.datetime, lag: dt.timedelta) -> None:
-    """Host + datastore of the VM around the onset replace today's links: after an HA restart the VM hangs under another host, and
-    the one that failed is the one that matters. The snapshot of the round that found the problem already shows the new host, so the
-    round before it counts too."""
-    from ..cmdb.models import Ci, vc_key
+    """Host + main datastore of the VM around the onset replace today's links (its other datastores stay as they are now): after an
+    HA restart the VM hangs under another host, and the one that failed is the one that matters. The snapshot of the round that found
+    the problem already shows the new host, so the round before it counts too."""
+    from ..cmdb.models import Ci, CiLink, primary_links, vc_key
     from ..data_access import latest_run_for_key
     from ..models import VmSnapshot
     vc = _vc(vm)
@@ -167,7 +167,8 @@ def _place_at(db: Session, deps: DependencyGraph, vm: Any, t: dt.datetime, lag: 
     found = db.query(Ci.id).filter(or_(and_(Ci.type == "hypervisor_host", Ci.source_key.in_([vc_key(vc, r.host) for r in rows if r.host])),
                                        and_(Ci.type == "datastore", Ci.name.in_([r.datastore for r in rows if r.datastore]), Ci.source_key.startswith(vc_key(vc, ""), autoescape=True)))).all()
     if found:
-        deps.up[vm.id] = {i: False for (i,) in found}
+        others = {i for (i,) in db.query(CiLink.to_ci).filter(CiLink.from_ci == vm.id, CiLink.relation == "stored_on", ~primary_links())}
+        deps.up[vm.id] = {i: False for i in others & set(deps.up.get(vm.id, {})) | {i for (i,) in found}}
 
 
 def _cause(kind: str, confidence: str, title: str, detail: str = "", at: Optional[dt.datetime] = None, ci: Optional[int] = None,
@@ -384,7 +385,7 @@ def _event_causes(db: Session, ev: OpsEvent, own: Set[int], up: Dict[int, bool],
 
 
 def assist(db: Session, iid: int) -> Dict[str, Any]:
-    from ..cmdb.models import Ci
+    from ..cmdb.models import Ci, settled_datastores
     from ..config import get_settings
     inc = service.get_incident(db, iid)
     hidden = service._hidden_sources(db)
@@ -404,7 +405,7 @@ def assist(db: Session, iid: int) -> Dict[str, Any]:
     vc = _vc(base)
     lag = _lag(db, ev.source, vc, t, poll)
     if base is not None:
-        deps = DependencyGraph(db)
+        deps = DependencyGraph(db, settled_datastores())
         # a backup client is its VM: what was done to the VM was done to the client. Matched to several VMs = a guess, stays weak.
         vms = [base] if base.type == "vm" else (db.query(Ci).filter(Ci.id.in_(list(deps.up.get(base.id, {}))), Ci.type == "vm").all()
                                                 if base.type == "backup_client" else [])

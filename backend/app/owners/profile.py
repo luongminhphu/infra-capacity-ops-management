@@ -26,9 +26,9 @@ FACETS = {   # event source → facet of the profile (label shown in the dialog)
 
 
 def related_cis(db: Session, system_ids: Optional[List[int]] = None) -> Dict[int, Set[int]]:
-    """System id → its VM CIs + the hosts, physical servers and datastores they run on / are stored on. Three queries for
+    """System id → its VM CIs + the hosts, physical servers and main datastores they run on / are stored on. Three queries for
     any number of systems (SLA of every system, maintenance windows, the profile)."""
-    from ..cmdb.models import CiLink
+    from ..cmdb.models import CiLink, primary_links
     from .models import SystemMember
     q = db.query(SystemMember.system_id, SystemMember.ci_id)
     if system_ids is not None:
@@ -38,7 +38,7 @@ def related_cis(db: Session, system_ids: Optional[List[int]] = None) -> Dict[int
     down: Dict[int, Set[int]] = defaultdict(set)
     hosts: Set[int] = set()
     for f, t, rel in db.query(CiLink.from_ci, CiLink.to_ci, CiLink.relation).filter(
-            CiLink.from_ci.in_(vms or {-1}), CiLink.relation.in_(("hosted_on", "stored_on"))):
+            CiLink.from_ci.in_(vms or {-1}), CiLink.relation.in_(("hosted_on", "stored_on")), primary_links()):
         down[f].add(t)
         if rel == "hosted_on":
             hosts.add(t)
@@ -58,7 +58,7 @@ def _sees(user):
 
 def build(db: Session, system_id: int, spend_ok: bool, user=None) -> Dict[str, Any]:
     from ..access.routes import SOURCE_AREA
-    from ..cmdb.models import Ci, CiLink
+    from ..cmdb.models import Ci, CiLink, primary_links
     from ..correlation.models import IpBinding, XcheckFinding
     from ..correlation.service import visible
     from ..events.models import OpsEventOpen, OpsIncident
@@ -67,7 +67,7 @@ def build(db: Session, system_id: int, spend_ok: bool, user=None) -> Dict[str, A
     if not vm_ids:
         return {"vms": [], "facets": [], "placement": {"host": [], "server": [], "datastore": []}, "level": "ok",
                 "counts": {"vms": 0, "on": 0}, "incidents": [], "findings": []}
-    links = db.query(CiLink.from_ci, CiLink.to_ci, CiLink.relation).filter(CiLink.from_ci.in_(vm_ids)).all()
+    links = db.query(CiLink.from_ci, CiLink.to_ci, CiLink.relation).filter(CiLink.from_ci.in_(vm_ids), primary_links()).all()
     host_of = {f: t for f, t, r in links if r == "hosted_on"}
     ds_of = defaultdict(list)
     backed = {f for f, _t, r in links if r == "protected_by"}

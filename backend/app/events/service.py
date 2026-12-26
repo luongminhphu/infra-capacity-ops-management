@@ -210,10 +210,10 @@ class _Correlator:
     def __init__(self, db: Session, now: dt.datetime, incidents: Dict[str, OpsIncident], by_id: Dict[int, OpsIncident],
                  ci_ids: Iterable[Optional[int]]):
         from ..cmdb.impact import DependencyGraph
-        from ..cmdb.models import Ci
+        from ..cmdb.models import Ci, primary_links
         self.db, self.incidents, self.by_id = db, incidents, by_id
         self.window = dt.timedelta(minutes=_correlate_minutes())
-        self.graph = DependencyGraph(db)
+        self.graph = DependencyGraph(db, primary_links())      # a VM's second disk must not join the incidents of two datastores
         ids = {i for i in ci_ids if i} | {x for i in by_id.values() for x in (i.ci_id, i.root_ci_id) if x}
         self.types = dict(db.query(Ci.id, Ci.type).filter(Ci.id.in_(list(ids) or [-1]))) if ids else {}
 
@@ -406,7 +406,7 @@ def scope_ci_ids(db: Session, osc) -> Optional[Set[int]]:
     """CIs of the owner filter: the VMs of the selected systems + what they run on / are stored on (one hop of ci_link)."""
     if osc is None or not osc.active:
         return None
-    from ..cmdb.models import CiLink
+    from ..cmdb.models import CiLink, settled_datastores
     from ..owners.models import System, SystemMember
     from ..owners.service import scope_systems
     sids = [i for (i,) in scope_systems(db, osc, System.id)]
@@ -414,7 +414,7 @@ def scope_ci_ids(db: Session, osc) -> Optional[Set[int]]:
     out = set(vms)
     ids = list(vms)
     for i in range(0, len(ids), 500):
-        out |= {t for (t,) in db.query(CiLink.to_ci).filter(CiLink.from_ci.in_(ids[i:i + 500]))}
+        out |= {t for (t,) in db.query(CiLink.to_ci).filter(CiLink.from_ci.in_(ids[i:i + 500]), settled_datastores())}
     return out
 
 

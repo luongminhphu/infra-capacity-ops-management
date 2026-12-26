@@ -121,6 +121,11 @@ def is_noise_ip(ip: Any, cidrs: Any = ()) -> bool:
     return a.is_unspecified or a.is_loopback or a.is_link_local or any(a in c for c in cidrs)
 
 
+def vm_ident(uuid: Any, name: str) -> str:
+    """What tells one VM of a vCenter from another: instance UUID (lower-case), else its name."""
+    return str(uuid or "").strip().lower() or name
+
+
 def nbu_client_key(name: Any) -> Optional[str]:
     """Key matching NetBackup clients with VMs / policy clients: lower-case short name (domain dropped),
     an IPv4 address kept whole; None for empty input."""

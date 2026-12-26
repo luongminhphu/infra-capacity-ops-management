@@ -32,9 +32,9 @@ from ..models import utcnow
 from ..shared.vm_scope import agent_scope
 from ..std_agents import source_keys
 from ..timeutil import to_vn_date
-from ..shared.identity import nbu_client_key, norm_fqdn, norm_ip, norm_mac, norm_naa, norm_serial, short_name, usable_serial
+from ..shared.identity import nbu_client_key, norm_fqdn, norm_ip, norm_mac, norm_naa, norm_serial, short_name, usable_serial, vm_ident
 from . import registry
-from .models import vc_key
+from .models import SECONDARY, vc_key
 from .registry import Identity
 
 logger = logging.getLogger("vco.cmdb")
@@ -71,13 +71,14 @@ class Graph:
             self.keys[ident].add((kind, str(value)[:255]))
 
     def link(self, a: Identity, b: Identity, relation: str, source: str, confidence: str,
-             attrs: Optional[Dict[str, Any]] = None) -> None:
+             attrs: Optional[Dict[str, Any]] = None, settle: bool = False) -> None:
+        """settle: weak until the link has existed for registry.SETTLE, then strong."""
         if a == b:
             return
         lid = (a, b, relation)
         cur = self.links.get(lid)
         if cur is None or (cur["confidence"] == "weak" and confidence == "strong"):
-            self.links[lid] = {"source": source, "confidence": confidence, "attrs": attrs or {}}
+            self.links[lid] = {"source": source, "confidence": confidence, "attrs": attrs or {}, "settle": settle}
 
 
 def _physical(g: Graph, serial: Optional[str], origin: str, vendor: Optional[str] = None, model: Optional[str] = None) -> Optional[Identity]:
@@ -117,8 +118,9 @@ def _fresh_vcenters(db: Session, now: dt.datetime, days: int) -> Dict[str, str]:
 
 
 def _datastores(db: Session, g: Graph, vcs: Dict[str, str]) -> Dict[Tuple[str, str], Identity]:
-    """Datastore CIs + backed_by links to the array volume (infra.py correlation). Returns (vcenter, name) → CI."""
+    """Datastore CIs + backed_by links to every array volume behind them (infra.py correlation). Returns (vcenter, name) → CI."""
     from .. import infra
+    from ..storage import parent_name
     from ..models import DatastoreState, StorageVolumeState
     by_naa, by_nfs, ips, arrays = infra._correlation(db)       # configured arrays only, same matching as tab Storage
     vol_ci: Dict[Tuple[str, str, str], Identity] = {}
@@ -133,6 +135,10 @@ def _datastores(db: Session, g: Graph, vcs: Dict[str, str]) -> Dict[Tuple[str, s
         g.key(ident, "naa", norm_naa(v.naa))
         g.link(ident, ("storage_array", "storage", v.source_key), "on", "storage", "strong")
         vol_ci[(v.source_key, v.container or "", v.name)] = ident
+    for (src, container, name), ident in vol_ci.items():      # ONTAP: a LUN lives in a FlexVol
+        flexvol = vol_ci.get((src, container, parent_name(name)))
+        if flexvol:
+            g.link(ident, flexvol, "on", "storage", "strong", SECONDARY)
     by_name: Dict[Tuple[str, str], List[Identity]] = defaultdict(list)
     for r in db.query(DatastoreState).filter(DatastoreState.vcenter_key.in_(list(vcs) or [""])):
         ident = g.ci("datastore", "vcenter", vc_key(r.vcenter_key, r.ds_key), r.name,
@@ -142,16 +148,17 @@ def _datastores(db: Session, g: Graph, vcs: Dict[str, str]) -> Dict[Tuple[str, s
         for n in naas:
             g.key(ident, "naa", norm_naa(n))
         by_name[(r.vcenter_key, r.name)].append(ident)
-        vol = infra._match(r.backing, by_naa, by_nfs, ips) if arrays else None
-        if vol is not None:
-            strong = any(n in by_naa for n in naas)
+        vols = infra._matches(r.backing, by_naa, by_nfs, ips)[0] if arrays else []
+        strong = any(n in by_naa for n in naas)
+        for i, vol in enumerate(vols):
             g.link(ident, vol_ci[(vol.source_key, vol.container or "", vol.name)], "backed_by", "storage",
-                   "strong" if strong else "weak", {"matchedBy": "naa" if strong else "nfs_path"})
+                   "strong" if strong else "weak", {"matchedBy": "naa" if strong else "nfs_path", **(SECONDARY if i else {})})
     return {k: v[0] for k, v in by_name.items() if len(v) == 1}       # a name used twice in one vCenter: no link
 
 
 def _inventory(db: Session, g: Graph, vcs: Dict[str, str], ds_by_name: Dict[Tuple[str, str], Identity]
                ) -> Tuple[List[Dict[str, Any]], Dict[Tuple[str, str], Identity], Dict[Tuple[str, str], Identity]]:
+    from ..models import VmDatastoreState
     hosts, vms, _ = data_access.get_latest_combined(db, list(vcs), include_import=False)
     host_ci: Dict[Tuple[str, str], Identity] = {}
     for h in hosts:
@@ -172,6 +179,10 @@ def _inventory(db: Session, g: Graph, vcs: Dict[str, str], ds_by_name: Dict[Tupl
             g.link(ident, phys, "runs_on", "vcenter", "strong", {"matchedBy": "serial"})
     from ..std_agents.compliance import appliance_rules as load_rules
     appliance_rules = load_rules(db)                   # one read per build
+    on_ds: Dict[Tuple[str, str], List[str]] = defaultdict(list)          # every datastore holding data of a VM (a VM row names one)
+    for vc, uuid, name, ds_key in db.query(VmDatastoreState.vcenter_key, VmDatastoreState.instance_uuid, VmDatastoreState.vm, VmDatastoreState.ds_key).filter(
+            VmDatastoreState.used_gb.isnot(None)):            # no figure = vCenter only named the datastore (may be an ISO)
+        on_ds[(vc, vm_ident(uuid, name))].append(ds_key)
     vm_ci: Dict[Tuple[str, str], Identity] = {}
     used_uuid: Set[str] = set()
     for v in vms:
@@ -200,6 +211,10 @@ def _inventory(db: Session, g: Graph, vcs: Dict[str, str], ds_by_name: Dict[Tupl
         ds = ds_by_name.get((vc, v.get("datastore") or ""))
         if ds:
             g.link(ident, ds, "stored_on", "vcenter", "strong")
+        for ds_key in on_ds.get((vc, vm_ident(uuid, v["vm"])), ()):      # `ds` keeps the plain strong link made above
+            other = ("datastore", "vcenter", vc_key(vc, ds_key)[:255])
+            if other in g.cis:
+                g.link(ident, other, "stored_on", "vcenter", "weak", SECONDARY, settle=True)
     return vms, host_ci, vm_ci
 
 

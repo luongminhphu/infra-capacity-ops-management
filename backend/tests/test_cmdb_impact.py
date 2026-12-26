@@ -241,7 +241,7 @@ def test_ask_ico_ci_tools(app_, admin, shared):  # noqa: F811
         found = box.run("ci_lookup", {"q": "FA-01"})
         arr = next(c for c in found["ci"] if c["loai"] == "storage_array")
         imp = box.run("ci_impact", {"id": arr["id"], "direction": "down"})
-        assert imp["theo_loai"] == {"storage_volume": 1, "datastore": 1, "vm": 3, "backup_client": 1} and imp["ghep_theo_ten"] == 1
+        assert imp["theo_loai"] == {"storage_volume": 1, "datastore": 1, "vm": 3, "backup_client": 1} and imp["lien_ket_chua_chac"] == 1
         assert ("vm", "vm-a") in box.seen                                           # answer links for the VMs
         assert box.run("ci_impact", {"id": 999999}) == {"loi": query.CI_MISSING}
         with pytest.raises(ValueError):

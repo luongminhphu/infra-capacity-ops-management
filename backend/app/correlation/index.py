@@ -15,7 +15,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 from sqlalchemy.orm import Session
 
 from .. import data_access, features, source_status
-from ..cmdb.models import Ci, CiKey, CiLink, vc_key
+from ..cmdb.models import Ci, CiKey, CiLink, primary_links, vc_key
 from ..config import get_settings
 from ..shared.identity import ip_for_identity, is_junk_serial, norm_serial, usable_serial
 from ..monitoring.devices import is_fresh
@@ -124,7 +124,7 @@ def load(db: Session, now: Optional[dt.datetime] = None) -> Ctx:
             c.uuid_ci[value] = cid
         elif kind == "serial" and ci["type"] in ("physical_server", "storage_array"):
             c.serial_ci.setdefault(value, cid)
-    c.links = [tuple(r) for r in db.query(CiLink.from_ci, CiLink.to_ci, CiLink.relation, CiLink.confidence)]
+    c.links = [tuple(r) for r in db.query(CiLink.from_ci, CiLink.to_ci, CiLink.relation, CiLink.confidence).order_by(primary_links().desc(), CiLink.id)]
     c.platform = {v.key: getattr(v, "platform", "vmware") for v in get_settings().vcenters()}
     vkeys = c.configured.get("virtualization", [])
     c.hosts, c.vms, _ = data_access.get_latest_combined(db, vkeys, include_import=False) if vkeys else ([], [], None)
