@@ -81,14 +81,18 @@ def _cluster_facts(compute) -> List[Dict[str, Any]]:
     return out
 
 
-def _vm_facts(content, vms, host_info, policy=None) -> List[Dict[str, Any]]:
-    on = {moid: obj for moid, (obj, props) in vms.items()
-          if str(_safe_attr(props.get("summary"), "runtime", "powerState") or "") == "poweredOn"}
-    devices: Dict[str, Dict[str, Any]] = {}
+def vm_devices(content, vms) -> Dict[str, Dict[str, Any]]:
+    """VM moId → {path: value} of VM_PATHS, one batched read shared by these facts and the network cards (network.py). Empty when it failed."""
     try:
-        devices = retrieve_refs(content, list(on.values()), vim.VirtualMachine, VM_PATHS)
+        return retrieve_refs(content, [obj for obj, _ in vms.values()], vim.VirtualMachine, VM_PATHS)
     except Exception:  # noqa: BLE001 — optional facts
         logger.warning("Could not read VM devices, limits and hot-add", exc_info=True)
+        return {}
+
+
+def _vm_facts(vms, host_info, devices, policy=None) -> List[Dict[str, Any]]:
+    on = {moid for moid, (_, props) in vms.items()
+          if str(_safe_attr(props.get("summary"), "runtime", "powerState") or "") == "poweredOn"}
     out = []
     for moid, (_, props) in vms.items():
         s = props.get("summary")
@@ -97,7 +101,7 @@ def _vm_facts(content, vms, host_info, policy=None) -> List[Dict[str, Any]]:
         m = _VMX.match(str(_safe_attr(s, "config", "hwVersion") or ""))
         if m:
             f["hwVersion"] = int(m.group(1))
-        if moid in devices:
+        if moid in on and moid in devices:
             f["isos"] = [str(_safe_attr(d, "backing", "fileName") or "ISO")[:200] for d in devices[moid].get(VM_DEVICE_PATH) or []
                          if isinstance(d, vim.vm.device.VirtualCdrom) and isinstance(_safe_attr(d, "backing"), vim.vm.device.VirtualCdrom.IsoBackingInfo)
                          and _safe_attr(d, "connectable", "connected")]
@@ -113,6 +117,6 @@ def _vm_facts(content, vms, host_info, policy=None) -> List[Dict[str, Any]]:
     return out
 
 
-def read(content, hosts, compute, vms, host_info: Dict[str, Tuple[str, str]], policy=None) -> Dict[str, List[Dict[str, Any]]]:
+def read(content, hosts, compute, vms, host_info: Dict[str, Tuple[str, str]], devices: Dict[str, Dict[str, Any]], policy=None) -> Dict[str, List[Dict[str, Any]]]:
     return {"hosts": _host_facts(content, hosts, host_info), "clusters": _cluster_facts(compute),
-            "vms": _vm_facts(content, vms, host_info, policy)}
+            "vms": _vm_facts(vms, host_info, devices, policy)}

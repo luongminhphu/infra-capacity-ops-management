@@ -2,19 +2,22 @@
 import datetime as dt
 import ipaddress
 import json
-from typing import Any, Dict, List, Optional
+import re
+from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import HTTPException
-from sqlalchemy import case, func, or_
+from sqlalchemy import and_, case, func, or_
 from sqlalchemy.orm import Session
 
-from ..cmdb.models import Ci
+from ..cmdb.models import Ci, vc_key
+from ..cmdb.query import attrs_of
+from ..cmdb.registry import chunks
 from ..config import get_settings, noise_networks
 from ..models import User
 from ..shared.identity import is_noise_ip, norm_ip, norm_serial
 from ..shared.levels import LEVEL_RANK
 from ..timeutil import to_iso_utc
-from .models import IpBinding, NetIface, SerialAlias, XcheckFinding
+from .models import IpBinding, NetIface, SerialAlias, VnetPortgroup, VnetSwitch, XcheckFinding
 from .rules import RUNNING, SOURCE_NAMES
 
 ROLE_LABELS = {"guest": "IP của VM", "mgmt": "Quản lý (vmkernel)", "vmotion": "vMotion", "vsan": "vSAN", "other": "vmkernel khác",
@@ -118,27 +121,114 @@ def ipam_of(db: Session, user: User, ips: List[str]) -> Dict[str, Dict[str, Any]
     return out
 
 
+def _one_vlan(text: Any) -> Optional[int]:
+    """The VLAN a free-text IPAM column names, when it names exactly one."""
+    found = re.findall(r"\d+", str(text or ""))
+    return int(found[0]) if len(found) == 1 else None
+
+
+def _card_out(n: NetIface) -> Dict[str, Any]:
+    return {"nic": n.nic, "mac": n.mac, "portgroup": n.portgroup, "vswitch": n.vswitch, "vlanType": n.vlan_type, "vlanId": n.vlan_id, "vlan": n.vlan, "connected": n.connected}
+
+
+def _nic_refs(c: Ci) -> List[Tuple[str, str, str]]:
+    """(vCenter, owner kind, owner ref in lower case) of the net_iface rows of a VM / host CI, also when it holds no IP."""
+    vc = attrs_of(c).get("vcenterKey") or ""
+    if c.type == "vm":
+        return [(vc, "vm", c.source_key.removeprefix(f"{vc}:").lower())]
+    return [(vc, "host", c.name.lower())] if c.type == "hypervisor_host" else []
+
+
 def ci_network(db: Session, user: User, ci_id: int) -> Dict[str, Any]:
-    """Every address and network card of one CI now: the NICs of its hypervisor record (also those without an IP), then the
-    addresses other sources report (iDRAC, storage LIF, backup client), each with its IPAM entry."""
-    nets = noise_networks()
+    """Every address and network card of one CI now: the NICs of its hypervisor record (also those without an IP) with their port group and
+    VLAN, then the addresses other sources report (iDRAC, storage LIF, backup client), each with its IPAM entry; the virtual switches under them."""
+    nets, c = noise_networks(), db.get(Ci, ci_id)
     rows = [b for b in _readable(db, user, db.query(IpBinding).filter(IpBinding.ci_id == ci_id, IpBinding.ended_at.is_(None))).order_by(IpBinding.id)
             if not is_noise_ip(b.ip, nets)]
-    refs = {(b.source_key, "vm" if b.role == "guest" else "host", b.ref) for b in rows if b.source == "virtualization"}
+    refs = {(b.source_key, "vm" if b.role == "guest" else "host", b.ref.lower()) for b in rows if b.source == "virtualization"}
+    refs |= set(_nic_refs(c)) if c.status == "active" else set()
     out = []
     for key, kind, ref in sorted(refs):
-        for n in (db.query(NetIface).filter(NetIface.source_kind == "vcenter", NetIface.source_key == key, NetIface.owner_kind == kind, NetIface.owner_ref == ref)
+        for n in (db.query(NetIface).filter(NetIface.source_kind == "vcenter", NetIface.source_key == key, NetIface.owner_kind == kind, func.lower(NetIface.owner_ref) == ref)
                   .order_by(NetIface.nic, NetIface.ip)):
             if n.ip is None or not is_noise_ip(n.ip, nets):
-                out.append({"ip": n.ip, "role": n.role, "nic": n.nic, "mac": n.mac, "source": "virtualization"})
+                out.append({"ip": n.ip, "role": n.role, "source": "virtualization", **_card_out(n)})
     have = {r["ip"] for r in out}
     for b in rows:
         if b.ip not in have:
             have.add(b.ip)
-            out.append({"ip": b.ip, "role": b.role, "nic": None, "mac": None, "source": b.source})
+            out.append({"ip": b.ip, "role": b.role, "source": b.source, **_card_out(NetIface())})
     ipam = ipam_of(db, user, [ip for ip in have if ip])
-    return {"ipamState": ipam_state(db), "rows": [{**r, "roleLabel": ROLE_LABELS.get(r["role"], r["role"]),
-                                                   "sourceLabel": SOURCE_LABELS.get(r["source"], r["source"]), "ipam": ipam.get(r["ip"])} for r in out]}
+    for r in out:
+        r["ipam"] = ipam.get(r["ip"])
+        said = _one_vlan(((r["ipam"] or {}).get("network") or {}).get("vlan"))
+        r["vlanDiffers"] = bool(said and r["vlanType"] == "access" and said != r["vlanId"])      # one plain VLAN on both sides
+        r["roleLabel"], r["sourceLabel"] = ROLE_LABELS.get(r["role"], r["role"]), SOURCE_LABELS.get(r["source"], r["source"])
+    return {"ipamState": ipam_state(db), "rows": out, "switches": _switches(db, c, {r["vswitch"] for r in out if r["vswitch"]})}
+
+
+def _switches(db: Session, c: Ci, used: set) -> List[Dict[str, Any]]:
+    """Virtual switches with their physical NICs: every one of a host, for a VM those its cards use on its host."""
+    a = attrs_of(c)
+    host = c.name if c.type == "hypervisor_host" else a.get("host") if c.type == "vm" else None
+    if not host or c.status != "active":
+        return []
+    q = db.query(VnetSwitch).filter(VnetSwitch.vcenter_key == (a.get("vcenterKey") or ""), VnetSwitch.host == host)
+    return [{"name": s.name, "kind": s.kind, "mtu": s.mtu, "version": s.version, "uplinks": [{k: v for k, v in u.items() if k != "toldAt"} for u in json.loads(s.uplinks)]}
+            for s in q.order_by(VnetSwitch.id) if c.type != "vm" or s.name in used]
+
+
+MAX_VLAN_NICS = 500
+
+
+def vlan_lookup(db: Session, user: User, vlan: int) -> Dict[str, Any]:
+    """One VLAN as the vCenters carry it: port groups (access, private and the trunks that let it through), the cards on them, the IPAM networks
+    declared on it."""
+    from ..ipam.models import IpamNetwork, IpamVlan
+    from ..vcenter.network import in_ranges
+    groups: Dict[tuple, Dict[str, Any]] = {}
+    trunks = set()
+    for p in (db.query(VnetPortgroup).filter(or_(VnetPortgroup.vlan_id == vlan, VnetPortgroup.vlan_type == "trunk"))
+              .order_by(VnetPortgroup.vlan_type, VnetPortgroup.vcenter_key, VnetPortgroup.name)):
+        if p.vlan_type == "trunk":
+            if not in_ranges(p.vlan, vlan):
+                continue
+            trunks.add(p.vlan)
+        key = (p.vcenter_key, p.name, p.vswitch, p.vlan_type, p.vlan)
+        if key not in groups:           # a standard port group has one row per host
+            groups[key] = {"vcenterKey": p.vcenter_key, "name": p.name, "vswitch": p.vswitch, "kind": p.kind, "vlanType": p.vlan_type, "vlan": p.vlan, "hosts": 0,
+                           "promiscuous": False, "macChanges": False, "forged": False, "cards": 0, **json.loads(p.teaming)}
+        g = groups[key]
+        g["hosts"] += p.kind == "std"
+        for k, v in (("promiscuous", p.promiscuous), ("macChanges", p.mac_changes), ("forged", p.forged)):
+            g[k] = g[k] or bool(v)
+    q = db.query(NetIface).filter(NetIface.source_kind == "vcenter", or_(NetIface.vlan_id == vlan, and_(NetIface.vlan_type == "trunk", NetIface.vlan.in_(trunks))))
+    by = (NetIface.source_key, NetIface.portgroup, NetIface.vswitch, NetIface.vlan_type, NetIface.vlan)
+    count = {tuple(r[:-1]): r[-1] for r in q.with_entities(*by, func.count()).group_by(*by)}
+    for key, g in groups.items():
+        g["cards"] = count.get(key, 0)
+    cards = q.order_by(NetIface.vlan_id.is_(None), NetIface.owner_name, NetIface.id).limit(MAX_VLAN_NICS).all()
+    cis = _nic_cis(db, cards)
+    keys = [c.key for c in get_settings().ipam()]
+    named = db.query(IpamVlan.name).filter(IpamVlan.source_key.in_(keys), IpamVlan.number == vlan).first() if keys else None
+    return {"vlan": vlan, "name": named[0] if named else None, "ipamState": ipam_state(db), "portgroups": list(groups.values()), "total": sum(count.values()),
+            "networks": [{"cidr": n.cidr, "descr": n.descr} for n in db.query(IpamNetwork).filter(
+                IpamNetwork.source_key.in_(keys), IpamNetwork.rootnet.is_(False), IpamNetwork.vlan.contains(str(vlan)))
+                         if _one_vlan(n.vlan) == vlan] if keys else [],
+            "cards": [{"ip": n.ip, "role": n.role, "roleLabel": ROLE_LABELS.get(n.role, n.role), "name": n.owner_name, "kind": n.owner_kind, "vcenterKey": n.source_key,
+                       "ci": cis.get(n.id), **_card_out(n)} for n in cards]}
+
+
+def _nic_cis(db: Session, cards: List[NetIface]) -> Dict[int, Dict[str, Any]]:
+    """net_iface id → {id, type, name} of its CI (keys as cmdb/builder.py makes them)."""
+    from ..prechange.service import vm_cands
+    want = {n.id: [("hypervisor_host", vc_key(n.source_key, n.owner_ref))] if n.owner_kind == "host" else
+            [("vm", k) for k in vm_cands({"vcenterKey": n.source_key, "instanceUuid": n.owner_ref, "vm": n.owner_ref})] for n in cards}
+    keys, found = sorted({k for ks in want.values() for _t, k in ks}), {}
+    for part in chunks(keys):
+        found.update({(t, k): {"id": i, "type": t, "name": name} for i, t, k, name in
+                      db.query(Ci.id, Ci.type, Ci.source_key, Ci.name).filter(Ci.type.in_(("vm", "hypervisor_host")), Ci.source_key.in_(part))})
+    return {i: hit for i, ks in want.items() if (hit := next((found[k] for k in ks if k in found), None))}
 
 
 def cidr_lookup(db: Session, user: User, cidr: str) -> Dict[str, Any]:

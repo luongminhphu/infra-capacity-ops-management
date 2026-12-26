@@ -1,12 +1,13 @@
 """Tables of the correlation layer. All derived from the sources' stored state except serial_alias (typed by an admin)
 and the decisions on findings (ignore / resolve)."""
-from sqlalchemy import CheckConstraint, Column, DateTime, Index, Integer, String, Text, UniqueConstraint, text
+from sqlalchemy import Boolean, CheckConstraint, Column, DateTime, Index, Integer, String, Text, UniqueConstraint, text
 
 from ..models import Base, utcnow
 from ..shared.schema import in_check as _in
 
 NET_SOURCES = ("vcenter", "sophos")
 NET_OWNERS = ("vm", "host", "endpoint")
+VLAN_TYPES = ("access", "trunk", "pvlan", "none", "nsx", "unknown")
 NET_ROLES = ("guest", "mgmt", "vmotion", "vsan", "other")
 
 
@@ -29,6 +30,52 @@ class NetIface(Base):
     nic = Column(String(64))
     ip = Column(String(64), index=True)                   # shared/identity.ip_for_identity
     mac = Column(String(17), index=True)                  # shared/identity.norm_mac
+    portgroup = Column(String(255))                       # virtual network of the card (vcenter/network.py)
+    vswitch = Column(String(255))
+    vlan_id = Column(Integer, index=True)                 # one VLAN (access / private); NULL = none, trunk, NSX or not read
+    vlan_type = Column(String(8))                         # of VLAN_TYPES; with `vlan` as on vnet_portgroup
+    vlan = Column(Text)                                   # raw: "120", or the ranges of a trunk
+    connected = Column(Boolean)                           # False = card not plugged in (also every card of a powered-off VM)
+    captured_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class VnetSwitch(Base):
+    """One virtual switch on one host with its physical NICs, replaced per vCenter at each sync (kind none: NICs no switch uses)."""
+    __tablename__ = "vnet_switch"
+    __table_args__ = (CheckConstraint(_in("kind", ("std", "dvs", "none")), name="ck_vnet_switch_kind"),
+                      Index("ix_vnet_switch_host", "vcenter_key", "host"))
+
+    id = Column(Integer, primary_key=True)
+    vcenter_key = Column(String(64), nullable=False)
+    host = Column(String(255), nullable=False)
+    kind = Column(String(4), nullable=False)
+    name = Column(String(255), nullable=False)
+    mtu = Column(Integer)
+    version = Column(String(32))
+    uplinks = Column(Text, nullable=False, default="[]")  # [{device, mac, mbps, neighbor, neighborPort, proto, toldAt}]
+    captured_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class VnetPortgroup(Base):
+    """One port group with its VLAN: per host on a standard switch, once per vCenter (host "") on a distributed switch."""
+    __tablename__ = "vnet_portgroup"
+    __table_args__ = (CheckConstraint(_in("kind", ("std", "dvs")), name="ck_vnet_portgroup_kind"),
+                      CheckConstraint(_in("vlan_type", VLAN_TYPES), name="ck_vnet_portgroup_vlan"),
+                      Index("ix_vnet_portgroup_vc", "vcenter_key", "vlan_id"))
+
+    id = Column(Integer, primary_key=True)
+    vcenter_key = Column(String(64), nullable=False)
+    kind = Column(String(4), nullable=False)
+    host = Column(String(255), nullable=False, default="")
+    name = Column(String(255), nullable=False)
+    vswitch = Column(String(255))
+    vlan_type = Column(String(8), nullable=False)
+    vlan_id = Column(Integer)
+    vlan = Column(Text)
+    promiscuous = Column(Boolean)
+    mac_changes = Column(Boolean)
+    forged = Column(Boolean)
+    teaming = Column(Text, nullable=False, default="{}")  # {active: [], standby: []}
     captured_at = Column(DateTime, nullable=False, default=utcnow)
 
 
@@ -143,4 +190,6 @@ class XcheckFinding(Base):
 from ..shared.stored_text import json_column as _json  # noqa: E402
 
 _json(SerialIndex.attrs, dict, "Thuộc tính chỉ mục serial", nullable=False)
+_json(VnetSwitch.uplinks, list, "Card vật lý của switch ảo", nullable=False)
+_json(VnetPortgroup.teaming, dict, "Thứ tự uplink của port group", nullable=False)
 _json(XcheckFinding.detail, list, "Bằng chứng phát hiện đối soát", nullable=False)

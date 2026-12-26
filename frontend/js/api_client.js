@@ -269,6 +269,7 @@
     'reportXlsx': _apiFn('GET', '/correlation/report.xlsx', [], 'correlation.reportXlsx'),
     'rulesGet': _apiFn('GET', '/correlation/rules', [], 'correlation.rulesGet'),
     'rulesPut': _apiFn('PUT', '/correlation/rules', [], 'correlation.rulesPut'),
+    'vlanLookup': _apiFn('GET', '/correlation/vlan/{vlan}', ['vlan'], 'correlation.vlanLookup'),
   };
 
   api.dashboard = {

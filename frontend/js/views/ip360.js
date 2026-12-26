@@ -1,7 +1,7 @@
 /* =========================================================
    Kiểm kê → Tra IP (#/assets/ip): who holds an address, and everything around that object.
    Relation map (api.cmdb.ciAround, backend cmdb/around.py) → what needs work → owner → facts → network → who held the IP.
-   ?ip= the address or CIDR · &at= browser time · &ci=12,30 the objects opened one after the other, the last one is shown.
+   ?ip= the address, CIDR or "VLAN 120" (which port groups and cards carry it) · &at= browser time · &ci=12,30 the objects opened one after the other, the last one is shown.
    Every node of the map re-centres the page on that object, so a VM leads to its host, server, array and back.
    ========================================================= */
 
@@ -10,9 +10,10 @@ const IP_TRAIL_MAX = 8;
 const IP_FRESH = 60e3;         // an answer this recent is reused while the reader moves between objects
 const ip360 = { ip: '', at: '', r: null, time: 0, ids: [], names: new Map(), a: null, seq: 0, open: new Set() };
 
+const ipVlanOf = (v) => { const m = /^vlan\s*(\d{1,4})$/i.exec(v); return m && +m[1] >= 1 && +m[1] <= 4094 ? +m[1] : null; };
 /* IPv4, optionally /22–/32; anything with ':' is IPv6 and judged by the server. */
 function ipInputOk(v) {
-  if (v.includes(':')) return true;
+  if (v.includes(':') || ipVlanOf(v)) return true;
   const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?:\/(\d{1,2}))?$/.exec(v);
   return !!m && m.slice(1, 5).every(o => +o <= 255) && (m[5] === undefined || (+m[5] >= 22 && +m[5] <= 32));
 }
@@ -34,9 +35,9 @@ async function renderIpLookupView() {
   if ($('#ipObj', mount) && ip360.r && ip === ip360.ip && at === ip360.at && Date.now() - ip360.time < IP_FRESH) { ipObject(ids, true); return; }
   mount.innerHTML = `<section class="panel">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Tra IP</div>
-        <p class="panel-sub">Ai đang giữ IP (hoặc cả dải /22 trở xuống) và mọi thứ quanh máy đó: owner, VM, phần cứng, storage, mạng. Chỉ đọc từ nguồn đã khai, ICO không dò mạng.</p></div></div>
+        <p class="panel-sub">Ai đang giữ IP (hoặc cả dải /22 trở xuống) và mọi thứ quanh máy đó: owner, VM, phần cứng, storage, mạng. Gõ VLAN 120 để xem port group và VM trong VLAN đó. Chỉ đọc từ nguồn đã khai, ICO không dò mạng.</p></div></div>
       <form class="xc-ip-form" id="ipForm" novalidate>
-        <label class="field"><span>IP hoặc dải mạng</span><input id="ipIn" data-field="ip" value="${esc(ip)}" placeholder="10.1.2.3 hoặc 10.1.2.0/24" required maxlength="64"></label>
+        <label class="field"><span>IP, dải mạng, VLAN</span><input id="ipIn" data-field="ip" value="${esc(ip)}" placeholder="10.1.2.3, 10.1.2.0/24, VLAN 120" required maxlength="64"></label>
         <label class="field"><span>Tại thời điểm</span><input id="ipAt" data-datetime value="${esc(at)}"></label>
         <button class="btn btn-primary btn-sm" type="submit"><i data-lucide="search"></i>Tra</button>
       </form>
@@ -60,7 +61,7 @@ function ipDrawRecent() {
 /* ids = the trail of the address bar; a new lookup starts without one, so the old object never sits under the new IP. */
 async function ipLookup(ids = []) {
   const out = $('#ipOut'), form = $('#ipForm'), v = $('#ipIn').value.trim(), local = $('#ipAt').value;
-  $('#ipIn').setCustomValidity(!v || ipInputOk(v) ? '' : 'Nhập IPv4 như 10.1.2.3 hoặc dải từ /22 đến /32.');
+  $('#ipIn').setCustomValidity(!v || ipInputOk(v) ? '' : 'Nhập IPv4 như 10.1.2.3, dải từ /22 đến /32 hoặc VLAN từ 1 đến 4094.');
   if (!uiFormValid(form)) { out.innerHTML = ''; return; }      // never the previous IP's answer under an error
   uiSetHashParams({ ip: v, at: local, ci: ids.join(',') });
   try { localStorage.setItem('ico.recentIps', JSON.stringify([v, ...ipRecent().filter(x => x !== v)].slice(0, 6))); } catch (err) { /* private mode */ }
@@ -69,6 +70,8 @@ async function ipLookup(ids = []) {
   Object.assign(ip360, { ip: v, at: local, r: null, ids: [], a: null });
   out.innerHTML = uiLoading();
   try {
+    const vlan = ipVlanOf(v);
+    if (vlan) { const r = await api.correlation.vlanLookup(vlan); if (seq === ip360.seq) out.innerHTML = ipVlanHtml(r); return; }
     if (v.includes('/')) { const r = await api.correlation.cidr({ query: { cidr: v } }); if (seq === ip360.seq) out.innerHTML = ipCidrHtml(r); return; }
     const at = uiIsoFromLocal(local);
     const r = await api.correlation.ipLookup(v, { query: at ? { at } : undefined });
@@ -91,6 +94,31 @@ function ipCidrHtml(r) {
   return `<section class="panel"><p class="muted-sub">${esc(r.cidr)}: ${fmtInt(new Set(rows.map(b => b.ip)).size)} IP đang được giữ. Bấm một IP để xem 360 độ quanh máy đó.</p>
     ${dup.length ? uiNote(`${fmtInt(dup.length)} IP có nhiều máy cùng giữ: ${dup.join(', ')}. Tra từng IP để xem phát hiện.`) : ''}
     ${xcIpRowsHtml(rows, { empty: 'Không IP nào trong dải này đang được nguồn báo.' })}</section>`;
+}
+
+const IP_PG_RISK = [['promiscuous', 'nghe lén (promiscuous)'], ['forged', 'giả MAC khi gửi'], ['macChanges', 'đổi MAC']];
+const ipVlanText = (x) => {
+  const v = (x.vlan || '').replaceAll(',', ', ');
+  return { trunk: `trunk ${v}`, pvlan: `PVLAN ${v}`, nsx: 'NSX', none: 'không gắn VLAN', access: v }[x.vlanType] || '';
+};
+const ipPgName = (x) => (x.portgroup ? `${esc(x.portgroup)}${x.vswitch ? `<span class="muted-sub">${esc(x.vswitch)}</span>` : ''}` : '—');
+function ipVlanHtml(r) {
+  const own = r.portgroups.filter(p => p.vlanType !== 'trunk'), trunk = r.portgroups.length - own.length, off = r.cards.filter(c => c.connected === false).length;
+  const nets = r.networks.map(n => `<a class="entity-link mono" href="${esc(ipInputOk(n.cidr) ? ipHref(n.cidr) : '#/assets/ip')}">${esc(n.cidr)}</a>${n.descr ? ` ${esc(n.descr)}` : ''}`).join(', ');
+  const gap = ipIpamGap(r.ipamState);
+  const risk = (p) => IP_PG_RISK.filter(([k]) => p[k]).map(([, t]) => t).join(', ');
+  return `<section class="panel ip-answer"><p class="ip-who"><strong>VLAN ${r.vlan}${r.name ? ` (${esc(r.name)})` : ''}</strong>: ${r.portgroups.length ? `${fmtInt(own.length)} port group gắn VLAN này${trunk ? `, ${fmtInt(trunk)} trunk cho đi qua` : ''}, ${fmtInt(r.total)} card mạng` : 'không port group nào ICO đọc được mang VLAN này'}</p>
+      <p class="muted-sub">${gap ? esc(gap) : nets ? `Dải mạng khai ở IPAM: ${nets}` : 'IPAM không khai dải mạng nào ở VLAN này.'}</p></section>
+    ${r.portgroups.length ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Port group</div>
+      <div class="table-scroll"><table class="data-table table-stack table-stack-inline" data-ui-sort><thead><tr><th>Port group</th><th>Switch ảo</th><th>VLAN</th><th>vCenter</th><th class="num">Card mạng</th><th>Uplink chính</th><th>Cho phép</th></tr></thead>
+      <tbody>${r.portgroups.map(p => `<tr><td class="wrap">${esc(p.name)}</td><td class="wrap" data-label="Switch ảo"><span>${esc(p.vswitch || '—')}${p.kind === 'std' ? `<span class="muted-sub">trên ${fmtInt(p.hosts)} host</span>` : ''}</span></td>
+        <td class="wrap" data-label="VLAN"><span>${esc(ipVlanText(p))}</span></td><td data-label="vCenter">${esc(uiVcName(p.vcenterKey))}</td><td class="num" data-label="Card mạng">${fmtInt(p.cards)}</td>
+        <td class="wrap" data-label="Uplink chính"><span>${esc(p.active.join(', ') || '—')}${p.standby.length ? `<span class="muted-sub">dự phòng ${esc(p.standby.join(', '))}</span>` : ''}</span></td><td class="wrap" data-label="Cho phép"><span>${esc(risk(p) || '—')}</span></td></tr>`).join('')}</tbody></table></div></section>` : ''}
+    ${r.cards.length ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">VM và vmkernel trong VLAN</div>
+      ${r.total > r.cards.length || off ? `<p class="muted-sub">${[r.total > r.cards.length && `Hiện ${fmtInt(r.cards.length)} trong ${fmtInt(r.total)} card mạng`, off && `${fmtInt(off)} card không cắm (VM tắt hoặc đã ngắt)`].filter(Boolean).join('. ')}.</p>` : ''}
+      <div class="table-scroll"><table class="data-table table-stack table-stack-inline" data-ui-sort><thead><tr><th>Đối tượng</th><th>IP</th><th>Vai trò</th><th>Port group</th><th>MAC</th><th>vCenter</th></tr></thead>
+      <tbody>${r.cards.map(c => `<tr><td class="wrap">${c.ci ? xcCiLink(c.ci) : esc(c.name || '—')}</td><td class="mono" data-label="IP">${c.ip ? `<a class="entity-link" href="${esc(ipHref(c.ip))}">${esc(c.ip)}</a>` : 'chưa có IP'}</td>
+        <td data-label="Vai trò">${esc(c.kind === 'vm' ? 'Card mạng VM' : c.roleLabel)}</td><td class="wrap" data-label="Port group"><span>${ipPgName(c)}</span></td><td class="mono" data-label="MAC">${esc(c.mac || '—')}</td><td data-label="vCenter">${esc(uiVcName(c.vcenterKey))}</td></tr>`).join('')}</tbody></table></div></section>` : ''}`;
 }
 
 /* The machines behind the address, the holder itself before a backup client that only shares its name. */
@@ -302,8 +330,9 @@ function ipMapHtml(a) {
   const net = a.network;
   if (net) {
     const rows = net.rows.filter(x => x.ip).map(x => ipChain([ipNode({ type: 'ip', name: x.ip, fact: [x.nic, x.mac].filter(Boolean).join(' · ') }, { kind: x.roleLabel, href: ipHref(x.ip), on: x.ip === ip360.ip }),
+      x.portgroup && ipNode({ type: 'ip', name: x.portgroup, fact: [(x.vlanType === 'access' ? 'VLAN ' : '') + ipVlanText(x).replace(/^(.{36}).{4,}$/, '$1…'), x.vswitch].filter(Boolean).join(' · ') }, { kind: 'Port group', href: x.vlanId ? ipHref(`VLAN ${x.vlanId}`) : '' }),
       x.ipam?.network ? ipNode({ type: 'ip', name: x.ipam.network.cidr, fact: [x.ipam.network.descr, ipVlan(x.ipam.network) && `VLAN ${ipVlan(x.ipam.network)}`].filter(Boolean).join(' · ') }, { kind: 'Dải mạng', href: ipInputOk(x.ipam.network.cidr) ? ipHref(x.ipam.network.cidr) : '' })
-        : ipGap(net.ipamState.readAt ? 'Không thuộc dải nào trong IPAM' : 'Chưa có dữ liệu IPAM', 'Dải mạng')]));
+        : ipGap(net.ipamState.readAt ? 'Không thuộc dải nào trong IPAM' : 'Chưa có dữ liệu IPAM', 'Dải mạng')].filter(Boolean)));
     if (rows.length) out.push(ipBranch('network', 'ip', 'Mạng', rows));
   }
   return `<div class="panel-title" role="heading" aria-level="2">Sơ đồ quan hệ${uiInfo('Bấm một ô để xem mọi thứ xoay quanh đối tượng đó. Mức trên ô là sự kiện nặng nhất đang mở. Ô nét đứt là chưa có dữ liệu hoặc ghép theo tên.', 'Sơ đồ quan hệ')}</div>
@@ -355,11 +384,30 @@ function ipNetworkHtml(a) {
   if (!net.rows.length) return `${head}${uiEmpty(a.ci.type === 'vm' || a.ci.type === 'hypervisor_host' ? 'Không nguồn nào báo IP hay card mạng của đối tượng này.' : `ICO không đọc IP riêng của ${EN_CI_TYPE[a.ci.type] || 'đối tượng'} này.`)}`;
   const gap = ipIpamGap(net.ipamState), N = (x) => x.ipam?.network || {};
   const said = (x) => { const e = x.ipam?.entry; return e ? [e.hostname, ipCustom(e, 'usage') || e.descr, ipCustom(e, 'zone'), ipCustom(e, 'owner') && `owner ${ipCustom(e, 'owner')}`].filter(Boolean).join(' · ') || 'Có khai, không có tên' : '—'; };
-  return `${head}<div class="table-scroll"><table class="data-table table-stack table-stack-inline"><thead><tr><th>IP</th><th>Vai trò</th><th>Card mạng</th><th>MAC</th><th>Dải mạng</th><th>VLAN</th><th>IPAM ghi</th><th>Nguồn</th></tr></thead>
-    <tbody>${net.rows.map(x => `<tr><td class="mono">${x.ip ? (x.ip === ip360.ip ? `<b>${esc(x.ip)}</b>` : `<a class="entity-link" href="${esc(ipHref(x.ip))}">${esc(x.ip)}</a>`) : 'chưa có IP'}</td><td data-label="Vai trò">${esc(x.roleLabel)}</td><td data-label="Card mạng">${esc(x.nic || '—')}</td>
-      <td class="mono" data-label="MAC">${esc(x.mac || '—')}</td><td class="wrap" data-label="Dải mạng"><span>${N(x).cidr ? `<span class="mono">${esc(N(x).cidr)}</span>${N(x).descr ? `<span class="muted-sub">${esc(N(x).descr)}</span>` : ''}` : '—'}</span></td>
-      <td class="wrap" data-label="VLAN"><span>${esc(ipVlan(N(x)) || '—')}</span></td><td class="wrap" data-label="IPAM ghi"><span>${esc(said(x))}</span></td><td data-label="Nguồn">${esc(x.sourceLabel)}</td></tr>`).join('')}</tbody></table></div>
-    <p class="muted-sub">${gap ? `${esc(gap)} ` : 'Dải mạng và VLAN lấy từ IPAM. '}ICO chưa đọc port group / VLAN đặt trên vCenter.</p>`;
+  const vlan = (x) => {
+    const has = x.vlanId ? `<a class="entity-link" href="${esc(ipHref(`VLAN ${x.vlanId}`))}">${esc(ipVlanText(x))}</a>` : esc(ipVlanText(x));
+    const ipam = ipVlan(N(x));
+    return has ? `${has}${x.vlanDiffers ? `<span class="muted-sub">IPAM ghi ${esc(ipam)} ${uiTag('cần đối chiếu')}</span>` : ''}` : ipam ? `${esc(ipam)}<span class="muted-sub">theo IPAM</span>` : '—';
+  };
+  return `${head}<div class="table-scroll"><table class="data-table table-stack table-stack-inline"><thead><tr><th>IP</th><th>Card mạng</th><th>MAC</th><th>Port group</th><th>VLAN</th><th>Dải mạng</th><th>IPAM ghi</th><th>Nguồn</th></tr></thead>
+    <tbody>${net.rows.map(x => `<tr><td class="mono">${x.ip ? (x.ip === ip360.ip ? `<b>${esc(x.ip)}</b>` : `<a class="entity-link" href="${esc(ipHref(x.ip))}">${esc(x.ip)}</a>`) : 'chưa có IP'}</td><td class="wrap" data-label="Card mạng"><span>${esc(x.nic || '—')}${x.role === 'guest' ? '' : `<span class="muted-sub">${esc(x.roleLabel)}</span>`}${
+    x.connected === false ? ` ${uiTag('không cắm')}` : ''}</span></td>
+      <td class="mono" data-label="MAC">${esc(x.mac || '—')}</td><td class="wrap" data-label="Port group"><span>${ipPgName(x)}</span></td><td class="wrap" data-label="VLAN"><span>${vlan(x)}</span></td>
+      <td class="wrap" data-label="Dải mạng"><span>${N(x).cidr ? `<span class="mono">${esc(N(x).cidr)}</span>${N(x).descr ? `<span class="muted-sub">${esc(N(x).descr)}</span>` : ''}` : '—'}</span></td>
+      <td class="wrap" data-label="IPAM ghi"><span>${esc(said(x))}</span></td><td data-label="Nguồn">${esc(x.sourceLabel)}</td></tr>`).join('')}</tbody></table></div>
+    ${gap ? `<p class="muted-sub">${esc(gap)}</p>` : ''}${ipSwitchesHtml(net.switches, a.ci.type)}`;
+}
+
+/* Virtual switches of the host with the physical NICs under them and the switch port each NIC is plugged into. */
+function ipSwitchesHtml(list, type) {
+  if (!list.length) return '';
+  const speed = (m) => `${uiNumber(m / 1000)} Gb/s`;
+  const rows = list.flatMap(s => (s.uplinks.length ? s.uplinks : [null]).map((u, i) => `<tr><td class="wrap">${esc(s.name || 'Chưa gắn switch nào')}${i ? '' : `<span class="muted-sub">${esc([{ dvs: 'Distributed switch', std: 'Standard switch' }[s.kind], s.version, s.mtu && `MTU ${s.mtu}`].filter(Boolean).join(' · '))}</span>`}</td>
+      <td class="mono" data-label="Card vật lý">${u ? esc(u.device) : 'không có'}</td><td data-label="Tốc độ">${u ? u.mbps || s.kind === 'none' ? esc(u.mbps ? speed(u.mbps) : 'chưa cắm') : `${uiLevelPill('warn')} mất kết nối` : '—'}</td>
+      <td class="mono" data-label="MAC">${esc((u && u.mac) || '—')}</td><td class="wrap" data-label="Cổng switch vật lý"><span>${u && u.neighbor ? `${esc(u.neighbor)} <span class="mono">${esc(u.neighborPort || '')}</span><span class="muted-sub">theo ${esc(u.proto)}</span>` : 'chưa báo'}</span></td></tr>`));
+  return `<div class="panel-title ip-sub" role="heading" aria-level="2">${type === 'vm' ? 'Switch ảo của VM trên host đang chạy' : 'Switch ảo và card vật lý'}</div>
+    <div class="table-scroll"><table class="data-table table-stack table-stack-inline"><thead><tr><th>Switch ảo</th><th>Card vật lý</th><th>Tốc độ</th><th>MAC</th><th>Cổng switch vật lý</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>
+    <p class="muted-sub">Cổng switch vật lý chỉ có khi switch bật CDP hoặc LLDP.</p>`;
 }
 
 /* ---------------------------------------------------------------- actions */

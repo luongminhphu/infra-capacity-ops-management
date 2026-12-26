@@ -39,10 +39,12 @@ def test_vm_nics_from_guest_net():
         _o(network=None, macAddress=None, deviceConfigId=4002, ipConfig=None, ipAddress=[]),        # empty → dropped
     ]
     assert vm_nics(guest_net) == [
-        {"nic": "VM Network", "mac": "00:50:56:aa:00:01", "ips": ["10.1.2.3"]},             # link-local dropped
-        {"nic": "Backup", "mac": "00:50:56:aa:00:02", "ips": ["172.16.0.9"]}]
+        {"nic": "VM Network", "mac": "00:50:56:aa:00:01", "ips": ["10.1.2.3"], "key": 4000},             # link-local dropped
+        {"nic": "Backup", "mac": "00:50:56:aa:00:02", "ips": ["172.16.0.9"], "key": 4001}]
     many = [_o(network=f"n{i}", macAddress=f"00:50:56:00:00:{i:02x}", ipConfig=None, ipAddress=[]) for i in range(20)]
     assert len(vm_nics(many)) == 8
+    many.append(_o(network="PG-1", macAddress="00:50:56:00:01:00", deviceConfigId=4000, ipConfig=None, ipAddress=["10.1.2.4"]))
+    assert vm_nics(many)[0]["nic"] == "PG-1"            # a real card is never cut by the interfaces a container host makes
 
 
 def test_host_vnics_roles():

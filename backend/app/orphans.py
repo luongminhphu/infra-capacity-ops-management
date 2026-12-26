@@ -20,7 +20,7 @@ from .models import (
     VmSnapshotState,
 )
 from .contention.models import VmCpuDay
-from .correlation.models import NetIface
+from .correlation.models import NetIface, VnetPortgroup, VnetSwitch
 from .endpoint.models import EpAlert, EpEndpoint, EpSoftware, EpSourceState, EpVmMatch, EpVmPin
 from .ipam.models import IpamHost, IpamNetwork, IpamSourceState, IpamVlan
 from .itsm.models import ItsmRequest, ItsmSourceState
@@ -62,6 +62,7 @@ TABLES: Dict[str, List[Tuple[Any, ...]]] = {
         ("File datastore mồ côi", DsFileFinding, "vcenter_key"), ("Trạng thái quét datastore", DsScanState, "vcenter_key"),
         ("vLCM (trạng thái đọc)", VlcmSourceState, "vcenter_key"), ("vLCM (tuân thủ image)", VlcmHostState, "vcenter_key"),
         ("Card mạng / IP (đối soát)", NetIface, "source_key", NetIface.source_kind == "vcenter"),
+        ("Switch ảo", VnetSwitch, "vcenter_key"), ("Port group / VLAN", VnetPortgroup, "vcenter_key"),
     ],
     "netbackup": [
         ("Job backup", BackupJob, "nbu_key"), ("Policy (lịch sử)", BackupPolicySnapshot, "nbu_key"),

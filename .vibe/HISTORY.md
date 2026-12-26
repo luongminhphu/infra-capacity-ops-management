@@ -5,6 +5,13 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). M�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
+## VN — Mạng ảo vCenter trên trang Tra IP (#463, 26/12/2026)
+**M** Yêu cầu anh Phú 26/12 14:15: thêm dữ liệu sâu network, VLAN từ vSwitch vCenter; chỉ đọc. Gate 1 và Gate 2 mỗi cổng một vòng, nhận hết.
+**QĐ**
+- `vcenter/network.py` chỉ đọc thuộc tính + `QueryNetworkHint` (20 giây mỗi lượt, thứ tự ngẫu nhiên, host chưa hỏi tới giữ switch hàng xóm cũ tối đa 24 giờ). Đọc lỗi → `extras["network"]` None → giữ bảng cũ và port group của card.
+- `config.hardware.device` nay đọc cho mọi VM; quy tắc baseline vẫn chỉ xét VM bật. Card không cắm và không IP không tham gia ghép Sophos / Zabbix / agent.
+- VLAN lệch chỉ so khi vCenter là access và ô VLAN của IPAM là đúng một số. Port group uplink bị bỏ. `/vlan/{vlan}` thuộc nhóm quyền kiểm kê, ≤ 500 card, có tổng.
+**Mở** (1) VLAN đặt riêng ở từng dvPort, NSX; (2) quy tắc đối soát VLAN và trang danh sách VLAN / báo cáo; (3) thời gian QueryNetworkHint và quyền thấy dvSwitch chưa thử trên vCenter thật.
 ## IP360 — Tra IP nhìn 360 độ quanh máy giữ IP (#462, 26/12/2026)
 **M** Yêu cầu anh Phú 26/12: từ một IP thấy owner, VM, phần cứng, storage, mạng dạng sơ đồ, bấm để đi sâu, sửa được owner khi gán tay sai. Gate 1 hai vòng, Gate 2 một vòng.
 **QĐ**
@@ -12,7 +19,7 @@ Trạng thái "todo" trong bảng task của file cũ thường không được 
 - Đường đi sâu nằm trong URL (`ci=12,30`), Back của trình duyệt đúng bước. Thẻ tìm theo tên nên chỉ dùng khi `d.ci.id` trùng CI đang xem.
 - Owner chỉ gán qua hệ thống của VM. VM sai hệ thống → *Đổi hệ thống* (gán tay, quy tắc không đè); đúng hệ thống sai người → *Sửa owner* (mọi VM của hệ thống), chỉ gửi ô đã đổi. Audit `owners.member.assign` có `before`.
 - Cột tuỳ chỉnh IPAM chỉ hiện owner / usage / zone; owner cần quyền `owners`. IP do nguồn người đọc không được xem báo thì nói rõ, không gọi là IP trống. Client backup không tính là trùng IP.
-**Mở** (1) port group / VLAN từ vCenter: chưa đọc, cần thêm nguồn dữ liệu; (2) hoàn tác đổi hệ thống ghi người hoàn tác là người gán; (3) chưa chạy trên dữ liệu thật của HSC và PostgreSQL.
+**Đóng** (1) ở VN. **Mở** (2) hoàn tác đổi hệ thống ghi người hoàn tác là người gán; (3) chưa chạy trên dữ liệu thật của HSC và PostgreSQL.
 ## RV — Rà soát 26/12: thư viện, CI, 6 điểm (#460 và RV-2; 26/12/2026)
 Yêu cầu anh Phú 26/12 "Làm cả 2 PR", tự merge khi test, Gate 2 và rà bảo mật đạt.
 **QĐ**

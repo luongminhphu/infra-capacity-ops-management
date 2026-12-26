@@ -403,15 +403,17 @@ MAX_IPS_PER_NIC = 4
 
 
 def vm_nics(guest_net: Any) -> List[Dict[str, Any]]:
-    """guest.net (VMware Tools) → [{nic, mac, ips}], link-local / loopback dropped, capped at MAX_NICS × MAX_IPS_PER_NIC."""
+    """guest.net (VMware Tools) → [{nic, mac, ips, key}], link-local / loopback dropped, capped at MAX_NICS × MAX_IPS_PER_NIC. key = the virtual
+    card (deviceConfigId, -1 = an interface made inside the guest); real cards come first so the cap never drops one."""
     out = []
-    for n in list(guest_net or [])[:MAX_NICS]:
+    key = lambda n: _safe_attr(n, "deviceConfigId", default=-1)      # noqa: E731
+    for n in sorted(guest_net or [], key=lambda n: key(n) < 0)[:MAX_NICS]:
         ips = [ip_for_identity(_safe_attr(a, "ipAddress")) for a in (_safe_attr(n, "ipConfig", "ipAddress") or [])]
         if not ips:     # older Tools: plain list of strings
             ips = [ip_for_identity(a) for a in (_safe_attr(n, "ipAddress") or [])]
         out.append({"nic": str(_safe_attr(n, "network") or _safe_attr(n, "deviceConfigId") or "")[:64] or None,
                     "mac": norm_mac(_safe_attr(n, "macAddress")),
-                    "ips": list(dict.fromkeys(i for i in ips if i))[:MAX_IPS_PER_NIC]})
+                    "ips": list(dict.fromkeys(i for i in ips if i))[:MAX_IPS_PER_NIC], "key": key(n)})
     return [n for n in out if n["mac"] or n["ips"]]
 
 
@@ -496,16 +498,26 @@ def collect_inventory_full(cfg: VCenterConfig, events_since: Optional[dt.datetim
         except Exception:  # noqa: BLE001 — operational extras are optional; the inventory is what matters
             logger.warning("Could not build datastore / snapshot / alarm / health data for %s", cfg.key, exc_info=True)
             extra = {"datastores": [], "snapshots": [], "alarms": [], "health": [], "error": True}
+        from . import config_facts
+        devices = config_facts.vm_devices(content, vms_o)                    # swallows its own errors
         try:
-            from . import config_facts, spbm
+            from . import spbm
             sp = spbm.read(si, content, vms_o, timeout=timeout_for(cfg))     # swallows its own errors
-            extra["config"] = config_facts.read(content, hosts_o, compute_o, vms_o, names, sp["facts"])
+            extra["config"] = config_facts.read(content, hosts_o, compute_o, vms_o, names, devices, sp["facts"])
             extra["config"]["spbm"] = {k: sp[k] for k in ("status", "cut")}
         except (socket.timeout, TimeoutError, ConnectionError, OSError):
             raise
         except Exception:  # noqa: BLE001 — the baseline is optional: None keeps the previous facts (G9a)
             logger.warning("Could not read configuration facts for %s", cfg.key, exc_info=True)
             extra["config"] = None
+        try:
+            from . import network
+            extra["network"] = network.read(content, hosts_o, names, vms_o, devices, host_rows, vm_rows)
+        except (socket.timeout, TimeoutError, ConnectionError, OSError):
+            raise
+        except Exception:  # noqa: BLE001 — switches / VLANs are optional: None keeps the previous state
+            logger.warning("Could not read virtual networking for %s", cfg.key, exc_info=True)
+            extra["network"] = None
         try:
             from . import permissions
             extra["permissions"] = permissions.read(content)

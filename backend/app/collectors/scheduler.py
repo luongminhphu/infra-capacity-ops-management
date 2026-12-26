@@ -229,7 +229,17 @@ def _sync_vcenter_locked(db: Session, cfg: VCenterConfig, settings: Settings) ->
         from .. import infra
         infra.store(db, cfg.key, extras, now)      # latest state + datastore usage history (metric_points)
         from ..correlation import net
-        net.store(db, "vcenter", cfg.key, net.from_inventory(host_rows, vm_rows), now)   # every NIC / IP (đợt E)
+        nics = net.from_inventory(host_rows, vm_rows)
+        network = extras.get("network", {})         # None: could not be read, the previous round stays
+        if network is None:
+            nics = net.keep_cards(db, cfg.key, nics, vm_rows)
+        net.store(db, "vcenter", cfg.key, nics, now)   # every NIC / IP (đợt E)
+        try:
+            with db.begin_nested():                 # switches and port groups are optional (VN)
+                if network is not None:
+                    net.store_network(db, cfg.key, network, now)
+        except Exception:  # noqa: BLE001
+            logger.warning("Virtual network not stored for %s", cfg.key, exc_info=True)
         from ..baseline import service as baseline
         baseline.store(db, cfg.key, extras, now)    # configuration facts (G9a), evaluated on read
         try:
