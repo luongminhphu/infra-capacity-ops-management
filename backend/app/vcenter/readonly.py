@@ -65,7 +65,7 @@ PATHS: Dict[type, frozenset] = {
         "runtime.powerState"}),
     vim.Datastore: frozenset({"name", "summary", "host", "info", "vm", "browser"}),
     vim.Folder: frozenset({"name", "parent"}),
-    vim.ResourcePool: frozenset({"name"}),
+    vim.ResourcePool: frozenset({"name", "parent", "config.cpuAllocation", "config.memoryAllocation", "summary.quickStats"}),
     vim.ManagedEntity: frozenset({"name", "parent"}),
     vim.DistributedVirtualSwitch: frozenset({"name", "uuid", "summary.productInfo"}),
     vim.dvs.DistributedVirtualPortgroup: frozenset({"name", "key", "config"}),

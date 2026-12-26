@@ -2,17 +2,19 @@
 import datetime as dt
 import json
 from collections import Counter, defaultdict
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from . import rules as R
 from ..models import AppSetting
-from ..timeutil import parse_iso_utc
+from ..timeutil import parse_iso_utc, to_iso_utc
 from .models import CfgException, CfgFactState, CfgRule
 
 SPBM_KEEP_HOURS = 48      # an SPBM read error keeps the previous policy facts this long (D-R4-8)
+CLUSTER_KEEP_HOURS = 48   # same for a cluster whose configuration could not be read this time
+FRESH_HOURS = 24          # older facts say nothing about where a VM may go today
 POLICY_KEYS = ("policyCompliance", "storagePolicies", "policyCheckedAt", "policyReadAt")
 SCOPE_LABELS = {"host": "Host ESXi", "cluster": "Cluster", "vm": "VM"}
 
@@ -32,14 +34,36 @@ def store(db: Session, vcenter_key: str, extras: Dict[str, Any], now: Optional[d
     for v in cfg.get("vms") or []:     # by name: skip names that are not unique (the old rows carry no moid)
         if v["vm"] in old and seen[v["vm"]] == 1 and "policyCompliance" not in v["facts"]:
             v["facts"] = {**v["facts"], **old[v["vm"]]}
+    ages = _carry_clusters(q, cfg.get("clusters") or [], now)
     q.delete(synchronize_session=False)
     rows = ([{"scope": "host", "entity": h["host"], "cluster": h.get("cluster"), "facts": h["facts"]} for h in cfg.get("hosts") or []]
             + [{"scope": "cluster", "entity": c["cluster"], "cluster": c["cluster"], "facts": c["facts"]} for c in cfg.get("clusters") or []]
             + [{"scope": "vm", "entity": v["vm"], "cluster": v.get("cluster"), "facts": v["facts"]} for v in cfg.get("vms") or []])
     db.bulk_insert_mappings(CfgFactState, [{"vcenter_key": vcenter_key, "scope": r["scope"], "entity": str(r["entity"])[:255],
                                             "cluster": (r["cluster"] or None) and str(r["cluster"])[:255],
-                                            "facts": json.dumps(r["facts"], ensure_ascii=False), "captured_at": now} for r in rows])
+                                            "facts": json.dumps(r["facts"], ensure_ascii=False),
+                                            "captured_at": ages.get(r["entity"], now) if r["scope"] == "cluster" else now} for r in rows])
     return len(rows)
+
+
+def _carry_clusters(q, clusters: List[Dict[str, Any]], now: dt.datetime) -> Dict[str, dt.datetime]:
+    """What the new facts of a cluster take from the previous ones: all of them when its configuration was not readable (with their age:
+    {cluster: captured_at}), and per DRS rule the time its violation was first seen, or its last verdict while a host is out."""
+    ages = {}
+    old = {f.entity: (json.loads(f.facts or "{}"), f.captured_at) for f in q.filter(CfgFactState.scope == "cluster")}
+    for c in clusters:
+        was, at = old.get(c["cluster"], ({}, now))
+        if not c["facts"] and now - at <= dt.timedelta(hours=CLUSTER_KEEP_HOURS):
+            c["facts"], ages[c["cluster"]] = was, at
+            continue
+        before = {r["key"]: r for r in was.get("rules") or []}
+        for r in c["facts"].get("rules") or []:
+            prev = before.get(r["key"]) or {}
+            if r.get("broken"):
+                r["since"] = (prev.get("since") if prev.get("broken") else None) or r.get("since") or to_iso_utc(now)      # the demo brings its own
+            elif "broken" in r and r["broken"] is None:
+                r.update({k: prev[k] for k in ("broken", "since", "where", "crowded") if k in prev})
+    return ages
 
 
 def _store_spbm(db: Session, vcenter_key: str, sp: Optional[Dict[str, Any]]) -> None:
@@ -126,6 +150,25 @@ def fact_rows(q) -> List[Dict[str, Any]]:
             for f in q]
 
 
+def by_name(db: Session, vcenter_keys: Iterable[str], scopes: Tuple[str, ...], names: Optional[List[str]] = None,
+            newer_than: Optional[dt.datetime] = None) -> Dict[Tuple[str, str, str], Dict[str, Any]]:
+    """(vCenter, scope, name) → facts, in one query. Objects of one name in a vCenter cannot be told apart: none of them is there."""
+    q = db.query(CfgFactState.vcenter_key, CfgFactState.scope, CfgFactState.entity, CfgFactState.facts).filter(
+        CfgFactState.vcenter_key.in_(list(vcenter_keys)), CfgFactState.scope.in_(scopes))
+    if names is not None:
+        q = q.filter(CfgFactState.entity.in_(names))
+    if newer_than is not None:
+        q = q.filter(CfgFactState.captured_at >= newer_than)
+    rows = q.all()
+    seen = Counter((vc, scope, name) for vc, scope, name, _ in rows)
+    return {(vc, scope, name): json.loads(facts or "{}") for vc, scope, name, facts in rows if seen[(vc, scope, name)] == 1}
+
+
+def placement(db: Session, vcenter_keys: Iterable[str], now: dt.datetime) -> Dict[Tuple[str, str, str], Dict[str, Any]]:
+    """Facts of clusters and VMs that decide where a VM may run (prechange/calc.stuck_vms); old ones left out: "not checked"."""
+    return by_name(db, vcenter_keys, ("cluster", "vm"), newer_than=now - dt.timedelta(hours=FRESH_HOURS))
+
+
 def for_entity(db: Session, scope: str, name: str, vcenter_key: str) -> List[Dict[str, Any]]:
     """Deviations (and accepted ones) of one host / VM for its card — reads only that object's facts; a host also gets its
     cluster's rows (HA / DRS / build drift)."""
@@ -144,8 +187,7 @@ def for_entity(db: Session, scope: str, name: str, vcenter_key: str) -> List[Dic
 
 def vm_facts(db: Session, vcenter_key: str, name: str) -> Dict[str, Any]:
     """Facts of one VM; {} when not read or when two VMs of that vCenter share the name."""
-    got = db.query(CfgFactState.facts).filter(CfgFactState.vcenter_key == vcenter_key, CfgFactState.scope == "vm", CfgFactState.entity == name).limit(2).all()
-    return json.loads(got[0][0] or "{}") if len(got) == 1 else {}
+    return by_name(db, [vcenter_key], ("vm",), [name]).get((vcenter_key, "vm", name), {})
 
 
 def save_rule(db: Session, rule: str, data: Dict[str, Any], user: str) -> None:

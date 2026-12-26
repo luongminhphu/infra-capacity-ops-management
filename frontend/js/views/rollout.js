@@ -26,8 +26,8 @@ const roShared = (items) => new Set(items.length ? items[0].reasons.map(roShort)
 /* One labelled line for "can this wave run?": the shortfalls, or one plain sentence. */
 function roCapLine(cells) {
   const short = [...new Map(cells.filter(c => c.level !== 'ok' && c.level !== 'info').map(c => [c.text, c])).values()].sort((a, b) => uiLevelCmp(a.level, b.level));
-  const calm = short.length ? '' : cells.length ? 'Đủ khi các host của đợt cùng vắng.' : 'Chưa tính (kế hoạch đã đóng hoặc host đã xong).';
-  return `<p class="ro-why"><b>Sức chứa</b> ${uiInfo('Tính khi các host cùng giờ vắng mặt. Overcommit: cấp nhiều vCPU / RAM hơn phần cứng thật; ngưỡng đặt ở trang Capacity.', 'Sức chứa của đợt')} ${calm}</p>${short.length ? `<ul class="pc-reasons">${short.map(uiReasonItem).join('')}</ul>` : ''}`;
+  const calm = short.length ? '' : cells.length ? 'Đủ khi các host của đợt cùng vắng, không thấy VM nào bị giữ lại.' : 'Chưa tính (kế hoạch đã đóng hoặc host đã xong).';
+  return `<p class="ro-why"><b>Sức chứa và VM bị giữ lại</b> ${uiInfo('Tính khi các host cùng giờ vắng mặt. Overcommit: cấp nhiều vCPU / RAM hơn phần cứng thật; ngưỡng đặt ở trang Capacity. VM bị giữ lại: passthrough hoặc luật DRS không cho rời host.', 'Sức chứa của đợt')} ${calm}</p>${short.length ? `<ul class="pc-reasons">${short.map(uiReasonItem).join('')}</ul>` : ''}`;
 }
 /* Pre-change check of several hosts over one window (a whole wave). */
 const roCheckHref = (items) => `#/incidents/prechange?${new URLSearchParams([...items.map(i => ['t', `host:${i.vcenterKey}:${i.currentHost || i.host}`]), ['from', roMin(items, 'startsAt')], ['to', roMax(items, 'endsAt')]])}`;

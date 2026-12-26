@@ -6,14 +6,13 @@ Inbox, the health score and the ISO evidence read and which needs none of this.
   extra  Thừa tài nguyên   a vCPU / RAM cut of Dọn rác hệ thống (showback/reclaim.rightsizing)
 A VM may be in several. Everything is read in one batch per table, whatever the number of VMs."""
 import datetime as dt
-import json
 from collections import Counter
 from typing import Any, Dict, List, Optional, Tuple
 
 from sqlalchemy.orm import Session
 
 from .. import capacity, data_access
-from ..baseline.models import CfgFactState
+from ..baseline import service as baseline
 from ..cmdb.registry import chunks
 from ..config import get_settings
 from ..models import VmSnapshotState
@@ -33,14 +32,6 @@ Key = Tuple[str, str]                    # (vCenter, VM or host name)
 
 def _key(r: Dict[str, Any], name: str = "vm") -> Key:
     return r.get("vcenterKey") or "", r.get(name) or ""
-
-
-def _facts(db: Session, vcs: List[str], names: Optional[List[str]]) -> Dict[Tuple[str, str, str], Dict[str, Any]]:
-    q = db.query(CfgFactState.vcenter_key, CfgFactState.scope, CfgFactState.entity, CfgFactState.facts).filter(
-        CfgFactState.vcenter_key.in_(vcs), CfgFactState.scope.in_(("vm", "host")))
-    if names is not None:
-        q = q.filter(CfgFactState.entity.in_(names))
-    return {(vc, scope, name): json.loads(facts) for vc, scope, name, facts in q}
 
 
 def _hot_days(db: Session, vms: List[Dict[str, Any]], now: dt.datetime) -> Dict[Key, int]:
@@ -95,7 +86,7 @@ def plan_for_vm(db: Session, v: Dict[str, Any], found: List[Dict[str, Any]], mem
 def _cut(v: Dict[str, Any], vcpu: Optional[int], ram: Optional[int], found: List[Dict[str, Any]]) -> Dict[str, Any]:
     out: Dict[str, Any] = {k: x for k, x in (("vcpuAfter", vcpu), ("ramAfter", ram)) if x}
     out["text"] = "Giảm " + ", ".join(filter(None, (f"{int(v['vcpu'])} → {vcpu} vCPU" if vcpu else "", f"RAM {v['ramGB']:g} → {ram} GB" if ram else "")))
-    held = [x["label"] for x in found if x["key"] in ("cpu_limit", "ram", "storage") or x["key"] == "iops_limit" and x.get("limited")]
+    held = [x["label"] for x in found if x["key"] in ("cpu_limit", "pool_cpu", "pool_ram", "ram", "storage") or x["key"] == "iops_limit" and x.get("limited")]
     if held:
         out["note"] = f"Xử lý trước: {', '.join(held).lower()}. Mức dùng đo được có thể thấp hơn nhu cầu thật."
     return out
@@ -110,7 +101,7 @@ def diagnose_vms(db: Session, rows: Dict[Key, Dict[str, Any]], host_rows: Dict[K
     inv = {_key(v): v for v in vms if _key(v) not in twice}
     vcs = sorted({vc for vc, _ in rows} | {vc for vc, _ in inv})
     one = [name for _, name in rows] + [name for _, name in host_rows] if len(rows) == 1 else None
-    facts = _facts(db, vcs, one)
+    facts = baseline.by_name(db, vcs, ("vm", "host"), one)
     laggy = [k for k, r in rows.items() if (r.get("latencyMs") or 0) >= R.LATENCY[0]             # only they need their storage path
              or any(d.get("iopsLimit") for d in facts.get((k[0], "vm", k[1]), {}).get("disks") or [])]
     if path is None:

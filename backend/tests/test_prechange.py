@@ -127,6 +127,26 @@ def run(db, target="host:vct:esxA"):
     return service.report(db, target, now=NOW)
 
 
+def _placed(db, age=dt.timedelta(0), rules=()):
+    from app.baseline.models import CfgFactState
+    rows = [("cluster", "C1", {"ha": True, "drs": True, "drsBehavior": "fullyAutomated", "rules": list(rules)})] + [
+        ("vm", v["vm"], {"poweredOn": True, "stuck": []}) for v in VMS]
+    db.query(CfgFactState).delete()
+    db.add_all([CfgFactState(vcenter_key="vct", scope=s, entity=e, cluster="C1", facts=json.dumps(f), captured_at=dt.datetime.utcnow() - age)
+                for s, e, f in rows])
+    db.commit()
+
+
+def test_report_says_who_is_stuck_and_when_the_facts_are_old(db, world):
+    must = {"key": 1, "name": "license", "kind": "must", "on": True, "vms": ["vm1"], "hosts": ["esxA"], "broken": False}
+    _placed(db, rules=[must])
+    tied = [r for r in run(db)["reasons"] if r["kind"] == "stuck"]
+    assert [(r["level"], r["text"]) for r in tied] == [
+        ("warn", "1 VM bị luật bắt buộc license giữ, không còn host nào được phép: sửa luật hoặc tắt VM: vm1 (không có IP).")]
+    _placed(db, dt.timedelta(hours=25), [must])
+    assert {r["level"] for r in run(db)["reasons"] if r["kind"] == "stuck"} == {"unknown"}
+
+
 def test_report_shape_and_recipients(db, world):
     s = System(code="SYS-0001", name="Core", name_norm="core", criticality=1, env="prod", status="active", owner_email="o@x.vn")
     s2 = System(code="SYS-0002", name="Web", name_norm="web", criticality=3, env="prod", status="active")
@@ -134,6 +154,8 @@ def test_report_shape_and_recipients(db, world):
     db.flush()
     db.add_all([SystemMember(ci_id=world["vm1"], system_id=s.id, source="manual"), SystemMember(ci_id=world["vm2"], system_id=s2.id, source="manual")])
     db.commit()
+    assert run(db)["verdict"]["code"] == "review"                        # nothing read about what ties the VMs to their host: not "ready"
+    _placed(db)
     r = run(db)
     assert [v["vm"] for v in r["vms"]] == ["vm1", "vm2"] and r["target"]["ciId"] == world["esxA"] and r["dataAt"] is not None
     assert r["noRecipient"] == {"vms": 0, "systems": 1}                  # Web has no owner e-mail

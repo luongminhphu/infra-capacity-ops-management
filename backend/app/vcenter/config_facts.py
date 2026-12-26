@@ -5,15 +5,22 @@ PropertyCollector reads only, in batches (retrieve_refs); the one per-host call 
 Row shapes (demo_generator.collect_config returns the same):
   hosts:    {host, cluster, facts: {sshRunning, sshPolicy, shellRunning, shellPolicy, lockdown, ntpServers[], ntpRunning, syslogHost,
              build, version, numaCores (cores of one NUMA node)}}
-  clusters: {cluster, facts: {ha, admissionControl, drs, drsBehavior}}
+  clusters: {cluster, facts: {ha, admissionControl, drs, drsBehavior, rules[], haReserve}} (facts {} = its configuration was not readable)
   vms:      {vm, cluster, facts: {poweredOn, toolsStatus, hwVersion (int), needsConsolidation, disks[], and of powered-on VMs isos[], cpuHotAdd,
-             cpuLimitMhz, memLimitMB (a limit only when one is set)}}
+             cpuLimitMhz, memLimitMB (a limit only when one is set), stuck[], pools[], haOff (cluster with HA on), drsMode (unlike its cluster)}}
   disks[]:  {name, gb, type (thin / thick / eager / rdmPhysical / rdmVirtual / other), ds (datastore moId), mode (unless "persistent"), iopsLimit (when set)}; no key = not read
+  rules[]:  {key, name, kind, on, vms[], hosts[]} and of an enabled binding rule broken (None = a host is out, not judged), where {host: [VM]},
+             crowded (more VMs than hosts). kind: apart / together (VM–VM), must / mustNot / should / shouldNot (VM–host)
+  haReserve:{cpuPct, ramPct, hostCpuPct, hostRamPct}: HA capacity set by hand as a percentage, and the share of the largest host
+  stuck[]:  what ties a VM to its host: pci, vgpu, sriov, scsiVirtual, scsiPhysical
+  pools[]:  {name, cpuLimitMhz, cpuUsedMhz, memLimitMB, memUsedMB}: the pools with a limit above the VM ([] = read, none; the hidden root pool,
+             whose limit is the size of the cluster, is left out)
 The NUMA, limit, hot-add and disk facts feed the diagnosis (contention/diagnose.py) and dr/disks.py, not the baseline rules.
 """
 import logging
 import re
-from typing import Any, Dict, List, Tuple
+import socket
+from typing import Any, Dict, List, Optional, Tuple
 
 from pyVmomi import vim
 
@@ -26,6 +33,8 @@ HOST_PATHS = ["config.service.service", "config.lockdownMode", "config.dateTimeI
               "hardware.numaInfo.numNodes"]
 VM_DEVICE_PATH = "config.hardware.device"
 VM_PATHS = [VM_DEVICE_PATH, "config.cpuAllocation", "config.memoryAllocation", "config.cpuHotAddEnabled"]
+POOL_PATHS = ["name", "parent", "config.cpuAllocation", "config.memoryAllocation", "summary.quickStats"]
+Device = vim.vm.device
 SERVICES = {"TSM-SSH": "ssh", "TSM": "shell"}
 _VMX = re.compile(r"vmx-(\d+)")
 
@@ -69,17 +78,149 @@ def _host_facts(content, hosts, host_info) -> List[Dict[str, Any]]:
     return out
 
 
-def _cluster_facts(compute) -> List[Dict[str, Any]]:
+def _cluster_facts(compute, hosts, where, names, host_info) -> List[Dict[str, Any]]:
     out = []
     for _, (obj, props) in compute.items():
         if not isinstance(obj, vim.ClusterComputeResource):
             continue                   # a standalone host has no HA / DRS to check
-        cfg = props.get("configurationEx")
-        das, drs = _safe_attr(cfg, "dasConfig"), _safe_attr(cfg, "drsConfig")
-        out.append({"cluster": props.get("name") or _moid(obj),
-                    "facts": {"ha": bool(_safe_attr(das, "enabled")), "admissionControl": bool(_safe_attr(das, "admissionControlEnabled")),
-                              "drs": bool(_safe_attr(drs, "enabled")), "drsBehavior": str(_safe_attr(drs, "defaultVmBehavior") or "") or None}})
+        cfg, facts = props.get("configurationEx"), {}
+        if cfg is not None:
+            das, drs = _safe_attr(cfg, "dasConfig"), _safe_attr(cfg, "drsConfig")
+            mine = {moid: p for moid, (_, p) in hosts.items() if _moid(p.get("parent")) == _moid(obj)}
+            facts = {"ha": bool(_safe_attr(das, "enabled")), "admissionControl": bool(_safe_attr(das, "admissionControlEnabled")),
+                     "drs": bool(_safe_attr(drs, "enabled")), "drsBehavior": str(_safe_attr(drs, "defaultVmBehavior") or "") or None,
+                     "rules": _rules(cfg, mine, where, names, host_info)}
+            reserve = _ha_reserve(das, mine)
+            if reserve:
+                facts["haReserve"] = reserve
+        out.append({"cluster": props.get("name") or _moid(obj), "facts": facts})
     return out
+
+
+def _rules(cfg, hosts: Dict[str, Dict[str, Any]], where: Dict[str, str], names: Dict[str, str], host_info) -> List[Dict[str, Any]]:
+    """DRS rules of one cluster. where: powered-on VM moId → host moId; names: VM moId → name. A rule is judged on the placement of this same
+    read, and only while every host of the cluster is connected and out of maintenance: before that a VM may be anywhere on purpose."""
+    vm_groups, host_groups = {}, {}
+    for g in _safe_attr(cfg, "group") or []:
+        if isinstance(g, vim.cluster.VmGroup):
+            vm_groups[g.name] = [_moid(x) for x in g.vm or []]
+        elif isinstance(g, vim.cluster.HostGroup):
+            host_groups[g.name] = [_moid(x) for x in g.host or []]
+    steady = all(_safe_attr(p.get("summary"), "runtime", "connectionState") == "connected" and not _safe_attr(p.get("summary"), "runtime", "inMaintenanceMode")
+                 for p in hosts.values())
+    host_name = lambda m: host_info.get(m, (m,))[0]  # noqa: E731
+    out = []
+    for r in _safe_attr(cfg, "rule") or []:
+        group: List[str] = []
+        if isinstance(r, vim.cluster.AntiAffinityRuleSpec) or isinstance(r, vim.cluster.AffinityRuleSpec):
+            kind, vms = "apart" if isinstance(r, vim.cluster.AntiAffinityRuleSpec) else "together", [_moid(x) for x in r.vm or []]
+        elif isinstance(r, vim.cluster.VmHostRuleInfo):
+            away = bool(r.antiAffineHostGroupName)
+            kind = ("mustNot" if away else "must") if r.mandatory else ("shouldNot" if away else "should")
+            vms, group = vm_groups.get(r.vmGroupName) or [], host_groups.get(r.antiAffineHostGroupName or r.affineHostGroupName) or []
+        else:
+            continue                    # VM restart order (DependencyRuleInfo) places nothing
+        row = {"key": r.key, "name": str(r.name or "")[:200], "kind": kind, "on": bool(r.enabled), "vms": sorted(names.get(m, m) for m in vms),
+               "hosts": sorted(host_name(m) for m in group)}
+        if row["on"] and kind in ("apart", "together", "must", "mustNot"):
+            on: Dict[str, List[str]] = {}
+            for m in vms:
+                if m in where:
+                    on.setdefault(where[m], []).append(names.get(m, m))
+            wrong = {"apart": lambda h: len(on[h]) > 1, "together": lambda h: len(on) > 1, "must": lambda h: h not in group,
+                     "mustNot": lambda h: h in group}[kind]
+            bad = {host_name(h): sorted(on[h]) for h in on if wrong(h)}
+            row["broken"] = bool(bad) if steady else None
+            if steady and bad:
+                row["where"], row["crowded"] = bad, kind == "apart" and sum(map(len, on.values())) > len(hosts)
+        out.append(row)
+    return out
+
+
+def _ha_reserve(das, hosts: Dict[str, Dict[str, Any]]) -> Optional[Dict[str, float]]:
+    """None: admission control is off, sizes itself, or keeps capacity another way (slots, failover hosts); or a host has no size."""
+    p = _safe_attr(das, "admissionControlPolicy")
+    if (not _safe_attr(das, "admissionControlEnabled") or not isinstance(p, vim.cluster.FailoverResourcesAdmissionControlPolicy)
+            or p.autoComputePercentages or len(hosts) < 2):
+        return None
+    hw = [_safe_attr(h.get("summary"), "hardware") for h in hosts.values()]
+    cpu, ram = [(_safe_attr(x, "numCpuCores") or 0) * (_safe_attr(x, "cpuMhz") or 0) for x in hw], [_safe_attr(x, "memorySize") or 0 for x in hw]
+    if not all(cpu) or not all(ram):
+        return None
+    return {"cpuPct": p.cpuFailoverResourcesPercent, "ramPct": p.memoryFailoverResourcesPercent,
+            "hostCpuPct": round(max(cpu) * 100 / sum(cpu), 1), "hostRamPct": round(max(ram) * 100 / sum(ram), 1)}
+
+
+def _vm_overrides(compute, hosts, where: Dict[str, str]) -> Dict[str, Dict[str, Any]]:
+    """Powered-on VM moId → {haOff, drsMode}: its own HA / DRS settings on top of the defaults of its cluster."""
+    out: Dict[str, Dict[str, Any]] = {}
+    for moid, (obj, props) in compute.items():
+        cfg = props.get("configurationEx")
+        if cfg is None or not isinstance(obj, vim.ClusterComputeResource):
+            continue
+        das, drs = _safe_attr(cfg, "dasConfig"), _safe_attr(cfg, "drsConfig")
+        ha = {_moid(x.key): str(_safe_attr(x, "dasSettings", "restartPriority") or x.restartPriority or "") for x in _safe_attr(cfg, "dasVmConfig") or []}
+        mode = {_moid(x.key): "disabled" if x.enabled is False else str(x.behavior or "") for x in _safe_attr(cfg, "drsVmConfig") or []}
+        default_ha, default_drs = str(_safe_attr(das, "defaultVmSettings", "restartPriority") or ""), str(_safe_attr(drs, "defaultVmBehavior") or "")
+        for vm, host in where.items():
+            if _moid(hosts.get(host, (None, {}))[1].get("parent")) != moid:
+                continue
+            f = out[vm] = {}
+            if _safe_attr(das, "enabled"):
+                own = ha.get(vm) or ""
+                f["haOff"] = (default_ha if own in ("", "clusterRestartPriority") else own) == "disabled"
+            if _safe_attr(drs, "enabled") and _safe_attr(drs, "enableVmBehaviorOverrides") is not False and mode.get(vm) not in (None, "", default_drs):
+                f["drsMode"] = mode[vm]
+    return out
+
+
+def _pools(content, pools) -> Dict[str, List[Dict[str, Any]]]:
+    """Pool / vApp moId → the pools with a limit from it up to the root, itself included. A pool with a parent that was not read is left out."""
+    try:
+        got = retrieve_refs(content, [o for o, _ in (pools or {}).values()], vim.ResourcePool, POOL_PATHS)
+    except (socket.timeout, TimeoutError, ConnectionError, OSError):
+        raise
+    except Exception:  # noqa: BLE001 — optional facts: no "pools" key, "not read"
+        logger.warning("Could not read resource pool limits", exc_info=True)
+        return {}
+    out: Dict[str, List[Dict[str, Any]]] = {}
+    for moid in got:
+        chain, at = [], moid
+        while at is not None:
+            p = got.get(at) or {}
+            if "parent" not in p or not isinstance(p["parent"], vim.ManagedEntity):
+                chain = None
+                break
+            if not isinstance(p["parent"], vim.ResourcePool):
+                break                   # the root pool of the cluster: its limit is only the size of the cluster
+            if p.get("config.cpuAllocation") is None or p.get("config.memoryAllocation") is None:
+                chain = None
+                break
+            row = {"name": str(p.get("name") or at)[:255]}
+            for limit, used, path, stat in (("cpuLimitMhz", "cpuUsedMhz", "config.cpuAllocation", "overallCpuUsage"),
+                                            ("memLimitMB", "memUsedMB", "config.memoryAllocation", "hostMemoryUsage")):
+                n = _safe_attr(p[path], "limit")
+                if n is not None and n >= 0:          # -1 = no limit
+                    row[limit], row[used] = int(n), _safe_attr(p.get("summary.quickStats"), stat)
+            if len(row) > 1:
+                chain.append({k: v for k, v in row.items() if v is not None})
+            at = _moid(p["parent"])
+        if chain is not None:
+            out[moid] = chain
+    logger.info("Read %d resource pools, %d VMs' pools carry a limit", len(got), sum(1 for x in out.values() if x))
+    return out
+
+
+def _stuck(hardware) -> List[str]:
+    found = set()
+    for d in hardware:
+        if isinstance(d, Device.VirtualPCIPassthrough):
+            found.add("vgpu" if isinstance(_safe_attr(d, "backing"), Device.VirtualPCIPassthrough.VmiopBackingInfo) else "pci")
+        elif isinstance(d, Device.VirtualSriovEthernetCard):
+            found.add("sriov")
+        elif isinstance(d, Device.VirtualSCSIController) and str(d.sharedBus or "") in ("virtualSharing", "physicalSharing"):
+            found.add("scsiVirtual" if d.sharedBus == "virtualSharing" else "scsiPhysical")
+    return sorted(found)
 
 
 def vm_devices(content, vms) -> Dict[str, Dict[str, Any]]:
@@ -107,7 +248,7 @@ def _disk(d) -> Dict[str, Any]:
     return {k: v for k, v in out.items() if v is not None}
 
 
-def _vm_facts(vms, host_info, devices, policy=None) -> List[Dict[str, Any]]:
+def _vm_facts(vms, host_info, devices, policy=None, overrides=None, pools=None) -> List[Dict[str, Any]]:
     on = {moid for moid, (_, props) in vms.items()
           if str(_safe_attr(props.get("summary"), "runtime", "powerState") or "") == "poweredOn"}
     out = []
@@ -121,6 +262,11 @@ def _vm_facts(vms, host_info, devices, policy=None) -> List[Dict[str, Any]]:
         hardware = devices.get(moid, {}).get(VM_DEVICE_PATH)
         if hardware is not None:
             f["disks"] = [_disk(d) for d in hardware if isinstance(d, vim.vm.device.VirtualDisk)]
+            if moid in on:
+                f["stuck"] = _stuck(hardware)
+        if moid in on:
+            f.update((overrides or {}).get(moid) or {})
+            f["pools"] = (pools or {}).get(_moid(props.get("resourcePool")))
         if moid in on and moid in devices:
             f["isos"] = [str(_safe_attr(d, "backing", "fileName") or "ISO")[:200] for d in hardware or []
                          if isinstance(d, vim.vm.device.VirtualCdrom) and isinstance(_safe_attr(d, "backing"), vim.vm.device.VirtualCdrom.IsoBackingInfo)
@@ -137,6 +283,10 @@ def _vm_facts(vms, host_info, devices, policy=None) -> List[Dict[str, Any]]:
     return out
 
 
-def read(content, hosts, compute, vms, host_info: Dict[str, Tuple[str, str]], devices: Dict[str, Dict[str, Any]], policy=None) -> Dict[str, List[Dict[str, Any]]]:
-    return {"hosts": _host_facts(content, hosts, host_info), "clusters": _cluster_facts(compute),
-            "vms": _vm_facts(vms, host_info, devices, policy)}
+def read(content, hosts, compute, vms, host_info: Dict[str, Tuple[str, str]], devices: Dict[str, Dict[str, Any]], policy=None,
+         pools=None) -> Dict[str, List[Dict[str, Any]]]:
+    runtime = {moid: _safe_attr(p.get("summary"), "runtime") for moid, (_, p) in vms.items()}
+    where = {moid: _moid(_safe_attr(r, "host")) for moid, r in runtime.items() if str(_safe_attr(r, "powerState") or "") == "poweredOn" and _safe_attr(r, "host")}
+    names = {moid: _safe_attr(p.get("summary"), "config", "name") or p.get("name") or moid for moid, (_, p) in vms.items()}
+    return {"hosts": _host_facts(content, hosts, host_info), "clusters": _cluster_facts(compute, hosts, where, names, host_info),
+            "vms": _vm_facts(vms, host_info, devices, policy, _vm_overrides(compute, hosts, where), _pools(content, pools))}

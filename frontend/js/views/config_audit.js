@@ -12,6 +12,7 @@ const CFG_FIX = {
   ntp: 'Host → Configure → System → Time Configuration: khai NTP server, đặt NTP Daemon “Start and stop with host” rồi Start.',
   syslog: 'Host → Configure → System → Advanced System Settings → Syslog.global.logHost: nhập máy syslog tập trung (vd udp://log.congty.vn:514) và mở rule syslog ở Firewall của host.',
   cluster_ha: 'Cluster → Configure → Services → vSphere Availability → Edit: bật vSphere HA; ở Admission Control chọn một cách giữ chỗ dự phòng, không để Disabled.',
+  ha_reserve: 'Cluster → Configure → Services → vSphere Availability → Edit → Admission Control: chọn Cluster resource percentage và để vSphere tự tính, hoặc nâng CPU / RAM lên ít nhất bằng tỷ lệ của host lớn nhất.',
   cluster_drs: 'Cluster → Configure → Services → vSphere DRS → Edit: bật DRS. Mức “Partially automated” là đủ.',
   build_drift: 'Cluster → Updates (vSphere Lifecycle Manager): đưa mọi host về cùng image / baseline, remediate từng host ở maintenance mode.',
   vm_tools: 'VM → Summary → Upgrade VMware Tools (Windows có thể phải khởi động lại). Linux dùng open-vm-tools thì cập nhật bằng trình quản lý gói.',
