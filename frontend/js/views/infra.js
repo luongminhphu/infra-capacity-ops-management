@@ -573,10 +573,15 @@ async function infraVmsDialog(sourceKey, volume, container) {
   let r;
   try { r = await api.infra.storageVms(sourceKey, { query: volume ? { volume, container } : {} }); } catch (err) { if (box.isConnected) box.innerHTML = uiError(err.message); return; }
   if (!box.isConnected) return;          // closed, or another dialog took its place
-  const where = `${esc(r.array)}${volume ? ` · ${esc(volume)}` : ''}`;
+  const where = `${esc(r.array)}${volume ? ` · ${esc(volume)}` : ''}`, l = r.load || {}, own = r.volume;
+  const part = (v, pct) => (v == null ? '—' : `${fmtNum(v, v < 10 ? 1 : 0)}${pct == null ? '' : `<span class="muted-sub">${fmtNum(pct, 0)} %</span>`}`);
   box.innerHTML = r.vms.length ? `<p><b>${where}</b>: ${fmtInt(r.vms.length)} VM${r.systems === null ? '' : `, ${fmtInt(r.systems)} hệ thống`} có dữ liệu ở đây; ${r.slow ? `${fmtInt(r.slow)} VM có disk chậm (từ 20 ms) mà nơi này có thể là nguyên nhân` : 'không VM nào chậm vì nơi này ở lần đo gần nhất'}.${r.slow ? ` <a class="entity-link" href="#/health/path?array=${encodeURIComponent(sourceKey)}">Xem sơ đồ đường đi${volume ? ' của cả mảng' : ''}</a>` : ''}</p>
-    <div class="table-scroll" role="region" tabindex="0" aria-label="VM bị ảnh hưởng"><table class="data-table table-stack" id="infraVmsTable"><thead><tr><th>VM</th><th>IP</th><th class="num">Độ trễ disk (ms)</th><th>Datastore</th>${r.systems === null ? '' : '<th>Hệ thống</th>'}</tr></thead>
+    <p>${l.at ? `Các VM cộng lại <b>${fmtInt(l.iops)} IOPS, ${fmtNum(l.mbps, 1)} MB/s</b> lúc ${uiDateTime(l.at, 'short')} (đo được ${fmtInt(l.measured)} / ${fmtInt(l.on)} VM đang bật)${own && own.iops !== null ? `; mảng đếm ${fmtInt(own.iops)} IOPS lúc ${uiDateTime(own.readAt, 'short')}${own.copies > 1 ? ' (volume có bản ở mảng khác, mỗi mảng chỉ đếm phần mình phục vụ)' : ''}` : ''}.${l.top ? ` <b>${uiEntityLink('vm', l.top.vm, l.top.vcenterKey, false)}</b> ${uiVmIp(l.top.ip)} ${esc(l.top.text)}.` : ''}` : 'Chưa có số đo tải theo VM ở đây.'}
+      ${uiInfo('IOPS và MB/s của từng VM do vCenter đo trên từng datastore, trung bình 15 phút; mảng đếm lúc đọc. Phần trăm tính trên tổng của các VM đo được. ICO chỉ nêu tên VM đứng đầu khi đo được từ 80 % số VM đang bật, tải từ 500 IOPS hoặc 50 MB/s và VM đó chiếm từ 30 %.', 'Cách tính tải')}</p>
+    ${volume ? '<section id="infraVolHist" aria-live="polite"></section>' : ''}
+    <div class="table-scroll" role="region" tabindex="0" aria-label="VM bị ảnh hưởng"><table class="data-table table-stack" id="infraVmsTable" data-ui-sort><thead><tr><th>VM</th><th>IP</th><th class="num">IOPS</th><th class="num">MB/s</th><th class="num">Độ trễ disk (ms)</th><th>Datastore</th>${r.systems === null ? '' : '<th>Hệ thống</th>'}</tr></thead>
     <tbody>${r.vms.slice(0, 500).map(v => `<tr><td>${uiEntityLink('vm', v.vm, v.vcenterKey)}<span class="muted-sub">${esc(uiVcName(v.vcenterKey))} · ${uiEntityLink('host', v.host, v.vcenterKey, false)}${v.powerOn ? '' : ' · đang tắt'}</span></td><td class="mono" data-label="IP">${esc(v.ip || '—')}</td>
+      <td class="num" data-label="IOPS" data-v="${v.iops ?? -1}">${part(v.iops, v.iopsPct)}</td><td class="num" data-label="MB/s" data-v="${v.mbps ?? -1}">${part(v.mbps, v.mbpsPct)}</td>
       <td class="num" data-label="Độ trễ disk (ms)">${v.latencyMs === null ? '—' : fmtNum(v.latencyMs, 1)}</td>
       <td class="infra-stack-left">${v.datastores.map(d => `${esc(d.datastore)}<span class="muted-sub">${d.usedGB === null ? '' : `${fmtNum(d.usedGB, 0)} GB · `}${esc(d.label)}</span>`).join('')}</td>
       ${r.systems === null ? '' : `<td data-label="Hệ thống">${uiSystemLink(v.systemId, v.system)}${v.criticalityLabel ? `<span class="muted-sub">${esc(v.criticalityLabel)}</span>` : ''}</td>`}</tr>`).join('')}</tbody></table></div>
@@ -584,8 +589,35 @@ async function infraVmsDialog(sourceKey, volume, container) {
     ${r.vms.length > 500 ? uiNote(`Đang hiện 500 VM đầu trong ${fmtInt(r.vms.length)} VM.`) : ''}
     <p class="muted-sub">Danh sách không theo bộ lọc owner vì volume dùng chung. Đĩa RDM, vVol và ổ mount thẳng từ hệ điều hành không đi qua datastore nên không có ở đây.</p>`
     : uiEmpty(r.unnamed ? `Khoảng ${fmtInt(r.unnamed)} VM ở đây, nhưng nguồn chỉ cho biết số lượng, không cho biết tên VM.` : `${volume ? 'Volume này' : 'Mảng này'} không khớp datastore nào có VM. Đĩa RDM, vVol và ổ mount thẳng từ hệ điều hành không đi qua datastore nên ICO không thấy.`);
-  box.onclick = (e) => { if (e.target.closest('a')) $('#spDialog').close(); };
+  box.onclick = (e) => {
+    if (e.target.closest('a')) { $('#spDialog').close(); return; }
+    const days = e.target.closest('[data-infra-days]');
+    if (days) infraVolHistory(sourceKey, volume, container, days.dataset.infraDays, true);
+  };
   refreshIcons();
+  if (volume && r.vms.length) infraVolHistory(sourceKey, volume, container, '1');
+}
+
+/* What the array measured on the volume (two charts: ms and IOPS do not share an axis), and who was on top when it was slowest. */
+async function infraVolHistory(sourceKey, volume, container, days, focus) {
+  const box = $('#infraVolHist');
+  box.dataset.days = days;
+  let h = null, err = '';
+  try { h = await api.infra.storageVolumeHistory(sourceKey, { query: { volume, container, days } }); } catch (e) { err = e.message; }
+  if (!box.isConnected || box.dataset.days !== days) return;          // closed, or another range asked meanwhile
+  const slowest = h && h.moments.length ? `<div class="table-scroll" role="region" tabindex="0" aria-label="Những lúc chậm nhất"><table class="data-table table-stack"><thead><tr><th>Lúc chậm nhất</th><th class="num">Độ trễ (ms)</th><th class="num">IOPS</th><th>VM đứng đầu lúc đó</th></tr></thead>
+    <tbody>${h.moments.map(m => `<tr><td>${uiDateTime(m.at, 'short')}</td><td class="num" data-label="Độ trễ (ms)">${fmtNum(m.latencyMs, 1)}</td><td class="num" data-label="IOPS">${m.iops === null ? '—' : fmtInt(m.iops)}</td>
+      <td class="infra-stack-left">${m.vms.map(v => `<div>${uiEntityLink('vm', v.vm, v.vcenterKey)} ${uiVmIp(v.ip)} <span class="muted-sub">${fmtInt(v.iops)} IOPS${v.mbps === null ? '' : `, ${fmtNum(v.mbps, 1)} MB/s`}</span></div>`).join('') || '<span class="muted-sub">Không có số đo tải theo VM lúc đó</span>'}</td></tr>`).join('')}</tbody></table></div>` : '';
+  const chart = (id, label) => `<div><div class="infra-chart infra-chart-sm"><canvas id="${id}" aria-label="${label}"></canvas></div></div>`;   // "Xem bảng" lands beside the chart box
+  box.innerHTML = `<div class="ui-listbar">${uiViews('data-infra-days', days, [['1', '24 giờ'], ['7', '7 ngày'], ['30', '30 ngày']], 'Khoảng thời gian')}</div>
+    ${err ? uiError(err) : h.iops.length < 2 ? uiNote('Chưa đủ lịch sử của volume này (cần ít nhất 2 lần đồng bộ storage).')
+    : `<div class="infra-volhist">${chart('infraVolMs', 'Độ trễ của volume do mảng đo (ms)')}${chart('infraVolIops', 'IOPS của volume do mảng đo')}</div>${slowest}`}`;
+  if (focus) box.querySelector(`[data-infra-days="${days}"]`).focus({ preventScroll: true });
+  if (err || h.iops.length < 2) return;
+  const pal = chartPalette();
+  [['#infraVolMs', 'Độ trễ (ms)', h.latencyMs, 1], ['#infraVolIops', 'IOPS', h.iops, 0]].forEach(([el, label, points, digits], i) => uiChart($(el), {
+    type: 'line', data: { labels: points.map(p => uiDateTime(p[0], 'short')), datasets: [{ label, data: points.map(p => p[1]), borderColor: pal.series[i], backgroundColor: pal.series[i], pointRadius: 0, tension: 0.2 }] },
+    options: infraLineOptions(pal, digits, { maxTicksLimit: 5, callback: (v) => fmtNum(v, digits && v % 1 ? 1 : 0) }, { maxTicksLimit: 4, maxRotation: 0 }) }));
 }
 
 /* "Đồng bộ storage": the outcome stays next to the button (role=status). */
@@ -625,6 +657,9 @@ async function infraDsPane(d) {
     </dl>${trend}` };
 }
 
+const infraLineOptions = (pal, digits, y, x) => ({ responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+  scales: { y: { beginAtZero: true, ticks: { color: pal.axis, ...y }, grid: { color: pal.grid } }, x: { ticks: { color: pal.axis, ...x }, grid: { display: false } } },
+  plugins: { legend: { labels: { color: pal.text } }, tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${fmtNum(c.parsed.y, digits)}` } } } });
 function infraDrawDs(h) {
   if (infraChart) { infraChart.destroy(); infraChart = null; }
   const el = $('#infraDsChart');
@@ -636,11 +671,7 @@ function infraDrawDs(h) {
     data: { labels, datasets: [
       { label: 'Đã dùng (GB)', data: h.used.map(p => p[1]), borderColor: pal.series[0], backgroundColor: pal.series[0], pointRadius: 0, tension: 0.2 },
       { label: 'Dung lượng (GB)', data: h.capacity.map(p => p[1]), borderColor: pal.other, backgroundColor: pal.other, pointRadius: 0, borderDash: [6, 4] }] },
-    options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
-      scales: { y: { beginAtZero: true, ticks: { color: pal.axis, callback: (v) => fmtInt(v) }, grid: { color: pal.grid } },
-                x: { ticks: { color: pal.axis, maxTicksLimit: 8 }, grid: { display: false } } },
-      plugins: { legend: { labels: { color: pal.text } },
-                 tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${fmtNum(c.parsed.y, 0)}` } } } },
+    options: infraLineOptions(pal, 0, { callback: (v) => fmtInt(v) }, { maxTicksLimit: 8 }),
   });
 }
 

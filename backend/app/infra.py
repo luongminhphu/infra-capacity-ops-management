@@ -7,6 +7,7 @@ The collector stores the latest state per vCenter (store); readers never call vC
 """
 import datetime as dt
 import json
+from collections import Counter
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy.orm import Session
@@ -14,10 +15,11 @@ from sqlalchemy.orm import Session
 from . import metrics
 from .config import get_settings
 from .models import (DatastoreState, HostHealthState, StorageAlertState, StorageArrayState, StorageVolumeState, VcAlarmState,
-                     VmDatastoreState, VmSnapshotState)
+                     DsTopVm, VmDatastoreState, VmSnapshotState)
 from .scope import Scope
 from .storage import parent_name
 from .timeutil import to_vn_date, iso_z
+from .vcenter.perf import vm_key
 
 from .shared.levels import LEVEL_RANK, LEVEL_TEXT, worst  # noqa: F401  (re-exported: hardware, reports)
 
@@ -56,9 +58,20 @@ def store(db: Session, vcenter_key: str, extras: Dict[str, Any], now: Optional[d
         "captured_at": now} for d in ds])
     if extras.get("vmDatastores") is not None:          # None / absent (Proxmox, Nutanix): keep what is there
         db.query(VmDatastoreState).filter(VmDatastoreState.vcenter_key == vcenter_key).delete(synchronize_session=False)
-        db.bulk_insert_mappings(VmDatastoreState, [{
-            "vcenter_key": vcenter_key, "vm": str(r["vm"])[:255], "instance_uuid": r.get("instanceUuid"), "ds_key": r["key"][:64],
-            "used_gb": r.get("usedGB"), "captured_at": now} for r in extras["vmDatastores"]])
+        perf = extras.get("perf") or {}
+        load = {(r["key"], r["ds"]): r for r in perf.get("load") or []}
+        pairs = Counter((vm_key(r), r["key"]) for r in extras["vmDatastores"])
+        rows = []
+        for r in extras["vmDatastores"]:
+            at = (vm_key(r), r["key"])
+            got = load.get(at, {}) if pairs[at] == 1 else {}           # two VMs of one name: whose load is unknown
+            rows.append({"vcenter_key": vcenter_key, "vm": str(r["vm"])[:255], "instance_uuid": r.get("instanceUuid"), "ds_key": r["key"][:64], "used_gb": r.get("usedGB"),
+                         "iops": got.get("iops"), "mbps": got.get("mbps"), "latency_ms": got.get("latencyMs"), "captured_at": now})
+        db.bulk_insert_mappings(VmDatastoreState, rows)
+        whole = set(perf.get("loadWhole") or [])
+        # the figures are 15-minute averages: a faster poll adds nothing
+        whole -= {k for (k,) in db.query(DsTopVm.ds_key).filter(DsTopVm.vcenter_key == vcenter_key, DsTopVm.at > now - dt.timedelta(minutes=14)).distinct()}
+        db.bulk_insert_mappings(DsTopVm, _top_vms([r for r in rows if r["ds_key"] in whole]))
     db.bulk_insert_mappings(VmSnapshotState, [{
         "vcenter_key": vcenter_key, "vm": s["vm"][:255], "instance_uuid": s.get("instanceUuid"), "cluster": s.get("cluster"),
         "host": s.get("host"), "snapshot_count": s.get("count") or 0, "oldest_at": _parse(s.get("oldestAt")),
@@ -83,6 +96,24 @@ def store(db: Session, vcenter_key: str, extras: Dict[str, Any], now: Optional[d
     metrics.record(db, "datastore", points, now)
     return {"datastores": len(ds), "snapshots": len(extras.get("snapshots") or []), "alarms": len(extras.get("alarms") or []),
             "hosts": len(extras.get("health") or [])}
+
+
+TOP_VMS, TOP_SHARE = 5, 0.05
+
+
+def _top_vms(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """vm_datastore_state rows of one sync → at most TOP_VMS per datastore, each with TOP_SHARE of its IOPS or MB/s."""
+    by_ds: Dict[str, List[Dict[str, Any]]] = {}
+    for r in rows:
+        if r["iops"]:
+            by_ds.setdefault(r["ds_key"], []).append(r)
+    out = []
+    for got in by_ds.values():
+        total = [sum(r[k] or 0 for r in got) or 1 for k in ("iops", "mbps")]
+        share = sorted(((max((r["iops"] or 0) / total[0], (r["mbps"] or 0) / total[1]), r["vm"], r) for r in got), key=lambda x: (-x[0], x[1]))
+        out += [{"vcenter_key": r["vcenter_key"], "ds_key": r["ds_key"], "at": r["captured_at"], "vm": r["vm"], "iops": r["iops"], "mbps": r["mbps"]}
+                for s, _, r in share[:TOP_VMS] if s >= TOP_SHARE]
+    return out
 
 
 def _in_scope(scope: Optional[Scope], vcenter_key: str, clusters: List[str], host: Optional[str] = None) -> bool:

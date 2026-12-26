@@ -69,7 +69,8 @@ def volume_perf(metric: Any) -> Dict[str, Any]:
     lat = lambda d: (round(us / 1000, 2) if (total or 0) >= 1 and ops.get(d) != 0    # noqa: E731
                      and (us := num("latency", d)) is not None else None)
     r, w, both = lat("read"), lat("write"), lat("total")          # total includes the "other" operations
-    return {"latencyReadMs": r, "latencyWriteMs": w, "latencyMs": weighted([(r, ops["read"]), (w, ops["write"])]) or both, "iops": total}
+    return {"latencyReadMs": r, "latencyWriteMs": w, "latencyMs": weighted([(r, ops["read"]), (w, ops["write"])]) or both, "iops": total,
+            "mbps": None if (bps := num("throughput", "total")) is None else round(bps / 1024 ** 2, 2)}
 
 
 def parse(cluster, nodes, aggregates, volumes, luns, lifs, disks, events) -> Dict[str, Any]:

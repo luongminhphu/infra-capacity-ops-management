@@ -430,9 +430,10 @@ function enStorageArea(hops, d) {
     const vols = h.volumes.map((v, i) => step(v.kind === 'lun' ? 'LUN' : 'Volume', esc(v.name), [`trên mảng <a class="entity-link" href="#/health/storage?q=${encodeURIComponent(v.array)}">${esc(v.array)}</a>`,
       v.parent && `trong FlexVol ${esc(v.parent)}`, `mảng đo: đọc ${ms(v.latencyReadMs)}, ghi ${ms(v.latencyWriteMs)}`, v.sanMs === null ? '' : `truyền tới host ${ms(v.sanMs)}`,
       v.iops === null ? '' : `${fmtInt(v.iops)} IOPS`, `đọc lúc ${uiDateTime(v.readAt, 'short')}`], [i ? 'is-more' : '', at === 2 && v.array === h.arrayName ? 'is-slow' : ''].filter(Boolean).join(' ')));
-    return `<div class="en-hop"><p>${uiTag(h.label)} ${esc(h.text)}</p>
+    return `<div class="en-hop"><p>${uiTag(h.label)} ${esc(h.text)}${h.pusher ? ` ${esc(h.pusher)}.` : ''}</p>
       <ol class="en-hop-path">${step('Host ESXi', esc(d.host || '—'), [`hàng đợi ${ms(h.queueMs)}`, h.measuredAt ? `đo lúc ${uiDateTime(h.measuredAt, 'short')}` : ''], at === 0 ? 'is-slow' : '')}
-        ${step('Datastore', uiDsLink(h.datastore), [h.usedGB === null ? '' : `VM dùng ${uiNumber(h.usedGB, 0)} GB`, `thiết bị trả lời ${ms(h.deviceMs)}`], at === 1 ? 'is-slow' : '')}
+        ${step('Datastore', uiDsLink(h.datastore), [h.usedGB === null ? '' : `VM dùng ${uiNumber(h.usedGB, 0)} GB`, h.iops == null ? '' : `VM này: ${fmtInt(h.iops)} IOPS${h.mbps === null ? '' : `, ${uiNumber(h.mbps, 1)} MB/s`}`,
+          h.vmMs == null ? `thiết bị trả lời ${ms(h.deviceMs)}` : `VM chờ ${ms(h.vmMs)}`], at === 1 ? 'is-slow' : '')}
         ${vols.join('') || step('Volume', '—', ['không khớp volume nào của mảng đã khai'])}</ol>
       ${h.unmatched && h.volumes.length ? `<p class="muted-sub">${fmtInt(h.unmatched)} extent của datastore không khớp volume nào.</p>` : ''}</div>`;
   };

@@ -109,7 +109,7 @@ def test_pure_volume_perf():
          "queue_usec_per_read_op": 700, "usec_per_write_op": 2000, "service_usec_per_write_op": 900, "san_usec_per_read_op": 24000,
          "san_usec_per_write_op": 100, "qos_rate_limit_usec_per_read_op": 0, "qos_rate_limit_usec_per_write_op": 500,
          "read_bytes_per_sec": 3 * 1024 ** 2, "write_bytes_per_sec": 1024 ** 2}
-    assert pure.volume_perf(p) == {"latencyReadMs": 1.0, "latencyWriteMs": 2.0, "sanMs": 16.03, "qosMs": 0.17, "iops": 150, "latencyMs": 1.33}
+    assert pure.volume_perf(p) == {"latencyReadMs": 1.0, "latencyWriteMs": 2.0, "sanMs": 16.03, "qosMs": 0.17, "iops": 150, "mbps": 4.0, "latencyMs": 1.33}
     idle_reads = pure.volume_perf({**p, "reads_per_sec": 0})
     assert idle_reads["latencyReadMs"] is None and idle_reads["sanMs"] == 0.1 and idle_reads["latencyWriteMs"] == 2.0
     idle = pure.volume_perf({**p, "reads_per_sec": 0.3, "writes_per_sec": 0.2})
@@ -123,12 +123,12 @@ def test_pure_volume_perf():
     assert out[0]["sanMs"] == 16.03 and "sanMs" not in out[1]
 
 
-METRIC = {"status": "ok", "latency": {"read": 26400, "write": 900}, "iops": {"read": 300, "write": 0, "total": 300}}
+METRIC = {"status": "ok", "latency": {"read": 26400, "write": 900}, "iops": {"read": 300, "write": 0, "total": 300}, "throughput": {"total": 5 * 1024 ** 2}}
 
 
 def test_ontap_metric():
     m = netapp.volume_perf(METRIC)
-    assert (m["latencyReadMs"], m["latencyWriteMs"], m["iops"], m["latencyMs"]) == (26.4, None, 300, 26.4)
+    assert (m["latencyReadMs"], m["latencyWriteMs"], m["iops"], m["latencyMs"], m["mbps"]) == (26.4, None, 300, 26.4, 5.0)
     assert netapp.volume_perf({**METRIC, "status": "partial_no_response"}) == {}
     assert netapp.volume_perf({**METRIC, "iops": {"read": 0.4, "write": 0, "total": 0.4}})["latencyReadMs"] is None
 

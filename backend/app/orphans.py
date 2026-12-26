@@ -16,7 +16,7 @@ from .config import get_settings
 from .models import (
     BackupJob, BackupPolicySnapshot, BackupStorageSnapshot, BackupSyncRun, BackupScopeRule, ClusterAggregate,
     ComplianceFindingSnapshot, DataSource, DatastoreState, HostHealthState, HostSnapshot, MetricPoint, MetricRollup,
-    SnapshotRun, StorageAlertState, StorageArrayState, StorageVolumeState, VcAlarmState, VmDatastoreState, VmOsOverride, VmSnapshot,
+    DsTopVm, SnapshotRun, StorageAlertState, StorageArrayState, StorageVolumeState, VcAlarmState, VmDatastoreState, VmOsOverride, VmSnapshot,
     VmSnapshotState,
 )
 from .contention.models import VmCpuDay
@@ -53,7 +53,7 @@ TABLES: Dict[str, List[Tuple[Any, ...]]] = {
     "vcenter": [
         ("VM (lịch sử)", VmSnapshot, "vcenter_key"), ("Host (lịch sử)", HostSnapshot, "vcenter_key"),
         ("Cluster (lịch sử)", ClusterAggregate, "vcenter_key"), ("Phát hiện compliance", ComplianceFindingSnapshot, "vcenter_key"),
-        ("Lần đồng bộ", SnapshotRun, "vcenter_key"), ("Datastore", DatastoreState, "vcenter_key"), ("VM ↔ datastore", VmDatastoreState, "vcenter_key"),
+        ("Lần đồng bộ", SnapshotRun, "vcenter_key"), ("Datastore", DatastoreState, "vcenter_key"), ("VM ↔ datastore", VmDatastoreState, "vcenter_key"), ("VM đứng đầu mỗi datastore", DsTopVm, "vcenter_key"),
         ("Snapshot VM", VmSnapshotState, "vcenter_key"), ("Alarm", VcAlarmState, "vcenter_key"),
         ("Sức khoẻ host", HostHealthState, "vcenter_key"), ("Phân loại HĐH sửa tay", VmOsOverride, "vcenter_key"),
         ("Phạm vi backup", BackupScopeRule, "vcenter_key"),
@@ -94,8 +94,8 @@ TABLES: Dict[str, List[Tuple[Any, ...]]] = {
         ("Trạng thái nguồn", HwSourceState, "source_key"),
     ],
 }
-# Time series: family → metric kind, entity = key (array) or "key:datastore".
-METRIC_KIND = {"vcenter": ("datastore", True), "storage": ("array", False), "flex": ("flex", False)}
+# Time series: family → metric kinds, entity = key (array) or "key:datastore" (prefixed).
+METRIC_KIND = {"vcenter": [("datastore", True)], "storage": [("array", False), ("volume", True)], "flex": [("flex", False)]}
 
 
 def configured(db: Session) -> Dict[str, Set[str]]:
@@ -111,9 +111,8 @@ def configured(db: Session) -> Dict[str, Set[str]]:
     return out
 
 
-def _metric_filter(model, family: str, key: str):
-    kind, prefixed = METRIC_KIND[family]
-    ent = model.entity.like(f"{key}:%", escape="\\") if prefixed else model.entity == key
+def _metric_filter(model, kind: str, prefixed: bool, key: str):
+    ent = model.entity.like(f"{_escape(key)}:%", escape="\\") if prefixed else model.entity == key
     return (model.kind == kind) & ent
 
 
@@ -153,7 +152,7 @@ def scan(db: Session) -> List[Dict[str, Any]]:
                 if key in NOT_A_SOURCE or key in known[family]:
                     continue
                 found.setdefault((family, key), {})[label] = found.get((family, key), {}).get(label, 0) + n
-    for family, (kind, prefixed) in METRIC_KIND.items():
+    for family, kind, prefixed in ((f, *k) for f, kinds in METRIC_KIND.items() for k in kinds):
         for model in (MetricPoint, MetricRollup):
             for ent, n in db.query(model.entity, func.count()).filter(model.kind == kind).group_by(model.entity):
                 key = ent.split(":", 1)[0] if prefixed else ent
@@ -198,10 +197,9 @@ def purge(db: Session, family: str, key: str) -> Dict[str, int]:
             db.commit()
         if n:
             out[label] = out.get(label, 0) + n
-    if family in METRIC_KIND:
-        esc = _escape(key)
+    for kind, prefixed in METRIC_KIND.get(family, ()):
         for model in (MetricPoint, MetricRollup):
-            n = _chunked_delete(db, model, _metric_filter(model, family, esc if METRIC_KIND[family][1] else key))
+            n = _chunked_delete(db, model, _metric_filter(model, kind, prefixed, key))
             if n:
                 out["Chuỗi số liệu"] = out.get("Chuỗi số liệu", 0) + n
     return out

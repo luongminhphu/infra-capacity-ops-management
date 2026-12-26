@@ -95,8 +95,8 @@ def _metric_raw(_db=None):
 
 def _rollup(period: str):
     def targets(_db=None):
-        from .models import MetricRollup
-        return [(MetricRollup, MetricRollup.start, (MetricRollup.period == period,))]
+        from .models import DsTopVm, MetricRollup
+        return [(MetricRollup, MetricRollup.start, (MetricRollup.period == period,)), *([(DsTopVm, DsTopVm.at, ())] if period == "hour" else [])]
     return targets
 
 

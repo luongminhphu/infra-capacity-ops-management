@@ -528,7 +528,7 @@ def collect_inventory_full(cfg: VCenterConfig, events_since: Optional[dt.datetim
             from . import perf
             from ..config import get_settings
             st = get_settings()
-            extra["perf"] = perf.read(content, hosts_o, vms_o, names, st.perf_max_vms, st.perf_budget_seconds)
+            extra["perf"] = perf.read(content, hosts_o, vms_o, names, st.perf_max_vms, st.perf_budget_seconds, datastores=ds_o)
         except (socket.timeout, TimeoutError, ConnectionError, OSError):
             raise
         except Exception:  # noqa: BLE001 — contention counters are optional (G9c): None keeps the previous state

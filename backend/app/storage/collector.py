@@ -2,6 +2,7 @@
 array row and record capacity / performance history (metric_points kind "array"). Runs under the per-source
 lock (collectors/locks.py: in-process + PostgreSQL advisory lock) like vCenter / NetBackup syncs."""
 import datetime as dt
+import hashlib
 import json
 import logging
 from typing import Any, Dict, List, Optional
@@ -9,8 +10,9 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy.orm import Session
 
 from .. import metrics
-from ..models import StorageAlertState, StorageArrayState, StorageVolumeState
-from . import StorageConfig, StorageError
+from ..models import DatastoreState, StorageAlertState, StorageArrayState, StorageVolumeState
+from ..shared.identity import norm_naa
+from . import StorageConfig, StorageError, parent_name
 
 logger = logging.getLogger(__name__)
 
@@ -61,16 +63,34 @@ def store(db: Session, cfg: StorageConfig, data: Dict[str, Any], now: dt.datetim
         "kind": v.get("kind") or "volume", "size_gb": v.get("sizeGB"), "used_gb": v.get("usedGB"), "physical_gb": v.get("physicalGB"),
         "naa": (v.get("naa") or "")[:64].lower() or None, "nfs_path": (v.get("nfsPath") or "")[:512] or None,
         "latency_read_ms": v.get("latencyReadMs"), "latency_write_ms": v.get("latencyWriteMs"), "latency_ms": v.get("latencyMs"), "san_ms": v.get("sanMs"),
-        "qos_ms": v.get("qosMs"), "iops": v.get("iops"), "captured_at": now}
+        "qos_ms": v.get("qosMs"), "iops": v.get("iops"), "mbps": v.get("mbps"), "captured_at": now}
         for v in data.get("volumes") or [] if v.get("name")])
     db.bulk_insert_mappings(StorageAlertState, [{
         "source_key": cfg.key, "alert_id": str(x.get("id") or "")[:128], "severity": x.get("severity") or "warning",
         "summary": str(x.get("summary") or "")[:300], "component": (x.get("component") or "")[:255] or None,
         "raised_at": _parse_at(x.get("at")), "captured_at": now} for x in data.get("alerts") or []])
+    _record_volumes(db, cfg.key, data.get("volumes") or [], now)
     e = cfg.key
     metrics.record(db, "array", [(e, k, a.get(k)) for k in ("usedGB", "capacityGB", "latencyReadMs", "latencyWriteMs", "iops")
                                  if isinstance(a.get(k), (int, float))], now)
     return row
+
+
+def volume_entity(source_key: str, container: Optional[str], name: str, naa: Optional[str], nfs_path: Optional[str]) -> str:
+    """Key of a volume's history: what VMware knows it by, so that a rename on the array does not cut the series."""
+    e = f"{source_key}:{norm_naa(naa) if naa else f'{container or ""}:{nfs_path or name}'}"
+    return e if len(e) <= 255 else f"{e[:214]}#{hashlib.sha1(e.encode()).hexdigest()}"
+
+
+def _record_volumes(db: Session, source_key: str, vols: List[Dict[str, Any]], now: dt.datetime) -> None:
+    """History of the volumes a datastore sits on, and of the FlexVol holding such a LUN; file shares and the like would only fill the table."""
+    backings = [json.loads(b) for (b,) in db.query(DatastoreState.backing).filter(DatastoreState.backing.isnot(None))]
+    naas, paths = {n for b in backings for n in b.get("naa") or []}, {b["nfsPath"].rstrip("/") for b in backings if b.get("nfsPath")}
+    on = [v for v in vols if v.get("name") and ((v.get("naa") or "").lower() in naas or (v.get("nfsPath") and v["nfsPath"].rstrip("/") in paths))]
+    holders = {(v.get("container"), parent_name(v["name"])) for v in on if v.get("kind") == "lun"}
+    on += [v for v in vols if v.get("kind") != "lun" and v not in on and (v.get("container"), v.get("name")) in holders]
+    metrics.record(db, "volume", [(volume_entity(source_key, v.get("container"), v["name"], v.get("naa"), v.get("nfsPath")), k, v.get(k))
+                                  for v in on for k in ("iops", "mbps", "latencyMs")], now)
 
 
 def record_error(db: Session, cfg: StorageConfig, message: str, now: dt.datetime) -> None:
