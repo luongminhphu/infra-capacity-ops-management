@@ -24,6 +24,7 @@ import time
 from collections import defaultdict
 from typing import Any, Dict, List, Optional, Set, Tuple
 
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from .. import data_access, metrics
@@ -331,7 +332,9 @@ def _vm_inputs(db: Session, vms: List[Dict[str, Any]], vm_ci: Dict[Tuple[str, st
         ident = vm_ci.get((v.get("vcenterKey") or "", v["vm"]))
         if ident is not None:
             vm_in[ident] = by_ref[(v.get("vcenterKey") or "", str(v.get("instanceUuid") or v["vm"]).lower())] = _match_vm(v, ident)
-    for src, ref, ip, mac in db.query(NetIface.source_key, NetIface.owner_ref, NetIface.ip, NetIface.mac).filter(NetIface.source_kind != "sophos"):
+    # an unplugged card (powered-off VM) does not count: a switched-off copy of a server keeps its MAC and would make the match ambiguous
+    for src, ref, ip, mac in db.query(NetIface.source_key, NetIface.owner_ref, NetIface.ip, NetIface.mac).filter(
+            NetIface.source_kind != "sophos", or_(NetIface.ip.isnot(None), NetIface.connected.is_(None), NetIface.connected.is_(True))):
         tgt = by_ref.get((src, str(ref).lower()))
         if tgt is not None:
             tgt["ips"].append(ip)

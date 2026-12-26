@@ -167,7 +167,7 @@ def diagnostics(db: Session, matched_vms: int, open_p01: int, statuses, cfg: Dic
             "p01": {"enabled": bool(cfg["on"]), "paused": bool(cfg["on"] and bad), "reason": reason or None, "openFindings": open_p01},
             "net": {"endpointsWithMac": _count_pairs(db, sophos, NetIface.mac.isnot(None)),
                     "endpointsWithIp": _count_pairs(db, sophos, NetIface.ip.isnot(None)),
-                    "vmsWithNic": _count_pairs(db, NetIface.source_kind == "vcenter", NetIface.owner_kind == "vm"),
+                    "vmsWithNic": _count_pairs(db, NetIface.source_kind == "vcenter", NetIface.owner_kind == "vm", NetIface.ip.isnot(None)),
                     "vmsTotal": db.query(func.count(Ci.id)).filter(Ci.type == "vm", Ci.status == "active").scalar() or 0},
             "matchedVms": matched_vms}
 

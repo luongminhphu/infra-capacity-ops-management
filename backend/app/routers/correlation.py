@@ -32,6 +32,11 @@ def ip_lookup(ip: str = Path(min_length=2, max_length=64), at: Optional[dt.datet
     return service.ip_lookup(db, user, ip, at, _spend_ok(db, user))
 
 
+@router.get("/vlan/{vlan}", summary="Tra một VLAN: port group, card mạng VM / host và dải IPAM")
+def vlan_lookup(vlan: int = Path(ge=1, le=4094), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
+    return service.vlan_lookup(db, user, vlan)
+
+
 class AliasIn(BaseModel):
     alias: str = Field(min_length=1, max_length=128)
     canonical: str = Field(min_length=1, max_length=128)

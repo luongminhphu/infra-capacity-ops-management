@@ -220,6 +220,36 @@ def demo_net(vc_key: str, host_rows: List[Dict[str, Any]], vm_rows: List[Dict[st
         on[2]["nics"].append({"nic": "Mgmt Network", "mac": _demo_mac(on[2]["instanceUuid"] + "/m"), "ips": [DEMO_IDRAC_CLASH]})
 
 
+def collect_network(host_rows: List[Dict[str, Any]], vm_rows: List[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
+    """vcenter/network.read shape, and the port group / VLAN on the cards of demo_net. Each host: vSwitch0 (management, vMotion) + dvSwitch-PROD
+    (VMs) + one spare NIC. VLAN 100 = the demo IPAM's server VLAN; on purpose every 12th VM sits in VLAN 110 (differs from the IPAM), "Clone
+    Network" is a trunk and the first host has one link down."""
+    from .network import _on, access_vlan
+    pg = lambda kind, host, name, switch, vlan, **kw: {"kind": kind, "host": host, "name": name, "switch": switch,      # noqa: E731
+                                                      **dict(zip(("vlanType", "vlanId", "vlan"), vlan)), "promiscuous": False, "macChanges": False, "forged": False,
+                                                      "active": ["Uplink 1", "Uplink 2"], "standby": [], **kw}
+    dvs = {p["name"]: p for p in (pg("dvs", "", "PG-SERVER-100", "dvSwitch-PROD", access_vlan(100)), pg("dvs", "", "PG-SERVER-110", "dvSwitch-PROD", access_vlan(110)),
+                                  pg("dvs", "", "PG-BACKUP-20", "dvSwitch-PROD", access_vlan(20)), pg("dvs", "", "PG-MGMT-30", "dvSwitch-PROD", access_vlan(30)),
+                                  pg("dvs", "", "PG-TRUNK", "dvSwitch-PROD", ("trunk", None, "100-199"), promiscuous=True, forged=True))}
+    switches, std = [], []
+    for i, h in enumerate(host_rows):
+        nic = lambda n, mbps=25000: {"device": f"vmnic{n}", "mac": _demo_mac(f"{h['host']}/vmnic{n}"), "mbps": mbps,      # noqa: E731
+                                     **({"neighbor": f"SW-DC-{'AB'[n % 2]}{1 + i // 10}", "neighborPort": f"Ethernet1/{1 + (i * 2 + n) % 48}", "proto": "LLDP"}
+                                        if mbps else {"neighbor": None, "neighborPort": None, "proto": None})}
+        switches += [{"host": h["host"], "kind": "std", "name": "vSwitch0", "mtu": 1500, "version": None, "hinted": True, "uplinks": [nic(0), nic(1)]},
+                     {"host": h["host"], "kind": "dvs", "name": "dvSwitch-PROD", "mtu": 9000, "version": "7.0.3", "hinted": True, "uplinks": [nic(2), nic(3, 0 if i == 0 else 25000)]},
+                     {"host": h["host"], "kind": "none", "name": "", "mtu": None, "version": None, "hinted": True, "uplinks": [nic(4, 0)]}]
+        own = [pg("std", h["host"], name, "vSwitch0", access_vlan(v), active=["vmnic0"], standby=["vmnic1"]) for name, v in (("Management Network", 10), ("vMotion", 11))]
+        std += own
+        for n, p in zip(h["vnics"], own):
+            n.update(_on(p))
+    by_nic = {"Backup Network": "PG-BACKUP-20", "Clone Network": "PG-TRUNK", "Mgmt Network": "PG-MGMT-30"}
+    for i, v in enumerate(vm_rows):
+        for n in v["nics"]:
+            n.update(_on(dvs[by_nic.get(n["nic"]) or ("PG-SERVER-110" if i % 12 == 5 else "PG-SERVER-100")]), connected=v["isPoweredOn"])
+    return {"switches": switches, "portgroups": std + list(dvs.values())}
+
+
 # ---------------------------------------------------------------- operational extras (vcenter/extras.py shape)
 DEMO_NFS_HOST = "10.20.0.11"            # data LIF of the demo NetApp SVM
 
@@ -356,7 +386,8 @@ def collect_extras(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows:
              if getattr(cfg, "platform", "vmware") == "proxmox" else {})
     vmware = getattr(cfg, "platform", "vmware") == "vmware"
     spbm = ("ok" if cfg.key.endswith("1") else "noPermission") if vmware else None      # other vCenters: no permission, no facts
-    access = ({"permissions": collect_permissions(cfg, host_rows, vm_rows), "licenses": collect_licenses(cfg, host_rows)}
+    access = ({"permissions": collect_permissions(cfg, host_rows, vm_rows), "licenses": collect_licenses(cfg, host_rows),
+               "network": collect_network(host_rows, vm_rows)}
               if vmware else {})
     return {"datastores": datastores, "snapshots": snapshots, "alarms": alarms, "health": health, **agent, **access,
             "vmDatastores": vm_datastores,

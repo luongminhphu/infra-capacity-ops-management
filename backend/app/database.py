@@ -130,6 +130,7 @@ def ensure_schema() -> None:
         "datastore_states": [("backing", "TEXT")],
         "storage_volume_states": [("latency_read_ms", "FLOAT"), ("latency_write_ms", "FLOAT"), ("latency_ms", "FLOAT"),
                                   ("san_ms", "FLOAT"), ("qos_ms", "FLOAT"), ("iops", "FLOAT"), ("mbps", "FLOAT")],
+        "net_iface": [("portgroup", "VARCHAR(255)"), ("vswitch", "VARCHAR(255)"), ("vlan_type", "VARCHAR(8)"), ("vlan_id", "INTEGER"), ("vlan", "TEXT"), ("connected", "BOOLEAN")],
         "vm_datastore_state": [("iops", "FLOAT"), ("mbps", "FLOAT"), ("latency_ms", "FLOAT")],
         "app_logs": [("request_id", "VARCHAR(64)"), ("pod", "VARCHAR(64)")],
         "ops_incident": [("flap_sent_channels", "TEXT"), ("security", "BOOLEAN NOT NULL DEFAULT FALSE"), ("root_cause", "TEXT"), ("lessons", "TEXT")],
@@ -285,7 +286,7 @@ def _post_migrate() -> None:
 
 # "Latest state" tables rewritten every poll round: the default 20 % dead-row threshold lets them bloat between vacuums.
 HOT_STATE_TABLES = ("ops_event_open", "contention_state", "cfg_fact_state", "vm_snapshot_states", "datastore_states",
-                    "vm_datastore_state", "host_health_states", "hw_device_state", "hw_component_health", "backup_image_state", "cache_entry",
+                    "vm_datastore_state", "vnet_switch", "vnet_portgroup", "host_health_states", "hw_device_state", "hw_component_health", "backup_image_state", "cache_entry",
                     "perf_buckets")
 
 

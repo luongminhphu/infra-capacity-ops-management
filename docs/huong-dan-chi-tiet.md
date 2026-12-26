@@ -1624,9 +1624,13 @@ Thiết kế: `docs/design/ico-correlation.md` (nghiệp vụ) và `docs/design/
 
 - **Tra**: gõ một IP, chọn thêm *Tại thời điểm* nếu cần xem ai giữ lúc đó. Câu đầu trả lời máy nào đang giữ, nguồn nào báo, IP thuộc dải và
   VLAN nào theo IPAM, và các phát hiện đối soát đang mở của IP. Nhiều máy cùng giữ thì có nút chọn máy. Gõ một dải (≤ /22) ra bảng, bấm một
-  IP để xem máy đó.
+  IP để xem máy đó. Gõ `VLAN 120` ra mọi port group mang VLAN đó (kể cả trunk cho đi qua), VM / vmkernel bên trong và dải mạng IPAM khai.
+- **Mạng ảo của vCenter** (đọc mỗi lần đồng bộ): port group, VLAN và switch ảo của từng card mạng, gồm VM tắt hoặc chưa có IP; switch ảo của host
+  (standard / distributed, MTU), card vật lý, tốc độ, và cổng switch vật lý nếu switch bật CDP hoặc LLDP (không đọc lại được quá 24 giờ thì bỏ trống). VLAN trên vCenter khác VLAN IPAM ghi thì có nhãn
+  *cần đối chiếu*. Cột *Cho phép* nêu port group đang mở nghe lén, giả MAC, đổi MAC.
+  Chỉ cần quyền Read-Only; muốn thấy distributed switch thì quyền phải đặt ở gốc vCenter và có *Propagate*. Đọc phần này lỗi thì ICO giữ số lần trước.
 - **Sơ đồ quan hệ**: máy đang xem ở gốc, mỗi nhánh một loại: *Trách nhiệm* (hệ thống → owner), *VM*, *Cluster*, *Phần cứng* (host → máy chủ
-  vật lý → thiết bị DC), *Storage* (datastore → volume → mảng), *Backup*, *Mạng* (IP → dải mạng). Mức trên ô là sự kiện nặng nhất đang mở.
+  vật lý → thiết bị DC), *Storage* (datastore → volume → mảng), *Backup*, *Mạng* (IP → port group · VLAN → dải mạng). Mức trên ô là sự kiện nặng nhất đang mở.
   Ô nét đứt = chưa có dữ liệu, chưa ghép được hoặc ghép theo tên (cần kiểm lại).
 - **Đi sâu**: bấm một ô để xem 360 độ quanh đối tượng đó, từ VM sang host, máy chủ, datastore, volume, mảng rồi sang VM khác. Dòng đường dẫn
   phía trên và nút Back của trình duyệt đưa về bước trước; địa chỉ trang gửi được cho người khác.
@@ -1636,9 +1640,9 @@ Thiết kế: `docs/design/ico-correlation.md` (nghiệp vụ) và `docs/design/
   - đúng hệ thống nhưng sai người: *Sửa owner*, áp dụng cho **mọi VM của hệ thống** đó và quyền xem ở cổng Owner;
   - cả hai hoàn tác được ngay sau khi lưu; `audit_log` ghi người đổi, hệ thống / owner cũ và mới.
   Host, máy chủ, storage không gán owner trực tiếp: trang hiện owner của các VM chạy trên đó.
-- **Giới hạn**: chỉ ghép dữ liệu các nguồn đã khai. IP do nguồn mà vai trò không được xem báo thì trang nói rõ có máy đang giữ. ICO chưa đọc port group / VLAN đặt trên vCenter và switch SAN, nên VLAN lấy từ IPAM. Mỗi
+- **Giới hạn**: chỉ ghép dữ liệu các nguồn đã khai. IP do nguồn mà vai trò không được xem báo thì trang nói rõ có máy đang giữ. VLAN đặt riêng trên từng cổng distributed switch, mạng NSX và switch SAN chưa đọc. Mỗi
   nhánh hiện tối đa 200 mục nặng nhất, tổng vẫn đếm đủ.
-- API: `GET /api/correlation/ip/{ip}`, `GET /api/ci/{id}/around` (`cmdb/around.py`; loại đối tượng tài khoản không được xem thì không trả).
+- API: `GET /api/correlation/ip/{ip}`, `GET /api/correlation/vlan/{vlan}`, `GET /api/ci/{id}/around` (`cmdb/around.py`; loại đối tượng tài khoản không được xem thì không trả).
 
 ### Hồ sơ hệ thống, cửa sổ bảo trì, SLA, thu hồi tài nguyên, KPI 12 tháng
 
