@@ -5,7 +5,7 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). M�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
-## DT — Diễn tập khôi phục "Đạt" phải có bằng chứng (26/12/2026)
+## DT — Diễn tập khôi phục "Đạt" phải có bằng chứng (#464, 26/12/2026)
 **M** Anh Phú 26/12 13:31 trả lời hai câu còn mở của RV: (1) SLA và điểm sức khoẻ có tính datastore phụ và sự cố ở volume dùng chung không: **Không**; (2) diễn tập ghi "Đạt" có bắt buộc RTO và biên bản không: **Có**.
 **QĐ**
 - SLA và điểm sức khoẻ giữ cách tính hiện tại (datastore chính, sự cố của chính hệ thống). Không đề xuất lại.
