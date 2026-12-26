@@ -10,10 +10,9 @@ from ..models import User
 from ..shared.text import login_name
 from ..timeutil import to_vn_date
 from .documents import CONTROL_LIST, SOON_DAYS, control_codes, iso_date, text
-from .models import ACTION_STATES, ACTION_STEPS, SELF_CHECKED, IsoAction, IsoActionLog
+from .models import ACTION_STEPS, SELF_STEPS, STATES, IsoAction, IsoActionLog
 
 CHECK_DAYS = 7      # a fix nobody checked for this long comes back to the Inbox
-STATES = {"open": ACTION_STATES["open"], "done": ACTION_STATES["done"], "self": SELF_CHECKED, "verified": ACTION_STATES["verified"]}      # what readers see
 _TEXTS = {"immediate": ("immediate", "Xử lý ngay"), "rootCause": ("root_cause", "Nguyên nhân gốc"), "prevent": ("prevent", "Ngăn lặp lại")}
 
 
@@ -45,12 +44,13 @@ def state(r: IsoAction) -> str:
 
 def _out(r: IsoAction, logs: List[IsoActionLog], today: dt.date, mine: Tuple[Set[int], Set[str]] = (set(), set())) -> Dict[str, Any]:
     left = (r.due_on - today).days if r.status == "open" else None
+    st = state(r)
     return {"id": r.id, "code": code(r), "title": r.title, "source": r.source, "controls": r.controls.split("; ") if r.controls else [], "owner": r.owner,
-            **{f: getattr(r, c) for f, (c, _label) in _TEXTS.items()}, "dueOn": r.due_on.isoformat(), "daysLeft": left, "status": state(r),
-            "statusLabel": STATES[state(r)], "doneOn": r.done_on.isoformat() if r.done_on else None, "doneBy": login_name(r.done_by),
+            **{f: getattr(r, c) for f, (c, _label) in _TEXTS.items()}, "dueOn": r.due_on.isoformat(), "daysLeft": left, "status": st,
+            "statusLabel": STATES[st], "doneOn": r.done_on.isoformat() if r.done_on else None, "doneBy": login_name(r.done_by),
             "selfCheckedOn": r.self_checked_on.isoformat() if r.self_checked_on else None, "verifiedOn": r.verified_on.isoformat() if r.verified_on else None,
             "incidentId": r.incident_id, "openedOn": to_vn_date(r.created_at).isoformat(), "mine": _own(r, mine),
-            "log": [{"on": to_vn_date(x.at).isoformat(), "by": x.by, "step": x.step, "stepLabel": ("Tự kiểm tra " + ACTION_STEPS[x.step][len("Kiểm tra "):]) if x.self_check else ACTION_STEPS[x.step], "note": x.note} for x in logs]}
+            "log": [{"on": to_vn_date(x.at).isoformat(), "by": login_name(x.by), "step": x.step, "stepLabel": (SELF_STEPS if x.self_check else ACTION_STEPS)[x.step], "note": x.note} for x in logs]}
 
 
 def rows(db: Session, today: dt.date, me: Optional[User] = None, with_log: bool = True) -> List[Dict[str, Any]]:
@@ -131,6 +131,7 @@ def done(db: Session, row: IsoAction, data: Dict[str, Any], user: User, today: d
     if not note:
         raise ValueError("Cần bằng chứng đã khắc phục (số phiếu, biên bản hoặc link).")
     row.status, row.done_on, row.done_by, row.done_by_id = "done", on, user.username, user.id
+    row.self_checked_on = None       # an older pod reopens without clearing it
     _log(db, row, "done", user.username, note)
 
 
@@ -139,8 +140,8 @@ def verify(db: Session, row: IsoAction, data: Dict[str, Any], user: User, today:
     if row.status != "done":
         raise Conflict("Điểm này chưa ở bước kiểm tra.")
     own = _own(row, _accounts(db, user))
-    if own and row.self_checked_on:
-        raise Conflict("Bạn đã tự kiểm tra điểm này. Lần kiểm tra tiếp theo cần người khác làm.")
+    if own and row.self_checked_on and data.get("ok") is not False:
+        raise Conflict("Bạn đã tự kiểm tra điểm này. Lần kiểm tra đạt tiếp theo cần người khác làm; nếu lỗi quay lại thì chọn không đạt để mở lại.")
     note = text(data.get("note"), "Kết quả kiểm tra", 1000)
     if not note:
         raise ValueError("Cần ghi kết quả kiểm tra.")
@@ -164,7 +165,7 @@ def build_xlsx(items: List[Dict[str, Any]], today: dt.date) -> bytes:
     wb = Workbook()
     ws = wb.active
     ws.title = "Khắc phục"
-    row = _sheet_title(ws, "Điểm không phù hợp và khắc phục", f"Tính đến {today:%d/%m/%Y}. “{SELF_CHECKED}” = người khắc phục tự kiểm tra, chưa có người kiểm tra độc lập", 14)
+    row = _sheet_title(ws, "Điểm không phù hợp và khắc phục", f"Tính đến {today:%d/%m/%Y}. “{STATES['self']}” = người khắc phục tự kiểm tra, chưa có người kiểm tra độc lập", 14)
     _write_rows(ws, row, ["Mã", "Điểm", "Phát hiện từ", "Biện pháp", "Phụ trách", "Xử lý ngay", "Nguyên nhân gốc", "Ngăn lặp lại", "Hạn", "Trạng thái", "Ngày khắc phục",
                           "Ngày tự kiểm tra", "Ngày người khác kiểm tra", "Sự cố"],
                 [[a["code"], a["title"], a["source"], "; ".join(a["controls"]), a["owner"], a["immediate"], a["rootCause"], a["prevent"], a["dueOn"], a["statusLabel"],

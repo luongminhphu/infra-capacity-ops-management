@@ -8,3 +8,10 @@
 - C-06 [Minor] Chuỗi `fix` tĩnh: Accepted, bỏ; dùng câu còn thiếu + nút mở trang sẵn có.
 - C-07 [Minor] `server_default`: Accepted cho `iso_action_log.self_check`.
 - A1 cùng người khác tài khoản: so thêm email; phần còn lại ghi trong hướng dẫn. A2 (khôi phục sang máy khác rồi đổi username) và A3 (phụ trách khác người ghi): chấp nhận.
+## Gate 2 code (26/12/2026), PASS WITH CONCERNS; rà bảo mật không có mức cao / vừa
+- C-08 [Minor] Pod cũ mở lại mà không xoá ngày tự kiểm tra: Accepted, `done()` xoá.
+- C-09 [Minor] Việc cần làm ghi đè kỳ / số liệu của trang Biện pháp: Accepted, dùng biến cục bộ.
+- C-10 [Minor] Một người không mở lại được điểm tự đóng: Accepted, tự mở lại được, không tự xác nhận lần hai.
+- C-11 [Minor] Chữ "chưa làm", tiêu đề, mức khi hạn còn xa: Accepted.
+- C-12 [Minor] Điểm tự đóng mất dấu ở kỳ sau: Accepted, số tồn mọi kỳ ở Việc cần quyết định. Một điểm có thể tính ở hai kỳ (kỳ tự kiểm tra, kỳ người khác kiểm tra): chấp nhận, hai số tách riêng.
+- Rà gọn: hoãn việc trang tải cả nhật ký bước (bảng nhỏ).

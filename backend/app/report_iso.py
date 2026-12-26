@@ -27,6 +27,7 @@ def build(db: Session, period: str, user: str) -> Dict[str, Any]:
            "open": [a for a in acts if a["status"] in ("open", "done")],
            "closed": [a for a in acts if c.in_period(a["verifiedOn"])],
            "selfClosed": [a for a in acts if c.in_period(a["selfCheckedOn"]) and not c.in_period(a["verifiedOn"])],
+           "alone": sum(a["status"] == "self" for a in acts),
            "opened": sum(c.in_period(a["openedOn"]) for a in acts),
            "documents": documents.due(db, today, -1),
            "tasks": [t for t in schedule.listing(db, today, lambda area: True)["tasks"] if t["active"] and t["late"]], "security": sec}
@@ -40,14 +41,13 @@ def _decisions(d: Dict[str, Any]) -> List[List[str]]:
     """[what, proposal]: only what a manager can settle, from the figures of this report."""
     late = [a for a in d["open"] if a["daysLeft"] is not None and a["daysLeft"] < 0]
     blank = [i for i in d["security"] if i["blank"]]
-    alone = [a for a in d["selfClosed"] if a["status"] == "self"]
     uncovered = len(d["gaps"]) and not d["open"]
     return [r for r in (
         late and [f"{len(late)} điểm khắc phục quá hạn, lâu nhất là {late[0]['code']} {late[0]['title']}", "Chốt lại hạn hoặc giao thêm người"],
         d["documents"] and [f"{len(d['documents'])} tài liệu quá hạn rà soát", "Giao người phụ trách rà soát, chốt ngày duyệt lại"],
         d["tasks"] and [f"{len(d['tasks'])} việc định kỳ quá hạn", "Xếp lịch làm trong kỳ tới, hoặc đổi chu kỳ"],
         blank and [f"{len(blank)} sự cố an toàn thông tin chưa có nguyên nhân gốc hoặc bài học", "Giao người xử lý sự cố bổ sung"],
-        alone and [f"{len(alone)} điểm khắc phục đóng trong kỳ do người khắc phục tự kiểm tra", "Cử người khác kiểm tra lại, hoặc chấp nhận tự kiểm tra"],
+        d["alone"] and [f"{d['alone']} điểm khắc phục đã đóng (mọi kỳ) chỉ do người khắc phục tự kiểm tra", "Cử người khác kiểm tra lại, hoặc chấp nhận tự kiểm tra"],
         uncovered and [f"{len(d['gaps'])} biện pháp còn thiếu bằng chứng, không có điểm khắc phục nào đang mở", "Chọn biện pháp cần khắc phục và giao người"]) if r]
 
 

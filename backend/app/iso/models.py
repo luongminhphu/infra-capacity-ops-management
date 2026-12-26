@@ -63,16 +63,18 @@ class IsoTaskLog(Base):
     cancels_id = Column(Integer, ForeignKey("iso_task_log.id", ondelete="CASCADE"), nullable=True, unique=True)
 
 
-ACTION_STATES = {"open": "Đang mở", "done": "Chờ kiểm tra", "verified": "Đã đóng"}
-SELF_CHECKED = "Đã đóng, tự kiểm tra"      # a "done" row with self_checked_on: closed by who fixed it, nobody independent has checked
+# What readers see. "self" is not stored: a "done" row with self_checked_on, closed by who fixed it, nobody independent has checked.
+STATES = {"open": "Đang mở", "done": "Chờ kiểm tra", "self": "Đã đóng, tự kiểm tra", "verified": "Đã đóng"}
+ACTION_STATES = tuple(k for k in STATES if k != "self")
 ACTION_STEPS = {"create": "Ghi nhận", "due": "Đổi hạn", "done": "Đã khắc phục", "accept": "Kiểm tra đạt", "reject": "Kiểm tra không đạt"}
+SELF_STEPS = {"accept": "Tự kiểm tra đạt", "reject": "Tự kiểm tra không đạt"}
 
 
 class IsoAction(Base):
     """A nonconformity and its corrective action (KP-<id>). "verified" = checked by another account than the one that recorded the fix;
     a check by the same account only sets self_checked_on, so code that ignores it still says "Chờ kiểm tra"."""
     __tablename__ = "iso_action"
-    __table_args__ = (CheckConstraint(in_check("status", tuple(ACTION_STATES)), name="ck_iso_action_status"),)
+    __table_args__ = (CheckConstraint(in_check("status", ACTION_STATES), name="ck_iso_action_status"),)
 
     id = Column(Integer, primary_key=True)
     title = Column(String(255), nullable=False)

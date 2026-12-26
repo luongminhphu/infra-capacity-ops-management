@@ -233,6 +233,7 @@ function isoSchBind(mount) {
 const isoAct = { data: null, q: '', view: 'open', sel: '' };
 const ISO_ACT_VIEWS = { open: ['Đang mở', (a) => a.status === 'open'], late: ['Quá hạn', (a) => a.status === 'open' && a.daysLeft < 0], done: ['Chờ kiểm tra', (a) => a.status === 'done'],
   verified: ['Đã đóng', (a) => a.status === 'verified' || a.status === 'self'], all: ['Tất cả', () => true] };
+const isoActLive = (a) => a.status === 'open' || a.status === 'done';      // not closed yet
 const isoActFind = (id) => isoAct.data.actions.find(a => String(a.id) === String(id)) || null;
 
 async function isoActions(mount) {
@@ -282,7 +283,7 @@ function isoActSelect(id, open, focus) {
   if (!a) { box.innerHTML = bar + uiEmpty('Điểm này không còn trong danh sách.'); return; }
   const sec = (title, body, empty) => `<div class="hm-d-sec"><h4>${title}</h4>${body || `<p class="muted-sub">${empty}</p>`}</div>`, para = (t) => (t ? `<p>${esc(t)}</p>` : '');
   const btn = (act, label, kind = 'secondary') => `<button class="btn btn-${kind} btn-sm" type="button" data-iso-act-do="${act}">${label}</button>`;
-  const actions = !edit ? '' : a.status === 'open' ? btn('done', 'Ghi đã khắc phục', 'primary') + btn('edit', 'Sửa, đổi hạn') : a.status === 'done' ? btn('verify', a.mine ? 'Tự kiểm tra và đóng' : 'Kiểm tra hiệu quả', 'primary') : a.status === 'self' && !a.mine ? btn('verify', 'Kiểm tra độc lập', 'primary') : '';
+  const actions = !edit ? '' : a.status === 'open' ? btn('done', 'Ghi đã khắc phục', 'primary') + btn('edit', 'Sửa, đổi hạn') : a.status === 'done' ? btn('verify', a.mine ? 'Tự kiểm tra và đóng' : 'Kiểm tra hiệu quả', 'primary') : a.status === 'self' ? (a.mine ? btn('verify', 'Mở lại vì lỗi quay lại') : btn('verify', 'Kiểm tra độc lập', 'primary')) : '';
   const sub = [`Ghi nhận ${uiDate(a.openedOn)}`, a.source && `từ ${esc(a.source)}`, a.owner && `phụ trách ${esc(a.owner)}`, `hạn ${uiDate(a.dueOn)}`].filter(Boolean).join(' · ');
   const inc = a.incidentId ? (navItemVisible('incidents') ? `<p><a class="inline-link" href="#/${PAGE_ROUTE.incidents.path}?id=${a.incidentId}">Sự cố #${a.incidentId}</a></p>` : `<p>Sự cố #${a.incidentId}</p>`) : '';
   box.innerHTML = `${bar}${out ? uiOutOfList('data-iso-act-clear') : ''}${uiDetailHead(`${esc(a.code)} ${esc(a.title)}`, sub, a.status === 'open' && isoDue(a.daysLeft) || uiTag(a.statusLabel))}${uiDetailActions(actions)}
@@ -307,11 +308,11 @@ function isoActForm(mount, action, preset) {
 }
 
 function isoActStep(mount, a, step) {
-  const verify = step === 'verify';
+  const verify = step === 'verify', again = a.mine && a.status === 'self';      // own second look: only to reopen
   uiPanelDialog(`${verify ? 'Kiểm tra hiệu quả' : 'Ghi đã khắc phục'}: ${esc(a.code)}`, `<form id="isoActStep" class="iso-form" novalidate>${verify
-    ? `<label class="field"><span>Kết quả</span><select name="ok">${uiOption('yes', 'Đạt, đóng điểm này', '')}${uiOption('no', 'Không đạt, mở lại', '')}</select></label>` : `<label class="field"><span>Ngày khắc phục</span><input data-date id="isoActOn" data-field="on" value="${uiTodayVn()}" max="${uiTodayVn()}"></label>`}
+    ? `<label class="field"><span>Kết quả</span><select name="ok">${again ? '' : uiOption('yes', a.status === 'self' ? 'Đạt, có người kiểm tra độc lập' : 'Đạt, đóng điểm này', '')}${uiOption('no', 'Không đạt, mở lại', '')}</select></label>` : `<label class="field"><span>Ngày khắc phục</span><input data-date id="isoActOn" data-field="on" value="${uiTodayVn()}" max="${uiTodayVn()}"></label>`}
     <label class="field"><span>${verify ? 'Đã kiểm tra thế nào' : 'Bằng chứng'}</span><textarea name="note" rows="3" maxlength="1000" required placeholder="${verify ? 'Kiểm tra gì, ngày nào, kết quả' : 'Số phiếu, biên bản hoặc link'}"></textarea></label>
-    ${verify && a.mine ? '<p class="muted-sub">Bạn là người đã khắc phục. ICO ghi đây là tự kiểm tra, chưa có người kiểm tra độc lập; người khác vẫn kiểm tra lại sau được.</p>' : ''}</form>`,
+    ${verify && a.mine && !again ? '<p class="muted-sub">Bạn là người đã khắc phục. ICO ghi đây là tự kiểm tra, chưa có người kiểm tra độc lập; người khác vẫn kiểm tra lại sau được.</p>' : ''}</form>`,
   `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button><button class="btn btn-primary btn-sm" type="submit" form="isoActStep">Lưu</button>`);
   uiDialogSubmit('#isoActStep', (f) => (verify ? { ok: f.get('ok') === 'yes', note: f.get('note') } : { on: $('#isoActOn').value, note: f.get('note') }),
     async (body) => { isoAct.data = await (verify ? api.iso.verifyAction(a.id, { body }) : api.iso.completeAction(a.id, { body })); isoAct.view = 'all'; isoActRender(mount); uiToast(verify ? (body.ok ? `Đã đóng ${a.code}${a.mine ? ', ghi là tự kiểm tra' : ''}.` : `Đã mở lại ${a.code}.`) : `${a.code} chuyển sang chờ kiểm tra.`); });

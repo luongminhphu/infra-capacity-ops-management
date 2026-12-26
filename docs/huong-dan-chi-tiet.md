@@ -2861,7 +2861,7 @@ ICO cho thấy bằng chứng và chỗ còn thiếu, **không kết luận “�
   nút *Ghi điểm khắc phục* ở biện pháp còn thiếu, hoặc menu *Khác* của một sự cố (tên và nguồn điền sẵn).
 - Ba bước: *Đang mở* → *Chờ kiểm tra* (cần có nguyên nhân gốc, cách ngăn lặp lại và bằng chứng) → đóng. Mặc định chỉ quản trị viên ghi được, cấp thêm ở Cài đặt → Người dùng & quyền.
 - **Một người làm hết được.** Người khắc phục bấm *Tự kiểm tra và đóng*: điểm thành *Đã đóng, tự kiểm tra*, và trang, Excel, báo cáo kỳ đều ghi chưa có người kiểm tra độc lập. ICO tự nhận ra, không tắt được.
-  Người khác có thể bấm *Kiểm tra độc lập* sau đó: đạt thì thành *Đã đóng*, ngày tự kiểm tra vẫn giữ; không đạt thì mở lại.
+  Người khác có thể bấm *Kiểm tra độc lập* sau đó: đạt thì thành *Đã đóng*, ngày tự kiểm tra vẫn giữ; không đạt thì mở lại. Lỗi quay lại thì chính người khắc phục cũng mở lại được, nhưng không tự xác nhận lần hai.
 - ICO nhận ra cùng một người qua tài khoản hoặc cùng email. Hai tài khoản khác email của một người thì ICO không biết, nên đừng dùng tài khoản thứ hai để kiểm tra việc của mình.
 - Kiểm tra không đạt thì điểm mở lại kèm lý do. Các bước và mỗi lần đổi hạn được giữ, không sửa được.
 - Inbox nhắc từ 30 ngày trước hạn, quá hạn là vượt ngưỡng; điểm chờ kiểm tra quá 7 ngày cũng được nhắc. Hạn có trong lịch việc ở Trang chủ.
@@ -2874,7 +2874,7 @@ chưa ghi thì biện pháp là *Còn thiếu*; thiết bị luân chuyển nộ
 
 **Báo cáo kỳ** (*Xuất báo cáo → Báo cáo kỳ cho lãnh đạo*; `GET /api/evidence/period-report.pdf?period=`): việc cần quyết định, biện pháp còn thiếu, khắc phục, sự cố ATTT, tài liệu và việc định kỳ
 quá hạn, ô ký. Sự cố và biện pháp dựa trên việc làm trong kỳ thì tính theo kỳ; biện pháp ghi “hiện trạng”, khắc phục, tài liệu, việc định kỳ là số ngày lập. Cần quyền *Kiểm toán*; báo cáo thấy đủ phần Khắc phục, Tài liệu, Lịch định kỳ.
-Điểm đóng do người khắc phục tự kiểm tra được đếm và liệt kê riêng, tính theo ngày tự kiểm tra; nếu sau đó có người khác kiểm tra thì in thêm ngày đó.
+Điểm đóng do người khắc phục tự kiểm tra được đếm và liệt kê riêng, tính theo ngày tự kiểm tra; nếu sau đó có người khác kiểm tra thì in thêm ngày đó. Phần *Việc cần quyết định* nêu số điểm đang đóng chỉ nhờ tự kiểm tra, của mọi kỳ.
 
 ### Sự cố & SLA tháng (Trung tâm báo cáo → Sức khoẻ & cấu hình hạ tầng; nút trên Vận hành → Sự cố)
 

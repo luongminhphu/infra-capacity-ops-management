@@ -55,7 +55,7 @@ def test_steps_of_an_action(db):  # noqa: F811
     db.commit()
     a = A.rows(db, TODAY, B_USER)[0]
     assert (a["status"], a["verifiedOn"], a["mine"]) == ("verified", "2026-12-26", True)
-    assert [(x["step"], x["by"]) for x in a["log"]] == [("create", "a@x"), ("due", "a@x"), ("done", "a@x"), ("reject", "b@x"), ("done", "b@x"), ("accept", "a@x")]
+    assert [(x["step"], x["by"]) for x in a["log"]] == [("create", "a"), ("due", "a"), ("done", "a"), ("reject", "b"), ("done", "b"), ("accept", "a")]
     assert a["log"][1]["note"] == "20/12/2026 → 22/12/2026"
     wb = load_workbook(io.BytesIO(A.build_xlsx([a], TODAY)))
     assert wb.sheetnames == ["Khắc phục", "Các bước"]
@@ -99,6 +99,13 @@ def test_someone_else_can_reopen_a_self_closed_action(db):  # noqa: F811
     db.commit()
     a = A.rows(db, TODAY)[0]
     assert (a["status"], a["selfCheckedOn"], a["doneOn"]) == ("open", None, None) and a["log"][-1]["stepLabel"] == "Kiểm tra không đạt"
+    r.self_checked_on = TODAY                                                            # left behind by an older pod that reopened it
+    A.done(db, r, {"on": "2026-12-26", "note": "BB-2"}, A_USER, TODAY)
+    assert A.state(r) == "done"
+    A.verify(db, r, {"ok": True, "note": "ổn"}, A_USER, TODAY)
+    A.verify(db, r, {"ok": False, "note": "lỗi quay lại"}, A_USER, TODAY)                # the same person may reopen, never confirm twice
+    db.commit()
+    assert A.state(r) == "open" and A.rows(db, TODAY)[0]["log"][-1]["stepLabel"] == "Tự kiểm tra không đạt"
 
 
 def test_same_person_under_another_name_is_a_self_check(db):  # noqa: F811
@@ -193,9 +200,10 @@ def test_period_report_keeps_self_checked_apart(db, monkeypatch):  # noqa: F811
     r = _self_closed(db, on=dt.date(2026, 9, 20))
     q3 = lambda: report_iso.build(db, "2026-Q3", "u")  # noqa: E731
     d = q3()
-    assert ([x["code"] for x in d["selfClosed"]], d["closed"], d["open"]) == (["KP-1"], [], []) and "tự kiểm tra" in " ".join(a for a, _ in d["decisions"])
+    assert ([x["code"] for x in d["selfClosed"]], d["closed"], d["open"]) == (["KP-1"], [], []) and "1 điểm khắc phục đã đóng (mọi kỳ)" in " ".join(a for a, _ in d["decisions"])
     html = report_iso.render_html(d, "u")
     assert "1 điểm đóng do người khắc phục tự kiểm tra" in html and "Chưa có" in html
+    assert "tự kiểm tra" in " ".join(a for a, _ in report_iso.build(db, "2026-Q4", "u")["decisions"])      # still asked in the next period
     A.verify(db, r, {"ok": True, "note": "đã xem"}, B_USER, TODAY)                       # confirmed a quarter later: Q3 still says it closed without one
     db.commit()
     d = q3()
