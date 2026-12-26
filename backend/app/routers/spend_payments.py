@@ -410,7 +410,7 @@ def mark_paid(code: str, payment_id: int, request: Request, data: Dict[str, Any]
         return payment_ops.out(db, c)
     if p.status != "submitted":
         raise HTTPException(409, "Chỉ ghi nhận thanh toán cho đợt đã nộp đủ hồ sơ.")
-    p.paid_at = service._date(data["paidAt"], "Ngày thanh toán") if data.get("paidAt") else fiscal.today_vn()
+    p.paid_at = payment_ops.check_paid_at(service._date(data["paidAt"], "Ngày thanh toán")) if data.get("paidAt") else fiscal.today_vn()
     p.paid_amount = service._money(data["paidAmount"], "Số tiền đã trả") if data.get("paidAmount") not in (None, "") else p.amount
     p.payment_ref = service._text(data.get("paymentRef"), "số chứng từ", 64)
     p.status, p.paid_by = "paid", user.username

@@ -5,6 +5,15 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). M�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
+## RV — Rà soát 26/12: thư viện, CI, 6 điểm (#460 và RV-2; 26/12/2026)
+Yêu cầu anh Phú 26/12 "Làm cả 2 PR", tự merge khi test, Gate 2 và rà bảo mật đạt.
+**QĐ**
+- Endpoint dùng `Depends(get_db, scope="function")` (test chặn chỗ quên): fastapi mới giữ phiên DB tới khi client nhận hết response. Test chạy 4 phần trên GitHub, image chỉ build khi đạt; `skip_tests` cho lần build khẩn. Đồng hồ test cố định ở conftest (`TEST_NOW`).
+- Volume và VM chờ disk đã hết → sự cố volume đóng, phần còn lại (CPU / RAM) sang sự cố riêng của VM, mở lúc tách, chưa ai nhận (`events._split_off`); storage hoặc contention không đọc được thì không tách. Sự cố VM mở trước volume > 6 giờ: có người nhận thì để riêng, chưa ai nhận thì chỉ chuyển sự kiện.
+- Sự cố trên hạ tầng dùng chung ở Hồ sơ hệ thống / cổng Owner chỉ mang tên, mức của chính hệ thống hoặc phần storage dùng chung. VM chờ 20–50 ms: `cache_entry` `storage.waiting` do leader ghi, đọc qua `events.waiting_vms`.
+- Chập chờn báo mọi loại kênh qua `ops_alerts.sender`, theo mức kênh, quy tắc nguồn, giờ yên lặng, bảo trì; mỗi đối tượng một lần / 6 giờ.
+- Điểm sức khoẻ tính EoGS / VMSA của ESXi cho cluster, một lần mỗi mục; đổi số so với trước 26/12. Ngày thanh toán từ 2000 đến hôm nay ở mọi đường ghi.
+**Đóng** LK-4b (6), (8). **Mở** (1) SLA / điểm hệ thống qua datastore phụ và volume dùng chung: chờ anh Phú quyết; (2) RTO / số phút bắt buộc khi diễn tập khôi phục: chờ anh Phú quyết; (3) sự cố VM có người nhận trong 6 giờ trước volume vẫn gộp vào volume và đóng cùng; (4) chập chờn đã đóng quá 6 giờ trong giờ yên lặng không báo lại; (5) hai cluster trùng tên trong một vCenter bị tính vào một.
 ## ISO-5 — Mục ISO 27001 theo việc hằng ngày của IT Infra Manager (#459, 26/12/2026)
 Yêu cầu anh Phú 26/12 11:21: mục ISO chủ yếu cho người khắc phục (vận hành), tập trung công cụ và kiểm soát cho IT Infra Manager.
 **QĐ** `#/iso` = *Việc cần làm*, nhóm quyền `iso`, ghép `listActions` + `listSchedule` + `listDocuments` ở trình duyệt, không endpoint riêng; biện pháp còn thiếu (quý hiện tại) chỉ khi có `audit`; phần cho đánh giá viên / lãnh đạo gập cuối trang, chọn kỳ và xuất ở Biện pháp.
@@ -19,7 +28,7 @@ Yêu cầu anh Phú 26/12 11:21: mục ISO chủ yếu cho người khắc phụ
 - Gộp giữ sự cố đang có người làm (nhận / phiếu); hai sự cố đều có người thì không gộp. `_merge` giữ cột ISO và chuyển `iso_action`.
 - Hai storage không liên quan không bị nối qua VM hoặc host chung. Bảo trì mảng / volume tắt cảnh báo của VM CHỈ chờ disk ở đó.
 - Bộ lọc Owner của sự cố xét cả sự kiện bên trong. NFS khớp IP mảng là liên kết strong, chỉ trùng đường dẫn vẫn weak.
-**Mở** (1) số sự cố, MTTR, điểm sức khoẻ phần sự cố đổi so với trước; (2) ngưỡng giữ trên volume đông VM: chờ số thật; (3) chưa thử với vCenter / mảng thật, lệch đồng hồ > 15 phút thì đoạn chậm là "chưa kết luận" và mục không mở; (4) VM chỉ chờ disk vì hàng đợi ESXi, hoặc chờ ở đĩa gắn chưa đủ 24 giờ, vẫn bị tắt cảnh báo khi mọi datastore đã ổn định của nó đang bảo trì; (5) gọn code chưa làm: `top_at` / `_top` / `volume_history` có phần chọn VM đứng đầu giống nhau, khoá CI volume tách / ghép ở bốn nơi; (6) volume hết chậm mà VM còn thiếu CPU: sự cố vẫn mang tên volume và nhận luôn đợt chậm sau, tới khi VM hết nghẽn; (7) SLA và điểm sức khoẻ của hệ thống chưa tính sự cố nằm ở volume dùng chung (sự kiện đang mở của VM vẫn tính vào mức); (8) VM chờ dưới ngưỡng mở sự kiện (20–50 ms) được tính là VM bị ảnh hưởng nhưng Hồ sơ hệ thống của nó chưa hiện sự cố volume; (9) VM ở sự cố riêng không gộp được thì mỗi vòng vẫn dựng đồ thị CI.
+**Mở** (1) số sự cố, MTTR, điểm sức khoẻ phần sự cố đổi so với trước; (2) ngưỡng giữ trên volume đông VM: chờ số thật; (3) chưa thử với vCenter / mảng thật, lệch đồng hồ > 15 phút thì đoạn chậm là "chưa kết luận" và mục không mở; (4) VM chỉ chờ disk vì hàng đợi ESXi, hoặc chờ ở đĩa gắn chưa đủ 24 giờ, vẫn bị tắt cảnh báo khi mọi datastore đã ổn định của nó đang bảo trì; (5) gọn code chưa làm: `top_at` / `_top` / `volume_history` có phần chọn VM đứng đầu giống nhau, khoá CI volume tách / ghép ở bốn nơi; (7) SLA và điểm sức khoẻ của hệ thống chưa tính sự cố nằm ở volume dùng chung (sự kiện đang mở của VM vẫn tính vào mức); (9) VM ở sự cố riêng không gộp được thì mỗi vòng vẫn dựng đồ thị CI.
 ## LK-4a — Sổ CI đủ datastore và volume của VM (#456, 26/12/2026)
 **M** Tra tác động từ mảng / volume / datastore thấy đủ VM có đĩa ở đó; SLA, điểm sức khoẻ, cách gom sự cố không đổi. Gate 1 và Gate 2 hai vòng, không có phát hiện bảo mật.
 **QĐ**

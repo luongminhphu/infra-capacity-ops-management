@@ -1628,7 +1628,8 @@ KPI 12 tháng: mỗi chỉ số một ô có số hiện tại, đường 12 th�
   (host → máy chủ vật lý, datastore), trạng thái theo mảng từ các sự kiện đang mở trên VM và hạ tầng bên dưới (capacity, backup, phần
   cứng, lệch cấu hình, đối soát, Sophos…), VM đang bật chưa có backup, sự cố mở, phát hiện đối soát, SLA tháng này. Hiện trong hộp thoại
   hệ thống, ở cổng Owner khi chọn một hệ thống (`/api/owner/systems/{id}/profile`, chỉ hệ thống của mình) và trong công cụ `he_thong`
-  của Hỏi ICO.
+  của Hỏi ICO. Sự cố trên hạ tầng dùng chung hiện tên và mức theo sự kiện của chính hệ thống hoặc của phần dùng chung, không nêu tên VM
+  của hệ thống khác.
 **Khai một cửa sổ bảo trì**: (1) đặt tên, chọn phạm vi và đối tượng; (2) chọn giờ bắt đầu, kết thúc (lặp lại nếu cần) rồi *Lưu* — cửa sổ lẻ có *Hoàn tác*;
 (3) xem dòng đang chạy / sắp tới ở đầu bảng; việc tương tự lần sau bấm *Nhân bản*.
 **Xem SLA tháng**: (1) chọn tháng (giữ trên địa chỉ trang); (2) đọc kết luận và các dòng đầu bảng (thấp nhất so mục tiêu đứng trước); (3) *Xuất danh sách* để gửi. Tháng trước lần đầu ICO ghi nhận sự kiện hiện “Chưa tính SLA”, không phải 100 %; tháng có dữ liệu một phần kèm ghi chú ngày bắt đầu (trang, PDF, Excel).
@@ -2111,8 +2112,11 @@ Menu **Vận hành → Sự cố** (`#/incidents`, chi tiết `#/incidents?id=<s
   - Đóng tay khi còn sự kiện mở: sự kiện mới trên đối tượng đó mở sự cố mới.
   - **Hoàn tác**: sau khi nhận hoặc đóng có thông báo 8 giây kèm nút *Hoàn tác*. Muộn hơn: **Bỏ nhận** (người đã nhận hoặc admin),
     **Mở lại** (sự cố do người đóng, trong 7 ngày, còn sự kiện đang mở và đối tượng chưa có sự cố mở khác). Ghi chú nhập lúc đóng vẫn được giữ.
-- **Chập chờn**: một sự kiện mở ≥ 4 lần trong 6 giờ → sự cố đánh dấu *chập chờn*, báo **một lần cho mỗi kênh** Discord nhận cảnh báo
-  vận hành (kênh lỗi được gửi lại ở vòng sau, kênh đã nhận không bị gửi trùng). Sự cố đã đóng quá 6 giờ không được báo nữa.
+- **Chập chờn**: một sự kiện mở ≥ 4 lần trong 6 giờ → sự cố đánh dấu *chập chờn*, báo **một lần cho mỗi kênh** nhận cảnh báo
+  vận hành, mọi loại kênh (kênh lỗi được gửi lại ở vòng sau, kênh đã nhận không bị gửi trùng). Tin này theo đúng *Cảnh báo từ mức*
+  của kênh, quy tắc nguồn, giờ yên lặng (chỉ VƯỢT NGƯỠNG đi qua) và cửa sổ bảo trì; phần bị giữ gửi khi hết giờ yên lặng / hết bảo trì.
+  Nguồn đã tắt cảnh báo thì không báo. Một đối tượng báo tối đa một lần mỗi 6 giờ. Sự cố đã đóng quá 6 giờ không được báo nữa, kể cả khi
+  bị giữ qua giờ yên lặng (vẫn xem được ở trang Sự cố).
 - **Inbox**: mục có sự kiện đang mở thêm nút *Sự cố #N* mở thẳng sự cố đó; nội dung và cách hiện của Inbox không đổi.
 - **Thống kê 6 tháng** (theo tháng giờ Việt Nam, theo nguồn, theo hệ thống của VM): số sự cố, số vượt ngưỡng, chưa đóng,
   **MTTA** (mở → nhận) và **MTTR** (mở → đóng); 10 đối tượng nhiều sự cố nhất.
@@ -2195,8 +2199,11 @@ Menu **Vận hành → Sự cố & thay đổi → Nhật ký thay đổi** (`#/
   - Đã mở thì giữ tới khi độ trễ của mảng và của các VM đều dưới 20 ms. Không còn số đo thì giữ tối đa 6 giờ.
   - Mục *nghẽn tài nguyên* của VM đang chờ volume đó ghi thêm *cùng volume …* và vào cùng sự cố, kể cả khi VM báo trước volume nhiều giờ.
     VM không chờ disk (chỉ CPU ready, co-stop, balloon, swap), VM chờ lâu hơn ở volume khác, hoặc VM còn sự kiện khác đang mở thì giữ sự cố riêng.
-  - Khi gộp, sự cố đã có người nhận / mã phiếu được giữ lại, giờ mở lấy theo sự cố sớm nhất. Hai sự cố đều đã có người xử lý thì không gộp.
-  - Bộ lọc Owner thấy cả sự cố của volume / host dùng chung khi trong đó có sự kiện của VM thuộc owner.
+  - Khi gộp, sự cố đã có người nhận / mã phiếu được giữ lại, giờ mở lấy theo sự cố sớm nhất. Hai sự cố đều đã có người xử lý thì không gộp. Sự cố của VM mở trước volume hơn 6 giờ và đã có người nhận thì để riêng.
+  - Khi volume và các VM chờ disk đã hết, sự cố volume tự đóng dù trong đó còn VM thiếu CPU / RAM: phần còn lại chuyển sang sự cố riêng của
+    VM, giờ mở là lúc tách, chưa ai nhận. Đợt chậm sau là sự cố mới. Vòng nào chưa đọc được storage hoặc số đo hiệu suất thì chưa tách.
+  - Bộ lọc Owner thấy cả sự cố của volume / host dùng chung khi trong đó có sự kiện của VM thuộc owner, hoặc VM đó đang chờ disk từ 20 ms ở
+    volume chậm (kể cả khi chưa tới ngưỡng có sự kiện riêng).
   - Sự kiện storage chỉ gom qua VM khi VM thật sự đang chờ disk; host và volume không gộp chỉ vì có chung VM.
   - Trang sự cố có *VM bị ảnh hưởng, hiện tại*: số VM, số hệ thống và nút mở danh sách đầy đủ.
   - *Trợ lý sự cố* nêu VM chiếm từ 30 % tải của volume quanh lúc sự cố mở (±15 phút) khi có lịch sử. Đây là chỗ xem trước, không phải kết luận.
@@ -2740,6 +2747,9 @@ API: `GET /api/showback?year=`, `PUT /api/showback/prices/{năm}` (Chi phí admi
   số chia lại cho phần còn lại — trang ghi rõ phần nào không tính.
 - **Cluster** tính sự kiện của chính cluster, các host, VM trên các host đó và datastore các VM dùng. **Hệ thống** tính sự kiện của VM của
   nó, host đang chạy VM đó và cluster của host.
+- *Vòng đời & bản vá*: phiên bản ESXi sắp / đã hết hỗ trợ và VMSA chưa vá tính cho cluster có host đó, mỗi mục một lần dù cluster có
+  nhiều host. Trước 26/12/2026 các mục này không gắn được với cluster nào nên không trừ điểm: điểm có thể giảm từ ngày đó dù hạ tầng
+  không đổi. Mục về vCenter vẫn nằm ở phần không thuộc cluster nào.
 - Mỗi điểm trừ liệt kê sự kiện gây ra, bấm để mở trang nguồn. Mỗi ngày lưu một điểm (xu hướng 90 ngày).
 
 API: `GET /api/health-score`, `GET /api/health-score/entity?ci=<id cluster>|system=<id>`.
@@ -2761,7 +2771,7 @@ gửi khi hết giờ im lặng. Mỗi cảnh báo gửi một lần cho đến 
 như trước), **Microsoft Teams** (Incoming Webhook `…webhook.office.com` hoặc URL Workflows `…logic.azure.com` /
 `…api.powerplatform.com`, tin dạng Adaptive Card), **Slack** (Incoming Webhook `https://hooks.slack.com/services/…`), **Telegram**
 (bot token từ @BotFather + Chat ID của nhóm / kênh, gửi qua `api.telegram.org`) và **email** (người nhận cố định của kênh, SMTP
-cùng trang; email người phụ trách chỉ dùng cho nhắc hạn). Mỗi kênh chọn thêm **Cảnh báo từ mức** (để trống = theo quy tắc nguồn). Danh sách kênh ghi số nguồn đang gửi tới kênh, form kênh liệt kê tên nguồn (chỉ xem; chọn nguồn ở Cài đặt → Cảnh báo). Sự cố chập chờn hiện chỉ báo qua kênh Discord.
+cùng trang; email người phụ trách chỉ dùng cho nhắc hạn). Mỗi kênh chọn thêm **Cảnh báo từ mức** (để trống = theo quy tắc nguồn). Danh sách kênh ghi số nguồn đang gửi tới kênh, form kênh liệt kê tên nguồn (chỉ xem; chọn nguồn ở Cài đặt → Cảnh báo). Sự cố chập chờn báo qua mọi loại kênh ở trên.
 URL webhook / bot token lưu mã hoá, chỉ nhận đúng host của dịch vụ, không theo redirect; nội dung escape theo từng dịch vụ (Discord /
 Teams markdown, Slack `& < >`, Telegram gửi chữ thường không định dạng), tắt mention / xem trước link. Pod cần ra được host tương ứng
 (`discord.com`, `*.webhook.office.com` / `*.logic.azure.com`, `hooks.slack.com`, `api.telegram.org`) cổng 443.
@@ -3299,7 +3309,7 @@ tờ trình PDF, Excel BOM và Word.
     toán, Hóa đơn GTGT, Biên bản nghiệm thu / bàn giao — bắt buộc; Bảo lãnh, Phiếu xuất kho / CO-CQ — không bắt buộc);
     thêm / bớt hồ sơ, đánh dấu bắt buộc, **tick** khi đã có (ghi người tick, thời điểm), đính kèm bản scan.
   - Trạng thái: **Chờ hồ sơ** → **Đã nộp hồ sơ** (chỉ khi đủ hồ sơ bắt buộc; checklist khoá lại) → **Đã thanh toán**
-    (quyền Duyệt; ngày, số tiền thực trả, số chứng từ / UNC). Duyệt mở lại được đợt đã nộp; Admin huỷ được ghi nhận
+    (quyền Duyệt; ngày thanh toán từ năm 2000 đến hôm nay, số tiền thực trả, số chứng từ / UNC). Duyệt mở lại được đợt đã nộp; Admin huỷ được ghi nhận
     thanh toán. Mọi thao tác ghi nhật ký kiểm toán. Không xoá được hợp đồng đã có đợt nộp hồ sơ / đã thanh toán.
 
 **Giai đoạn 5 — Tờ trình từ mẫu của công ty, AI soạn nội dung (đã có)**

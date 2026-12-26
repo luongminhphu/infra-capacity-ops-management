@@ -7,7 +7,7 @@ A source that failed this round is "unknown": its open events stay open (no fals
 
 Incidents: an event that opens on a CI without an unresolved incident opens one; other events of the same CI join it; when every
 event of the incident has cleared it is resolved by "system". Flapping: ≥ FLAP_OPENS opens of one event within FLAP_HOURS → flapping,
-announced once on the operations Discord channels."""
+announced once on every operations channel."""
 import datetime as dt
 import json
 import logging
@@ -70,9 +70,9 @@ class CiResolver:
         return self.by_name.get((hint["type"], hint.get("vc") or "", str(hint.get("name") or "").lower()))
 
 
-def current_from_items(db: Session, items: Iterable[Dict[str, Any]]) -> Dict[str, Current]:
+def current_from_items(db: Session, items: Iterable[Dict[str, Any]], resolve: Optional[CiResolver] = None) -> Dict[str, Current]:
     """Inbox items of the watched sources → {source: {alertKey: (level, ci_id, title, detail)}}."""
-    resolve = CiResolver(db)
+    resolve = resolve or CiResolver(db)
     out: Dict[str, Current] = {s: {} for s in SOURCES}
     for it in items:
         if it["source"] in out and it["level"] in LEVELS and not it.get("role"):   # admin-only items are no incidents
@@ -154,8 +154,10 @@ def record_transitions(db: Session, current: Dict[str, Current], unknown: Iterab
         touched.add(row.incident_id)
         db.delete(open_rows.pop((src, key)))
     db.flush()
+    if not skip & {"storage", "contention"}:
+        touched |= _split_off(db, incidents, by_id, open_rows, waits, now)
     if corr is not None:
-        corr.gather()
+        touched |= corr.gather()
         db.flush()
     # Resolved: every event of the incident cleared, or it holds only one-off events (HA restart, host failed) and the
     # correlation window — the time later events could still join it — has passed.
@@ -187,6 +189,45 @@ def _raise_peak(inc: OpsIncident, level: str, title: str) -> None:
         inc.title, inc.peak_level = title[:500], peak
 
 
+def _new_incident(db: Session, incidents, by_id, src: str, group: str, ci_id: Optional[int], level: str, title: str, at: dt.datetime) -> OpsIncident:
+    inc = OpsIncident(ci_id=ci_id, root_ci_id=ci_id, group_key=group, source=src, title=title[:500], status="open", peak_level=level, opened_at=at, event_count=0)
+    db.add(inc)
+    db.flush()
+    incidents[group] = by_id[inc.id] = inc
+    return inc
+
+
+def _move_event(db: Session, row: OpsEventOpen, old: OpsIncident, new: OpsIncident) -> None:
+    """An open event goes on in another incident, with the history row that opened it; what came before stays with the old one."""
+    opened = (db.query(OpsEvent).filter(OpsEvent.source == row.source, OpsEvent.event_key == row.event_key, OpsEvent.transition == "open", OpsEvent.incident_id == old.id)
+              .order_by(OpsEvent.id.desc()).first())
+    if opened is not None:
+        opened.incident_id = new.id
+        old.event_count, new.event_count = old.event_count - 1, new.event_count + 1
+    row.incident_id = new.id
+    _raise_peak(new, row.level, row.title)
+
+
+def _split_off(db: Session, incidents, by_id, open_rows, waits, now: dt.datetime) -> Set[int]:
+    """A volume that is fast again: what is left open in its incident is about VMs short of CPU or memory. They go on in incidents of their own, opened
+    now (the time before is in the first one), so that the volume's closes and does not take the next wave. Returns the incidents left without events."""
+    rows_of: Dict[int, List[OpsEventOpen]] = defaultdict(list)
+    for r in open_rows.values():
+        rows_of[r.incident_id].append(r)
+    done: Set[int] = set()
+    for inc in [i for i in by_id.values() if i.source == "storage"]:
+        rows = rows_of[inc.id]
+        if not rows or any(r.source != "contention" or waits.get(r.event_key, (False, None))[0] for r in rows):
+            continue
+        for r in rows:
+            group = f"ci:{r.ci_id}" if r.ci_id is not None else f"ev:{r.source}:{r.event_key}"[:255]
+            own = next((i for i in by_id.values() if i.group_key == group and i is not inc), None)
+            _move_event(db, r, inc, own or _new_incident(db, incidents, by_id, r.source, group, r.ci_id, r.level, r.title, now))
+        done.add(inc.id)
+    db.flush()
+    return done
+
+
 def _incident_for(db, incidents, by_id, src, key, ci_id, level, title, now, corr=None) -> OpsIncident:
     group = f"ci:{ci_id}" if ci_id is not None else f"ev:{src}:{key}"[:255]
     waiting, volume = corr.waits.get(key, (True, None)) if corr is not None and src == "contention" else (True, None)
@@ -196,11 +237,7 @@ def _incident_for(db, incidents, by_id, src, key, ci_id, level, title, now, corr
         if inc is not None:
             incidents[group] = inc
     if inc is None:
-        inc = OpsIncident(ci_id=ci_id, root_ci_id=ci_id, group_key=group, source=src, title=title[:500], status="open",
-                          peak_level=level, opened_at=now, event_count=0)
-        db.add(inc)
-        db.flush()
-        incidents[group] = by_id[inc.id] = inc
+        inc = _new_incident(db, incidents, by_id, src, group, ci_id, level, title, now)
     else:
         _raise_peak(inc, level, title)
     return inc
@@ -266,9 +303,12 @@ class _Correlator:
         hits = take + self._one_storage(choose, up | down)
         return self._combine(hits, ci_id) if hits else None
 
-    def gather(self) -> None:
+    def gather(self) -> Set[int]:
         """Every round: a slow volume and the incidents of the VMs that wait for it are one incident, whichever came first. An incident
-        with any other open event, or about other storage, is left alone, and so is a second one that somebody already works on."""
+        with any other open event, or about other storage, is left alone, and so is a second one that somebody already works on.
+        One opened more than FLAP_HOURS before was about something else first: somebody's work on it stays where it is; if nobody works on it its
+        events move, so the volume's incident does not start days early. Returns the incidents left without events."""
+        done: Set[int] = set()
         by_volume: Dict[str, Set[int]] = {}
         for (_, key), r in self.open_rows.items():
             if (v := self.waits.get(key, (False, None))[1]) and r.source == "contention":
@@ -280,14 +320,21 @@ class _Correlator:
             near = {row.ci_id} | self._reach(row.ci_id, self.graph.up) | self._reach(row.ci_id, self.graph.down)
             same = [i for i in (self.by_id[x] for x in sorted(ids & set(self.by_id))) if i is not inc and (rows := self._open(i)) and self._storage(i) <= near
                     and all(r.source == "contention" and self.waits.get(r.event_key, (False, None))[1] == volume for r in rows)]
-            worked = next((i for i in (inc, *same) if _worked_on(i)), None)
+            old = [i for i in same if inc.opened_at - i.opened_at > dt.timedelta(hours=FLAP_HOURS)]
+            worked = next((i for i in (inc, *same) if _worked_on(i) and i not in old), None)
             same = [i for i in same if i is worked or not _worked_on(i)]
+            for i in [i for i in old if i in same]:
+                for r in self._open(i):
+                    _move_event(self.db, r, i, inc)
+                same.remove(i)
+                done.add(i.id)
             if same:
                 inc = self._combine([inc, *same], row.ci_id)
-                if inc.source == "contention":                  # about the volume, not the VM that came first: a later alarm of that VM is not its business
-                    inc.source, inc.ci_id, inc.group_key = row.source, row.ci_id, f"ci:{row.ci_id}"
-                    if inc.peak_level == row.level:             # else named after its worst event
-                        inc.title = row.title
+            if inc.source == "contention":                      # about the volume, not the VM that came first: a later alarm of that VM is not its business
+                inc.source, inc.ci_id, inc.group_key = row.source, row.ci_id, f"ci:{row.ci_id}"
+                if inc.peak_level == row.level:                 # else named after its worst event
+                    inc.title = row.title
+        return done
 
     def incident_of(self, volume: str) -> Optional[OpsIncident]:
         row = self.open_rows.get(("storage", volume))
@@ -362,42 +409,60 @@ class _Correlator:
         self.db.delete(other)                   # nobody works on it, or both were opened within minutes; its events now belong to target
 
 
-def notify_flapping(db: Session, post=None, now: Optional[dt.datetime] = None) -> int:
-    """Tell each operations Discord channel once per flapping incident that is open or closed within FLAP_HOURS (a flapping
-    incident often auto-resolves between rounds; an old one is not announced when a first channel is added). Delivery is tracked per channel
-    (flap_sent_channels), so a channel that failed gets it next round and the others are not told twice; flap_alerted is
-    set when every channel has it. At most FLAP_PER_MESSAGE incidents per round (the rest follow next round)."""
-    from .. import ops_alerts, secrets_box
-    from ..shared.webhook import WebhookError, post_json, validate_discord_url
-    from ..spend.notify import discord_escape
-    from sqlalchemy import or_
-    recent = (now or dt.datetime.utcnow()) - dt.timedelta(hours=FLAP_HOURS)
-    pending = (db.query(OpsIncident).filter(OpsIncident.flapping.is_(True), OpsIncident.flap_alerted.is_(False),
-                                            or_(OpsIncident.status != "resolved", OpsIncident.resolved_at >= recent))
-               .order_by(OpsIncident.id).limit(FLAP_PER_MESSAGE).all())
-    channels = [c for c in ops_alerts._channels(db) if c.kind == "discord"] if pending else []   # other kinds have no flap message yet
-    if not pending or not channels:
+def notify_flapping(db: Session, post=None, now: Optional[dt.datetime] = None, mail=None) -> int:
+    """Tell each operations channel once per flapping incident that is open or closed within FLAP_HOURS (a flapping incident often
+    auto-resolves between rounds; an old one is not announced when a first channel is added), and once per object in that time.
+    Delivery is tracked per channel (flap_sent_channels) and stored at once, so a channel that failed gets it next round and the others are not
+    told twice; flap_alerted is set when no channel is owed it any more. A channel is not owed what is below its lowest level or what the rule
+    of the source turns off or sends elsewhere; in quiet hours anything but VƯỢT NGƯỠNG waits, and so does what a maintenance window covers.
+    At most FLAP_PER_MESSAGE incidents per message (the rest follow next round). Returns how many incidents are done with."""
+    from .. import alert_rules, ops_alerts, secrets_box
+    from ..shared.mail_frame import b, button, page, pill, table
+    from ..shared.webhook import WebhookError
+    from . import sla
+    now = now or dt.datetime.utcnow()
+    recent = now - dt.timedelta(hours=FLAP_HOURS)
+    rows = (db.query(OpsIncident).filter(OpsIncident.flapping.is_(True), or_(OpsIncident.status != "resolved", OpsIncident.resolved_at >= recent))
+            .order_by(OpsIncident.id).all())
+    pending = [i for i in rows if not i.flap_alerted]
+    channels = ops_alerts._channels(db) if pending else []
+    if not channels:
         return 0
-    sent = {i.id: set(filter(None, (i.flap_sent_channels or "").split(","))) for i in pending}
+    active = sla.windows(db, now, now + dt.timedelta(seconds=1))
+    every, covered = sla.covered_cis(db, active) if active else (False, set())
+    pending = [i for i in pending if not every and not {i.ci_id, i.root_ci_id} & covered]
+    rules, quiet = alert_rules.rules(db), alert_rules.quiet(db).active(now)
+    sent = {i.id: set(filter(None, (i.flap_sent_channels or "").split(","))) for i in rows}
+    owed: Dict[int, Set[str]] = {i.id: set() for i in pending}
     for ch in channels:
         cid = str(ch.id)
-        todo = [i for i in pending if cid not in sent[i.id]]
+        told = {i.group_key for i in rows if cid in sent[i.id]}
+        todo = []
+        for i in pending:
+            if i.group_key in told or not ops_alerts._min_ok(ch, {"level": i.peak_level}) or (i.source in rules and not (rules[i.source].enabled and rules[i.source].to_channel(cid))):
+                continue
+            owed[i.id].add(cid)
+            if not quiet or i.peak_level == "crit":
+                todo.append(i)
+                told.add(i.group_key)
+        todo = todo[:FLAP_PER_MESSAGE]
         if not todo:
             continue
-        text = "**ICO — sự cố chập chờn**\n" + "\n".join(
-            f"• Sự cố #{i.id}: {discord_escape(i.title[:150])} — mở / hết ≥ {FLAP_OPENS} lần trong {FLAP_HOURS} giờ" for i in todo)
+        what = f"mở / hết ≥ {FLAP_OPENS} lần trong {FLAP_HOURS} giờ"
         try:
-            (post or post_json)(validate_discord_url(secrets_box.decrypt(ch.webhook_enc)),
-                                {"content": text[:1900], "allowed_mentions": {"parse": []}, "username": "ICO cảnh báo"})
+            _limit, escape, head, send = ops_alerts.sender(db, ch, "sự cố chập chờn", post, mail)
+            send(head + "\n" + "\n".join(f"• Sự cố #{i.id}: {escape(i.title[:150])} — {what}" for i in todo), f"[ICO] Sự cố chập chờn: {len(todo)}",
+                 lambda: page("Sự cố chập chờn", what, [table(("Mức", "Sự cố"), [(pill(i.peak_level), b(f"#{i.id} {i.title[:150]}")) for i in todo], nowrap=(0,)),
+                                                         button("Mở danh sách sự cố", "/#/incidents")], ops_alerts.MAIL_WHY))
         except (WebhookError, secrets_box.SecretUnreadable, ValueError) as exc:
             logger.warning("Flapping alert to channel %s failed: %s", ch.id, exc)
             continue
         for i in todo:
             sent[i.id].add(cid)
-    every = {str(ch.id) for ch in channels}
+            i.flap_sent_channels = ",".join(sorted(sent[i.id]))
+        db.commit()
     for i in pending:
-        i.flap_sent_channels = ",".join(sorted(sent[i.id])) or None
-        i.flap_alerted = every <= sent[i.id]
+        i.flap_alerted = owed[i.id] <= sent[i.id]
     db.commit()
     return sum(1 for i in pending if i.flap_alerted)
 
@@ -440,9 +505,39 @@ def run(db: Session, items: List[Dict[str, Any]], errors: Iterable[str], post=No
     """Leader round: inbox items already computed for the Discord alerts + one-off vCenter events → transitions,
     grouping along the CI graph, flapping alert."""
     _backfill_ci(db)
-    counts = record_transitions(db, current_from_items(db, items), [e for e in errors if e in SOURCES], points=_points(db), waits=disk_waits(items))
+    resolve = CiResolver(db)
+    counts = record_transitions(db, current_from_items(db, items, resolve), [e for e in errors if e in SOURCES], points=_points(db), waits=disk_waits(items))
+    if "storage" not in errors:
+        _keep_waiting(db, items, resolve)
     counts["flapAlerted"] = notify_flapping(db, post)
     return counts
+
+
+WAITING_KEY = "storage.waiting"
+
+
+def _keep_waiting(db: Session, items: List[Dict[str, Any]], resolve: CiResolver) -> None:
+    """Every VM that waits for a slow volume, also below the level that opens an event of its own, for the pages that ask whose system it touches:
+    {alert key of the volume: [VM CI ids]}. Working it out reads the whole inventory, so only the leader does."""
+    from ..models import CacheEntry
+    slow = {it["alertKey"]: it["slowVms"] for it in items if it.get("slowVms")}
+    if not slow and db.get(CacheEntry, WAITING_KEY) is None:
+        return
+    value = {k: sorted({c for vc, vm, *_ in vms if (c := resolve({"type": "vm", "name": vm, "vc": vc}))}) for k, vms in slow.items()}
+    db.merge(CacheEntry(key=WAITING_KEY, value=json.dumps(value), computed_at=dt.datetime.utcnow()))
+    db.commit()
+
+
+def waiting_vms(db: Session) -> Dict[int, Set[int]]:
+    """Unresolved incident of a slow volume → the VM CIs that wait for it."""
+    from ..models import CacheEntry
+    open_ = db.query(OpsEventOpen.incident_id, OpsEventOpen.event_key).filter(OpsEventOpen.source == "storage", OpsEventOpen.event_key.startswith("stv|")).all()
+    row = db.get(CacheEntry, WAITING_KEY) if open_ else None
+    kept = json.loads(row.value) if row else {}
+    out: Dict[int, Set[int]] = defaultdict(set)
+    for iid, key in open_:
+        out[iid].update(kept.get(key, ()))
+    return out
 
 
 def purge(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, int]:
@@ -597,7 +692,7 @@ def list_incidents(db: Session, status: Optional[str] = None, level: Optional[st
         q = q.filter(OpsIncident.opened_at < until)
     ids = scope_ci_ids(db, osc)
     if ids is not None:
-        q = q.filter(about(ids))
+        q = q.filter(or_(about(ids), OpsIncident.id.in_([i for i, vms in waiting_vms(db).items() if vms & ids])))
     rows = q.order_by(OpsIncident.opened_at.desc(), OpsIncident.id.desc()).limit(limit + 1).all()
     cis = _ci_names(db, [x for r in rows[:limit] for x in (r.ci_id, r.root_ci_id)])
     names = _assignee_names(db, rows[:limit])

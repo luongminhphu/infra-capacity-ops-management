@@ -1,5 +1,6 @@
 """ICO v2 G5: event store transitions, incident lifecycle, failed source kept open, flapping, MTTA / MTTR, API."""
 import datetime as dt
+import json
 
 import pytest
 
@@ -86,7 +87,7 @@ def test_flapping_after_four_opens_in_six_hours_alerts_once(db, monkeypatch):
     assert len(flapping) == 1 and db.query(OpsIncident).count() == 4
     from app import ops_alerts, secrets_box
     from types import SimpleNamespace as NS
-    monkeypatch.setattr(ops_alerts, "_channels", lambda _db: [NS(id=1, kind="discord", webhook_enc=secrets_box.encrypt("https://discord.com/api/webhooks/1/abc"))])
+    monkeypatch.setattr(ops_alerts, "_channels", lambda _db: [NS(id=1, kind="discord", ops_min_level=None, webhook_enc=secrets_box.encrypt("https://discord.com/api/webhooks/1/abc"))])
     sent = []
     at = T0 + dt.timedelta(hours=4)
     assert ev.notify_flapping(db, post=lambda url, payload: sent.append(payload), now=at) == 1
@@ -247,7 +248,7 @@ def test_flapping_alert_per_channel_and_not_for_old_incidents(db, monkeypatch):
         _round(db, "bad", minutes=60 * i)
         _round(db, "ok", minutes=60 * i + 30)
     hook = lambda n: secrets_box.encrypt(f"https://discord.com/api/webhooks/{n}/abc")      # noqa: E731
-    monkeypatch.setattr(ops_alerts, "_channels", lambda _db: [NS(id=1, kind="discord", webhook_enc=hook(1)), NS(id=2, kind="discord", webhook_enc=hook(2))])
+    monkeypatch.setattr(ops_alerts, "_channels", lambda _db: [NS(id=1, kind="discord", ops_min_level=None, webhook_enc=hook(1)), NS(id=2, kind="discord", ops_min_level=None, webhook_enc=hook(2))])
     posts, failed_once = [], []
 
     def flaky(url, payload):
@@ -265,18 +266,79 @@ def test_flapping_alert_per_channel_and_not_for_old_incidents(db, monkeypatch):
     assert ev.notify_flapping(db, post=flaky, now=T0 + dt.timedelta(days=2)) == 0 and len(posts) == 2
 
 
-def test_flapping_goes_to_discord_channels_only(db, monkeypatch):
-    """A Teams channel has no flap message: it must not raise every round nor keep flap_alerted False."""
-    from types import SimpleNamespace as NS
-    from app import ops_alerts, secrets_box
+def _flap(db):
     for i in range(4):
         _round(db, "bad", minutes=60 * i)
         _round(db, "ok", minutes=60 * i + 30)
-    hook = secrets_box.encrypt("https://discord.com/api/webhooks/1/abc")
-    monkeypatch.setattr(ops_alerts, "_channels", lambda _db: [NS(id=1, kind="teams", webhook_enc=hook), NS(id=2, kind="discord", webhook_enc=hook)])
+    return db.query(OpsIncident).filter(OpsIncident.flapping.is_(True)).one()
+
+
+def _ch(cid, kind, url, level=None, **kw):
+    from types import SimpleNamespace as NS
+    from app import secrets_box
+    return NS(id=cid, kind=kind, ops_min_level=level, webhook_enc=url and secrets_box.encrypt(url), **kw)
+
+
+DISCORD = "https://discord.com/api/webhooks/1/abc"
+
+
+def test_flapping_goes_to_every_kind_of_channel(db, monkeypatch):
+    from types import SimpleNamespace as NS
+    from app import ops_alerts
+    from app.spend.notify import discord_escape
+    inc = _flap(db)
+    monkeypatch.setattr("app.spend.notify.smtp_settings", lambda *a: NS())
+    monkeypatch.setattr(ops_alerts, "_channels", lambda _db: [
+        _ch(1, "discord", DISCORD), _ch(2, "teams", "https://prod-01.westeurope.logic.azure.com:443/workflows/a/triggers/manual/paths/invoke?sig=x"),
+        _ch(3, "slack", "https://hooks.slack.com/services/T0/B0/x"), _ch(4, "telegram", "https://api.telegram.org/bot123456:" + "A" * 35 + "/sendMessage", chat_id="-100"), _ch(5, "email", None, recipients="ops@example.com")])
+    posts, mails, at = [], [], T0 + dt.timedelta(hours=4)
+    args = dict(post=lambda u, p: posts.append((u, json.dumps(p, ensure_ascii=False))), mail=lambda cfg, to, subject, text, html: mails.append((to, subject, text, html)), now=at)
+    assert ev.notify_flapping(db, **args) == 1 and ev.notify_flapping(db, **args) == 0
+    assert len(posts) == 4 and all(f"#{inc.id}" in p and "≥ 4 lần trong 6 giờ" in p for _u, p in posts)
+    assert json.loads(posts[0][1])["content"] == f"**ICO — sự cố chập chờn**\n• Sự cố #{inc.id}: {discord_escape(inc.title)} — mở / hết ≥ 4 lần trong 6 giờ"
+    [(to, subject, text, html)] = mails
+    assert (to, subject) == (["ops@example.com"], "[ICO] Sự cố chập chờn: 1") and f"#{inc.id}" in text and f"#{inc.id}" in html
+    assert inc.flap_sent_channels == "1,2,3,4,5"
+
+
+def test_a_flapping_incident_is_not_owed_to_every_channel(db, monkeypatch):
+    from app import alert_rules, ops_alerts
+    from app.events.models import MaintWindow
+    inc = _flap(db)                                                                   # CẢNH BÁO
+    posts, at = [], T0 + dt.timedelta(hours=4)
+    go = lambda: ev.notify_flapping(db, post=lambda u, p: posts.append(u), now=at)    # noqa: E731
+    channels = [_ch(1, "discord", DISCORD)]
+    monkeypatch.setattr(ops_alerts, "_channels", lambda _db: channels)
+    db.add(w := MaintWindow(title="x", scope="all", starts_at=at - dt.timedelta(hours=1), ends_at=at + dt.timedelta(hours=1), created_by="t"))
+    db.commit()
+    assert go() == 0 and not posts                                                    # maintenance: held
+    db.delete(w)
+    db.commit()
+    monkeypatch.setattr(alert_rules, "quiet", lambda _db: alert_rules.Quiet(True, "00:00", "23:59"))
+    assert go() == 0 and not posts and not inc.flap_alerted                           # quiet hours: held
+    monkeypatch.setattr(alert_rules, "quiet", lambda _db: alert_rules.Quiet(False, "", ""))
+    monkeypatch.setattr(alert_rules, "rules", lambda _db: {"health": alert_rules.Rule("health", False, "bad", ())})
+    assert go() == 1 and not posts                                                    # alerts of the source are off: nobody is owed it
+    monkeypatch.undo()
+    monkeypatch.setattr(ops_alerts, "_channels", lambda _db: channels)
+    inc.flap_alerted = False
+    db.commit()
+    channels.append(_ch(2, "discord", DISCORD.replace("/1/", "/2/"), "crit"))
+    assert go() == 1 and [u.split("/")[-2] for u in posts] == ["1"] and inc.flap_alerted      # channel 2 takes VƯỢT NGƯỠNG only and holds nothing back
+    _round(db, "bad", minutes=241)                                                    # the same object starts again: one message is enough
+    assert db.query(OpsIncident).filter(OpsIncident.flapping.is_(True)).count() == 2
+    assert go() == 1 and len(posts) == 1
+
+
+def test_held_incidents_do_not_crowd_out_a_critical_one(db, monkeypatch):
+    from app import alert_rules, ops_alerts
+    monkeypatch.setattr(ops_alerts, "_channels", lambda _db: [_ch(1, "discord", DISCORD)])
+    monkeypatch.setattr(alert_rules, "quiet", lambda _db: alert_rules.Quiet(True, "00:00", "23:59"))
+    db.add_all([OpsIncident(group_key=f"g{i}", source="alarm", title=f"T{i}", status="open", peak_level="crit" if i == 14 else "bad", opened_at=T0, flapping=True) for i in range(15)])
+    db.commit()
     posts = []
-    assert ev.notify_flapping(db, post=lambda u, p: posts.append(u), now=T0 + dt.timedelta(hours=4)) == 1
-    assert len(posts) == 1 and db.query(OpsIncident).filter(OpsIncident.flapping.is_(True)).one().flap_alerted is True
+    assert ev.notify_flapping(db, post=lambda u, p: posts.append(p["content"]), now=T0) == 1
+    assert len(posts) == 1 and "T14" in posts[0] and "T0" not in posts[0]
 
 
 def test_stats_window_is_in_vietnam_months(db):

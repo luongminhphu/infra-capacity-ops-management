@@ -57,13 +57,47 @@ def _sees(user):
     return (lambda area: True) if user is None else (lambda area: can_open(user, area))
 
 
+def _open_incidents(db: Session, related: Set[int], events, sees, waiting: Dict[int, Set[int]]) -> List[Any]:
+    """[(incident, level, title)], newest first: unresolved incidents on these CIs, on storage they share, or on a volume one of the VMs waits for.
+    Named and graded by the storage they share, else by the worst event of these CIs — the incident's own title and level may be those of a VM
+    of another system. events = open events on `related` that this reader sees (source, ci, level, title, incident id); waiting = waiting_vms()."""
+    from ..access.routes import SOURCE_AREA
+    from ..events.models import OpsEvent, OpsEventOpen, OpsIncident
+    from ..events.service import on_storage_of
+    if not related or not sees("incidents"):
+        return []
+    waits = [i for i, vms in waiting.items() if vms & related]
+    rows = (db.query(OpsIncident).filter(OpsIncident.status != "resolved",
+                                         or_(OpsIncident.ci_id.in_(related), OpsIncident.id.in_(waits), on_storage_of(related)))
+            .order_by(OpsIncident.opened_at.desc()).all())
+    area = lambda src: sees(SOURCE_AREA.get(src, "settings"))  # noqa: E731
+    named: Dict[int, Any] = {}
+
+    def offer(items):
+        """The worst (level, title) of each incident among these, for those without a name yet."""
+        best: Dict[int, Any] = {}
+        for iid, lv, title in items:
+            if iid not in best or LEVEL_RANK.get(lv, 9) < LEVEL_RANK.get(best[iid][0], 9):
+                best[iid] = (lv, title)
+        for iid, x in best.items():
+            named.setdefault(iid, x)
+    E = OpsEventOpen
+    shared = db.query(E.incident_id, E.level, E.title).filter(E.source == "storage", E.incident_id.in_([i.id for i in rows if i.ci_id not in related] or [-1])).order_by(E.id)
+    offer(shared)
+    offer((iid, lv, t) for _s, _c, lv, t, iid in events)
+    rest = [i.id for i in rows if i.id not in named]          # a one-off event (HA restart), or this part of it has cleared
+    offer((iid, lv, t) for iid, src, lv, t in db.query(OpsEvent.incident_id, OpsEvent.source, OpsEvent.level, OpsEvent.title).filter(
+        OpsEvent.incident_id.in_(rest), OpsEvent.ci_id.in_(related), OpsEvent.level.isnot(None)).order_by(OpsEvent.id) if area(src)) if rest else None
+    return [(i, *named.get(i.id, (i.peak_level, "Sự cố ở hạ tầng dùng chung"))) for i in rows]
+
+
 def build(db: Session, system_id: int, spend_ok: bool, user=None) -> Dict[str, Any]:
     from ..access.routes import SOURCE_AREA
     from ..cmdb.models import Ci, CiLink, primary_links
     from ..correlation.models import IpBinding, XcheckFinding
     from ..correlation.service import visible
-    from ..events.models import OpsEventOpen, OpsIncident
-    from ..events.service import on_storage_of
+    from ..events.models import OpsEventOpen
+    from ..events.service import waiting_vms
     from .models import SystemMember
     vm_ids = [c for (c,) in db.query(SystemMember.ci_id).filter(SystemMember.system_id == system_id)]
     if not vm_ids:
@@ -85,14 +119,9 @@ def build(db: Session, system_id: int, spend_ok: bool, user=None) -> Dict[str, A
                                                                   IpBinding.role == "guest").order_by(IpBinding.ip)):
         ips.setdefault(cid, ip)
     sees = _sees(user)
-    events = [e for e in db.query(OpsEventOpen.source, OpsEventOpen.ci_id, OpsEventOpen.level, OpsEventOpen.title).filter(
+    events = [e for e in db.query(OpsEventOpen.source, OpsEventOpen.ci_id, OpsEventOpen.level, OpsEventOpen.title, OpsEventOpen.incident_id).filter(
         OpsEventOpen.ci_id.in_(related)) if sees(SOURCE_AREA.get(e[0], "settings"))]
-    incidents = (db.query(OpsIncident).filter(OpsIncident.status != "resolved",
-                                              or_(OpsIncident.ci_id.in_(related), on_storage_of(related)))
-                 .order_by(OpsIncident.opened_at.desc()).limit(50).all()) if sees("incidents") else []
-    # named after what is shared: the title may be that of a VM of another system
-    shared = dict(db.query(OpsEventOpen.incident_id, OpsEventOpen.title).filter(OpsEventOpen.source == "storage", OpsEventOpen.incident_id.in_(
-        [i.id for i in incidents if i.ci_id not in related] or [-1])).order_by(OpsEventOpen.id))
+    incidents = _open_incidents(db, related, events, sees, waiting_vms(db))[:50]
     findings = (visible(db.query(XcheckFinding.code, XcheckFinding.rule, XcheckFinding.level, XcheckFinding.title, XcheckFinding.ci_id),
                         spend_ok)                           # Opex findings only for users who may see Chi phí
                 .filter(XcheckFinding.state == "open", XcheckFinding.ci_id.in_(related), XcheckFinding.level != "info")
@@ -113,7 +142,7 @@ def build(db: Session, system_id: int, spend_ok: bool, user=None) -> Dict[str, A
     on = [v for v in vms if v["powerOn"]]
 
     by_source: Dict[str, List] = defaultdict(list)
-    for src, cid, lv, title in events:
+    for src, cid, lv, title, _inc in events:
         by_source[src].append((cid, lv, title))
     facets = [{"key": src, "label": FACETS.get(src, src), "level": worst(*(lv for _c, lv, _t in rows)), "count": len(rows),
                "objects": len({c for c, _l, _t in rows}), "top": [t for _c, _l, t in sorted(rows, key=lambda r: LEVEL_RANK.get(r[1], 9))[:3]]}
@@ -128,15 +157,14 @@ def build(db: Session, system_id: int, spend_ok: bool, user=None) -> Dict[str, A
                  for k in ("host", "server")}
     placement["datastore"] = [{"name": cis[d][1], "vms": c} for d, c in Counter(d for v in on for d in ds_of.get(v["ciId"], [])).most_common()
                               if d in cis]
-    level = worst(*(f["level"] for f in facets), *(i.peak_level for i in incidents)) if facets or incidents else "ok"
+    level = worst(*(f["level"] for f in facets), *(lv for _i, lv, _t in incidents)) if facets or incidents else "ok"
     from ..events import sla
     slarow = (sla.report(db, None, [system_id], related={system_id: related})["items"] or [None])[0] if sees("change") else None
     return {"vms": vms, "facets": facets, "level": level, "placement": placement, "sla": slarow,
             "counts": {"vms": len(vms), "on": len(on), "noBackup": len(no_backup) if sees("backup") else None,
                        "sophos": sum(1 for v in on if v["sophos"]) if sees("security") else None,
                        "incidents": len(incidents) if sees("incidents") else None, "findings": len(findings) if sees("inventory") else None},
-            "incidents": [{"id": i.id, "title": i.title if i.ci_id in related else shared.get(i.id, "Sự cố ở storage dùng chung"), "level": i.peak_level, "status": i.status,
-                           "openedAt": to_iso_utc(i.opened_at)} for i in incidents],
+            "incidents": [{"id": i.id, "title": title, "level": lv, "status": i.status, "openedAt": to_iso_utc(i.opened_at)} for i, lv, title in incidents],
             "findings": [{"code": c, "rule": r, "level": lv, "title": t, "ciId": ci} for c, r, lv, t, ci in findings]}
 
 
@@ -147,7 +175,7 @@ def overview(db: Session, system_ids: List[int], user=None) -> Dict[str, Any]:
     from ..cmdb.models import Ci, CiLink
     from ..correlation.models import IpBinding
     from ..events.models import OpsEventOpen, OpsIncident
-    from ..events.service import on_storage_of
+    from ..events.service import on_storage_of, waiting_vms
     sees = _sees(user)
     rel = related_cis(db, system_ids)
     from .models import SystemMember
@@ -161,14 +189,15 @@ def overview(db: Session, system_ids: List[int], user=None) -> Dict[str, Any]:
     for cid, ip in db.query(IpBinding.ci_id, IpBinding.ip).filter(IpBinding.ci_id.in_([c for _n, c in missing[:3]] or [-1]),
                                                                  IpBinding.ended_at.is_(None), IpBinding.role == "guest").order_by(IpBinding.ip):
         ips.setdefault(cid, ip)
-    levels = [lv for lv, src in db.query(OpsEventOpen.level, OpsEventOpen.source).filter(OpsEventOpen.ci_id.in_(related or {-1}))
-              if sees(SOURCE_AREA.get(src, "settings"))]
-    inc_rows = db.query(OpsIncident.id, OpsIncident.peak_level, OpsIncident.ci_id).filter(
-        OpsIncident.status != "resolved", or_(OpsIncident.ci_id.in_(related or {-1}), on_storage_of(related))).all() if sees("incidents") else []
-    inc = [lv for _i, lv, _c in inc_rows]
-    about: Dict[int, set] = {i: {c} for i, _lv, c in inc_rows}
+    events = [e for e in db.query(OpsEventOpen.source, OpsEventOpen.ci_id, OpsEventOpen.level, OpsEventOpen.title, OpsEventOpen.incident_id).filter(
+        OpsEventOpen.ci_id.in_(related or {-1})) if sees(SOURCE_AREA.get(e[0], "settings"))]
+    levels = [e[2] for e in events]
+    waiting = waiting_vms(db)
+    incidents = _open_incidents(db, related, events, sees, waiting)
+    inc = [lv for _i, lv, _t in incidents]
+    about: Dict[int, set] = {i.id: {i.ci_id} | waiting.get(i.id, set()) for i, _lv, _t in incidents}
     for i, c in db.query(OpsEventOpen.incident_id, OpsEventOpen.ci_id).join(OpsIncident, OpsIncident.id == OpsEventOpen.incident_id).filter(
-            OpsIncident.status != "resolved", on_storage_of(related), OpsEventOpen.ci_id.in_(related)) if inc_rows else ():
+            OpsIncident.status != "resolved", on_storage_of(related), OpsEventOpen.ci_id.in_(related)) if incidents else ():
         about.get(i, set()).add(c)                              # an incident opened since the first query counts next time
     sys_of: Dict[int, List[int]] = {}
     for sid in system_ids:

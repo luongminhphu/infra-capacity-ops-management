@@ -62,7 +62,10 @@ def mail_html(new: List[Dict[str, Any]], resolved: List[OpsAlertState]) -> str:
     rows = [(pill(it["level"], inbox.LEVEL_LABELS[it["level"]]), what(it)) for it in new]
     rows += [(pill("ok", "ĐÃ HẾT"), join(b(r.title), "\n", small(inbox.SOURCE_LABELS.get(_source_of(r), "")))) for r in resolved]
     return page("Cảnh báo vận hành", ", ".join(count), [table(("Mức", "Vấn đề"), rows, nowrap=(0,)), button("Mở danh sách sự cố", "/#/incidents")],
-                "Thư tự động từ ICO. Bạn nhận vì nằm trong kênh cảnh báo vận hành. Đổi người nhận: Cài đặt → Cảnh báo.")
+                MAIL_WHY)
+
+
+MAIL_WHY = "Thư tự động từ ICO. Bạn nhận vì nằm trong kênh cảnh báo vận hành. Đổi người nhận: Cài đặt → Cảnh báo."
 
 
 def messages(new: List[Dict[str, Any]], resolved: List[OpsAlertState], limit: int = 1900) -> List[str]:
@@ -104,50 +107,53 @@ def _min_ok(ch, it: Dict[str, Any]) -> bool:
     return not ch.ops_min_level or LEVEL_RANK.get(it["level"], 9) <= LEVEL_RANK.get(ch.ops_min_level, 9)
 
 
+DISCORD_LIMIT = 1900         # Discord refuses > 2000 characters
 SLACK_LIMIT = TELEGRAM_LIMIT = 3500   # Slack truncates long messages, Telegram refuses > 4096 characters           # Slack truncates long messages; split well below
 TEAMS_LIMIT = 12000          # characters per Adaptive Card (Teams refuses payloads over ~28 KB)
 MAIL_LIMIT = 200_000
 
 
-def _deliveries(db: Session, ch, to_new, to_resolve, post, mail):
-    """[(send(), new_items, resolved_states)] for one channel — each send() raises NotifyError / ValueError on failure."""
+def sender(db: Session, ch, what: str, post=None, mail=None):
+    """(characters per message, escape(text), head line, send(text, mail subject, html())) of one channel; send raises NotifyError / ValueError on
+    failure. html is only called for an e-mail channel."""
     from .shared import mailer
-    from .shared.webhook import (slack_escape, slack_payload, teams_escape, teams_payload, telegram_payload, validate_discord_url,
+    from .shared.webhook import (post_json, slack_escape, slack_payload, teams_escape, teams_payload, telegram_payload, validate_discord_url,
                                  validate_slack_url, validate_teams_url, validate_telegram_url)
-    if ch.kind == "discord":
-        url = validate_discord_url(secrets_box.decrypt(ch.webhook_enc))
-        return [(lambda t=text: post(url, {"content": t, "allowed_mentions": {"parse": []}, "username": "ICO cảnh báo"}), n, r)
-                for text, n, r in chunks(to_new, to_resolve)]
-    if ch.kind == "telegram":
-        url = validate_telegram_url(secrets_box.decrypt(ch.webhook_enc))
-        return [(lambda t=text: post(url, telegram_payload(ch.chat_id, t)), n, r)
-                for text, n, r in chunks(to_new, to_resolve, TELEGRAM_LIMIT, str, "ICO — cảnh báo vận hành")]
-    if ch.kind == "slack":
-        url = validate_slack_url(secrets_box.decrypt(ch.webhook_enc))
-        return [(lambda t=text: post(url, slack_payload(t)), n, r)
-                for text, n, r in chunks(to_new, to_resolve, SLACK_LIMIT, slack_escape, "*ICO — cảnh báo vận hành*")]
-    if ch.kind == "teams":
-        url = validate_teams_url(secrets_box.decrypt(ch.webhook_enc))
-        out = []
-        for text, n, r in chunks(to_new, to_resolve, TEAMS_LIMIT, teams_escape, "ICO — cảnh báo vận hành"):
-            head, *lines = text.split("\n")
-            out.append((lambda h=head, ls=lines: post(url, teams_payload(h, ls)), n, r))
-        return out
-    from .spend.notify import NotifyError, parse_recipients, smtp_settings
-    to = parse_recipients(ch.recipients)
-    if not to:
-        raise NotifyError("Kênh email chưa có người nhận cố định (email người phụ trách chỉ dùng cho nhắc hạn).")
-    cfg = smtp_settings(db, "ICO – Cảnh báo vận hành")
-    if cfg is None:
-        raise NotifyError(mailer.SMTP_MISSING)
-    subject = f"[ICO] Cảnh báo vận hành: {len(to_new)} mới, {len(to_resolve)} đã hết"
+    from .spend.notify import NotifyError, discord_escape, parse_recipients, smtp_settings
+    post, mail, head = post or post_json, mail or mailer.send, f"ICO — {what}"
+    if ch.kind == "email":
+        to = parse_recipients(ch.recipients)
+        if not to:
+            raise NotifyError("Kênh email chưa có người nhận cố định (email người phụ trách chỉ dùng cho nhắc hạn).")
+        cfg = smtp_settings(db, "ICO – Cảnh báo vận hành")
+        if cfg is None:
+            raise NotifyError(mailer.SMTP_MISSING)
 
-    def send_mail(text, n, r):
-        try:
-            mail(cfg, to, subject, text, mail_html(n, r))
-        except mailer.MailError as exc:
-            raise NotifyError(str(exc)) from None
-    return [(lambda t=text, n=n, r=r: send_mail(t, n, r), n, r) for text, n, r in chunks(to_new, to_resolve, MAIL_LIMIT, str, "ICO — cảnh báo vận hành")]
+        def send_mail(text, subject, html):
+            try:
+                mail(cfg, to, subject, text, html())
+            except mailer.MailError as exc:
+                raise NotifyError(str(exc)) from None
+        return MAIL_LIMIT, str, head, send_mail
+    secret = secrets_box.decrypt(ch.webhook_enc)
+    if ch.kind == "discord":
+        url = validate_discord_url(secret)
+        return DISCORD_LIMIT, discord_escape, f"**{head}**", lambda t, *_: post(url, {"content": t[:DISCORD_LIMIT], "allowed_mentions": {"parse": []}, "username": "ICO cảnh báo"})
+    if ch.kind == "telegram":
+        url = validate_telegram_url(secret)
+        return TELEGRAM_LIMIT, str, head, lambda t, *_: post(url, telegram_payload(ch.chat_id, t))
+    if ch.kind == "slack":
+        url = validate_slack_url(secret)
+        return SLACK_LIMIT, slack_escape, f"*{head}*", lambda t, *_: post(url, slack_payload(t))
+    url = validate_teams_url(secret)
+    return TEAMS_LIMIT, teams_escape, head, lambda t, *_: post(url, teams_payload(t.split("\n")[0], t.split("\n")[1:]))
+
+
+def _deliveries(db: Session, ch, to_new, to_resolve, post, mail):
+    """[(send(), new_items, resolved_states)] for one channel."""
+    limit, escape, head, send = sender(db, ch, "cảnh báo vận hành", post, mail)
+    subject = f"[ICO] Cảnh báo vận hành: {len(to_new)} mới, {len(to_resolve)} đã hết"
+    return [(lambda t=text, n=n, r=r: send(t, subject, lambda: mail_html(n, r)), n, r) for text, n, r in chunks(to_new, to_resolve, limit, escape, head)]
 
 
 _run_lock = threading.Lock()

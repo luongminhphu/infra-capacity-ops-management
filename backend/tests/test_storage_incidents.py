@@ -10,6 +10,8 @@ from app.contention.models import ContentionState
 from app.events import assist, service as events, sla
 from app.events.models import MaintWindow, OpsEvent, OpsEventOpen, OpsIncident
 from app.models import DatastoreState, DsTopVm, StorageArrayState, StorageVolumeState, VmDatastoreState
+from app.owners import profile
+from app.owners.models import System, SystemMember
 from app.storage import chain
 from app.storage.collector import volume_entity
 from test_cmdb import db  # noqa: F401  (fixture: private SQLite)
@@ -90,7 +92,9 @@ class World:
         items = [i for i in items if not i["key"].startswith("st|")] + list(extra)
         inbox._name_volumes(items)
         self.items = items
-        return events.record_transitions(self.db, events.current_from_items(self.db, items), unknown, now, waits=events.disk_waits(items))
+        out = events.record_transitions(self.db, events.current_from_items(self.db, items), unknown, now, waits=events.disk_waits(items))
+        events._keep_waiting(self.db, items, events.CiResolver(self.db))
+        return out
 
     def open(self):
         return self.db.query(OpsIncident).filter(OpsIncident.status != "resolved").order_by(OpsIncident.id).all()
@@ -291,6 +295,152 @@ def test_a_failed_read_does_not_close_and_the_end_does(w):
     w.volume("vol1", 1.0, device=3)
     w.round(NOW + 30 * M)
     assert w.open() == []
+
+
+def _volume_fast_a_short_of_cpu(w):
+    for n in "abc":
+        w.vm(n, "DS_FC", 2, ready=15 if n == "a" else None)
+    w.volume("vol1", 1, device=3)
+
+
+def test_the_incident_of_a_volume_closes_when_only_cpu_is_left_and_does_not_take_the_next_wave(w):
+    _three_slow(w)
+    g = w.cis()
+    w.round(NOW)
+    [first] = w.open()
+    first.acked_at, first.acked_by, first.assignee = NOW, "phu", "phu"
+    w.db.commit()
+    _volume_fast_a_short_of_cpu(w)
+    w.round(NOW + HOUR)
+    [own] = w.open()
+    assert (first.status, first.resolved_at, first.resolved_by, first.assignee) == ("resolved", NOW + HOUR, "system", "phu")
+    assert (own.ci_id, own.source, own.opened_at, own.title, own.assignee, own.flapping) == (g["a"], "contention", NOW + HOUR, "VM a: nghẽn tài nguyên", None, False)
+    opened = w.db.query(OpsEvent).filter_by(transition="open").all()                  # moved, not written again: flapping counts these rows
+    assert sorted((e.ci_id, e.incident_id) for e in opened) == sorted([(g["vol1"], first.id), (g["b"], first.id), (g["a"], own.id)])
+    assert (first.event_count, own.event_count) == (2, 1)
+    assert w.round(NOW + HOUR + 15 * M) == {} and [i.id for i in w.open()] == [own.id]
+
+    _three_slow(w)                                                                    # two days later: an incident of its own, that starts then
+    w.round(NOW + 48 * HOUR)
+    [second] = w.open()
+    assert (second.opened_at, second.source, second.ci_id, second.event_count) == (NOW + 48 * HOUR, "storage", g["vol1"], 3)
+    w.db.refresh(own)
+    assert (own.status, own.opened_at, own.title) == ("resolved", NOW + HOUR, "VM a: nghẽn tài nguyên")
+    assert len({first.id, own.id, second.id}) == 3
+
+
+def test_work_on_a_vm_since_long_before_the_volume_is_not_closed_with_it(w):
+    _volume_fast_a_short_of_cpu(w)
+    g = w.cis()
+    w.round(NOW)
+    [own] = w.open()
+    own.acked_at, own.assignee, own.ticket_ref, own.security = NOW, "phu", "SDP-1", True
+    w.db.commit()
+    _three_slow(w)
+    w.round(NOW + 8 * HOUR)
+    volume = next(i for i in w.open() if i is not own)
+    assert (own.source, own.ci_id, volume.source, volume.ci_id, volume.opened_at) == ("contention", g["a"], "storage", g["vol1"], NOW + 8 * HOUR)
+    _volume_fast_a_short_of_cpu(w)
+    w.round(NOW + 9 * HOUR)
+    assert [(i.id, i.ticket_ref, i.assignee) for i in w.open()] == [(own.id, "SDP-1", "phu")] and volume.status == "resolved"
+
+
+def test_a_volume_that_joined_the_incident_of_a_vm_closes_too(w):
+    """The VM was minutes earlier than the volume: one incident, about the volume."""
+    w.vm("a", "DS_FC", 30, ready=15)
+    w.vm("b", "DS_FC", 2)
+    w.vm("c", "DS_FC", 2)
+    g = w.cis()
+    w.round(NOW)
+    [first] = w.open()
+    _three_slow(w)
+    w.round(NOW + 5 * M)
+    assert [(i.id, i.source, i.ci_id) for i in w.open()] == [(first.id, "storage", g["vol1"])]
+    _volume_fast_a_short_of_cpu(w)
+    w.round(NOW + HOUR)
+    assert first.status == "resolved" and [(i.source, i.ci_id) for i in w.open()] == [("contention", g["a"])]
+
+
+def test_a_volume_incident_waits_for_a_round_that_reads_contention(w):
+    _three_slow(w)
+    g = w.cis()
+    w.round(NOW)
+    _volume_fast_a_short_of_cpu(w)
+    w.round(NOW + HOUR, unknown=("contention",))
+    assert [i.ci_id for i in w.open()] == [g["vol1"]]
+    w.round(NOW + 2 * HOUR)
+    assert [i.ci_id for i in w.open()] == [g["a"]]
+
+
+def test_what_is_left_joins_the_incident_its_vm_already_has(w):
+    _three_slow(w)
+    g = w.cis()
+    w.round(NOW)
+    alarm = inbox.item("alarm", "bad", "alarm|a", "Alarm VM a", ci={"type": "vm", "name": "a", "vc": "vc1"})
+    w.db.add(own := OpsIncident(ci_id=g["a"], root_ci_id=g["a"], group_key=f"ci:{g['a']}", source="alarm", title="Alarm VM a", status="open", peak_level="bad", opened_at=NOW, event_count=1))
+    w.db.flush()
+    w.db.add(OpsEventOpen(source="alarm", event_key="alarm|a", ci_id=g["a"], incident_id=own.id, level="bad", title="Alarm VM a", opened_at=NOW, last_seen=NOW))
+    w.db.commit()
+    _volume_fast_a_short_of_cpu(w)
+    w.round(NOW + HOUR, alarm)
+    assert [(i.id, i.event_count) for i in w.open()] == [(own.id, 2)]
+
+
+# ---------------------------------------------------------------- what an owner sees
+def _systems(w, g, names):
+    out = []
+    for n in names:
+        w.db.add(s := System(name=f"SYS {n}", name_norm=f"sys {n}", code=f"SYS-{n}"))
+        w.db.flush()
+        w.db.add(SystemMember(system_id=s.id, ci_id=g[n]))
+        out.append(s.id)
+    w.db.commit()
+    return out
+
+
+def _seen(w, sid):
+    return [(i["title"], i["level"]) for i in profile.build(w.db, sid, False)["incidents"]]
+
+
+def test_a_vm_waiting_less_than_its_own_event_is_told_about_the_volume(w):
+    _three_slow(w)                                                                    # c waits 25 ms: no event of its own
+    w.vm("other", "DS_NFS", 2)
+    g = w.cis()
+    a, c, other = _systems(w, g, ("a", "c", "other"))
+    w.round(NOW)
+    volume = ("Volume vol1 trên FA-01 chậm", "bad")
+    assert (_seen(w, a), _seen(w, c), _seen(w, other)) == ([volume], [volume], [])
+    o = profile.overview(w.db, [a, c, other])
+    assert (o["incidents"], o["level"], o["incidentSystems"]) == (1, "bad", [{"id": a, "incidents": 1}, {"id": c, "incidents": 1}])
+    assert [vms for vms in events.waiting_vms(w.db).values()] == [{g["a"], g["b"], g["c"]}]
+    assert not any("slowVms" in it for it in inbox._listed(w.db, w.items))
+    _volume_fast_a_short_of_cpu(w)
+    w.round(NOW + HOUR)
+    assert (_seen(w, a), _seen(w, c)) == ([("VM a: nghẽn tài nguyên", "bad")], [])
+
+
+@pytest.mark.parametrize("ci,first,title", [
+    ({"type": "hypervisor_host", "name": "esx1", "vc": "vc1"}, "health", "Host esx1 mất kết nối"),
+    ({"type": "datastore", "key": "vc1:DS_FC"}, "datastore", "Datastore DS_FC sắp đầy"),
+])
+def test_an_incident_on_shared_infrastructure_does_not_name_a_vm_of_another_system(w, ci, first, title):
+    w.vm("mine", "DS_FC", 1)
+    w.vm("hr-db", "DS_FC", 1)
+    g = w.cis()
+    w.db.add(h := Ci(type="hypervisor_host", source_kind="vcenter", source_key="vc1:h", name="esx1", status="active", attrs='{"vcenterKey": "vc1"}'))
+    w.db.flush()
+    for n in ("mine", "hr-db"):
+        link(w.db, g[n], h.id, "hosted_on")
+    mine, theirs = _systems(w, g, ("mine", "hr-db"))
+    shared = inbox.item(first, "bad", f"{first}|1", title, ci=ci)
+    alarm = inbox.item("alarm", "crit", "alarm|x", "Alarm VM hr-db", ci={"type": "vm", "name": "hr-db", "vc": "vc1"})
+    w.round(NOW, shared)
+    w.round(NOW + 5 * M, shared, alarm)
+    assert w.open()[0].title == "Alarm VM hr-db" and len(w.open()) == 1
+    assert _seen(w, mine) == [(title, "bad")] and _seen(w, theirs) == [("Alarm VM hr-db", "crit")]
+    assert profile.build(w.db, mine, False)["level"] == profile.overview(w.db, [mine])["level"] == "bad"
+    w.round(NOW + 10 * M, alarm)                                                      # the shared part has cleared: its history still names it
+    assert _seen(w, mine) == [(title, "bad")]
 
 
 # ---------------------------------------------------------------- which incidents an event joins (no slow-volume list)

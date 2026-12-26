@@ -174,4 +174,31 @@ def test_entity_reads_few_rows(db, monkeypatch):  # noqa: F811
     event.listen(db.get_bind(), "before_cursor_execute", hook)
     assert service.entity(db, ci=cid)["name"] == "C0"
     event.remove(db.get_bind(), "before_cursor_execute", hook)
-    assert len(n) <= 8 and not any("ci.attrs" in q and "ci.id IN" not in q for q in n)
+    assert len(n) <= 12 and not any("ci.attrs" in q and "ci.id IN" not in q for q in n)
+
+
+def test_esxi_lifecycle_counts_for_its_cluster(db, monkeypatch):  # noqa: F811
+    """Two hosts of PRD past the end of support = one deduction; a VMSA that is also open on the vCenter counts for PRD and stays outside too."""
+    from app.cmdb.models import Ci
+    from app.events.models import OpsEventOpen
+    from app.lifecycle import service as lifecycle
+    from app.lifecycle.models import LifecycleEogs, VmsaAdvisory
+    from app.spend.fiscal import today_vn
+    monkeypatch.setattr(service, "available", lambda _db: ALL)
+    now = dt.datetime(2026, 11, 21)
+    esxi = lambda n, cl, v, b: {"product": "esxi", "name": n, "vcenterKey": "vc1", "cluster": cl, "version": v, "build": b}  # noqa: E731
+    monkeypatch.setattr(lifecycle, "products", lambda _db: [esxi("e1", "PRD", "7.0.3", "100"), esxi("e2", "PRD", "7.0.3", "100"), esxi("e3", "DEV", "8.0.3", "900"),
+                                                            {**esxi("vc1", None, "8.0.3", "100"), "product": "vcenter"}])
+    db.add_all([Ci(type="cluster", name=n, source_kind="vcenter", source_key=n, status="active", first_seen=now, last_seen=now, attrs='{"vcenterKey": "vc1"}') for n in ("PRD", "DEV")])
+    db.add_all([LifecycleEogs(product="esxi", version="7.0", eogs=today_vn() - dt.timedelta(days=30)),
+                VmsaAdvisory(vmsa="VMSA-1", cvss=9.8, product="esxi", version="7.0", fixed_build=500), VmsaAdvisory(vmsa="VMSA-1", cvss=9.8, product="vcenter", version="8.0", fixed_build=500)])
+    db.add_all([OpsEventOpen(source="lifecycle", event_key=k, level="bad", title=k, opened_at=now, last_seen=now) for k in ("lc|eogs|esxi|7.0", "lc|vmsa|VMSA-1")])
+    db.commit()
+    rep = service.report(db)
+    c = {x["name"]: x for x in rep["clusters"]}
+    life = next(k for k in c["PRD"]["components"] if k["key"] == "lifecycle")
+    # 15 × (0,35 + 0,35): VƯỢT NGƯỠNG of the lifecycle page counts as CẢNH BÁO, as in the Inbox
+    assert [(i["title"], i["level"]) for i in life["issues"]] == [("2 host ESXi 7.0 đã hết hỗ trợ", "bad"), ("2 host ESXi chưa vá VMSA-1 (CVSS 9.8)", "bad")]
+    assert (life["deduction"], c["PRD"]["score"], c["DEV"]["score"]) == (10.5, 89.5, 100.0)
+    assert [(o["source"], o["count"], o["sample"]) for o in rep["outside"]] == [("lifecycle", 1, "lc|vmsa|VMSA-1")]
+    assert service.entity(db, ci=c["PRD"]["ciId"])["score"] == 89.5

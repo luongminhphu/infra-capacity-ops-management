@@ -754,7 +754,7 @@ def _slow_volume_items(db: Session) -> List[Dict[str, Any]]:
                         facts=_facts(_fact("Mảng", v["array"]), _fact("Số đo lúc", v["readAt"].isoformat() + "Z", "datetime")),
                         events=[_event("bad" if x["latencyMs"] >= chain.LATENCY[1] else "warn", x["vm"], f"Chờ disk {_num(x['latencyMs'], 1)} ms. {x['text']}".strip(),
                                        entity={"type": "vm", "name": x["vm"], "vc": x["vcenterKey"]}) for x in vms]))
-        out[-1]["slowVms"] = [(x["vcenterKey"], x["vm"], x["latencyMs"]) for x in vms if x["most"]]          # for _name_volumes: not one that waits longer elsewhere
+        out[-1]["slowVms"] = [(x["vcenterKey"], x["vm"], x["latencyMs"], x["most"]) for x in vms]          # for _name_volumes and the event store, not for people
     return out
 
 
@@ -763,8 +763,8 @@ def _name_volumes(items: List[Dict[str, Any]]) -> None:
     the event store puts both in one incident)."""
     on: Dict[Tuple[str, str], Tuple[float, Dict[str, Any]]] = {}
     for it in items:
-        for vc, vm, ms in it.pop("slowVms", ()):
-            if ms > on.get((vc, vm), (0,))[0]:
+        for vc, vm, ms, most in it.get("slowVms", ()):
+            if most and ms > on.get((vc, vm), (0,))[0]:               # not one that waits longer elsewhere
                 on[(vc, vm)] = (ms, it)
     for it in items:
         waiting = it.pop("waiting", ())
@@ -1294,6 +1294,7 @@ def _build(db: Session, today: dt.date) -> Tuple[List[Dict[str, Any]], List[Dict
 
 def _listed(db: Session, items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """What people see: grouped, each item / grouped event given its `ciId` (one lookup per rebuild), capped per source."""
+    items = [{k: v for k, v in it.items() if k != "slowVms"} if "slowVms" in it else it for it in items]
     return _capped(_attach_ci(db, _attach_vm_ip(db, _named_apart(_grouped(items)))))
 
 

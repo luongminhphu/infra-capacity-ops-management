@@ -111,6 +111,32 @@ def _collect(cis: Set[int], events: Dict[int, List[Dict[str, Any]]]) -> List[Dic
     return out
 
 
+def _with_lifecycle(db: Session, cis, events: Dict[int, List[Dict[str, Any]]]) -> Set[str]:
+    """ESXi past / near its end of support and open VMSAs, on the cluster of the host. The events themselves are one per product line / advisory for
+    the whole site and have no CI. Each counts once per cluster, however many of its hosts are concerned. Returns the event keys counted whole
+    (every object of the event is an ESXi host of a cluster in `cis`)."""
+    from ..inbox import _key, _slow_burn
+    from ..lifecycle import service as lifecycle
+    from ..shared.levels import worst
+    rep = lifecycle.report(db)
+    cluster = {(a.get("vcenterKey") or "", name): c for c, (t, name, a) in cis.items() if t == "cluster"}
+    seen: Dict[Any, List[tuple]] = defaultdict(list)          # (cluster CI, event key) → (level, text, host)
+    loose: Set[str] = set()
+    for r in [r for r in rep["lifecycle"] if r["level"] in calc.FACTOR] + rep["vmsa"]:
+        vmsa = r.get("vmsa")
+        key = _key("lc", "vmsa", vmsa) if vmsa else _key("lc", "eogs", r["product"], r["line"])
+        c = cluster.get((r["vcenterKey"], r.get("cluster"))) if r["product"] == "esxi" else None
+        if c is None:
+            loose.add(key)
+        else:
+            text = f"chưa vá {vmsa} (CVSS {r['cvss']:g})" if vmsa else f"{r['line']} " + ("đã hết hỗ trợ" if r["daysLeft"] < 0 else f"hết hỗ trợ sau {r['daysLeft']} ngày")
+            seen[(c, key)].append((_slow_burn(r["level"]), text, r["name"]))
+    for (c, key), rows in seen.items():
+        events[c].append({"source": "lifecycle", "level": worst(*(lv for lv, _t, _h in rows)), "key": key, "page": SOURCE_PAGE["lifecycle"],
+                          "title": f"{len({h for _l, _t, h in rows})} host ESXi {rows[0][1]}"})
+    return {key for _c, key in seen} - loose
+
+
 def _cluster_members(cis, host_of, cluster_of_host, ds_of) -> Dict[int, Set[int]]:
     """cluster CI → every CI counted for it."""
     members: Dict[int, Set[int]] = defaultdict(set)
@@ -146,9 +172,9 @@ def _system_row(s, ids: Set[int], cis, events, av) -> Dict[str, Any]:
             "vms": sum(1 for i in ids if cis.get(i, ("",))[0] == "vm"), **calc.score(_collect(ids, events), av)}
 
 
-def _outside(db: Session, counted: Set[int]) -> List[Dict[str, Any]]:
+def _outside(db: Session, counted: Set[int], keys: Set[str]) -> List[Dict[str, Any]]:
     """Open warn / bad / crit events no score counts, one row per source, worst first: no CI, a CI outside every cluster / active
-    system, or a source no component reads (endpoint…) — and not those of a hidden module."""
+    system, or a source no component reads (endpoint…) — and not those of a hidden module. keys = events without a CI that _with_lifecycle counted."""
     from ..events.models import OpsEventOpen
     from ..events.service import _hidden_sources
     from ..inbox import SOURCE_LABELS
@@ -159,7 +185,7 @@ def _outside(db: Session, counted: Set[int]) -> List[Dict[str, Any]]:
     if hidden:
         q = q.filter(OpsEventOpen.source.notin_(hidden))
     for e in q.order_by(OpsEventOpen.id):
-        if e.ci_id in counted and e.source in calc.SOURCE_COMPONENT:
+        if (e.ci_id in counted or e.event_key in keys) and e.source in calc.SOURCE_COMPONENT:
             continue
         r = by.setdefault(e.source, {"source": e.source, "label": SOURCE_LABELS.get(e.source, e.source), "level": e.level, "count": 0, "sample": e.title})
         if worst(r["level"], e.level) != r["level"]:
@@ -174,13 +200,14 @@ def report(db: Session, osc=None) -> Dict[str, Any]:
     av = available(db)
     cis, host_of, cluster_of_host, ds_of = _graph(db)
     events = _with_ip(db, _events(db))
+    lifecycle = _with_lifecycle(db, cis, events)
     members = _cluster_members(cis, host_of, cluster_of_host, ds_of)
     clusters = [_cluster_row(cl, ids, cis, events, av) for cl, ids in members.items()]
     sys_cis = _system_cis(db.query(SystemMember.system_id, SystemMember.ci_id), cis, host_of, cluster_of_host)
     systems = [_system_row(s, sys_cis.get(s.id, set()), cis, events, av) for s in db.query(System).filter(System.status == "active")]
     fp = osc.footprint(db) if osc is not None else None
     if fp is None:
-        outside = _outside(db, set().union(*members.values(), *(sys_cis.get(s["id"], set()) for s in systems)))
+        outside = _outside(db, set().union(*members.values(), *(sys_cis.get(s["id"], set()) for s in systems)), lifecycle)
     else:
         clusters = [c for c in clusters if members[c["ciId"]] & fp["ciIds"]]
         systems = [s for s in systems if s["id"] in fp["systemIds"]]
@@ -207,7 +234,9 @@ def entity(db: Session, ci: Optional[int] = None, system: Optional[int] = None) 
         if ci not in cis or cis[ci][0] != "cluster":
             return None
         members = _cluster_members(cis, host_of, cluster_of_host, ds_of)
-        return _cluster_row(ci, members[ci], cis, _with_ip(db, _events(db, set(cis))), available(db))
+        events = _with_ip(db, _events(db, set(cis)))
+        _with_lifecycle(db, cis, events)
+        return _cluster_row(ci, members[ci], cis, events, available(db))
     s = db.query(System).filter(System.id == system, System.status == "active").first() if system else None
     if s is None:
         return None
@@ -216,10 +245,13 @@ def entity(db: Session, ci: Optional[int] = None, system: Optional[int] = None) 
     host_rows = _hop(db, "hosted_on", "from_ci", vms)
     hosts = {t for _f, t, _r in host_rows}
     cl_rows = _hop(db, "member_of", "from_ci", hosts)
-    cis = _cis(db, vms | hosts | {t for _f, t, _r in cl_rows}, set())
+    clusters = {t for _f, t, _r in cl_rows}
+    cis = _cis(db, vms | hosts | clusters, clusters)
     host_of, cluster_of_host, _ds = _links(host_rows + cl_rows, cis)
     ids = _system_cis(mrows, cis, host_of, cluster_of_host).get(s.id, set())
-    return _system_row(s, ids, cis, _with_ip(db, _events(db, set(cis))), available(db))
+    events = _with_ip(db, _events(db, set(cis)))
+    _with_lifecycle(db, cis, events)
+    return _system_row(s, ids, cis, events, available(db))
 
 
 def maybe_record(now: Optional[dt.datetime] = None) -> Optional[Dict[str, int]]:
