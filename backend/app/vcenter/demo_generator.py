@@ -446,6 +446,8 @@ def _demo_load(cfg: VCenterConfig, vm_rows: List[Dict[str, Any]], perf_rows: Lis
             ms = 29 + (h >> 32) % 21 / 10
             if noisy == (r["vm"], ds):
                 iops, mbps = 5200, 260
+            elif r["latencyMs"] >= 20:                       # the VM that waits longest: this volume has its inbox item (LK-4b)
+                ms = 55.0
         out.append({"key": vm_key(r), "ds": ds, "iops": float(iops), "mbps": round(float(mbps), 2), "latencyMs": round(ms, 2)})
     return out
 

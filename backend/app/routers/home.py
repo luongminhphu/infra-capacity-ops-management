@@ -224,7 +224,7 @@ def get_inbox(show: str = Query(default="open", pattern="^(open|all|done)$"), fr
             counts[it["level"]] += 1
         iid = own[0] if own else None
         links = it["links"] + ([{"label": f"Sự cố #{iid}", "page": "incidents", "query": f"id={iid}"}] if iid else [])
-        out.append({**{k: v for k, v in it.items() if k not in ("role", "feature", "push", "ci", "members")}, "links": links,
+        out.append({**{k: v for k, v in it.items() if k not in ("role", "feature", "push", "ci", "members", "disk", "volume")}, "links": links,
                     "fresh": any((it["source"], k) in fresh for k in keys),
                     "due": _iso(it["due"]), "incident": {**inc_rows[iid], "count": len(own),
                                                     "openIds": [x for x in own if inc_rows[x]["status"] != "resolved"]} if iid else None,

@@ -92,7 +92,7 @@ def test_multi_extent_two_arrays_flexvol_and_vm_count(db):
         db.add(VmDatastoreState(vcenter_key="v1", vm=vm, instance_uuid=f"u-{vm}", ds_key=ds))
     db.commit()
     by_naa, by_nfs, ips, _ = infra._correlation(db)
-    vols, unmatched = infra._matches(json.dumps({"naa": ["naa.1", "naa.2", "naa.9"]}), by_naa, by_nfs, ips)
+    vols, unmatched, _how = infra._matches(json.dumps({"naa": ["naa.1", "naa.2", "naa.9"]}), by_naa, by_nfs, ips)
     assert [v.name for v in vols] == ["stretched-1", "stretched-2", "/vol/fv/lun0"] and unmatched == 1
     out = {v["name"]: v for v in infra.storage(db, NOW)["volumes"]}
     assert out["stretched-1"]["stretched"] and out["stretched-2"]["stretched"] and not out["fv"]["stretched"]

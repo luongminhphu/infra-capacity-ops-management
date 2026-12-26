@@ -11,6 +11,7 @@ Eight indexed queries whatever the size of the system.
 from collections import Counter, defaultdict
 from typing import Any, Dict, List, Optional, Set
 
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from ..cmdb.query import parse_attrs
@@ -62,6 +63,7 @@ def build(db: Session, system_id: int, spend_ok: bool, user=None) -> Dict[str, A
     from ..correlation.models import IpBinding, XcheckFinding
     from ..correlation.service import visible
     from ..events.models import OpsEventOpen, OpsIncident
+    from ..events.service import on_storage_of
     from .models import SystemMember
     vm_ids = [c for (c,) in db.query(SystemMember.ci_id).filter(SystemMember.system_id == system_id)]
     if not vm_ids:
@@ -86,8 +88,11 @@ def build(db: Session, system_id: int, spend_ok: bool, user=None) -> Dict[str, A
     events = [e for e in db.query(OpsEventOpen.source, OpsEventOpen.ci_id, OpsEventOpen.level, OpsEventOpen.title).filter(
         OpsEventOpen.ci_id.in_(related)) if sees(SOURCE_AREA.get(e[0], "settings"))]
     incidents = (db.query(OpsIncident).filter(OpsIncident.status != "resolved",
-                                              OpsIncident.ci_id.in_(related))
+                                              or_(OpsIncident.ci_id.in_(related), on_storage_of(related)))
                  .order_by(OpsIncident.opened_at.desc()).limit(50).all()) if sees("incidents") else []
+    # named after what is shared: the title may be that of a VM of another system
+    shared = dict(db.query(OpsEventOpen.incident_id, OpsEventOpen.title).filter(OpsEventOpen.source == "storage", OpsEventOpen.incident_id.in_(
+        [i.id for i in incidents if i.ci_id not in related] or [-1])).order_by(OpsEventOpen.id))
     findings = (visible(db.query(XcheckFinding.code, XcheckFinding.rule, XcheckFinding.level, XcheckFinding.title, XcheckFinding.ci_id),
                         spend_ok)                           # Opex findings only for users who may see Chi phí
                 .filter(XcheckFinding.state == "open", XcheckFinding.ci_id.in_(related), XcheckFinding.level != "info")
@@ -130,7 +135,7 @@ def build(db: Session, system_id: int, spend_ok: bool, user=None) -> Dict[str, A
             "counts": {"vms": len(vms), "on": len(on), "noBackup": len(no_backup) if sees("backup") else None,
                        "sophos": sum(1 for v in on if v["sophos"]) if sees("security") else None,
                        "incidents": len(incidents) if sees("incidents") else None, "findings": len(findings) if sees("inventory") else None},
-            "incidents": [{"id": i.id, "title": i.title, "level": i.peak_level, "status": i.status,
+            "incidents": [{"id": i.id, "title": i.title if i.ci_id in related else shared.get(i.id, "Sự cố ở storage dùng chung"), "level": i.peak_level, "status": i.status,
                            "openedAt": to_iso_utc(i.opened_at)} for i in incidents],
             "findings": [{"code": c, "rule": r, "level": lv, "title": t, "ciId": ci} for c, r, lv, t, ci in findings]}
 
@@ -141,7 +146,8 @@ def overview(db: Session, system_ids: List[int], user=None) -> Dict[str, Any]:
     from ..access.routes import SOURCE_AREA
     from ..cmdb.models import Ci, CiLink
     from ..correlation.models import IpBinding
-    from ..events.models import OpsEventOpen, OpsIncident
+    from ..events.models import OpsEvent, OpsEventOpen, OpsIncident
+    from ..events.service import on_storage_of
     sees = _sees(user)
     rel = related_cis(db, system_ids)
     from .models import SystemMember
@@ -157,16 +163,19 @@ def overview(db: Session, system_ids: List[int], user=None) -> Dict[str, Any]:
         ips.setdefault(cid, ip)
     levels = [lv for lv, src in db.query(OpsEventOpen.level, OpsEventOpen.source).filter(OpsEventOpen.ci_id.in_(related or {-1}))
               if sees(SOURCE_AREA.get(src, "settings"))]
-    inc_rows = db.query(OpsIncident.peak_level, OpsIncident.ci_id).filter(
-        OpsIncident.status != "resolved", OpsIncident.ci_id.in_(related or {-1})).all() if sees("incidents") else []
-    inc = [lv for lv, _c in inc_rows]
+    inc_rows = db.query(OpsIncident.id, OpsIncident.peak_level, OpsIncident.ci_id).filter(
+        OpsIncident.status != "resolved", or_(OpsIncident.ci_id.in_(related or {-1}), on_storage_of(related))).all() if sees("incidents") else []
+    inc = [lv for _i, lv, _c in inc_rows]
+    about: Dict[int, set] = {i: {c} for i, _lv, c in inc_rows}
+    for i, c in db.query(OpsEvent.incident_id, OpsEvent.ci_id).filter(OpsEvent.incident_id.in_([i for i, _lv, c in inc_rows if c not in related] or [-1]), OpsEvent.ci_id.in_(related)):
+        about[i].add(c)
     sys_of: Dict[int, List[int]] = {}
     for sid in system_ids:
         for c in rel.get(sid, ()):
             sys_of.setdefault(c, []).append(sid)
     n_inc: Dict[int, int] = {}
-    for _lv, c in inc_rows:
-        for sid in sys_of.get(c, ()):
+    for cis_ in about.values():
+        for sid in {s for c in cis_ for s in sys_of.get(c, ())}:
             n_inc[sid] = n_inc.get(sid, 0) + 1
     per_system = [(sid, n_inc[sid]) for sid in system_ids if n_inc.get(sid)]
     level = worst(*levels, *inc, *(["bad"] if missing else [])) if levels or inc or missing else "ok"

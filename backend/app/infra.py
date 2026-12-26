@@ -385,13 +385,14 @@ def _correlation(db: Session):
 
 
 def _matches(backing_json: Optional[str], by_naa, by_nfs, ips):
-    """(array volumes behind one datastore, number of VMFS extents found on no array): every extent's NAA in order, or
-    for NFS (array of the LIF IP, junction path); an NFS datastore mounted by host name matches on the path when only
-    one array exports it."""
+    """(array volumes behind one datastore, number of VMFS extents found on no array, how they were found): every extent's NAA in
+    order, or for NFS (array of the LIF IP, junction path); an NFS datastore mounted by host name matches on the path when only
+    one array exports it. how: "naa" | "nfs_ip" | "nfs_path" (a guess: two arrays may export one path) | None."""
     b = json.loads(backing_json or "{}") if backing_json else {}
     naas = b.get("naa") or []
     vols = list(dict.fromkeys(v for n in naas for v in by_naa.get(n, ())))
     unmatched = sum(1 for n in naas if n not in by_naa)
+    how = "naa" if vols else None
     if not vols and b.get("nfsPath"):
         path = b["nfsPath"].rstrip("/") or "/"
         src = ips.get(b.get("nfsHost") or "")
@@ -399,8 +400,9 @@ def _matches(backing_json: Optional[str], by_naa, by_nfs, ips):
         if vol is None and not src:                    # mounted by host name: the path alone, when unambiguous
             hits = [v for (_, _, p), v in by_nfs.items() if p == path]
             vol = hits[0] if len(hits) == 1 else None
-        vols = [vol] if vol is not None else []
-    return vols, unmatched
+        if vol is not None:
+            vols, how = [vol], "nfs_ip" if src else "nfs_path"
+    return vols, unmatched, how
 
 
 def _match(backing_json: Optional[str], by_naa, by_nfs, ips):

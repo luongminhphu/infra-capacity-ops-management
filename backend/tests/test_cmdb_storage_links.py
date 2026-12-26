@@ -79,7 +79,7 @@ def test_links_of_vms_datastores_and_luns(reg):
     assert set(_to(db, i["vm-a"], "stored_on", settled_datastores())) == {"DS1", "DS2"}
     assert _to(db, i["DS2"], "backed_by") == {"/vol/fv2/lun1": ("strong", False), "/vol/fv2/lun2": ("strong", True)}
     assert _to(db, i["/vol/fv2/lun1"], "on") == {"ONTAP-01": ("strong", False), "fv2": ("strong", True)}
-    assert _to(db, i["NFS1"], "backed_by") == {"nfs1": ("weak", False)}
+    assert _to(db, i["NFS1"], "backed_by") == {"nfs1": ("strong", False)}                     # by the array's IP, not the path alone
     before = db.query(CiLink.id, CiLink.confidence, CiLink.attrs, CiLink.last_seen).order_by(CiLink.id).all()
     builder.build_all(db, now=T0 + 25 * H)                                         # same input: nothing rewritten
     assert db.query(CiLink.id, CiLink.confidence, CiLink.attrs, CiLink.last_seen).order_by(CiLink.id).all() == before
@@ -168,7 +168,7 @@ def test_owner_filter_and_incident_grouping(reg, monkeypatch):
     monkeypatch.setattr("app.owners.service.scope_systems", lambda d, o, *c: d.query(*c).filter(System.id == 1))
     assert events.scope_ci_ids(db, NS(active=True)) == {i["vm-a"], i["vm-b"], i["DS1"], i["DS2"], i["esx01"]}
     a, b = _crit(db, i["DS1"], "DS1"), _crit(db, i["DS2"], "DS2")
-    c = events._Correlator(db, T0, {}, {a.id: a, b.id: b}, [i["vm-a"]])
+    c = events._Correlator(db, T0, {}, {a.id: a, b.id: b}, [i["vm-a"]], {}, {})
     assert c.join(i["vm-a"], T0) is a and db.query(OpsIncident).count() == 2       # vm-a sits on both: they stay two incidents
 
 

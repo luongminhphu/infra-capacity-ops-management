@@ -253,6 +253,7 @@ async function incSelect(id, focus, open) {
     incState.detail = i;
     if (incState.pend) { const b = $(`#incDetail [data-inc-act="${incState.pend}"]`); incState.pend = ''; b?.click(); }      // N / E pressed while the pane was loading
     incAssistLoad(id);
+    if ($('#incVms')) incVmsLoad(id, i.volume);
     if (sheet) uiSheet(box.closest('.hm-split'), true);
   } catch (err) {
     if (incState.sel !== String(id)) return;
@@ -381,6 +382,7 @@ function incDetailHtml(i, imp) {
     ${act}
     <dl class="sp-dl">${facts.map(([k, v]) => `<div class="sp-dl-item"><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>
     ${imp ? `<div class="hm-d-sec"><h4>Tác động</h4><p>${esc(enImpactText(imp))}</p></div>` : ''}
+    ${i.volume && uiCan('capacity') ? `<div class="hm-d-sec"><h4>VM bị ảnh hưởng, hiện tại</h4><div id="incVms">${uiLoading()}</div></div>` : ''}
     <div id="incAssist" class="inc-assist">${uiLoading()}</div>
     ${incTimelineHtml(i)}
     <div class="hm-d-sec"><h4>Diễn biến</h4><div id="incEvList">${incEventsHtml(i.events)}</div></div>
@@ -389,6 +391,24 @@ function incDetailHtml(i, imp) {
 
 /* Probable causes + similar incidents (events/assist.py): loaded after the detail, which never waits for them. */
 const INC_CONF = { high: 'Nên kiểm tra trước', medium: 'Nên kiểm tra', low: 'Liên quan yếu' };
+
+async function incVmsLoad(id, vol) {
+  const { sourceKey, name: volume, container } = vol;
+  let html;
+  try {
+    const r = await api.infra.storageVms(sourceKey, { query: { volume, container } }), slow = r.vms.filter(v => v.slow);
+    html = `<p>${slow.length ? `${fmtInt(slow.length)} VM có disk chậm trong ${fmtInt(r.vms.length)} VM có dữ liệu trên <b>${esc(volume)}</b> (${esc(r.array)}).` : `Lần đo gần nhất không còn VM nào chậm vì <b>${esc(volume)}</b> (${esc(r.array)}).`}</p>
+      ${slow.length ? `<ul class="home-list">${slow.slice(0, 5).map(v => `<li class="home-item"><div class="home-item-main">${uiEntityLink('vm', v.vm, v.vcenterKey)} ${uiVmIp(v.ip)}
+        <p class="home-item-detail">Chờ disk ${fmtNum(v.latencyMs, 1)} ms${v.system ? ` · ${uiSystemLink(v.systemId, v.system)}` : ''}</p></div></li>`).join('')}</ul>` : ''}
+      ${slow.length > 5 ? `<p class="home-item-detail">và ${fmtInt(slow.length - 5)} VM khác</p>` : ''}
+      <p><button class="btn btn-secondary btn-sm" type="button" data-inc-vms><i data-lucide="network"></i>Xem mọi VM và lịch sử volume</button></p>`;
+  } catch (err) { html = uiError(err.message, '', '', 'Không đọc được VM trên volume'); }
+  const box = $('#incVms');
+  if (!box || incState.sel !== String(id)) return;
+  box.innerHTML = html;
+  box.querySelector('[data-inc-vms]')?.addEventListener('click', () => uiRequire('infra').then(() => infraVmsDialog(sourceKey, volume, container), (err) => uiFail('Chưa mở được danh sách VM', err)));
+  refreshIcons();
+}
 
 async function incAssistLoad(id) {
   let html;

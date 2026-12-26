@@ -183,7 +183,7 @@ def test_source_down_longer_than_retire_window_retires_its_cis(db, monkeypatch):
     assert _ci(db, "dc_asset", "esx01").status == "active"            # DC asset list is not a polled source
 
 
-def test_nfs_datastore_link_is_weak_and_opex_by_host_name(db, monkeypatch):
+def test_nfs_datastore_link_by_array_ip_is_strong_and_opex_by_host_name_weak(db, monkeypatch):
     from app.models import DatastoreState, StorageArrayState, StorageVolumeState
     from app.spend.models import OpexAsset, OpexItem
     _settings(monkeypatch)
@@ -198,7 +198,7 @@ def test_nfs_datastore_link_is_weak_and_opex_by_host_name(db, monkeypatch):
     db.commit()
     builder.build_all(db, now=T0)
     links = _links(db)
-    assert (("datastore", "NFS1"), "backed_by", ("storage_volume", "nfs1"), "weak") in links
+    assert (("datastore", "NFS1"), "backed_by", ("storage_volume", "nfs1"), "strong") in links
     assert (("opex_item", "Bảo hành R750"), "covers", ("hypervisor_host", "esx02.corp.local"), "weak") in links
 
 

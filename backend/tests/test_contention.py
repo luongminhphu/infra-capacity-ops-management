@@ -350,7 +350,8 @@ def test_demo_load_noisy_neighbour_and_nfs():
         assert {r["key"] for r in load} == set(rows)
         noisy = [r for r in load if r["iops"] == 5200.0]
         assert len(noisy) == 1 and noisy[0]["mbps"] == 260.0 and rows[noisy[0]["key"]]["latencyMs"] < 20
-        assert all(29 <= r["latencyMs"] <= 31 for r in load if r["ds"] == noisy[0]["ds"])
+        slow = [r for r in load if r["ds"] == noisy[0]["ds"]]
+        assert all(29 <= r["latencyMs"] <= 31 or (r["latencyMs"] == 55 and rows[r["key"]]["latencyMs"] >= 20) for r in slow)
         nfs = {d["key"] for d in ex["datastores"] if d["type"] == "NFS"}
         waits = [r for r in load if r["ds"] in nfs and r["latencyMs"] == 28.0]
         assert len(waits) == 1 and rows[waits[0]["key"]]["latencyMs"] >= 20
