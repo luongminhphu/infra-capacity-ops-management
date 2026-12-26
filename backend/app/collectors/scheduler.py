@@ -396,7 +396,8 @@ def public_error(exc: BaseException) -> str:
     (no secrets); anything else (SQL, library internals) stays in the log only."""
     from ..backup.client import NetBackupError
     from ..storage import StorageError
-    if isinstance(exc, (vcenter_client.VCenterConnectionError, NetBackupError, StorageError, SourceBusy)):
+    from ..vcenter.readonly import ReadOnlyViolation
+    if isinstance(exc, (vcenter_client.VCenterConnectionError, ReadOnlyViolation, NetBackupError, StorageError, SourceBusy)):
         return str(exc)
     return "Đồng bộ thất bại. Xem log máy chủ để biết chi tiết."
 

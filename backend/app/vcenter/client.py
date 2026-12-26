@@ -24,6 +24,7 @@ from pyVmomi import vim, vmodl
 
 from ..config import VCenterConfig
 from ..shared.identity import ip_for_identity, norm_mac
+from . import readonly
 
 
 logger = logging.getLogger("vco.vcenter")
@@ -31,13 +32,6 @@ logger = logging.getLogger("vco.vcenter")
 
 class VCenterConnectionError(RuntimeError):
     pass
-
-
-# PropertyCollector faults that mean "this vCenter does not support the bulk request as built"
-# (old version, unknown property path / type). Only these switch to per-object reads: a network
-# error, a timeout or an expired session would only get worse with tens of thousands more calls.
-FALLBACK_FAULTS = (vmodl.fault.InvalidArgument, vmodl.fault.InvalidType, vmodl.fault.NotSupported,
-                   vmodl.fault.InvalidRequest, vmodl.fault.MethodNotFound)
 
 
 def timeout_for(cfg: VCenterConfig) -> int:
@@ -143,7 +137,11 @@ def _connect(cfg: VCenterConfig, timeout: Optional[int] = None):
         ) from exc
     finally:
         _tls.timeout = None
-    return si
+    try:
+        return readonly.lock(si)
+    except Exception as exc:  # noqa: BLE001 — a pyVmomi whose connection object works another way
+        Disconnect(si)
+        raise VCenterConnectionError(f"Không bật được khoá chỉ đọc cho vCenter '{cfg.name}': ICO không dùng kết nối này.") from exc
 
 
 # ---------------------------------------------------------------------------
@@ -190,16 +188,6 @@ def _retrieve(content, vim_type, paths: List[str]) -> Objs:
         return out
     finally:
         view.Destroy()
-
-
-def _retrieve_lazy(content, vim_type, paths: List[str]) -> Objs:
-    """Fallback: same shape, one property read at a time (slow, but needs nothing special)."""
-    view = content.viewManager.CreateContainerView(content.rootFolder, [vim_type], True)
-    try:
-        objs = list(view.view)
-    finally:
-        view.Destroy()
-    return {o._moId: (o, {p: _safe_attr(o, *p.split(".")) for p in paths}) for o in objs}
 
 
 def _safe_attr(obj, *path, default=None):
@@ -466,17 +454,9 @@ def collect_inventory_full(cfg: VCenterConfig, events_since: Optional[dt.datetim
         content = si.RetrieveContent()
         specs = [(vim.HostSystem, HOST_PROPS), (vim.ComputeResource, COMPUTE_PROPS),
                  (vim.VirtualMachine, VM_PROPS), (vim.Datastore, DATASTORE_PROPS)]
-        try:
-            fetched = [_retrieve(content, t, p) for t, p in specs]
-        except FALLBACK_FAULTS as exc:      # an old vCenter rejecting the bulk request / a property path
-            logger.warning("Bulk property retrieval not supported on %s (%s) — falling back to per-object reads",
-                           cfg.key, type(exc).__name__, exc_info=True)
-            fetched = [_retrieve_lazy(content, t, p) for t, p in specs]
+        fetched = [_retrieve(content, t, p) for t, p in specs]
         try:      # folders / pools / attribute names only feed owner assignment: never lose the inventory over them
-            try:
-                owner_src = [_retrieve(content, vim.Folder, FOLDER_PROPS), _retrieve(content, vim.ResourcePool, POOL_PROPS)]
-            except FALLBACK_FAULTS:
-                owner_src = [_retrieve_lazy(content, vim.Folder, FOLDER_PROPS), _retrieve_lazy(content, vim.ResourcePool, POOL_PROPS)]
+            owner_src = [_retrieve(content, vim.Folder, FOLDER_PROPS), _retrieve(content, vim.ResourcePool, POOL_PROPS)]
             field_names = vm_field_names(content)
         except (socket.timeout, TimeoutError, ConnectionError, OSError):
             raise
@@ -558,6 +538,7 @@ def collect_inventory_full(cfg: VCenterConfig, events_since: Optional[dt.datetim
         except Exception:  # noqa: BLE001 — the change log is optional: the next round reads the same window again
             logger.warning("Could not read vCenter events for %s", cfg.key, exc_info=True)
             extra["events"] = None
+        extra["blocked"] = readonly.blocked(si)      # a reader the lock stopped: shown on Quyền quản trị vCenter
         return host_rows, vm_rows, extra
     except (socket.timeout, TimeoutError) as exc:
         raise _timeout_error(cfg, timeout_for(cfg), exc) from exc

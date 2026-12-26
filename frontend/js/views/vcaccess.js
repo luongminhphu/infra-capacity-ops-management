@@ -58,10 +58,17 @@ function vaIcoHtml(v) {
   return `<div>${who} ${uiTag('Chưa kiểm được')}</div><div class="muted-sub">${esc(v.icoNote || 'Chưa có kết quả kiểm.')}${v.icoCheckedAt ? esc(` Kiểm lần cuối ${uiDateTime(v.icoCheckedAt)}.`) : ''}</div>`;
 }
 
+/* What the latest sync could not read, and what ICO's own read-only lock refused to send. */
+function vaReadsHtml(v) {
+  if (!v.readFailed) return '';
+  const blocked = v.readBlocked.length ? `<div>${uiLevelPill('warn')} Khoá chỉ đọc của ICO đã chặn: <span class="mono">${esc(v.readBlocked.join(', '))}</span></div>` : '';
+  return `<div class="muted-sub">${v.readFailed.length ? `Chưa đọc được: ${esc(v.readFailed.join(', '))}` : 'Lần đồng bộ gần nhất không có phần nào báo lỗi'}</div>${blocked}`;
+}
+
 function vaVcenterHtml(v) {
   const read = v.read ? `<span class="muted-sub">Đọc lúc ${uiDateTime(v.capturedAt)}</span>${v.stale ? ` ${uiTag('Dữ liệu cũ')}` : ''}` : uiTag('Chưa đọc được');
   const c = v.counts;
-  return `<article class="va-vc" data-va-vc="${esc(v.key)}" tabindex="-1"><div class="va-vc-h"><strong>${esc(v.name)}</strong><span>${read}</span></div>${vaIcoHtml(v)}
+  return `<article class="va-vc" data-va-vc="${esc(v.key)}" tabindex="-1"><div class="va-vc-h"><strong>${esc(v.name)}</strong><span>${read}</span></div>${vaIcoHtml(v)}${vaReadsHtml(v)}
     ${v.read ? `<div class="muted-sub">${vaLeft(vaState.data.grants.filter(r => r.vcenterKey === v.key))} chưa xác nhận · ${uiNumber(c.tierA)} quản trị nền tảng · ${uiNumber(c.findings)} phát hiện</div>` : ''}</article>`;
 }
 

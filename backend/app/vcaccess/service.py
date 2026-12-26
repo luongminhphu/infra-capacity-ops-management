@@ -12,12 +12,24 @@ from . import rules as R
 from .models import VcAccessState, VcPermReview, VcPermState
 from .text import KPI
 
+# optional parts of one vCenter read (vcenter/client.py): None in extras = that part could not be read
+PARTS = {"alarms": "cảnh báo vCenter", "config": "cấu hình host và VM", "network": "mạng ảo", "permissions": "phân quyền", "licenses": "license vSphere",
+         "perf": "số đo hiệu suất", "events": "nhật ký sự kiện"}
 STALE = dt.timedelta(hours=26)
 NOTE = "Không gồm Global Permission (SSO) và thành viên group — xem ở vSphere Client."
 
 
 def _fresh(at: dt.datetime, now: dt.datetime) -> bool:
     return now - at <= STALE
+
+
+def _reads(extras: Dict[str, Any]) -> str:
+    failed = ["datastore, snapshot và sức khoẻ host"] if extras.get("error") else []
+    failed += [label for k, label in PARTS.items() if k in extras and extras[k] is None]
+    spbm = ((extras.get("config") or {}).get("spbm") or {}).get("status", "ok")
+    if spbm != "ok":
+        failed.append("storage policy" + (" (thiếu quyền StorageProfile.View)" if spbm == "noPermission" else ""))
+    return json.dumps({"failed": failed, "blocked": extras.get("blocked") or []}, ensure_ascii=False)
 
 
 def store(db: Session, vcenter_key: str, extras: Dict[str, Any], now: Optional[dt.datetime] = None) -> int:
@@ -27,10 +39,12 @@ def store(db: Session, vcenter_key: str, extras: Dict[str, Any], now: Optional[d
     Caller commits."""
     extras = extras or {}
     data = extras.get("permissions")
+    prev = db.get(VcAccessState, vcenter_key)
     if "permissions" in extras and not (data and data.get("permissions") and data.get("roles")):
+        if prev:
+            prev.reads = _reads(extras)
         return 0
     now = now or dt.datetime.utcnow()
-    prev = db.get(VcAccessState, vcenter_key)
     if not data:
         db.query(VcPermState).filter(VcPermState.vcenter_key == vcenter_key).delete(synchronize_session=False)
         if prev:
@@ -77,6 +91,7 @@ def store(db: Session, vcenter_key: str, extras: Dict[str, Any], now: Optional[d
     state = prev or VcAccessState(vcenter_key=vcenter_key)
     state.vcenter_uuid, state.captured_at, state.ico_user = uuid, now, ico_user
     state.roles, state.ico_extra, state.ico_checked_at, state.ico_note = json.dumps(roles, ensure_ascii=False), ico_extra, checked, note
+    state.reads = _reads(extras)
     db.add(state)
     db.flush()
     return len(rows)
@@ -162,12 +177,14 @@ def report(db: Session, now: Optional[dt.datetime] = None, vcenter: Optional[str
         extra = i["icoExtra"] if i else None
         bad_extra, bad_rows = R.ico_excess(i or {}, [r for r in mine if r["kind"] == "ico"])
         allowed_held = [p for p in extra or [] if p not in bad_extra]
+        reads = json.loads(s.reads) if s and s.reads else {}
         status = "bad" if bad_rows else "unknown" if extra is None else "bad" if bad_extra else "ok"
         vcs.append({"key": c.key, "name": names[c.key], "read": bool(s), "capturedAt": to_iso_utc(s.captured_at) if s else None,
                     "stale": bool(s) and not _fresh(s.captured_at, now),
                     "icoUser": s.ico_user if s else None, "icoExtra": extra, "icoExtraText": R.head(bad_extra, 5) if bad_extra else "",
                     "icoAllowedText": R.head([f"{p} ({R.ALLOWED_WHY[p]})" for p in allowed_held], 5), "icoStatus": status,
                     "icoCheckedAt": i["icoCheckedAt"] if i else None, "icoNote": i["icoNote"] if i else None,
+                    "readFailed": reads.get("failed"), "readBlocked": reads.get("blocked") or [],      # readFailed None = no sync since the lock
                     "counts": {"person": sum(r["kind"] == "person" for r in mine), "builtin": sum(r["kind"] != "person" for r in mine),
                                "tierA": sum(r["kind"] == "person" and r["tier"] == "A" for r in mine), "findings": found_n.get(c.key, 0)}})
     grants = [r for r in rows if r["kind"] == "person"]

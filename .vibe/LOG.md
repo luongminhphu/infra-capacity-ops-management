@@ -1,2 +1,3 @@
 # Log
-- VC-1 26/12: Opus tự code (nối vào các hàm sẵn có), Gate 1 và Gate 2 mỗi cổng một vòng, simplify + security review xong. Simplify không sửa: đọc cả dòng ORM khi xuất A.8.32, cột `detail` trong _load_causes.
+- VC-2 26/12: Gate 1 một vòng (FAIL, nhận hết). Opus tự code vì chỉ một module mới và nối vào hàm sẵn có.
+- VC-2 26/12: Gate 2 một vòng, simplify bằng một người rà bốn góc (diff nhỏ), không sửa: so kiểu bằng tập thay `isinstance` (trái F3 Gate 1), `getattr` cho đối tượng giả trong test.

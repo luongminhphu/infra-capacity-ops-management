@@ -46,7 +46,10 @@ def store(db: Session, vcenter_key: str, extras: Dict[str, Any], now: Optional[d
     if not extras or extras.get("error"):
         return {}
     now = now or dt.datetime.utcnow()
-    for model in (DatastoreState, VmSnapshotState, VcAlarmState, HostHealthState):
+    models = [DatastoreState, VmSnapshotState, HostHealthState]
+    if extras.get("alarms") is not None:            # None: the alarms alone could not be read
+        models.append(VcAlarmState)
+    for model in models:
         db.query(model).filter(model.vcenter_key == vcenter_key).delete(synchronize_session=False)
     ds = extras.get("datastores") or []
     db.bulk_insert_mappings(DatastoreState, [{

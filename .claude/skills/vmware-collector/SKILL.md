@@ -25,7 +25,8 @@ description: Dùng khi đọc thêm dữ liệu từ vCenter, sửa backend/app/
    Giá trị có thể là `None` trên vCenter cũ / VM chưa có VMware Tools → luôn có giá trị mặc định.
 3. Đặt tên field **camelCase giống frontend** (`ramGB`, `isPoweredOn`, `guestHostname`...): dữ liệu
    đi thẳng ra UI không qua lớp chuyển đổi.
-4. Kiểm tra nhánh fallback `_retrieve_lazy()` vẫn chạy (nó đọc cùng danh sách path, từng object).
+4. Khai đường đọc mới ở `vcenter/readonly.py` (`PATHS`; lệnh mới ở `METHODS`, thuộc tính đọc thẳng từ đối tượng ở `FETCH`),
+   chưa khai thì khoá chỉ đọc chặn. `tests/test_vc_readonly.py` chạy mọi bộ đọc qua khoá.
 5. Thêm field tương ứng vào `vcenter/demo_generator.py` để chế độ `VCENTER_n_DEMO=true` có dữ liệu.
 6. Nếu cần lưu lịch sử: thêm cột vào `models.py` **và** vào dict `additive` trong
    `database.py::ensure_schema()` (nullable), rồi map trong `scheduler.py`

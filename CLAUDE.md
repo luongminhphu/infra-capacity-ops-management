@@ -113,6 +113,8 @@ VCENTER_1_DEMO=true NETBACKUP_1_DEMO=true ...
    `DELETE /api/SessionService/Sessions('<id>')` — `hardware/ome.py::allow`, cấm acknowledge alert / job / firmware / power,
    công suất máy chủ chỉ đọc bằng `GET /api/DeviceService/Devices(<Id>)/Power` (qua iDRAC), không `*/Actions/*`, không power cap / policy;
    GestióIP nhận cả lệnh ghi qua GET nên chặn theo `request_type` — chỉ các loại đọc trong `ipam/gestioip.py::READ_REQUEST_TYPES`;
+   mọi lời gọi tới vCenter `/sdk` đi qua khoá chỉ đọc `vcenter/readonly.py` (VC-2: `METHODS`, `FETCH`, `PATHS` là danh sách cho phép; ngoài danh sách thì `ReadOnlyViolation`, không gửi) —
+   kết nối chỉ mở ở `vcenter/client._connect` và `vcenter/spbm.py`; bộ đọc mới phải khai đường đọc ở đó trong cùng PR, không bao giờ thêm lệnh ghi hay cả cây `config`;
    event vCenter (G6) chỉ đọc bằng `eventManager.QueryEvents` trong `vcenter/events.py`, không tạo EventHistoryCollector, không post event;
    baseline cấu hình (G9a) chỉ đọc thuộc tính + `HostAdvancedOptionManager.QueryOptions` trong `vcenter/config_facts.py`, không `UpdateOptions`;
    chứng chỉ TLS (G9b) chỉ đọc bằng TLS handshake trong `lifecycle/tls.py` — không gửi request HTTP nào sau handshake;

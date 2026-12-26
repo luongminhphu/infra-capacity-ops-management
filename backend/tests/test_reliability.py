@@ -95,7 +95,7 @@ def test_version_discovery_timeout_is_hooked():
 
 def test_timeout_is_configurable_and_passed_to_smartconnect(monkeypatch):
     seen = []
-    monkeypatch.setattr(vc, "SmartConnect", lambda **kw: seen.append(kw["httpConnectionTimeout"]) or NS())
+    monkeypatch.setattr(vc, "SmartConnect", lambda **kw: seen.append(kw["httpConnectionTimeout"]) or NS(_stub=NS(InvokeMethod=None)))
     vc._connect(VCenterConfig("a", "A", "h", 443, "u", "p", False))
     vc._connect(VCenterConfig("b", "B", "h", 443, "u", "p", False, timeout=45))
     assert seen == [get_settings().vcenter_timeout_seconds, 45] and seen[0] == 120
@@ -107,19 +107,16 @@ def test_timeout_is_configurable_and_passed_to_smartconnect(monkeypatch):
         vc._connect(VCenterConfig("b", "B", "h", 443, "u", "p", False, timeout=45))
 
 
-def test_network_error_does_not_fall_back_to_per_object_reads(monkeypatch):
+def test_a_hung_read_is_reported_as_a_timeout(monkeypatch):
     class TimingOut:
         def RetrievePropertiesEx(self, specs, options):
             raise socket.timeout("timed out")
 
     from test_sync import _content
-    lazy_calls = []
-    monkeypatch.setattr(vc, "_retrieve_lazy", lambda *a: lazy_calls.append(a) or {})
     monkeypatch.setattr(vc, "_connect", lambda cfg: NS(RetrieveContent=lambda: _content(TimingOut())))
     monkeypatch.setattr(vc, "Disconnect", lambda si: None)
     with pytest.raises(vc.VCenterConnectionError, match="không phản hồi"):
         vc.collect_inventory(VCenterConfig("vc-t", "VC T", "h", 443, "u", "p", False, timeout=30))
-    assert lazy_calls == []
 
 
 def test_hung_vcenter_does_not_block_other_sources(monkeypatch):

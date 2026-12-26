@@ -1,34 +1,31 @@
 # Kế hoạch
-# VC-1 — Nhật ký thay đổi: đọc đúng event thật, ghi rõ trước / sau, không lưu bí mật (26/12/2026)
-Yêu cầu của anh Phú 26/12/2026 14:16 (giờ VN): đọc đầy đủ và sâu nhất thông tin vCenter, chỉ đọc; 14:24: sau đó làm bộ đề xuất tối ưu / chẩn đoán lỗi trong tính năng sẵn có; 15:01 chọn "Cả 7 PR, theo thứ tự".
-Mục tiêu: *Đổi cấu hình VM* cho biết đổi gì, từ bao nhiêu sang bao nhiêu; không giữ chữ tự do của VM; Trợ lý sự cố và "Vì sao VM chậm" không đổ lỗi cho việc sửa ghi chú.
+# VC-2 — Khoá chỉ đọc vCenter ngay trong mã (26/12/2026)
+Yêu cầu của anh Phú 26/12/2026 14:16 (giờ VN): đọc đầy đủ và sâu nhất thông tin vCenter, chỉ đọc, không tác động ngược; 14:24: sau đó làm bộ đề xuất tối ưu / chẩn đoán lỗi trong tính năng sẵn có; 15:01 chọn "Cả 7 PR, theo thứ tự".
+Mục tiêu: dù tài khoản ICO lỡ có quyền ghi hay code sau này viết sai, không lệnh ghi nào rời khỏi ICO; trang Quyền quản trị vCenter cho biết phần nào chưa đọc được.
 Merge: mỗi PR chờ anh Phú duyệt.
 
 ## Loạt đọc sâu (lộ trình đủ: project files `vcenter-depth/lo-trinh.md`)
 | Bước | Nội dung | Trạng thái |
 |---|---|---|
-| VC-1 | Event thật vào nhật ký, trước / sau khi đổi cấu hình, X02 | chờ anh Phú duyệt merge |
-| VC-2 | Khoá chỉ đọc trong code (quan sát rồi chặn), trang quyền đang có, đếm lời gọi | todo |
-| VC-3 | Đĩa ảo của VM | todo |
-| VC-4 | Quy tắc cluster, resource pool | todo |
+| VC-1 | Event thật vào nhật ký, trước / sau khi đổi cấu hình, X02 | done (#465) |
+| VC-2 | Khoá chỉ đọc trong code, phần chưa đọc được trên trang quyền | chờ anh Phú duyệt merge |
+| VC-3 | Đĩa ảo của VM; đếm đĩa independent, RDM | todo |
+| VC-4 | Quy tắc cluster, resource pool; đếm pool có limit, tag | todo |
 | VC-5 | Đường host → LUN | todo |
 | TV-1, TV-2 | Bộ đề xuất tối ưu / rủi ro trong các trang sẵn có | todo |
 
-## Ngoài phạm vi
-Đọc lùi event trước lúc nâng cấp; các bước VC-2 trở đi.
-
 ## Quyết định
-- D1 `vcenter/vm_changes.py` thuần: chỉ các trường cho phép. Không bao giờ lưu `fullFormattedMessage` của event đổi cấu hình, extraConfig, annotation.
-- D2 Một giá trị được ghi khi `configSpec` (có kiểu) và `configChanges.modified` (chữ) khớp giá trị mới: chữ có thể bị giả qua guestinfo, spec có thể gửi lại giá trị cũ. Không có chữ thì chỉ ghi giá trị mới.
-- D3 `changeState` resource / other / unknown nằm trong `detail` (không thêm cột). other: tin cậy thấp ở Trợ lý sự cố, bỏ khỏi *tăng tải* và *Vì sao VM chậm*.
-- D4 Không cần viết lại dòng cũ: `parse` từ G6 luôn so tên lớp sai nên chưa từng lưu event thật nào, bí mật chưa vào database.
-- D5 X02 cần từ 2 VM trên cùng một máy.
-- D6 Phát hiện khi viết test bằng đối tượng pyVmomi thật: tên lớp là `vim.event.X` nên `parse` bỏ mọi event thật từ G6; hai event bảo trì sai tên; HA host lỗi nằm ở `failedHost`; thiếu `DrsVmPoweredOnEvent`. Sửa hết; bỏ `AlarmStatusChangedEvent` (không nơi nào dùng, nhiều dòng nhất).
-- D7 Host mất kết nối khi đang bảo trì không mở sự cố. File bằng chứng A.8.32 ghi tối đa 50.000 thay đổi mới nhất, nói rõ khi cắt.
+- D1 `readonly.lock(si)` thay `InvokeMethod` trên chính stub sau đăng nhập: bao cả lệnh, đọc thuộc tính thẳng (`Fetch`) và mọi đối tượng giải mã từ trả lời. Không khoá được thì không có kết nối.
+- D2 Đảo quyết định cũ (lệnh lạ chỉ ghi log ở bản đầu): chặn ngay mọi thứ ngoài danh sách. Lý do: test chạy mọi bộ đọc qua khoá chứng minh danh sách đủ và không thừa; lệnh bị chặn hiện trên trang.
+- D3 Danh sách viết tay ở `readonly.py`, không suy ra từ hằng của bộ đọc: thêm một đường đọc phải sửa file này.
+- D4 `ReadOnlyViolation` là RuntimeError: PermissionError là OSError, bộ đọc hiểu nhầm thành mất kết nối và bỏ cả kiểm kê.
+- D5 Xoá `_retrieve_lazy`: đọc từng đối tượng, lấy cả cây `config`; các lỗi kích hoạt nó không khỏi được bằng đọc từng đường.
+- D6 Đọc alarm lỗi thì `alarms` = None và giữ alarm cũ (trước đây thành "không có alarm").
+- D7 `vc_access_state.reads`: phần chưa đọc được + lệnh bị chặn của lần đồng bộ gần nhất. Không có ma trận quyền, không vào PDF / Excel.
 
 ## Tiêu chí hoàn thành
-- [x] Test với `vim.event.*` thật: mọi loại đang theo dõi có trong pyVmomi, trước / sau, giả mạo qua guestinfo, giá trị gửi lại, đĩa, card.
-- [x] `pytest tests -q` pass, pyflakes sạch, `ui_audit.js` incidents/changes ở 1440 + 390 px.
+- [x] Test trên stub pyVmomi thật: mọi bộ đọc đi qua, tập lệnh gửi đi = đúng danh sách; 21 lệnh / đường đọc cấm bị chặn trước khi gửi; bộ đọc tuỳ chọn bị chặn không mất kiểm kê.
+- [x] `pytest tests -q` pass, pyflakes sạch, `ui_audit.js` security/access ở 1440 + 390 px.
 
 # Chờ lượt: phần còn lại của LK
 LK: liên kết VMware ↔ storage để chẩn đoán (app → VM → ESXi / datastore → volume → mảng)
@@ -52,3 +49,4 @@ LK-1 → LK-4b đã xong, quyết định còn hiệu lực ở HISTORY.md. LK-5
 - Đổi `VmSnapshot.datastore` sang datastore chứa nhiều dữ liệu nhất: ảnh hưởng tầng Showback và biểu đồ capacity, cần quyết định riêng.
 - Giữ mục *Volume chậm* khi chỉ còn một VM ≥ 20 ms: volume rất đông VM có thể giữ lâu. Xem lại khi có phân bố số thật (cùng dữ liệu LK-5).
 - Đổi ghi chú VM có được tính là thao tác trong tỷ lệ thay đổi gây sự cố không: đang tính, xem lại khi có số thật.
+- Alarm vCenter giữ lại khi đọc lỗi (VC-2) chưa ghi tuổi dữ liệu; lệnh bị khoá chặn chưa có mục Inbox. Xem sau lượt đồng bộ thật đầu tiên.

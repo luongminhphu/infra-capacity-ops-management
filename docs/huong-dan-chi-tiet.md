@@ -1800,7 +1800,11 @@ Trang `#/security/access` (chỉ admin; API trả 403 cho người khác) cho th
   cài đặt chung, role Administrator…), **bậc B** = tác động VM / dữ liệu. Role chỉ đọc (Read-Only, View, Anonymous), No Access và role chỉ gồm `System.*` + `StorageProfile.View` / `VcIntegrity.lifecycleSoftwareSpecification.Read` không xét.
   `StorageProfile.View` và `VcIntegrity.lifecycleSoftwareSpecification.Read` là quyền đọc được phép của ICO: không bao giờ tính vào V01 (`Datastore.Browse` chỉ được phép khi vCenter bật quét datastore).
 - **Theo vCenter**: lần đọc (quá 26 giờ = *Dữ liệu cũ*, không xác nhận được dòng của vCenter đó), tài khoản ICO và kết quả kiểm: AN TOÀN, CẢNH BÁO
-  kèm danh sách quyền thừa, hoặc *Chưa kiểm được* (không bao giờ hiện như đạt).
+  kèm danh sách quyền thừa, hoặc *Chưa kiểm được* (không bao giờ hiện như đạt). Dòng dưới ghi phần dữ liệu mà lần đồng bộ gần nhất **chưa đọc được**
+  (cấu hình, mạng ảo, số đo hiệu suất, license, sự kiện…) và lệnh bị **khoá chỉ đọc** của ICO chặn, nếu có.
+- **Khoá chỉ đọc**: mọi lệnh ICO gửi tới vCenter đi qua một danh sách cho phép trong mã (`vcenter/readonly.py`: lệnh, thuộc tính đọc thẳng, đường
+  thuộc tính theo từng loại đối tượng). Lệnh ngoài danh sách không rời khỏi ICO, kể cả khi tài khoản ICO lỡ có quyền ghi. Thấy dòng *đã chặn* nghĩa là bản
+  ICO đó thiếu khai báo: phần dữ liệu liên quan giữ số cũ, hạ tầng không bị ảnh hưởng, báo người phát triển.
 - **Phát hiện**: **V01** tài khoản ICO có quyền ngoài chỉ-đọc (tính cả Global Permission và group); **V02** role có quyền sửa phân quyền gán thẳng cho user
   cá nhân; **V03** quyền chưa xác nhận, xác nhận trước lần đầu thấy, hoặc quá 183 ngày; **V04** (chỉ liệt kê) tài khoản `vsphere.local` có quyền bậc A.
 - **Xác nhận**: chọn dòng → *Xác nhận đã rà soát* (ghi chú ≤ 500 ký tự, chữ tự do, được escape). Hộp xác nhận nêu tài khoản; xác nhận **không rút lại được** và hết hạn sau 183 ngày. Lịch sử chỉ thêm. Xác nhận chỉ còn hiệu lực khi
@@ -3921,6 +3925,7 @@ sinh mảng giả lập ghép đúng với datastore của vCenter demo.
 ## Tạo tài khoản read-only trên vCenter (bắt buộc trước khi trỏ vào vCenter thật)
 
 Ứng dụng chỉ **đọc** dữ liệu (host, cluster, VM, datastore) — không tạo, sửa, xoá gì trên vSphere.
+Mã nguồn có khoá chỉ đọc chặn mọi lệnh khác (xem *Quyền quản trị vCenter*); quyền tối thiểu của tài khoản là lớp bảo vệ thứ hai.
 Tạo một tài khoản dùng chung cho cả 4 vCenter, ví dụ `infra.mon@vsphere.local`, và gán quyền theo
 các bước sau trên **từng vCenter** (thực hiện trên vSphere Client, vCenter 8.x):
 

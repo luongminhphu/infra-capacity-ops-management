@@ -176,3 +176,13 @@ def test_browse_role_allowed_only_on_vcenter_with_datastore_scan(app_, admin, mo
     finally:
         _clean(db)
         db.close()
+
+
+def test_reads_follow_every_sync_even_when_the_permissions_fail(synced):
+    from app.vcaccess.service import store
+    vc = next(v for v in service.report(synced)["vcenters"] if v["key"] == "vca1")
+    assert vc["readFailed"] == [] and vc["readBlocked"] == []
+    store(synced, "vca1", {"permissions": None, "perf": None, "config": {"spbm": {"status": "noPermission"}}, "blocked": ["PerformanceManager.QueryPerf"]})
+    vc = next(v for v in service.report(synced)["vcenters"] if v["key"] == "vca1")
+    assert vc["read"] and vc["readBlocked"] == ["PerformanceManager.QueryPerf"]
+    assert vc["readFailed"] == ["phân quyền", "số đo hiệu suất", "storage policy (thiếu quyền StorageProfile.View)"]
