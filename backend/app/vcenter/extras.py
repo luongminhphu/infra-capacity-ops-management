@@ -158,9 +158,9 @@ def build_extras(content, hosts, compute, vms, datastores, host_info: Dict[str, 
         states = list(content.rootFolder.triggeredAlarmState or [])
     except Exception:  # noqa: BLE001
         logger.warning("Could not read triggered alarms", exc_info=True)
-        states = []
+        states = None
     names: Dict[str, Dict[str, Any]] = {}
-    alarm_refs = {_moid(_safe_attr(a, "alarm")): _safe_attr(a, "alarm") for a in states if _safe_attr(a, "alarm") is not None}
+    alarm_refs = {_moid(_safe_attr(a, "alarm")): _safe_attr(a, "alarm") for a in states or [] if _safe_attr(a, "alarm") is not None}
     if alarm_refs:
         try:
             names = retrieve_refs(content, list(alarm_refs.values()), vim.alarm.Alarm, ["info.name"])
@@ -171,7 +171,7 @@ def build_extras(content, hosts, compute, vms, datastores, host_info: Dict[str, 
               **{k: ("datastore", v[1].get("name")) for k, v in datastores.items()},
               **{k: ("cluster", v[1].get("name")) for k, v in compute.items()}}
     vm_cluster = {k: host_info.get(_moid(_safe_attr(v[1].get("summary"), "runtime", "host")), (None, None))[1] for k, v in vms.items()}
-    for a in states:
+    for a in states or []:
         status = str(_safe_attr(a, "overallStatus") or "").lower()
         if status not in ("red", "yellow"):
             continue
@@ -186,6 +186,6 @@ def build_extras(content, hosts, compute, vms, datastores, host_info: Dict[str, 
             "at": _utc(_safe_attr(a, "time")), "acknowledged": bool(_safe_attr(a, "acknowledged")),
             "entityMoid": eid, "vimType": getattr(ent, "_wsdlName", None) or VIM_TYPE.get(etype),
         })
-    return {"datastores": ds_rows, "snapshots": snap_rows, "alarms": alarm_rows, "health": health_rows,
+    return {"datastores": ds_rows, "snapshots": snap_rows, "alarms": None if states is None else alarm_rows, "health": health_rows,
             "vmDatastores": vm_datastores(vms),
             "vcenterUuid": _safe_attr(content, "about", "instanceUuid")}

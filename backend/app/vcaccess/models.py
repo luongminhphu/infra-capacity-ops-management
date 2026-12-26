@@ -19,6 +19,7 @@ class VcAccessState(Base):
     ico_extra = Column(Text)             # JSON list of rights outside System.*; NULL = could not be checked
     ico_checked_at = Column(DateTime)    # when ico_extra was last actually checked (kept while later reads cannot check)
     ico_note = Column(String(500))       # why the last read could not check it
+    reads = Column(Text)                 # JSON {failed: [part keys], blocked: [calls the read-only lock refused]} of the latest sync
     roles = Column(Text, nullable=False, default="{}")   # JSON: role id -> {name, tier, sensitive[]}
 
 
@@ -68,4 +69,5 @@ class VcPermReview(Base):
 from ..shared.stored_text import json_column as _json  # noqa: E402
 
 _json(VcAccessState.ico_extra, list, "Quyền ngoài chỉ-đọc của phiên ICO")
+_json(VcAccessState.reads, dict, "Phần chưa đọc được của vCenter")
 _json(VcAccessState.roles, dict, "Role vCenter trong phạm vi rà soát", nullable=False)

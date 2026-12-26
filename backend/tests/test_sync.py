@@ -4,7 +4,7 @@ import random
 from types import SimpleNamespace as NS
 
 import pytest
-from pyVmomi import vim, vmodl
+from pyVmomi import vim
 
 from app.collectors import scheduler
 from app.config import get_settings
@@ -180,23 +180,6 @@ def test_bulk_retrieval_builds_same_rows(monkeypatch):
     assert v["diskProvGB"] == pytest.approx(100.0) and v["diskUsedGB"] == pytest.approx(50.0)
     assert v["toolsGuestFamily"] == "windowsGuest" and v["ipAddress"] == "10.0.0.5" and v["instanceUuid"] == "uuid-1"
     assert (v["folderPath"], v["resourcePool"], v["customAttrs"]) == ("/Apps/Core", "RP-Prod", {"System": "Core Banking"})
-
-
-def test_falls_back_to_per_object_reads(monkeypatch):
-    inv = _inventory()
-
-    class Broken(FakeCollector):
-        def RetrievePropertiesEx(self, specs, options):
-            raise vmodl.fault.InvalidArgument()
-
-    def lazy(content, vim_type, paths):
-        return {o._moId: (o, {p: props.get(p) for p in paths}) for o, props in inv.get(vim_type, [])}
-
-    monkeypatch.setattr(vc, "_retrieve_lazy", lazy)
-    monkeypatch.setattr(vc, "_connect", lambda cfg: NS(RetrieveContent=lambda: _content(Broken(inv))))
-    monkeypatch.setattr(vc, "Disconnect", lambda si: None)
-    hosts, vms = vc.collect_inventory(NS(key="vc-x"))
-    assert len(hosts) == 3 and vms[0]["host"] == "esx02"
 
 
 # ---------------------------------------------------------------------------

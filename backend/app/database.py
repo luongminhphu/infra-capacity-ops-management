@@ -54,6 +54,7 @@ def ensure_schema() -> None:
         "iso_action": [("self_checked_on", "DATE")],
         "iso_action_log": [("self_check", "BOOLEAN NOT NULL DEFAULT FALSE")],
         "controlled_document": [("signers", "VARCHAR(255)")],
+        "vc_access_state": [("reads", "TEXT")],
         "ds_scan_state": [("skipped_dirs", "INTEGER")],
         "std_agent_host": [("match_candidates", "TEXT")],
         "data_sources": [("credential_expires", "DATE")],
