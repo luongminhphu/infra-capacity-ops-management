@@ -123,7 +123,23 @@ def muted_alert_keys(db: Session, items: List[Dict[str, Any]], now: Optional[dt.
         return {it.get("alertKey") or it["key"] for it in items}
     from .service import CiResolver
     resolve = CiResolver(db)
-    return {it.get("alertKey") or it["key"] for it in items if it.get("ci") and resolve(it["ci"]) in ids}
+    of = {it.get("alertKey") or it["key"]: resolve(it["ci"]) for it in items if it.get("ci")}
+    return {k for k, ci in of.items() if ci in ids} | _waiting_for_storage(db, items, of, {w.scope_id for w in active if w.scope == "ci" and w.scope_id})
+
+
+def _waiting_for_storage(db: Session, items: List[Dict[str, Any]], of: Dict[str, Optional[int]], window_cis: Set[int]) -> Set[str]:
+    """Alert keys of the VMs whose only problem is a slow disk, when the volume they wait for, or all of their datastores, are under a window on
+    an array or volume. Their other alerts go on."""
+    from ..cmdb.models import Ci, CiLink, settled_datastores
+    slow = [(it["alertKey"], it.get("volume")) for it in items if it.get("disk") == "only" and of.get(it["alertKey"])]
+    storage = {i for (i,) in db.query(Ci.id).filter(Ci.id.in_(window_cis), Ci.type.in_(("storage_array", "storage_volume")))} if slow and window_cis else set()
+    if not storage:
+        return set()
+    under = {c for cover in ci_cover(db, storage).values() for c in cover}
+    on: Dict[int, Set[int]] = defaultdict(set)
+    for vm, ds in db.query(CiLink.from_ci, CiLink.to_ci).filter(CiLink.relation == "stored_on", settled_datastores(), CiLink.from_ci.in_({of[k] for k, _ in slow})):
+        on[vm].add(ds)
+    return {k for k, volume in slow if of.get(volume) in under or (on[of[k]] and on[of[k]] <= under)}
 
 
 def _rollout_windows(db: Session, ids: Iterable[int]) -> Set[int]:

@@ -637,7 +637,11 @@ def contention_items(db: Session) -> List[Dict[str, Any]]:
     """G9c: clusters where ≥ 20 % of the VMs are contended (one item each, the VMs as events), then each VM / host at CẢNH BÁO
     that is not already inside a cluster item."""
     from .contention import service as contention
+    from .contention.rules import LATENCY
     rep = contention.report(db)
+
+    def waits_disk(r):                        # its disk is the only reason, one of them, or not at all
+        return "" if (r["latencyMs"] or 0) < LATENCY[0] else "only" if len(r["reasons"]) == 1 else "also"
     out, covered = [], set()
     for c in rep["clusters"]:
         if c["level"] == "ok":
@@ -651,6 +655,8 @@ def contention_items(db: Session) -> List[Dict[str, Any]]:
                         alert_key=_key("ct", "cl", c["vcenterKey"], c["cluster"]), ci={"type": "cluster", "key": vc_key(c["vcenterKey"], c["cluster"])},
                         events=[_event(v["level"], f"{v['name']}{' (' + v['ip'] + ')' if v.get('ip') else ''}", "; ".join(v["reasons"]),
                                        entity={"type": "vm", "name": v["name"], "vc": v["vcenterKey"]}) for v in rows]))
+        why = {waits_disk(v) for v in rows}
+        out[-1].update(disk="only" if why == {"only"} else "also" if why - {""} else "", waiting=[(v["vcenterKey"], v["name"]) for v in rows] if why == {"only"} else [])
     for r in rep["vms"] + rep["hosts"]:
         if r["level"] != "bad" or (r["vcenterKey"], r["name"]) in covered:
             continue
@@ -662,6 +668,8 @@ def contention_items(db: Session) -> List[Dict[str, Any]]:
                         else {"type": "hypervisor_host", "key": vc_key(r["vcenterKey"], r["name"])},
                         facts=_facts(_fact("IP", r.get("ip")), _fact("Cluster", r.get("cluster")), _fact("vCenter", r["vcenterKey"])),
                         links=_entity_link(r["kind"], r["name"], r["vcenterKey"])))
+        if r["kind"] == "vm":
+            out[-1].update(disk=waits_disk(r), waiting=[(r["vcenterKey"], r["name"])])
     return out
 
 
@@ -721,7 +729,50 @@ def storage_items(db: Session) -> List[Dict[str, Any]]:
                         + [_event("bad", str(hw.get("name") or hw.get("component") or hw) if isinstance(hw, dict) else str(hw),
                                   str(hw.get("status") or hw.get("detail") or "") if isinstance(hw, dict) else "")
                            for hw in a.get("hardwareIssues") or []]))
+    return out + _slow_volume_items(db)
+
+
+def _slow_volume_items(db: Session) -> List[Dict[str, Any]]:
+    """LK-4b: one item for a volume that makes several VMs wait; it stays while its event is open and anything still measures it as slow."""
+    from .config import get_settings
+    from .events.models import OpsEventOpen
+    from .storage import chain
+    from .timeutil import to_vn_str
+    held = {k for (k,) in db.query(OpsEventOpen.event_key).filter(OpsEventOpen.source == "storage", OpsEventOpen.event_key.startswith("stv|"))}
+    now = dt.datetime.utcnow()
+    out = []
+    for v in chain.slow_volumes(db, lambda vol: _key("stv", *vol) in held, bool(held), now):
+        src, container, name = v["volume"]
+        vms, top = v["vms"], v["top"]
+        late = now - v["readAt"] > dt.timedelta(minutes=2 * get_settings().poll_minutes)
+        names = ", ".join(f"{x['vm']}{' (' + x['ip'] + ')' if x['ip'] else ''} {_num(x['latencyMs'], 0)} ms" for x in vms[:5]) + (f" và {len(vms) - 5} VM khác" if len(vms) > 5 else "")
+        detail = [f"Số đo cũ lúc {to_vn_str(v['readAt'])}." if late else "", v["why"], f"{len(vms)} VM đang chờ disk: {names}." if vms else "Không còn VM nào chậm nhưng mảng vẫn đo volume chậm.",
+                  f"Xem trước tải của VM {top['vm']}{' (' + top['ip'] + ')' if top['ip'] else ''}: {top['text']}volume." if top else ""]
+        out.append(item("storage", "bad", _key("stv", src, container, name), f"Volume {name} trên {v['array']} chậm",
+                        " ".join(x for x in detail if x), page="infra-path", query=f"array={quote(src)}", page_label="Xem đường đi storage",
+                        ci={"type": "storage_volume", "key": ":".join(v["volume"])},
+                        facts=_facts(_fact("Mảng", v["array"]), _fact("Số đo lúc", v["readAt"].isoformat() + "Z", "datetime")),
+                        events=[_event("bad" if x["latencyMs"] >= chain.LATENCY[1] else "warn", x["vm"], f"Chờ disk {_num(x['latencyMs'], 1)} ms. {x['text']}".strip(),
+                                       entity={"type": "vm", "name": x["vm"], "vc": x["vcenterKey"]}) for x in vms]))
+        out[-1]["slowVms"] = [(x["vcenterKey"], x["vm"], x["latencyMs"]) for x in vms if x["most"]]          # for _name_volumes: not one that waits longer elsewhere
     return out
+
+
+def _name_volumes(items: List[Dict[str, Any]]) -> None:
+    """The item of a VM, or of a cluster whose VMs all wait for the same thing, says which slow volume that is (`volume` = alert key of its item:
+    the event store puts both in one incident)."""
+    on: Dict[Tuple[str, str], Tuple[float, Dict[str, Any]]] = {}
+    for it in items:
+        for vc, vm, ms in it.pop("slowVms", ()):
+            if ms > on.get((vc, vm), (0,))[0]:
+                on[(vc, vm)] = (ms, it)
+    for it in items:
+        waiting = it.pop("waiting", ())
+        vol = on.get(waiting[0], (0, None))[1] if waiting and it["disk"] else None
+        if vol and all(on.get(x, (0, None))[1] is vol for x in waiting):
+            name = vol["ci"]["key"].split(":", 2)[2]
+            it.update(volume=vol["alertKey"], detail=f"{it['detail']}; cùng volume {name}"[:600],
+                      links=it["links"] + [{"label": f"Đường đi storage của volume {name}", "page": vol["page"], "query": vol["query"]}])
 
 
 def asset_items(db: Session, today: dt.date) -> List[Dict[str, Any]]:
@@ -1232,6 +1283,7 @@ def _build(db: Session, today: dt.date) -> Tuple[List[Dict[str, Any]], List[Dict
             sp.rollback()
             logger.exception("Inbox provider %s failed", name)
             errors.append(name)
+    _name_volumes(items)
     items.sort(key=lambda x: (LEVEL_RANK.get(x["level"], 9), x["due"] or dt.date.max, x["title"]))
     capped = _listed(db, items)
     with _lock:

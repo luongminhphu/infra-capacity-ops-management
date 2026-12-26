@@ -1,2 +1,2 @@
 # Log
-- LK-4a 26/12: Opus tự code, Gate 2 hai vòng PASS, simplify + security review xong.
+- LK-4b 26/12: Opus tự code (nối vào `_Correlator`, `slow_volumes`), Gate 2 hai vòng, simplify + security review xong.

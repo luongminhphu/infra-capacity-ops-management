@@ -16,7 +16,7 @@ from collections import Counter, defaultdict
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 from fastapi import HTTPException
-from sqlalchemy import func, or_, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from .. import vm_ip
@@ -41,7 +41,8 @@ FLAP_HOURS = 6
 REOPEN_DAYS = 7
 BULK_MAX = 200
 FLAP_PER_MESSAGE = 10                 # 10 × ≤ 190 characters: one Discord message
-CI_TYPES = ("vm", "hypervisor_host", "cluster", "datastore", "storage_array", "physical_server", "backup_client")
+CI_TYPES = ("vm", "hypervisor_host", "cluster", "datastore", "storage_array", "storage_volume", "physical_server", "backup_client")
+STORAGE_TYPES = ("storage_array", "storage_volume", "datastore")
 Current = Dict[str, Tuple[str, Optional[int], str, str]]      # event_key → (level, ci_id, title, detail)
 
 
@@ -80,13 +81,20 @@ def current_from_items(db: Session, items: Iterable[Dict[str, Any]]) -> Dict[str
 
 
 # ---------------------------------------------------------------- transitions
-def record_transitions(db: Session, current: Dict[str, Current], unknown: Iterable[str] = (),
-                       now: Optional[dt.datetime] = None, points: Iterable[Dict[str, Any]] = ()) -> Dict[str, int]:
+def disk_waits(items: Iterable[Dict[str, Any]]) -> Dict[str, Tuple[bool, Optional[str]]]:
+    """Contention items of VMs, and of clusters that only wait for their disks → {event_key: (it waits for its disk, event key of the slow volume it is on)}."""
+    return {it["alertKey"]: (bool(it["disk"]), it.get("volume")) for it in items if "disk" in it}
+
+
+def record_transitions(db: Session, current: Dict[str, Current], unknown: Iterable[str] = (), now: Optional[dt.datetime] = None,
+                       points: Iterable[Dict[str, Any]] = (), waits: Optional[Dict[str, Tuple[bool, Optional[str]]]] = None) -> Dict[str, int]:
     """current: {source: {event_key: (level, ci_id, title, detail)}} for every watched source; sources in `unknown` (failed this
     round) keep their open events untouched. Idempotent: the same `current` twice writes nothing the second time. Commits.
     points: one-off events that open no state (G6: HA restart, host failed — {source, key, level, ciId, title, detail, at}).
-    New events (opens + points) are placed upstream first (physical server → host → VM), so a group forms in one round."""
-    now = now or dt.datetime.utcnow()
+    New events (opens + points) are placed upstream first (physical server → host → VM), so a group forms in one round.
+    waits = disk_waits(items): a VM that waits for a slow volume belongs to the incident of that volume, however old either is; one
+    that is short of CPU or memory only never joins an incident of the storage under it."""
+    now, waits = now or dt.datetime.utcnow(), waits or {}
     skip = set(unknown)
     open_rows = {(r.source, r.event_key): r for r in db.query(OpsEventOpen)}
     by_id = {i.id: i for i in db.query(OpsIncident).filter(OpsIncident.status != "resolved").order_by(OpsIncident.id)}
@@ -122,7 +130,9 @@ def record_transitions(db: Session, current: Dict[str, Current], unknown: Iterab
                 inc = by_id.get(row.incident_id)
                 if inc is not None:
                     _raise_peak(inc, level, title)
-    corr = _Correlator(db, now, incidents, by_id, [f["ciId"] for f in fresh]) if fresh else None
+    held = {k: r.incident_id for (_, k), r in open_rows.items()}
+    apart = any(v in held and k in held and held[k] != held[v] for k, (_, v) in waits.items() if v)          # a VM outside the incident of its volume
+    corr = _Correlator(db, now, incidents, by_id, [f["ciId"] for f in fresh], open_rows, waits, "contention" in skip) if fresh or apart else None
     for f in sorted(fresh, key=lambda f: corr.rank(f["ciId"])):
         src, key, level, ci_id, title = f["source"], f["key"], f["level"], f["ciId"], f["title"]
         at = f.get("at") or now
@@ -131,18 +141,22 @@ def record_transitions(db: Session, current: Dict[str, Current], unknown: Iterab
         if not f.get("point"):
             if recent.get(key, 0) + 1 >= FLAP_OPENS:
                 inc.flapping = True
-            db.add(OpsEventOpen(source=src, event_key=key, ci_id=ci_id, incident_id=inc.id, level=level, title=title[:500],
-                                opened_at=now, last_seen=now))
+            open_rows[(src, key)] = OpsEventOpen(source=src, event_key=key, ci_id=ci_id, incident_id=inc.id, level=level, title=title[:500],
+                                                 opened_at=now, last_seen=now)
+            db.add(open_rows[(src, key)])
         db.add(OpsEvent(at=at, source=src, ci_id=ci_id, incident_id=inc.id, event_key=key, level=level, transition="open",
                         title=title[:500], detail=(f.get("detail") or "")[:2000]))
         counts["point" if f.get("point") else "open"] += 1
-    for (src, key), row in open_rows.items():
+    for (src, key), row in list(open_rows.items()):
         if src in skip or src not in current or key in current[src]:
             continue
         event(src, key, row.ci_id, row.incident_id, None, "clear", row.title)
         touched.add(row.incident_id)
-        db.delete(row)
+        db.delete(open_rows.pop((src, key)))
     db.flush()
+    if corr is not None:
+        corr.gather()
+        db.flush()
     # Resolved: every event of the incident cleared, or it holds only one-off events (HA restart, host failed) and the
     # correlation window — the time later events could still join it — has passed.
     with_open = {i for (i,) in db.query(OpsEventOpen.incident_id).distinct()}
@@ -175,9 +189,10 @@ def _raise_peak(inc: OpsIncident, level: str, title: str) -> None:
 
 def _incident_for(db, incidents, by_id, src, key, ci_id, level, title, now, corr=None) -> OpsIncident:
     group = f"ci:{ci_id}" if ci_id is not None else f"ev:{src}:{key}"[:255]
-    inc = incidents.get(group)
+    waiting, volume = corr.waits.get(key, (True, None)) if corr is not None and src == "contention" else (True, None)
+    inc = (corr.incident_of(volume) if volume else None) or incidents.get(group)
     if inc is None and ci_id is not None and corr is not None:
-        inc = corr.join(ci_id, now)                  # G6: an incident of a strongly linked CI opened within 15 minutes of it
+        inc = corr.join(ci_id, now, storage=waiting)       # G6: an incident of a strongly linked CI opened within 15 minutes of it
         if inc is not None:
             incidents[group] = inc
     if inc is None:
@@ -201,20 +216,29 @@ def _correlate_minutes() -> int:
     return get_settings().event_correlate_minutes
 
 
+def _worked_on(inc: OpsIncident) -> bool:
+    return bool(inc.acked_at or inc.assignee or inc.ticket_ref)
+
+
 class _Correlator:
     """Joins a new event to an unresolved incident opened within EVENT_CORRELATE_MINUTES on a CI linked to it by STRONG
     dependency links (upstream: what it runs on; downstream: what runs on it). Weak links (name / IP guesses) never group.
     Several such incidents (e.g. two VMs restarted before their host's alarm arrived) are merged into the oldest; the
-    incident's root becomes the most upstream CI that has an event (PSU of the physical server, not the VM)."""
+    incident's root becomes the most upstream CI that has an event (PSU of the physical server, not the VM).
+    Two storage problems that have nothing in common but an object using both (a VM with a disk on each) stay two incidents: that
+    object joins one of them (LK-4b)."""
 
     def __init__(self, db: Session, now: dt.datetime, incidents: Dict[str, OpsIncident], by_id: Dict[int, OpsIncident],
-                 ci_ids: Iterable[Optional[int]]):
+                 ci_ids: Iterable[Optional[int]], open_rows: Dict[Tuple[str, str], OpsEventOpen], waits: Dict[str, Tuple[bool, Optional[str]]],
+                 blind: bool = False):
+        """blind: contention was not read this round, so which VM waits for its disk is unknown and keeps nothing apart."""
         from ..cmdb.impact import DependencyGraph
-        from ..cmdb.models import Ci, primary_links
-        self.db, self.incidents, self.by_id = db, incidents, by_id
+        from ..cmdb.models import Ci, settled_datastores
+        self.db, self.incidents, self.by_id, self.open_rows, self.waits = db, incidents, by_id, open_rows, waits
+        self.blind = blind
         self.window = dt.timedelta(minutes=_correlate_minutes())
-        self.graph = DependencyGraph(db, primary_links())      # a VM's second disk must not join the incidents of two datastores
-        ids = {i for i in ci_ids if i} | {x for i in by_id.values() for x in (i.ci_id, i.root_ci_id) if x}
+        self.graph = DependencyGraph(db, settled_datastores())
+        ids = {i for i in ci_ids if i} | {x for i in by_id.values() for x in (i.ci_id, i.root_ci_id) if x} | {r.ci_id for r in open_rows.values() if r.ci_id}
         self.types = dict(db.query(Ci.id, Ci.type).filter(Ci.id.in_(list(ids) or [-1]))) if ids else {}
 
     def rank(self, ci_id: Optional[int]) -> int:
@@ -223,29 +247,95 @@ class _Correlator:
     def _reach(self, ci_id: int, side: Dict[int, Dict[int, bool]]) -> Set[int]:
         return set(self.graph.reach(ci_id, side, strong=True))
 
-    def join(self, ci_id: int, at: dt.datetime) -> Optional[OpsIncident]:
+    def join(self, ci_id: int, at: dt.datetime, storage: bool = True) -> Optional[OpsIncident]:
         """`at` = time of the event (a vCenter event read late keeps its own time): incidents opened within the window
-        around it count."""
-        related = self._reach(ci_id, self.graph.up) | self._reach(ci_id, self.graph.down)
-        hits = sorted({i.id: i for i in self.by_id.values()
-                       if i.status != "resolved" and abs(i.opened_at - at) <= self.window and ({i.ci_id, i.root_ci_id} & related)}.values(),
-                      key=lambda i: (i.opened_at, i.id))
-        if not hits:
-            return None
-        target = hits[0]
+        around it count. storage=False: the event is not about storage, leave those incidents alone."""
+        up, down = self._reach(ci_id, self.graph.up), self._reach(ci_id, self.graph.down)
+        own = self.types.get(ci_id) in STORAGE_TYPES
+        take, choose = [], []
+        for i in self.by_id.values():
+            if i.status == "resolved" or abs(i.opened_at - at) > self.window or not {i.ci_id, i.root_ci_id} & (up | down):
+                continue
+            on = self._storage(i)
+            if own and self._not_storage(i):
+                continue
+            if not on or own and on & down:                # not about storage, or about what this storage carries
+                take.append(i)
+            elif storage and (on & up or not own):         # an incident of other storage reached through a VM they share: not this one's
+                choose.append(i)
+        hits = take + self._one_storage(choose, up | down)
+        return self._combine(hits, ci_id) if hits else None
+
+    def gather(self) -> None:
+        """Every round: a slow volume and the incidents of the VMs that wait for it are one incident, whichever came first. An incident
+        with any other open event, or about other storage, is left alone, and so is a second one that somebody already works on."""
+        by_volume: Dict[str, Set[int]] = {}
+        for (_, key), r in self.open_rows.items():
+            if (v := self.waits.get(key, (False, None))[1]) and r.source == "contention":
+                by_volume.setdefault(v, set()).add(r.incident_id)
+        for volume, ids in by_volume.items():
+            row, inc = self.open_rows.get(("storage", volume)), self.incident_of(volume)
+            if inc is None or row.ci_id is None:
+                continue
+            near = {row.ci_id} | self._reach(row.ci_id, self.graph.up) | self._reach(row.ci_id, self.graph.down)
+            same = [i for i in (self.by_id[x] for x in sorted(ids & set(self.by_id))) if i is not inc and (rows := self._open(i)) and self._storage(i) <= near
+                    and all(r.source == "contention" and self.waits.get(r.event_key, (False, None))[1] == volume for r in rows)]
+            worked = next((i for i in (inc, *same) if _worked_on(i)), None)
+            same = [i for i in same if i is worked or not _worked_on(i)]
+            if same:
+                inc = self._combine([inc, *same], row.ci_id)
+                if inc.peak_level == row.level:                 # about the volume, not the VM that came first: a later alarm of that VM is not its business
+                    inc.title, inc.source, inc.ci_id, inc.group_key = row.title, row.source, row.ci_id, f"ci:{row.ci_id}"
+
+    def incident_of(self, volume: str) -> Optional[OpsIncident]:
+        row = self.open_rows.get(("storage", volume))
+        return self.by_id.get(row.incident_id) if row is not None else None
+
+    def _open(self, inc: OpsIncident) -> List[OpsEventOpen]:
+        return [r for r in self.open_rows.values() if r.incident_id == inc.id]
+
+    def _storage(self, inc: OpsIncident) -> Set[int]:
+        """The storage objects the incident is about."""
+        return {c for c in (inc.ci_id, inc.root_ci_id, *(r.ci_id for r in self._open(inc))) if self.types.get(c) in STORAGE_TYPES}
+
+    def _not_storage(self, inc: OpsIncident) -> bool:
+        """Only VMs, clusters, hosts short of CPU or memory (or no longer contended this round)."""
+        rows = self._open(inc)
+        return bool(rows) and all(r.source == "contention" and not self.waits.get(r.event_key, (self.blind, None))[0] for r in rows)
+
+    def _one_storage(self, incs: List[OpsIncident], related: Set[int]) -> List[OpsIncident]:
+        """Of the incidents about storage, those about one connected part of it: first the part that already has the object itself or what it
+        runs on, then the most upstream, then the oldest."""
+        parts: List[Tuple[Set[int], List[OpsIncident]]] = []
+        for i in incs:
+            on, mine = self._storage(i), [i]
+            wide = on.union(*(self._reach(c, self.graph.up) for c in on))
+            rest = []
+            for p_on, p_incs in parts:
+                if p_on & wide or on & p_on.union(*(self._reach(c, self.graph.up) for c in p_on)):
+                    on, mine = on | p_on, mine + p_incs
+                else:
+                    rest.append((p_on, p_incs))
+            parts = rest + [(on, mine)]
+        inside = lambda x: any(c in related and self.types.get(c) not in STORAGE_TYPES for i in x for c in (i.ci_id, i.root_ci_id))     # noqa: E731
+        return min(parts, key=lambda p: (not inside(p[1]), min(self.rank(c) for c in p[0]), min((i.opened_at, i.id) for i in p[1])), default=(set(), []))[1]
+
+    def _combine(self, incs: List[OpsIncident], ci_id: int) -> OpsIncident:
+        """Merge into the one somebody works on, else the oldest; root = the most upstream CI with an event: none of the other roots is above it."""
+        target, *others = sorted(incs, key=lambda i: (not _worked_on(i), i.opened_at, i.id))
+        target.opened_at = min(i.opened_at for i in incs)
         roots = {target.root_ci_id or target.ci_id, ci_id}
-        for other in hits[1:]:
+        for other in others:
             roots.add(other.root_ci_id or other.ci_id)
             self._merge(other, target)
         roots.discard(None)
-        # the most upstream CI with an event: none of the other roots is above it
         top = [r for r in roots if not (self._reach(r, self.graph.up) & (roots - {r}))]
-        target.root_ci_id = min(top, key=lambda r: (self.rank(r), r)) if top else target.root_ci_id
+        target.root_ci_id = min(top, key=lambda r: (self.rank(r), r != ci_id, r)) if top else target.root_ci_id
         return target
 
     def _merge(self, other: OpsIncident, target: OpsIncident) -> None:
         self.db.flush()
-        self.db.refresh(other, ["security", "root_cause", "lessons"])      # a person may have written them since the round started
+        self.db.refresh(other, ["security", "root_cause", "lessons", "status", "acked_at", "acked_by", "assignee", "ticket_ref", "note"])      # a person may have written them since the round started
         self.db.query(OpsEvent).filter(OpsEvent.incident_id == other.id).update({"incident_id": target.id}, synchronize_session="evaluate")
         self.db.query(OpsEventOpen).filter(OpsEventOpen.incident_id == other.id).update({"incident_id": target.id},
                                                                                          synchronize_session="evaluate")
@@ -253,7 +343,10 @@ class _Correlator:
         _raise_peak(target, other.peak_level, other.title)
         target.flapping = bool(target.flapping or other.flapping)
         if other.acked_at and not target.acked_at:
-            target.acked_at, target.acked_by = other.acked_at, other.acked_by
+            target.acked_at, target.acked_by, target.status = other.acked_at, other.acked_by, other.status
+        lost = [x for x, kept in ((_assignee_names(self.db, [other]).get(other.assignee, other.assignee), target.assignee), (other.ticket_ref, target.ticket_ref)) if x and kept]
+        if lost and (other.assignee, other.ticket_ref) != (target.assignee, target.ticket_ref):
+            other.note = " · ".join(filter(None, (other.note, f"Gộp từ sự cố #{other.id}: {', '.join(lost)}")))
         target.assignee = target.assignee or other.assignee
         target.ticket_ref = target.ticket_ref or other.ticket_ref
         for k in ("note", "root_cause", "lessons"):
@@ -264,7 +357,7 @@ class _Correlator:
         for k in [k for k, v in self.incidents.items() if v is other]:
             self.incidents[k] = target
         self.by_id.pop(other.id, None)
-        self.db.delete(other)                   # created minutes ago by the same round(s); its events now belong to target
+        self.db.delete(other)                   # nobody works on it, or both were opened within minutes; its events now belong to target
 
 
 def notify_flapping(db: Session, post=None, now: Optional[dt.datetime] = None) -> int:
@@ -345,7 +438,7 @@ def run(db: Session, items: List[Dict[str, Any]], errors: Iterable[str], post=No
     """Leader round: inbox items already computed for the Discord alerts + one-off vCenter events → transitions,
     grouping along the CI graph, flapping alert."""
     _backfill_ci(db)
-    counts = record_transitions(db, current_from_items(db, items), [e for e in errors if e in SOURCES], points=_points(db))
+    counts = record_transitions(db, current_from_items(db, items), [e for e in errors if e in SOURCES], points=_points(db), waits=disk_waits(items))
     counts["flapAlerted"] = notify_flapping(db, post)
     return counts
 
@@ -464,6 +557,17 @@ def _active_faults(db: Session, ids: List[int]) -> Dict[int, int]:
                 .group_by(OpsEventOpen.incident_id).all())
 
 
+def about(ids: Iterable[int]):
+    """Incidents on these CIs, also one of something they share (a host, a volume) that has an event of theirs."""
+    mine = list(ids) or [-1]
+    return or_(OpsIncident.ci_id.in_(mine), OpsIncident.root_ci_id.in_(mine), OpsIncident.id.in_(select(OpsEvent.incident_id).where(OpsEvent.ci_id.in_(mine), OpsEvent.incident_id.isnot(None))))
+
+
+def on_storage_of(ids: Iterable[int]):
+    """Incidents of a volume with an event of these CIs (a VM that waits for it)."""
+    return and_(OpsIncident.source == "storage", about(ids))
+
+
 def list_incidents(db: Session, status: Optional[str] = None, level: Optional[str] = None, source: Optional[str] = None,
                    days: Optional[int] = None, osc=None, limit: int = 500, since: Optional[dt.datetime] = None,
                    until: Optional[dt.datetime] = None) -> Dict[str, Any]:
@@ -488,7 +592,7 @@ def list_incidents(db: Session, status: Optional[str] = None, level: Optional[st
         q = q.filter(OpsIncident.opened_at < until)
     ids = scope_ci_ids(db, osc)
     if ids is not None:
-        q = q.filter(OpsIncident.ci_id.in_(list(ids) or [-1]))
+        q = q.filter(about(ids))
     rows = q.order_by(OpsIncident.opened_at.desc(), OpsIncident.id.desc()).limit(limit + 1).all()
     cis = _ci_names(db, [x for r in rows[:limit] for x in (r.ci_id, r.root_ci_id)])
     names = _assignee_names(db, rows[:limit])
@@ -511,8 +615,17 @@ def incident_detail(db: Session, iid: int) -> Dict[str, Any]:
     evs = db.query(OpsEvent).filter(OpsEvent.incident_id == iid).order_by(OpsEvent.at, OpsEvent.id).limit(1000).all()
     cis = {inc.ci_id, inc.root_ci_id} | {e.ci_id for e in evs}
     return {**incident_out(inc, _ci_names(db, [inc.ci_id, inc.root_ci_id]), _assignee_names(db, [inc]), sdp_base()), "events": [event_out(e) for e in evs],
+            "volume": _volume(db, inc, evs),
             "activeFaults": _active_faults(db, [iid]).get(iid, 0), "canReopen": _reopen_block(db, inc, dt.datetime.utcnow()) is None,
             "changesBefore": changes.before(db, cis, inc.opened_at)}        # G6: what changed on these CIs in the 24 h before
+
+
+def _volume(db: Session, inc: OpsIncident, evs: List[OpsEvent]) -> Optional[Dict[str, str]]:
+    """The array volume the incident is about (its root first, else the last one with an event), as /infra/storage/{source}/vms takes it."""
+    from ..cmdb.models import Ci
+    keys = {i: key for i, key in db.query(Ci.id, Ci.source_key).filter(Ci.type == "storage_volume", Ci.id.in_({inc.root_ci_id, *(e.ci_id for e in evs)} - {None}))}
+    key = keys.get(inc.root_ci_id) or next((keys[e.ci_id] for e in reversed(evs) if e.ci_id in keys), None)
+    return dict(zip(("sourceKey", "container", "name"), key.split(":", 2))) if key else None
 
 
 def ci_timeline(db: Session, ci_id: int, user=None, limit: int = 300) -> List[Dict[str, Any]]:
@@ -696,7 +809,7 @@ def stats(db: Session, months: int = 6, osc=None, now: Optional[dt.datetime] = N
         q = q.filter(OpsIncident.source.notin_(hidden))
     ids = scope_ci_ids(db, osc)
     if ids is not None:
-        q = q.filter(OpsIncident.ci_id.in_(list(ids) or [-1]))
+        q = q.filter(about(ids))
     rows = q.all()
     sys_of = dict(db.query(SystemMember.ci_id, System.name).join(System, System.id == SystemMember.system_id)
                   .filter(SystemMember.ci_id.in_({r.ci_id for r in rows if r.ci_id} or {-1})))

@@ -1045,7 +1045,7 @@ Sau mỗi vòng đồng bộ, pod leader dựng lại **sổ CI** từ dữ li�
 
 - **Liên kết** và độ tin cậy: VM *chạy trên* host, host *thuộc* cluster, host *là* máy chủ vật lý (cùng serial),
   Thiết bị DC *ghi nhận* máy chủ vật lý, Opex *bảo hành* máy chủ vật lý (cùng serial) — **chắc chắn**; VM *lưu trên*
-  datastore, datastore *nằm trên* volume (NAA: chắc chắn; đường dẫn NFS: **ghép theo tên**), volume *thuộc* mảng.
+  datastore, datastore *nằm trên* volume (NAA, hoặc NFS có IP của mảng: chắc chắn; chỉ trùng đường dẫn NFS: **ghép theo tên**), volume *thuộc* mảng.
   Opex chỉ khai tên host → *bảo hành* host, **ghép theo tên**. VM *được backup bởi* client: luôn **ghép theo tên**
   (tên VM, hostname trong guest hoặc IP — ghi trong `matchedBy`). Liên kết ghép theo tên không dùng để gom sự cố.
 - **Datastore phụ, volume phụ** (LK-4a): VM *lưu trên* mọi datastore có dữ liệu của nó, datastore *nằm trên* mọi volume / LUN phía sau, LUN
@@ -1054,8 +1054,8 @@ Sau mỗi vòng đồng bộ, pod leader dựng lại **sổ CI** từ dữ li�
     vòng thì đếm lại từ đầu. Ngày đầu sau nâng cấp mọi datastore phụ đều chưa chắc.
   - *Dùng mọi liên kết*: tác động, thẻ đối tượng, Hồ sơ thiết bị, lớp phủ tủ. *Bỏ liên kết chưa đủ 24 giờ*: Trợ lý sự cố, bộ lọc Owner ở
     Sự cố, quy tắc X04.
-  - *Chỉ datastore chính*: SLA, điểm sức khoẻ, Hồ sơ hệ thống, cửa sổ bảo trì trên datastore, gom sự cố. Vì vậy sự cố ở datastore phụ
-    chưa tính vào SLA và điểm của hệ thống.
+  - *Chỉ datastore chính*: SLA, điểm sức khoẻ, Hồ sơ hệ thống, cửa sổ bảo trì trên datastore. Vì vậy sự cố ở datastore phụ
+    chưa tính vào SLA và điểm của hệ thống. *Gom sự cố* bỏ liên kết chưa đủ 24 giờ, vẫn dùng datastore phụ.
 - Dựng lại không tạo trùng (chạy hai lần liên tiếp không đổi dữ liệu). Liên kết phản ánh hiện trạng: VM chuyển host thì
   liên kết cũ bị bỏ. CI không còn thấy quá `CMDB_RETIRE_DAYS` (mặc định 7) ngày → **retired**, không xoá; nguồn mất kết
   nối lâu hơn số ngày này thì CI của nguồn đó cũng chuyển retired. Thấy lại → active, giữ nguyên id.
@@ -2188,6 +2188,20 @@ Menu **Vận hành → Sự cố & thay đổi → Nhật ký thay đổi** (`#/
   - Các sự cố đã tách rời trước đó được gộp vào sự cố cũ nhất.
   - *Gốc sự cố* là đối tượng cao nhất có sự kiện. Ví dụ PSU lỗi trên OME + alarm phần cứng host + HA khởi động lại 2 VM = 1 sự
     cố, gốc là máy chủ vật lý.
+- **Volume chậm** (LK-4b): nhiều VM chờ cùng một volume là **một** sự cố, gốc là volume.
+  - Inbox nguồn *Storage* có mục *Volume … trên … chậm* (mức CẢNH BÁO) khi ít nhất 2 VM đang bật chờ disk từ 20 ms, trong đó có VM từ
+    50 ms, và đoạn chậm nằm ở mảng, giới hạn QoS hoặc đường truyền giữa host và mảng. Chậm ở hàng đợi trong ESXi không tính là volume chậm.
+    Chi tiết ghi số đo hai phía, tối đa 5 VM (kèm IP) và VM nên xem trước nếu có một VM chiếm phần lớn tải.
+  - Đã mở thì giữ tới khi độ trễ của mảng và của các VM đều dưới 20 ms. Không còn số đo thì giữ tối đa 6 giờ.
+  - Mục *nghẽn tài nguyên* của VM đang chờ volume đó ghi thêm *cùng volume …* và vào cùng sự cố, kể cả khi VM báo trước volume nhiều giờ.
+    VM không chờ disk (chỉ CPU ready, co-stop, balloon, swap), VM chờ lâu hơn ở volume khác, hoặc VM còn sự kiện khác đang mở thì giữ sự cố riêng.
+  - Khi gộp, sự cố đã có người nhận / mã phiếu được giữ lại, giờ mở lấy theo sự cố sớm nhất. Hai sự cố đều đã có người xử lý thì không gộp.
+  - Bộ lọc Owner thấy cả sự cố của volume / host dùng chung khi trong đó có sự kiện của VM thuộc owner.
+  - Sự kiện storage chỉ gom qua VM khi VM thật sự đang chờ disk; host và volume không gộp chỉ vì có chung VM.
+  - Trang sự cố có *VM bị ảnh hưởng, hiện tại*: số VM, số hệ thống và nút mở danh sách đầy đủ.
+  - *Trợ lý sự cố* nêu VM chiếm từ 30 % tải của volume quanh lúc sự cố mở (±15 phút) khi có lịch sử. Đây là chỗ xem trước, không phải kết luận.
+  - Cửa sổ bảo trì trên mảng / volume cũng tắt cảnh báo của VM **chỉ** chờ disk nằm trên mảng / volume đó.
+  - Vì nhiều sự cố VM thành một, số sự cố, MTTR và phần *sự cố* của điểm sức khoẻ có thể khác trước khi nâng cấp.
 - **HA khởi động lại VM, HA phát hiện host lỗi, host mất kết nối** là sự kiện một lần (nguồn *Event vCenter*).
   - Chúng mở hoặc gộp vào sự cố, nhưng không có trạng thái *hết*.
   - Sự cố chỉ có loại sự kiện này đóng khi người dùng bấm *Đóng sự cố*.

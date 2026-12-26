@@ -148,11 +148,10 @@ def _datastores(db: Session, g: Graph, vcs: Dict[str, str]) -> Dict[Tuple[str, s
         for n in naas:
             g.key(ident, "naa", norm_naa(n))
         by_name[(r.vcenter_key, r.name)].append(ident)
-        vols = infra._matches(r.backing, by_naa, by_nfs, ips)[0] if arrays else []
-        strong = any(n in by_naa for n in naas)
+        vols, _, how = infra._matches(r.backing, by_naa, by_nfs, ips) if arrays else ([], 0, None)
         for i, vol in enumerate(vols):
             g.link(ident, vol_ci[(vol.source_key, vol.container or "", vol.name)], "backed_by", "storage",
-                   "strong" if strong else "weak", {"matchedBy": "naa" if strong else "nfs_path", **(SECONDARY if i else {})})
+                   "weak" if how == "nfs_path" else "strong", {"matchedBy": how, **(SECONDARY if i else {})})
     return {k: v[0] for k, v in by_name.items() if len(v) == 1}       # a name used twice in one vCenter: no link
 
 

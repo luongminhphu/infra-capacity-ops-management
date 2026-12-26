@@ -38,7 +38,8 @@ CAUSED_BY: Dict[str, frozenset] = {
     "backup": _HW | {"datastore", "storage", "contention", "snapshot"},
     "contention": _HW | {"capacity", "storage", "datastore"},
     "alarm": _HW | {"datastore", "storage", "contention", "guestdisk", "snapshot"},
-    "vcenter": _HW | {"storage"}, "health": _HW, "capacity": _HW, "datastore": frozenset({"storage"})}
+    "vcenter": _HW | {"storage"}, "health": _HW, "capacity": _HW, "datastore": frozenset({"storage"}),
+    "storage": frozenset({"storage"})}
 STATIC = frozenset({"config", "lifecycle", "xcheck", "dr", "endpoint"})      # found by an audit, not something that breaks at T
 HOST_LOST = ("ha_host_failed", "host_connection_lost", "host_maintenance_enter")
 VM_LOAD = ("vm_created", "vm_powered_on", "vm_reconfigured", "ha_vm_restarted")
@@ -242,6 +243,20 @@ def _load_causes(db: Session, source: str, base: Any, below: Set[int], t: dt.dat
     return out
 
 
+def _volume_load(db: Session, events: List[OpsEvent]) -> List[Dict[str, Any]]:
+    """The VM that loaded a slow volume of this incident when it was found slow."""
+    from ..cmdb.models import Ci
+    from ..storage import chain
+    began = {e.ci_id: e.at for e in events if e.event_key.startswith("stv|") and e.transition == "open" and e.ci_id}
+    out = []
+    for cid, key in db.query(Ci.id, Ci.source_key).filter(Ci.id.in_(began)) if began else ():
+        top = chain.top_at(db, tuple(key.split(":", 2)), began[cid])
+        if top:
+            out.append(_cause("load", "medium", f"VM {top['vm']} {top['text']} lúc bắt đầu", "Xem trước tải của VM này. Đứng đầu về tải, chưa chắc là nguyên nhân.",
+                              top["at"], cid, vms=[{"vm": top["vm"], "vcenterKey": top["vcenterKey"]}]))
+    return out
+
+
 def _growth_cause(db: Session, base: Any, t: dt.datetime) -> List[Dict[str, Any]]:
     from ..anomaly import vm_growth
     vc = _vc(base)
@@ -419,6 +434,7 @@ def assist(db: Session, iid: int) -> Dict[str, Any]:
                 for c, weak in deps.reach(i, deps.up).items():
                     up[c] = up.get(c, True) and weak
             causes, standing = _event_causes(db, ev, own, up, hidden, t, lag, poll)
+            causes += _volume_load(db, events)
             if ev.source in ("capacity", "contention", "datastore") and base.type in ("cluster", "hypervisor_host", "datastore"):
                 causes += _load_causes(db, ev.source, base, set(deps.reach(base.id, deps.down)), t)
             if ev.source == "datastore" and base.type == "datastore":

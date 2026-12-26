@@ -262,9 +262,8 @@ def _cluster_labels(db: Session, ids: List[int]) -> Dict[int, str]:
 def _marked_core(db: Session, since: dt.datetime, until: dt.datetime, osc=None, ids: Any = _UNSET, hidden=None):
     """→ (rows [(id, at, kind, ci_id)], incidents {id: (opened_at, title, level, status, cis)}, credits {(incident id, ci id): change id}).
     ids = only these CIs (credit is decided per CI, so the result for them is the same as for the whole estate)."""
-    from sqlalchemy import or_
     from .models import OpsEvent, OpsIncident
-    from .service import _hidden_sources
+    from .service import _hidden_sources, about
     # Changes up to until + FAIL_WINDOW credit incidents too (a later change on the CI takes the incident), then only [since, until) is kept.
     rows = _period(db, since, until + FAIL_WINDOW, osc, ids).filter(ChangeLog.kind.in_(CHANGE_ACTIONS), ChangeLog.user_name.isnot(None)) \
         .order_by(ChangeLog.at, ChangeLog.id).with_entities(ChangeLog.id, ChangeLog.at, ChangeLog.kind, ChangeLog.ci_id).all()
@@ -275,9 +274,7 @@ def _marked_core(db: Session, since: dt.datetime, until: dt.datetime, osc=None, 
     if hidden:
         iq = iq.filter(OpsIncident.source.notin_(hidden))
     if ids is not _UNSET and ids is not None:
-        ids = list(ids) or [-1]
-        iq = iq.filter(or_(OpsIncident.ci_id.in_(ids), OpsIncident.root_ci_id.in_(ids),
-                           OpsIncident.id.in_(db.query(OpsEvent.incident_id).filter(OpsEvent.ci_id.in_(ids)))))
+        iq = iq.filter(about(ids))
     incs = iq.all()
     cis: Dict[int, set] = {r[0]: {c for c in (r[2], r[3]) if c} for r in incs}
     iids = list(cis)
