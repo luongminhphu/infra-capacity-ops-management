@@ -5,6 +5,8 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). M�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
+## RS — Sửa 4 điểm rà soát #443–#450 (#452, 26/12/2026)
+**QĐ** 4 điểm Minor của lượt rà độc lập ở `monthly/service.py`, `storage/netapp.py`, `ui.js`, CLAUDE.md. Báo cáo sẵn có trong gói ISO giữ nguyên nội dung (A.8.6 có đơn giá, A.5.18 có email owner).
 ## KB — Khung chung cho báo cáo và email (#446–#449; 26/12/2026)
 **M** Mọi PDF, Excel, email một khung: logo, tiêu đề, mã tài liệu + phiên bản, người lập, mức phân loại, số trang; ô ký cho tài liệu cần ký. Uỷ quyền chủ sản phẩm 26/12: "Toàn bộ, chia 4 PR", "Dùng làm mặc định", tự merge.
 **QĐ** `controlled_document` chỉ giữ dòng admin sửa, mặc định ở `documents/registry.py`, đọc đủ qua `documents.service.listing(db)`; **`save()` xoá dòng khi về mặc định — thêm cột sổ thì sửa điều kiện đó trước**; `frame(key)` không bao giờ làm hỏng báo cáo, hàm chạy trong `workers.run` nhận dict chứ không gọi `frame`; mã trùng → 409, mã không ép tiền tố; phân loại chỉ là nhãn, không đổi quyền; phiên bản 0.1 = chưa ban hành; số / phiên bản người dùng nhập ở Sizing và biên bản kiểm kê thắng sổ; không ghi "đạt chuẩn ISO 27001" lên tài liệu, không tự ghi điều khoản. File BOM và file dữ liệu không có mã. Email: `shared/mail_frame` là chỗ duy nhất dựng HTML, link chỉ từ `PUBLIC_URL`, logo CID; email cảnh báo không thêm chi tiết ngoài phần chữ. Báo cáo tháng: Việc cần quyết định tối đa 6 dòng, mục khoá theo vai trò không vào, nguồn không đọc được phải nêu tên.

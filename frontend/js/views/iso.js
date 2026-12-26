@@ -7,12 +7,13 @@ const isoState = { sub: 'overview', period: '', data: null, view: 'all', q: '', 
 const ISO_STATE = { error: 'Không đọc được', gap: 'Còn thiếu', have: 'Có bằng chứng', out: 'Làm ngoài ICO' };
 const ISO_THEMES = [['A.5', 'Tổ chức'], ['A.7', 'Vật lý'], ['A.8', 'Công nghệ']];
 /* The management loop of the standard and where ICO carries it: [clause, what must exist, page ids]. */
-const ISO_LOOP = [['7.5', 'Kiểm soát tài liệu, hồ sơ', ['iso-documents']], ['8.1', 'Kiểm soát vận hành', ['incidents', 'maintenance']], ['9.1', 'Theo dõi và đo lường', ['kpi', 'sla']], ['9.2', 'Đánh giá nội bộ', ['iso-controls', 'report-archive']]];
+const ISO_LOOP = [['7.5', 'Kiểm soát tài liệu, hồ sơ', ['iso-documents']], ['8.1', 'Kiểm soát vận hành', ['iso-schedule', 'incidents', 'maintenance']], ['9.1', 'Theo dõi và đo lường', ['kpi', 'sla']], ['9.2', 'Đánh giá nội bộ', ['iso-controls', 'report-archive']]];
 
 async function renderIsoView() {
   const mount = $('#isoMount');
   if (!mount) return;
-  if (isoState.sub === 'documents') { isoDocuments(mount); return; }
+  const own = { documents: isoDocuments, schedule: isoSchedule }[isoState.sub];
+  if (own) { own(mount); return; }
   isoBind(mount);
   const p = uiHashParams(), deep = p.get('id') || '';
   const periods = uiIsoPeriods();

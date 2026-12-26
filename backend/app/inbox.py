@@ -1079,8 +1079,8 @@ def runway_items(db: Session) -> List[Dict[str, Any]]:
 
 
 def iso_items(db: Session, today: dt.date) -> List[Dict[str, Any]]:
-    """Documents of the ISO page whose review is due within 30 days or late."""
-    from .iso import documents
+    """Documents to review again and recurring work, due within 30 days or late. Drills and documents of the schedule are not repeated."""
+    from .iso import documents, schedule
     out = []
     for d in documents.due(db, today, documents.SOON_DAYS):
         lv = _due_level(d["daysLeft"], 7)
@@ -1088,6 +1088,13 @@ def iso_items(db: Session, today: dt.date) -> List[Dict[str, Any]]:
                         " · ".join(x for x in (_due_text(d["daysLeft"]), f"phiên bản {d['version']}", d["owner"]) if x), page="iso-documents",
                         query=f"q={quote(d['code'] or d['title'])}", page_label="Mở danh mục tài liệu", due=dt.date.fromisoformat(d["reviewOn"]),
                         alert_key=_key("iso", "doc", d["id"])))
+    for t in schedule.reminders(db, today, documents.SOON_DAYS):
+        n = t["daysLeft"]
+        lv = "bad" if t["never"] else _due_level(n, 7)      # a part never done: no date to count from
+        out.append(item("iso", lv, _key("iso", t["key"], t["due"], lv), f"{t['title']}: việc định kỳ",
+                        " · ".join(x for x in (t["never"] or _due_text(n), t["detail"], t["owner"]) if x),
+                        page=t["page"] or "iso-schedule", query="" if t["page"] else f"q={quote(t['title'])}", role="admin" if t["auto"] else None,
+                        page_label="Mở trang" if t["page"] else "Mở lịch định kỳ", due=dt.date.fromisoformat(t["due"]) if t["due"] else None, alert_key=_key("iso", t["key"])))
     return out
 
 

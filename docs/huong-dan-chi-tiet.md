@@ -34,7 +34,7 @@ hợp đồng), cùng nhóm **Hệ thống** (báo cáo, cài đặt). Tính nă
 | Tài sản & Tuân thủ | **Trung tâm dữ liệu** (DX-1) | Tổng quan · Sơ đồ & tủ · Thiết bị · Máy chủ · Giữ chỗ |
 | | **Hệ thống & Owner** | Hệ thống · VM chưa có owner · Chi phí theo hệ thống (showback) · Dọn rác hệ thống |
 | | **Bảo mật & tuân thủ** | Lệch cấu hình (baseline) · Vòng đời & bản vá (EoGS, VMSA, chứng chỉ TLS) · Quyền quản trị vCenter · Agent tiêu chuẩn (ma trận VM × agent, miễn trừ, agent không khớp VM) · Bảo vệ endpoint (Sophos) · Sẵn sàng ransomware |
-| | **ISO 27001** | Tổng quan · Biện pháp (bằng chứng theo kỳ, chỗ còn thiếu, xuất gói) · Tài liệu (danh mục quy trình, biểu mẫu) |
+| | **ISO 27001** | Tổng quan · Biện pháp (bằng chứng theo kỳ, chỗ còn thiếu, xuất gói) · Tài liệu (danh mục quy trình, biểu mẫu) · Lịch định kỳ (việc phải làm lại, hạn, bằng chứng) |
 | Tài chính | **Ngân sách** | Tổng quan ngân sách · Opex · Capex · Ngân sách năm sau |
 | | **Mua sắm** | Nhà cung cấp · So sánh báo giá · Mẫu báo giá đã học · Tờ trình · Quản lý dự án (dự án IT + cải tạo văn phòng) |
 | | **Giải pháp & báo giá** | Chuẩn hoá BOM · Báo giá hãng · Phương án giải pháp (pre-sale: quote của hãng ở dạng chuẩn, phương án A / B / C kiểm đủ / thiếu host) |
@@ -437,7 +437,7 @@ Mọi file xuất của app ở một chỗ, chia theo nhóm. Ngoài các báo c
 | Quy hoạch | Dự phóng tăng trưởng (PDF), Tổng kết năm & nhu cầu năm sau (PDF, Excel), **Đối soát VM cấp mới** (PDF, Excel; chọn tháng đóng phiếu), Sizing (PDF đầy đủ / bản đề xuất 2–4 trang, Excel, mẫu nhập) |
 | License & kiểm kê | Tổng quan license (PDF), đánh giá license, cấu hình host, HĐH guest (Excel); **Tổng hợp tài sản & license** (PDF + Excel, mới), **Danh sách thiết bị Data Center** đang lọc (Excel, lối tắt *Mở trang*), **Biên bản kiểm kê tài sản Data Center** (PDF + Excel, lối tắt *Mở trang*), **Thiết bị Data Center dùng từ 5 năm** (PDF + Excel), **Liên thông dữ liệu thiết bị DC** (Excel), **Rack & điện: U trống, công suất** (PDF + Excel), **Bản vẽ mặt tủ: mỗi tủ một trang** (PDF), **Danh mục thiết bị: tuổi, bảo hành** (PDF + Excel) |
 | Backup & DR | Báo cáo Backup Điều hành + Kỹ thuật (PDF), thống kê backup (Excel) — thẻ Kỹ thuật có tuỳ chọn *Policy giả định chuyển ra NAS* (tên policy, cách nhau dấu phẩy) áp cho cả ba file Backup, Chẩn đoán lỗi backup (PDF + Excel, ngày hôm nay; nút *Mở trang*), Flex Appliance (PDF + Excel; nút *Mở trang*), Khôi phục & DR (PDF + Excel), **Mô phỏng sự cố** (PDF + Excel; nút *Mở trang* tới Quy hoạch → Mô phỏng sự cố) |
-| **Bằng chứng ISO 27001** (quyền Kiểm toán; nút *Mở trang* tới ISO 27001) | **Gói bằng chứng ISO 27001** theo kỳ (.zip) và **PDF tổng hợp** của gói; **Danh mục tài liệu** (Excel, quyền *ISO 27001: tài liệu, lịch, khắc phục*) |
+| **Bằng chứng ISO 27001** (quyền Kiểm toán; nút *Mở trang* tới ISO 27001) | **Gói bằng chứng ISO 27001** theo kỳ (.zip) và **PDF tổng hợp** của gói; **Danh mục tài liệu** và **Lịch định kỳ** (Excel, quyền *ISO 27001: tài liệu, lịch, khắc phục*) |
 | Tài chính | Tổng quan ngân sách (PDF + Excel); **Danh mục dự án** (Excel, lọc loại / trạng thái); **Báo cáo theo hồ sơ**: lối tắt tới Ngân sách năm sau (Excel kế hoạch, **Tờ trình mua sắm PDF** — bìa, dự toán theo hạng mục, lý do bằng số, gợi ý giá + nguồn, phụ lục BOM host và danh sách thiết bị — và **Excel hồ sơ**: BOM × số host, Dự toán, Thiết bị; `GET /api/spend/plans/{id}/dossier.pdf`, `/dossier-bom.xlsx`, quyền xem Ngân sách), Hồ sơ dự án, Báo giá, BOM, Báo giá hãng, Phương án & TCO — mỗi hồ sơ xuất từ trang của nó |
 
 - **Quy tắc:** tính năng nào có báo cáo (PDF / Excel / CSV) thì báo cáo đó cũng có ở đây. Báo cáo của một hồ sơ (kế hoạch, cải tạo,
@@ -2801,6 +2801,23 @@ ICO cho thấy bằng chứng và chỗ còn thiếu, **không kết luận “�
 - **Nhập từ Excel**: dùng file của nút *Xuất Excel*, sửa hoặc thêm dòng rồi nhập lại, tối đa 1.000 dòng. Có xem trước; một dòng lỗi thì không ghi dòng nào. Tài liệu không có trong file giữ nguyên.
 - **Nhắc hạn**: Inbox từ 30 ngày trước hạn rà soát (theo dõi), 7 ngày (cảnh báo), quá hạn (vượt ngưỡng); hạn cũng hiện ở lịch việc của Trang chủ.
 - Trang *Biện pháp* hiện tài liệu đã gắn; A.5.37 *Còn thiếu* khi chưa có tài liệu đang áp dụng hoặc có tài liệu quá hạn.
+
+**Lịch định kỳ** (`#/iso/schedule`; cùng nhóm quyền với *Tài liệu*)
+
+- **ICO tự ghi**: bốn việc đã có số liệu trong ICO, không ai phải nhập ngày.
+
+| Việc | Hạn lấy từ đâu |
+|---|---|
+| Diễn tập khôi phục hệ thống mức 1, 2 | Lần diễn tập gần nhất của từng hệ thống + 12 tháng (đạt hoặc đạt một phần; không đạt thì phải làm lại ngay), lấy hạn sớm nhất. Diễn tập một hệ thống không dời hạn cho hệ thống khác |
+| Rà soát owner hệ thống và VM | Ngày mở kỳ rà soát gần nhất đã gửi email + chu kỳ (Cài đặt → Rà soát owner). Kỳ chạy thử không tính; kỳ gửi theo đợt tính từ đợt đầu |
+| Xác nhận quyền quản trị vCenter | Xác nhận sắp hết hiệu lực nhất (183 ngày) |
+| Rà soát lại tài liệu | Ngày rà soát lại sớm nhất ở tab *Tài liệu* |
+
+- **Người làm ghi**: việc ICO không đo được (đánh giá nhà cung cấp, bảo trì UPS…). Bấm *Thêm việc*, chọn gợi ý hoặc tự nhập, đặt chu kỳ 1 đến 60 tháng và hạn đầu tiên. Khi làm xong bấm
+  *Ghi hoàn thành*: ngày làm, người làm, số biên bản hoặc link. Hạn kế tiếp = ngày làm + chu kỳ.
+- Ghi nhầm thì *Huỷ lần này* kèm lý do; dòng cũ vẫn giữ cho kiểm toán. Việc đã có lần hoàn thành không xoá được, bỏ chọn *Đang theo dõi* để ngừng nhắc.
+- **Nhắc hạn**: Inbox từ 30 ngày trước hạn, và lịch việc ở Trang chủ. Diễn tập và tài liệu đã có mục nhắc riêng nên lịch định kỳ không nhắc lần nữa. Hai việc tự ghi về owner và quyền vCenter chỉ nhắc quản trị viên.
+- Việc thuộc chức năng đang tắt hoặc nhóm bạn chưa có quyền xem thì không hiện, trang ghi rõ có bao nhiêu việc bị ẩn.
 
 ### Sự cố & SLA tháng (Trung tâm báo cáo → Sức khoẻ & cấu hình hạ tầng; nút trên Vận hành → Sự cố)
 

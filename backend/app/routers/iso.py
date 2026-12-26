@@ -1,4 +1,4 @@
-"""ISO 27001 → Tài liệu (area "iso"): read with Xem, change with Thao tác. ICO keeps the link, never the file."""
+"""ISO 27001 → Tài liệu, Lịch định kỳ (area "iso"): read with Xem, change with Thao tác. ICO keeps the link, never the file."""
 from typing import Any, Dict
 
 from fastapi import APIRouter, Body, Depends, File, HTTPException, Request, UploadFile
@@ -6,13 +6,14 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
 from .. import inbox
-from ..access import require_operate
+from ..access import can, require_operate
 from ..database import get_db
 from ..documents.service import CodeTaken
 from ..downloads import attachment
 from ..evidence import service as evidence
-from ..iso import documents
-from ..iso.models import IsoDocument
+from ..features import get_features, is_on
+from ..iso import documents, schedule
+from ..iso.models import IsoDocument, IsoTask, IsoTaskLog
 from ..models import User
 from ..security import get_current_user
 from ..shared.xlsx_io import XlsxError, read_upload
@@ -90,3 +91,68 @@ async def import_documents(request: Request, file: UploadFile = File(...), user:
     done = await run_in_threadpool(_try, lambda: documents.commit(db, data, user.username, today_vn()))
     return _changed(db, user, "iso.document.import",
                     {"created": len(done["create"]), "updated": len(done["update"]), "file": (file.filename or "")[:120]}, _docs)
+
+
+# ---------------------------------------------------------------- Lịch định kỳ
+def _schedule(user: User):
+    def view(db: Session):
+        on = get_features(db)
+        return schedule.listing(db, today_vn(), lambda area: can(user, area) and (area != "backup" or is_on(on, "backup")))
+    return view
+
+
+def _task(db: Session, task_id: int) -> IsoTask:
+    row = db.get(IsoTask, task_id)
+    if row is None:
+        raise HTTPException(404, "Việc này không còn trong lịch.")
+    return row
+
+
+@router.get("/schedule", summary="Lịch việc định kỳ ISO 27001")
+def list_schedule(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return _schedule(user)(db)
+
+
+@router.get("/schedule.xlsx", summary="Tải Excel lịch việc định kỳ và các lần đã làm")
+def schedule_xlsx(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return attachment(schedule.build_xlsx(_schedule(user)(db)), "ICO_Lich_dinh_ky.xlsx")
+
+
+@router.post("/tasks", summary="Thêm việc định kỳ do người làm ghi")
+def add_task(data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db)):
+    row = _try(lambda: schedule.save(db, data, user.username))
+    return _changed(db, user, "iso.task.add", schedule.brief(row), _schedule(user))
+
+
+@router.put("/tasks/{task_id}", summary="Sửa hoặc ngừng theo dõi một việc định kỳ")
+def update_task(task_id: int, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db)):
+    row = _task(db, task_id)
+    before = schedule.brief(row)
+    _try(lambda: schedule.save(db, data, user.username, row))
+    return _changed(db, user, "iso.task.update", {"before": before, "after": schedule.brief(row)}, _schedule(user))
+
+
+@router.delete("/tasks/{task_id}", summary="Xoá việc định kỳ chưa từng ghi hoàn thành")
+def delete_task(task_id: int, user: User = Depends(require_operate), db: Session = Depends(get_db)):
+    row = _task(db, task_id)
+    if schedule.has_log(db, row):
+        raise HTTPException(409, "Việc này đã có lần hoàn thành. Chọn Ngừng theo dõi để giữ lịch sử.")
+    detail = schedule.brief(row)
+    db.delete(row)
+    return _changed(db, user, "iso.task.delete", detail, _schedule(user))
+
+
+@router.post("/tasks/{task_id}/done", summary="Ghi một lần hoàn thành việc định kỳ")
+def complete_task(task_id: int, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db)):
+    row = _task(db, task_id)
+    log = _try(lambda: schedule.done(db, row, data, user.username, today_vn()))
+    return _changed(db, user, "iso.task.done", {"task": row.title, "on": log.done_on.isoformat(), "by": log.done_by, "evidence": log.evidence}, _schedule(user))
+
+
+@router.post("/tasks/logs/{log_id}/cancel", summary="Huỷ một lần hoàn thành ghi nhầm, giữ lại dòng cũ")
+def cancel_task_log(log_id: int, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db)):
+    log = db.get(IsoTaskLog, log_id, with_for_update=True)      # two people cancelling at once: the second one reads the first
+    if log is None:
+        raise HTTPException(404, "Không thấy lần hoàn thành này.")
+    row = _try(lambda: schedule.cancel(db, log, data.get("reason"), user.username))
+    return _changed(db, user, "iso.task.cancel", {"task": log.task_id, "on": log.done_on.isoformat(), "reason": row.note}, _schedule(user))

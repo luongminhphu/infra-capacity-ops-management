@@ -49,9 +49,13 @@ def start_months() -> List[int]:
     return out or [1, 7]
 
 
+def period_months() -> int:
+    return max(1, min(12, int(get_settings().review_period_months or 6)))
+
+
 def period_label(d: dt.date) -> str:
     """"2027-H1" / "2027-H2" for 6-month periods; "2027-P3" for other lengths (n-th period of the year)."""
-    months = max(1, min(12, int(get_settings().review_period_months or 6)))
+    months = period_months()
     n = (d.month - 1) // months + 1
     return f"{d.year}-H{n}" if months == 6 else f"{d.year}-P{n}"
 

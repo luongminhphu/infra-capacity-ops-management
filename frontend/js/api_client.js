@@ -445,6 +445,13 @@
     'previewDocuments': _apiFn('POST', '/iso/documents/import/preview', [], 'iso.previewDocuments'),
     'deleteDocument': _apiFn('DELETE', '/iso/documents/{doc_id}', ['doc_id'], 'iso.deleteDocument'),
     'updateDocument': _apiFn('PUT', '/iso/documents/{doc_id}', ['doc_id'], 'iso.updateDocument'),
+    'listSchedule': _apiFn('GET', '/iso/schedule', [], 'iso.listSchedule'),
+    'scheduleXlsx': _apiFn('GET', '/iso/schedule.xlsx', [], 'iso.scheduleXlsx'),
+    'addTask': _apiFn('POST', '/iso/tasks', [], 'iso.addTask'),
+    'cancelTaskLog': _apiFn('POST', '/iso/tasks/logs/{log_id}/cancel', ['log_id'], 'iso.cancelTaskLog'),
+    'deleteTask': _apiFn('DELETE', '/iso/tasks/{task_id}', ['task_id'], 'iso.deleteTask'),
+    'updateTask': _apiFn('PUT', '/iso/tasks/{task_id}', ['task_id'], 'iso.updateTask'),
+    'completeTask': _apiFn('POST', '/iso/tasks/{task_id}/done', ['task_id'], 'iso.completeTask'),
   };
 
   api.itsm = {
