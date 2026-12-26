@@ -212,16 +212,17 @@ def schedule(groups: List[Tuple[Any, List[Dict[str, Any]], int]], params: Dict[s
     return out
 
 
-def wave_capacity(group_hosts: List[Dict[str, Any]], hosts, vms, health, policy: Policy) -> List[Dict[str, str]]:
-    """Capacity reasons of the hosts of one group out together (same definition as the pre-change check); `hosts` / `vms` = that
-    vCenter only."""
+def wave_capacity(group_hosts: List[Dict[str, Any]], hosts, vms, health, policy: Policy, facts=None) -> List[Dict[str, str]]:
+    """Capacity reasons of the hosts of one group out together, and the VMs that will not move away (same definitions as the pre-change
+    check; `facts` = baseline.service.placement); `hosts` / `vms` = that vCenter only."""
     vc, name = group_key(group_hosts[0])
     label = name[5:] if name.startswith("host:") else name
     if name.startswith("host:"):
         return [pc.reason("warn", f"Host đơn lẻ {label}: VM phải tắt hoặc chuyển tay.", "capacity")]
     names = [h["host"] for h in group_hosts]
+    target = {"type": "host", "vcenterKey": vc, "name": names[0], "names": names}
     return [{**r, "text": f"Cluster {label}: {r['text']}"}
-            for r in _fits({"type": "host", "vcenterKey": vc, "name": names[0], "names": names}, hosts, vms, health, policy)]
+            for r in _fits(target, hosts, vms, health, policy) + (pc.stuck_vms(target, hosts, vms, health, facts) if facts is not None else [])]
 
 
 def _vlcm_parts(item: Dict[str, Any], vl: Dict[str, Any], now: Optional[Dict[str, Any]]) -> List[Tuple[str, str]]:

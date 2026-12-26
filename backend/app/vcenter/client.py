@@ -483,7 +483,7 @@ def collect_inventory_full(cfg: VCenterConfig, events_since: Optional[dt.datetim
         try:
             from . import spbm
             sp = spbm.read(si, content, vms_o, timeout=timeout_for(cfg))     # swallows its own errors
-            extra["config"] = config_facts.read(content, hosts_o, compute_o, vms_o, names, devices, sp["facts"])
+            extra["config"] = config_facts.read(content, hosts_o, compute_o, vms_o, names, devices, sp["facts"], owner_src[1])
             extra["config"]["spbm"] = {k: sp[k] for k in ("status", "cut")}
         except (socket.timeout, TimeoutError, ConnectionError, OSError):
             raise

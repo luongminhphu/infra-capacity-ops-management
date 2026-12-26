@@ -8,12 +8,13 @@ import datetime as dt
 import json
 import logging
 import time
-from ..cmdb.query import parse_attrs
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from sqlalchemy.orm import Session
 
+from ..cmdb.query import parse_attrs
 from .. import data_access, features, source_status
 from ..cmdb.models import Ci, CiKey, CiLink, primary_links, vc_key
 from ..config import get_settings
@@ -78,6 +79,8 @@ class Ctx:
     vm_changes: List[Tuple[int, str, dt.datetime, Optional[str], Optional[str]]] = field(default_factory=list)  # (ci, kind, at, user, name)
     provision: Optional[Dict[str, Any]] = None                      # itsm.fulfil.report of the last PROVISION_DAYS (X07); None = not loaded
     itsm_links: Dict[int, List[Tuple[str, Optional[dt.datetime], Optional[dt.datetime]]]] = field(default_factory=dict)  # VM CI → strong (kind, created, resolved)
+    clusters: List[Dict[str, Any]] = field(default_factory=list)    # {vcenterKey, cluster, at, facts} (vcenter/config_facts.py: DRS rules, HA)
+    ha_off: Set[Tuple[str, str]] = field(default_factory=set)       # (vCenter, VM name) of powered-on VMs that HA does not restart
     memo: Dict[str, Any] = field(default_factory=dict)              # groupings the rules share, built once per round
 
     def families_ok(self, fams) -> bool:
@@ -128,6 +131,7 @@ def load(db: Session, now: Optional[dt.datetime] = None) -> Ctx:
     c.platform = {v.key: getattr(v, "platform", "vmware") for v in get_settings().vcenters()}
     vkeys = c.configured.get("virtualization", [])
     c.hosts, c.vms, _ = data_access.get_latest_combined(db, vkeys, include_import=False) if vkeys else ([], [], None)
+    _load_placement(db, c, vkeys)
     hw = c.configured.get("hardware") or [""]
     c.ome = db.query(HwDeviceState).filter(HwDeviceState.source_key.in_(hw)).all()
     c.disks = db.query(HwDiskState).filter(HwDiskState.source_key.in_(hw)).all()
@@ -162,6 +166,15 @@ def load(db: Session, now: Optional[dt.datetime] = None) -> Ctx:
 
 PROVISION_DAYS = 90                       # new-VM requests kept in the Ctx (X07 filters by its own `days`)
 CHANGE_DAYS = 90                          # VM created / removed events kept in the Ctx (X06 filters by its own `days`)
+
+
+def _load_placement(db: Session, c: Ctx, vkeys) -> None:
+    from ..baseline.models import CfgFactState as F
+    q = db.query(F.vcenter_key, F.entity, F.captured_at, F.facts).filter(F.vcenter_key.in_(vkeys))
+    c.clusters = [{"vcenterKey": vc, "cluster": name, "at": at, "facts": json.loads(facts)} for vc, name, at, facts in q.filter(F.scope == "cluster")]
+    off = Counter((vc, vm) for vc, vm in db.query(F.vcenter_key, F.entity).filter(F.vcenter_key.in_(vkeys), F.scope == "vm", F.facts.like('%"haOff": true%')))
+    twice = {k for k, n in Counter((v.get("vcenterKey") or "", v["vm"]) for v in c.vms).items() if n > 1}
+    c.ha_off = set(off) - twice                       # two VMs of one name: not told apart
 
 
 def _load_itsm(db: Session, c: Ctx) -> None:
