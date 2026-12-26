@@ -125,7 +125,7 @@ def test_reminders_and_evidence(db):  # noqa: F811
     _add(db, code="VD-02", reviewOn="2027-01-20", owner="kt.a@hsc.example")
     _add(db, code="VD-03", reviewOn="2027-06-20")
     _add(db, code="VD-04", reviewOn="2026-11-20", status="retired")
-    got = [(i["level"], i["title"][:5], i["source"]) for i in inbox.iso_items(db, TODAY)]
+    got = [(i["level"], i["title"][:5], i["source"]) for i in inbox.iso_items(db, TODAY) if i["page"] == "iso-documents"]
     assert got == [("crit", "VD-01", "iso"), ("warn", "VD-02", "iso")]
     r = run()
     assert r["facts"] == [["Tài liệu trong danh mục", 4], ["Đang áp dụng", 3], ["Quá hạn rà soát", 1], ["Bản nháp", 0]]

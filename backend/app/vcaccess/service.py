@@ -115,11 +115,15 @@ def _latest_reviews(db: Session, keys: Sequence[str]) -> List[Dict[str, Any]]:
              "reviewedBy": r.reviewed_by, "note": r.note} for r in q]
 
 
+def _vcenters() -> List[Any]:
+    return [c for c in get_settings().vcenters() if getattr(c, "platform", "vmware") == "vmware"]
+
+
 def report(db: Session, now: Optional[dt.datetime] = None, vcenter: Optional[str] = None) -> Dict[str, Any]:
     """One read per table; the same dict for the page, the PDF / Excel and the evidence pack."""
     now = now or dt.datetime.utcnow()
     today = to_vn_date(now)
-    cfgs = [c for c in get_settings().vcenters() if getattr(c, "platform", "vmware") == "vmware" and (not vcenter or c.key == vcenter)]
+    cfgs = [c for c in _vcenters() if not vcenter or c.key == vcenter]
     keys = [c.key for c in cfgs]
     states = {s.vcenter_key: s for s in db.query(VcAccessState).filter(VcAccessState.vcenter_key.in_(keys))} if keys else {}
     roles = {k: json.loads(s.roles or "{}") for k, s in states.items()}
@@ -174,3 +178,15 @@ def report(db: Session, now: Optional[dt.datetime] = None, vcenter: Optional[str
                **{rule: sum(f["rule"] == rule for f in found) for rule in ("V01", "V02", "V03")}}
     return {"vcenters": vcs, "grants": grants, "builtin": builtin, "findings": found, "summary": summary, "note": NOTE,
             "rules": R.RULE_TEXT, "kpi": [{"key": k, "label": label} for k, label in KPI]}
+
+
+def next_confirm(db: Session, today: dt.date) -> Dict[str, Any]:
+    """For the ISO schedule: people's permissions on the configured vCenters, how many hold a valid confirmation, and the day the first one runs out."""
+    keys = [c.key for c in _vcenters()]
+    perms = db.query(VcPermState).filter(VcPermState.vcenter_key.in_(keys), VcPermState.kind == "person").all() if keys else []
+    idx = R.review_index(_latest_reviews(db, keys) if perms else [])
+    seen = [R.review_status(_camel(p, []), idx, today) for p in perms]
+    days = [to_vn_date(s["reviewedAt"]) for s in seen if s["reviewedAt"]]
+    read = db.query(VcAccessState.vcenter_key).filter(VcAccessState.vcenter_key.in_(keys)).count() if keys else 0
+    return {"unread": len(keys) - read, "total": len(seen), "confirmed": sum(s["status"] == "confirmed" for s in seen), "pending": sum(s["status"] == "pending" for s in seen),
+            "due": min(days) + dt.timedelta(days=R.REVIEW_DAYS) if days else None, "last": max(days, default=None)}

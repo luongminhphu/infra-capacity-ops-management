@@ -22,7 +22,7 @@ Chính sách, đánh giá rủi ro, SoA (điều khoản 4 đến 6). ICO không
 # Tiêu chí hoàn thành
 - [x] ISO-1 (#450): `overview(kỳ)` và gói cùng kỳ cho cùng facts / empty / missing mỗi control (test); mở trang không gọi builder PDF / Excel nào (test); 25 dòng trong phạm vi, 23 có mục trong gói (A.5.28 chờ ISO-4, A.5.37 chờ ISO-2); vai trò không có `audit` nhận 403.
 - [x] ISO-2: xuất Excel rồi nhập lại không đổi, không thêm dòng (test); link chỉ nhận https; tài liệu quá hạn hiện ở Inbox + Lịch hạn; A.5.37 có bằng chứng.
-- [ ] ISO-3: một diễn tập đạt mới tự dời hạn việc diễn tập (test); việc tay ghi hoàn thành → hạn kế = ngày làm + chu kỳ.
+- [x] ISO-3: một diễn tập (đạt hoặc đạt một phần) mới tự dời hạn việc diễn tập (test); việc tay ghi hoàn thành → hạn kế = ngày làm + chu kỳ.
 - [ ] ISO-4: điểm quá hạn hiện ở Inbox; tự kiểm tra việc của mình bị 409; sự cố ATTT có nguyên nhân gốc / bài học trong gói; báo cáo kỳ PDF ở Trung tâm báo cáo.
 - [ ] Mỗi bước: test đủ, pyflakes, /simplify, security review, ui_audit 1440 + 390 sạch, tài liệu hướng dẫn.
 
@@ -32,7 +32,7 @@ Chính sách, đánh giá rủi ro, SoA (điều khoản 4 đến 6). ICO không
 | ISO-1 | I1-B: evidence lazy + 12 control mới + catalog + `GET /api/evidence/overview` + test | Cao | done |
 | ISO-1 | I1-F: `iso.js` Tổng quan + Biện pháp, route, Trung tâm báo cáo, hướng dẫn | TB | done |
 | ISO-2 | I2: bảng `iso_document`, `iso/` + API tài liệu, Excel, Inbox / Lịch hạn, trang | Cao | done |
-| ISO-3 | I3: `iso_task`, việc tự ghi, trang, xuất lịch | Cao | todo |
+| ISO-3 | I3: `iso_task`, việc tự ghi, trang, xuất lịch | Cao | done |
 | ISO-4 | I4: `iso_action`, sự cố ATTT, xoá dữ liệu ổ đĩa, nhật ký thao tác trong gói, báo cáo kỳ | Cao | todo |
 
 # Hoãn (ISO)

@@ -20,3 +20,8 @@
 ## Gate 2 ISO-2 (26/12/2026), PASS WITH CONCERNS, sửa hết
 - C-20 [Major] Nhập lại cùng file nhân đôi dòng mới chưa có mã: Accepted, ghép thêm theo tên + loại trong các tài liệu chưa có mã.
 - C-21 [Minor ×6] ID ẩn của môi trường khác, ô Trạng thái / Phiên bản bị xoá, `2.0` thành `2`, quá 1.000 dòng bị cắt im lặng, Tổng quan vẽ đè khi đổi tab nhanh, ký tự điều khiển: Accepted, đã sửa.
+
+## Gate 2 ISO-3 (26/12/2026), PASS WITH CONCERNS, sửa hết
+- C-30 [Major] Kỳ rà soát theo đợt chưa gửi email, và dòng "/x", vẫn dời hạn: Accepted, bỏ kỳ cha + dòng còn lại, tính từ đợt đầu đã gửi (có test).
+- C-31 [Minor ×6] vCenter chưa đọc được quyền thì im lặng, câu chữ "chưa làm lần nào" sai với quyền vCenter, mục ngoài cửa sổ ở lịch việc, diễn tập hỏng tính là còn hạn, báo động khi chưa có hệ thống / module backup tắt, huỷ đồng thời trả 500: Accepted, đã sửa.
+- Q1: diễn tập đạt một phần vẫn dời hạn, theo quy tắc sẵn có của trang DR. Q2: kỳ rà soát tính từ ngày mở, ghi trong hướng dẫn. A2 (chỉ mở tháng 1 mà chu kỳ 6 tháng): chấp nhận, do cấu hình.

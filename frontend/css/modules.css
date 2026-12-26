@@ -3202,3 +3202,8 @@ i.dp-after{width:14px;height:14px;background:var(--chart-s1);box-shadow:0 0 0 2p
 .iso-pick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-1) var(--space-4);max-height:220px;overflow:auto;margin:var(--space-4) 0 0;padding:var(--space-3);border:1px solid var(--border);border-radius:var(--radius-sm);}
 .iso-pick legend{padding:0 var(--space-1);font-size:var(--fs-caption);color:var(--text-secondary);}
 @media (max-width:639px){.iso-pick{grid-template-columns:minmax(0,1fr);}}
+.iso-plain{border:0;margin:0;padding:0;min-width:0;}
+.iso-plain > .infra-check{margin-top:var(--space-3);}
+.iso-h{margin:var(--space-5) 0 var(--space-2);font-size:var(--fs-body);}
+.iso-log{margin:0;padding:0;list-style:none;}
+.iso-log li{padding:var(--space-2) 0;border-top:1px solid var(--border);overflow-wrap:anywhere;}

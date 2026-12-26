@@ -16,6 +16,7 @@ from .models import STATUSES, IsoDocument
 SOON_DAYS = 30
 MAX_ROWS = 1000
 CONTROLS = {r["code"]: r["title"] for r in CATALOG}
+CONTROL_LIST = [{"code": c, "title": t} for c, t in CONTROLS.items()]      # tick list of the forms
 _CONTROL = {re.sub(r"[^A-Z0-9.]", "", c.upper()): c for c in CONTROLS}
 # field → column title of the workbook; "id" is the hidden key of the round trip
 HEAD = {"id": "ID", "code": "Mã", "title": "Tên tài liệu", "kind": "Loại", "version": "Phiên bản", "owner": "Phụ trách", "approver": "Người duyệt",
@@ -115,7 +116,7 @@ def listing(db: Session, today: dt.date) -> Dict[str, Any]:
     return {"documents": docs, "summary": summary(docs),
             "reports": [{"code": d["code"], "title": d["title"], "version": d["version"]} for d in reports.listing(db)],
             "uncovered": [c for c in CONTROLS if not any(c in d["controls"] for d in active)],
-            "kinds": KINDS, "statuses": STATUSES, "controls": [{"code": c, "title": t} for c, t in CONTROLS.items()]}
+            "kinds": KINDS, "statuses": STATUSES, "controls": CONTROL_LIST}
 
 
 def summary(docs: List[Dict[str, Any]]) -> Dict[str, int]:
