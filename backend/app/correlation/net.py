@@ -12,6 +12,7 @@ from .models import NetIface, VnetPortgroup, VnetSwitch
 NEIGHBOR_KEEP = dt.timedelta(hours=24)        # a neighbour not told again since is not shown: the cable may have moved
 CARD_COLUMNS = ("portgroup", "vswitch", "vlan", "vlan_id", "vlan_type", "connected")      # of net_iface, from vcenter/network.py
 _ROLE = {"management": "mgmt", "vmotion": "vmotion", "vsan": "vsan"}
+SERVICES = {**_ROLE, "vSphereProvisioning": "prov", "faultToleranceLogging": "ft"}      # vmkernel services whose MTU is compared (X14)
 
 
 def _vm_ref(v: Dict[str, Any]) -> str:
@@ -26,7 +27,8 @@ def from_inventory(host_rows: Iterable[Dict[str, Any]], vm_rows: Iterable[Dict[s
         for n in h.get("vnics") or []:
             role = next((_ROLE[r] for r in n.get("roles") or [] if r in _ROLE), "other")
             out.append({"owner_kind": "host", "owner_ref": h["host"], "owner_name": h["host"], "role": role,
-                        "nic": n.get("nic"), "ip": ip_for_identity(n.get("ip")), "mac": norm_mac(n.get("mac")), **_card(n)})
+                        "nic": n.get("nic"), "ip": ip_for_identity(n.get("ip")), "mac": norm_mac(n.get("mac")), **_card(n), "mtu": n.get("mtu"),
+                        "services": ",".join(SERVICES[r] for r in n.get("roles") or [] if r in SERVICES) or None})
     for v in vm_rows:
         ref = _vm_ref(v)
         nics = v.get("nics")
@@ -63,11 +65,16 @@ def store_network(db: Session, vcenter_key: str, data: Dict[str, Any], now: dt.d
     """Replace the virtual switches and port groups of one vCenter ({} = a platform without them). Caller commits."""
     told = ("neighbor", "neighborPort", "proto", "toldAt")
     since = (now - NEIGHBOR_KEEP).isoformat()
-    before = {(s.host, u["device"]): {k: u.get(k) for k in told} for s in db.query(VnetSwitch).filter(VnetSwitch.vcenter_key == vcenter_key)
-              for u in json.loads(s.uplinks) if (u.get("toldAt") or "") >= since}
+    old = {(s.host, u["device"]): u for s in db.query(VnetSwitch).filter(VnetSwitch.vcenter_key == vcenter_key) for u in json.loads(s.uplinks)}
+    before = {k: {t: u.get(t) for t in told} for k, u in old.items() if (u.get("toldAt") or "") >= since}
     for s in data.get("switches") or []:
         s["uplinks"] = [{**u, "toldAt": now.isoformat()} if s["hinted"] else       # else CDP / LLDP not read for this host this round
                         {**u, **(before.get((s["host"], u["device"]), {}) if u["mbps"] else {})} for u in s["uplinks"]]
+        for u in s["uplinks"]:                     # a link seen up, then down: since when (X13). Never seen up: no downAt
+            was = old.get((s["host"], u["device"]))
+            down = was and not u["mbps"] and (now.isoformat() if was["mbps"] else was.get("downAt"))
+            if down:
+                u["downAt"] = down
     for m in (VnetSwitch, VnetPortgroup):
         db.query(m).filter(m.vcenter_key == vcenter_key).delete(synchronize_session=False)
     common = {"vcenter_key": vcenter_key, "captured_at": now}
@@ -87,7 +94,7 @@ def store(db: Session, source_kind: str, source_key: str, rows: Optional[List[Di
         return 0
     db.query(NetIface).filter(NetIface.source_kind == source_kind, NetIface.source_key == source_key).delete(
         synchronize_session=False)
-    db.bulk_insert_mappings(NetIface, [{**r, "ip": r.get("ip"), "mac": r.get("mac"), **{c: r.get(c) for c in CARD_COLUMNS}, "owner_ref": str(r["owner_ref"])[:255],
+    db.bulk_insert_mappings(NetIface, [{**r, "ip": r.get("ip"), "mac": r.get("mac"), **{c: r.get(c) for c in (*CARD_COLUMNS, "mtu", "services")}, "owner_ref": str(r["owner_ref"])[:255],
                                         "owner_name": (r.get("owner_name") or "")[:255] or None,
                                         "nic": (r.get("nic") or "")[:64] or None,
                                         "source_kind": source_kind, "source_key": source_key, "captured_at": now}

@@ -21,7 +21,7 @@ from ..config import get_settings
 from ..shared.identity import ip_for_identity, is_junk_serial, norm_serial, usable_serial
 from ..storage import paths
 from ..monitoring.devices import is_fresh
-from .models import IpBinding, NetIface, SerialAlias, SerialIndex
+from .models import IpBinding, NetIface, SerialAlias, SerialIndex, VnetPortgroup, VnetSwitch
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +56,8 @@ class Ctx:
     host_state: Dict[Tuple[str, str], Tuple[str, bool]] = field(default_factory=dict)  # (vCenter, host) → (connection, maintenance)
     datastores: List[Any] = field(default_factory=list)              # datastore_states of the declared vCenters
     host_paths: Dict[Tuple[str, str], Dict[str, Any]] = field(default_factory=dict)  # storage/paths.current
+    vnet_switches: List[Any] = field(default_factory=list)           # vnet_switch / vnet_portgroup of the declared vCenters (X12, X13)
+    vnet_portgroups: List[Any] = field(default_factory=list)
     held: Set[Tuple[str, str]] = field(default_factory=set)         # (rule, subject prefix) a rule could not judge this round
     ipam_hosts: List[Any] = field(default_factory=list)
     ipam_nets: List[Any] = field(default_factory=list)
@@ -412,12 +414,24 @@ def _write_bindings(db: Session, c: Ctx, rows: List[Dict[str, Any]]) -> Dict[str
     return {"bindingsOpened": opened, "bindingsEnded": ended}
 
 
+def load_host_state(db: Session, c: Ctx) -> None:
+    """Which hosts X09, X10, X12, X13, X14 may judge; only when one of them is on."""
+    from ..models import HostHealthState
+    c.host_state = {(h.vcenter_key, h.host): (h.connection, bool(h.maintenance))
+                    for h in db.query(HostHealthState).filter(HostHealthState.vcenter_key.in_(c.configured.get("virtualization") or [""]))}
+
+
+def load_vnet(db: Session, c: Ctx) -> None:
+    """What X12 / X13 read; only when one of them is on."""
+    vkeys = c.configured.get("virtualization") or [""]
+    c.vnet_switches = db.query(VnetSwitch).filter(VnetSwitch.vcenter_key.in_(vkeys)).all()
+    c.vnet_portgroups = db.query(VnetPortgroup).filter(VnetPortgroup.vcenter_key.in_(vkeys)).all()
+
+
 def load_paths(db: Session, c: Ctx) -> None:
     """What X09 / X10 read; only when one of them is on."""
-    from ..models import DatastoreState, HostHealthState
+    from ..models import DatastoreState
     vkeys = c.configured.get("virtualization") or [""]
-    c.host_state = {(h.vcenter_key, h.host): (h.connection, bool(h.maintenance))
-                    for h in db.query(HostHealthState).filter(HostHealthState.vcenter_key.in_(vkeys))}
     c.datastores = db.query(DatastoreState).options(undefer(DatastoreState.hosts)).filter(DatastoreState.vcenter_key.in_(vkeys)).all()
     c.host_paths = paths.current(db, c.now)
 
