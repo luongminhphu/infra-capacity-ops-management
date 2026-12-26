@@ -1,18 +1,6 @@
-# VC-5, Gate 1 (26/12): BLOCK → sửa kế hoạch
-- F1 [Blocker] alarm che X10 → Accepted: X10 không bao giờ bị che. F2 [Major] một phát hiện mỗi host + loại → nhận một phần: không tách từng LUN (mất một HBA ra 40 dòng).
-- F3–F8 [Major] mục Inbox riêng kèm CI, giữ phát hiện khi chưa xét được, `since` thay số lần, LUN không datastore, tắt sẵn, đọc ở bước cuối phiên → Accepted. Đếm theo HBA → Deferred.
-# VC-5, Gate 2 vòng 1 (26/12): PASS WITH CONCERNS
-- F1 [Major] LUN một đường / RAID trong máy phá nhịp 6 giờ → Accepted. F2 [Major] `since` không theo mức độ → Accepted: thêm `low`. F3 [Major] thiếu quy tắc 1 và bản đồ code → Accepted.
-- F4 host mất kết nối, F5 host lỗi kéo cả lô, F7 lọc host, F8 lời văn → Accepted. F6 ngân sách chỉ kiểm giữa hai lời gọi → giữ, ghi trong mã.
-# VC-5, Gate 2 vòng 2 (26/12): PASS WITH CONCERNS, chỉ Minor
-- F1 `known` lỗi làm dừng đồng bộ → Accepted: đọc lại hết. F3 đường chết không có transport → Accepted. F4 X09 đếm host mất kết nối → Accepted. F2 LUN đã gỡ mà chưa detach làm host đọc mỗi giờ → chấp nhận, ghi ở HISTORY.
-# TV-2a, Gate 1 (26/12): BLOCK → nhận hết (bản đủ: project files `vcenter-depth/tv2a-ke-hoach.md`)
-- [Blocker] chỉ xét cấp phát, không xét tải thật → Accepted: thêm hai phép theo đỉnh 30 ngày. [Blocker] chưa đo được coi là đạt → Accepted: nêu lý do, không ra số.
-# TV-2a, Gate 2 (26/12): PASS WITH CONCERNS
-- F1 [Major] luật cấm chạy trên nhóm host: bỏ nhiều host cùng lúc hết chỗ cho VM → Accepted: giữ ≥ 2 host ngoài nhóm.
-- F2 [Major] đỉnh 30 ngày có 16 ngày chỉ còn 4 mẫu → Accepted: cần 10 ngày có ≥ 8 lần đọc, ghi rõ trong hướng dẫn.
-- F3 [Major] VM tắt dịp nghỉ làm mọi phép tính lỏng → Accepted: giữ chỗ theo mức cấp phát cao nhất 30 ngày.
-- F4 [Minor] lỗi khối mới làm hỏng cả trang; không cache → Rejected phần chặn lỗi (giấu lỗi tệ hơn), Accepted phần chỉ đọc vCenter có đề xuất; thời gian truy vấn ghi ở Mở.
-- F5 [Minor] tiêu đề cộng cả host thừa sẵn → Accepted. Q1 host kế tiếp bị chặn vì gì → chưa làm.
 # TV-1, Gate 1 (26/12)
 - Uplink: BLOCK, không có số đo từng card → bỏ, ghi ở Hoãn. Gắn vào Trợ lý sự cố: BLOCK → thu hẹp: chỉ sự cố mở, cùng loại nguyên nhân, VM của sự cố nằm trong nhóm.
+# TV-1, Gate 2 (26/12): PASS WITH CONCERNS
+- F1 [Major] host chưa đọc được đường mà cũng chậm ở datastore đó bị bỏ qua → Accepted: chỉ host đang mất đường mới không phản bác. F2 [Major] Trợ lý chỉ xét một cluster nên có thể khác trang → Accepted: xét thêm mọi VM chờ disk của vCenter, có test.
+- F3 còn 3/4 đường vẫn nêu → Accepted: chỉ khi mất từ nửa số đường, ghi giờ đọc. F4 sự cố host không vì disk → Accepted. F6, F7 (API cũ khi rollout, hai CI trùng khoá, hai pool trùng tên) → Accepted.
+- F5 chi phí ở vCenter thật chưa đo → ghi ở Mở. Q1 người chỉ có quyền Sự cố thấy tên pool / host → giữ như các nguyên nhân sẵn có.

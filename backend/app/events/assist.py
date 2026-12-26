@@ -288,9 +288,6 @@ def _shared_cause(db: Session, deps: DependencyGraph, ev: OpsEvent, ci_type: str
                                            f"{best[2]} trên {best[3]} đối tượng nằm dưới đây.", ev.at, best[1])]
 
 
-ROOT_TITLES = {"paths": "{n} VM chờ disk trên một host đang mất đường tới LUN"}
-
-
 def _root_causes(db: Session, inc: OpsIncident, ev: OpsEvent, base: Any) -> List[Dict[str, Any]]:
     """One resource pool or host behind many slow VMs of the cluster (contention/roots.py). Judged on the latest figures, so only while the
     incident is open and only for what it is about: a VM must be among the VMs of the root, a host must be the root."""
@@ -311,7 +308,7 @@ def _root_causes(db: Session, inc: OpsIncident, ev: OpsEvent, base: Any) -> List
             continue
         ci = db.query(Ci.id).filter(Ci.type == ("hypervisor_host" if r["kind"] == "paths" else "cluster"),
                                     Ci.source_key == vc_key(vc, r["name"] if r["kind"] == "paths" else row["cluster"])).first()
-        out.append(_cause("root", "medium", ROOT_TITLES.get(r["kind"], "{n} VM cùng bị một resource pool giữ lại").format(n=r["count"]),
+        out.append(_cause("root", "medium", r["title"],
                           f"{r['text']} {r['action']} Theo số đo lúc {to_vn_str(at, '%H:%M %d/%m')}.", None, ci and ci[0]))
     return out
 

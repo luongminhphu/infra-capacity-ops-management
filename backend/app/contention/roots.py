@@ -5,10 +5,10 @@ from typing import Any, Dict, List, Tuple
 
 from ..shared.text import vn_num
 from ..timeutil import parse_iso_utc, to_vn_str
-from .diagnose import CHECK_PATHS, LIMIT_NEAR, slowest
+from .diagnose import CHECK_PATHS, POOL_LIMITS, pool_share, slowest
 
 MIN_VMS, MIN_SHARE = 3, 20               # VMs with the cause, and their % of the measured VMs under the same pool
-KINDS = {"pool_cpu": ("cpuLimitMhz", "cpuUsedMhz", "CPU", "MHz"), "pool_ram": ("memLimitMB", "memUsedMB", "memory", "MB")}
+KINDS = {"pool_cpu": (*POOL_LIMITS["cpu"], "CPU"), "pool_ram": (*POOL_LIMITS["ram"], "memory")}
 Key = Tuple[str, str]
 
 
@@ -18,24 +18,24 @@ def pools(vms: Dict[Key, Dict[str, Any]], facts: Dict[Key, Dict[str, Any]]) -> L
     under, hit, used_of = defaultdict(set), defaultdict(set), {}
     for k, v in vms.items():
         found = {c["key"] for c in v["causes"]}
-        for kind, (limit, used, _word, _unit) in KINDS.items():
-            above = [((p.get(used) or 0) / max(p[limit], 1), p["name"], p) for p in (facts.get(k) or {}).get("pools") or [] if limit in p]
+        for kind, (limit, used, _unit, _word) in KINDS.items():
+            above = [(pool_share(p, limit, used), p["name"], p) for p in (facts.get(k) or {}).get("pools") or [] if limit in p]
             keys = {name: (k[0], v.get("cluster") or "", kind, name, p[limit]) for _s, name, p in above}
             for key in keys.values():
                 under[key].add(k)
             if above and kind in found:
-                share, name, p = max(above, key=lambda x: x[:2])
-                if share >= LIMIT_NEAR:
-                    hit[keys[name]].add(k)
-                    used_of[keys[name]] = p.get(used)
+                _s, name, p = max(above, key=lambda x: x[:2])
+                hit[keys[name]].add(k)
+                used_of[keys[name]] = p.get(used)
     out = []
     for key, slow in hit.items():
         vc, cluster, kind, name, limit = key
         n, total = len(slow), len(under[key])
         if n < MIN_VMS or n * 100 < MIN_SHARE * total:
             continue
-        _l, _u, word, unit = KINDS[kind]
+        _l, _u, unit, word = KINDS[kind]
         out.append({"kind": kind, "vcenterKey": vc, "cluster": cluster, "name": name, "count": n, "vms": sorted(v for _vc, v in slow),
+                    "title": f"{n} VM cùng bị một resource pool giữ lại",
                     "text": f"{n} / {total} VM đo được trong resource pool {name} bị {word} limit của pool giữ lại; pool đang dùng "
                             f"{vn_num(used_of[key], 0)} / {vn_num(limit, 0)} {unit}.",
                     "action": f"Nâng {word} limit của pool hoặc chuyển bớt VM khỏi pool, không xử lý từng VM."})
@@ -65,6 +65,7 @@ def paths(vms: Dict[Key, Dict[str, Any]]) -> List[Dict[str, Any]]:
         if len(got) >= MIN_VMS:
             left = sorted({(h["datastore"], f"còn {h['paths']['up']}/{h['paths']['total']} đường") for _vm, h in got})
             out.append({"kind": "paths", "vcenterKey": vc, "cluster": cluster, "name": host, "count": len(got), "vms": sorted(vm for vm, _h in got),
+                        "title": f"{len(got)} VM chờ disk trên một host đang mất đường tới LUN",
                         "text": f"{len(got)} VM trên host {host} chờ disk ở datastore mà host đang mất đường tới: "
                                 + ", ".join(f"{ds} ({n})" for ds, n in left)
                                 + f"; đường đọc lúc {to_vn_str(parse_iso_utc(got[0][1]['paths']['readAt']), '%H:%M %d/%m')}.",

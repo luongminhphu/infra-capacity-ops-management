@@ -86,7 +86,7 @@ function ctnCausesHtml(r, plan) {
 }
 
 /* One resource pool or host behind many slow VMs (contention/roots): the button narrows the list to its VMs. */
-const ctnRootKey = (x) => [x.vcenterKey, x.cluster, x.kind, x.name, x.vms[0]].join('|')          // two pools may have one name;
+const ctnRootKey = (x) => [x.vcenterKey, x.cluster, x.kind, x.name, x.vms[0]].join('|');          // two pools may have one name
 const ctnRoot = (d) => (d.roots || []).find(x => ctnRootKey(x) === ctnState.root);
 function ctnRootsHtml(d) {
   if (!(d.roots || []).length) return '';
@@ -98,7 +98,7 @@ function ctnRootsHtml(d) {
 
 function ctnMatch(r) {
   const q = ctnState.q.toLowerCase(), x = ctnRoot(ctnState.data);
-  if (x && !(r.vcenterKey === x.vcenterKey && r.vcpu && x.vms.includes(r.name))) return false;
+  if (x && !(r.vcenterKey === x.vcenterKey && r.kind === 'vm' && x.vms.includes(r.name))) return false;
   return !q || [r.name, r.cluster, r.host, r.ip, r.vcenterKey].some(v => String(v || '').toLowerCase().includes(q));
 }
 

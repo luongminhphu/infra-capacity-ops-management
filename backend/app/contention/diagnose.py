@@ -45,12 +45,19 @@ def unmeasured(c: Dict[str, Any]) -> List[str]:
     return [label for label, v in parts if v is None]
 
 
+POOL_LIMITS = {"cpu": ("cpuLimitMhz", "cpuUsedMhz", "MHz"), "ram": ("memLimitMB", "memUsedMB", "MB")}
+
+
+def pool_share(p: Dict[str, Any], limit: str, used: str) -> float:
+    return (p.get(used) or 0) / max(p[limit], 1)
+
+
 def _pools(facts: Dict[str, Any], kind: str) -> Any:
     """([(share of its limit in use, name, text)] of the pools above the VM with a limit of this kind, the fullest first), None = not read."""
     if facts.get("pools") is None:
         return None
-    limit, used, unit = ("cpuLimitMhz", "cpuUsedMhz", "MHz") if kind == "cpu" else ("memLimitMB", "memUsedMB", "MB")
-    rows = [((p.get(used) or 0) / max(p[limit], 1), p["name"], f"{p['name']} " + (f"đang dùng {vn_num(p[used], 0)} / {vn_num(p[limit], 0)} {unit}" if p.get(used) is not None
+    limit, used, unit = POOL_LIMITS[kind]
+    rows = [(pool_share(p, limit, used), p["name"], f"{p['name']} " + (f"đang dùng {vn_num(p[used], 0)} / {vn_num(p[limit], 0)} {unit}" if p.get(used) is not None
              else f"limit {vn_num(p[limit], 0)} {unit}, chưa đọc được mức dùng")) for p in facts["pools"] if limit in p]
     return sorted(rows, reverse=True)
 

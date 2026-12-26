@@ -95,7 +95,9 @@ def _cut(v: Dict[str, Any], vcpu: Optional[int], ram: Optional[int], found: List
 def diagnose_vms(db: Session, rows: Dict[Key, Dict[str, Any]], host_rows: Dict[Key, Dict[str, Any]], vms: List[Dict[str, Any]],
                  mem: Dict[Key, Optional[Dict[str, Any]]], now: Optional[dt.datetime] = None, path=None) -> Dict[str, Any]:
     """rows / host_rows: contention rows of the VMs to diagnose and of their hosts; vms: inventory rows of those VMs and of the others on
-    the same hosts; mem: Zabbix memory per VM; path: storage hops already read (chain.hops). → {"vms": {key: {groups, causes, unmeasured, cut}}, "picked" / "ram": reclaim.rightsizing of `vms`, "facts" / "hops": VM facts and storage path by key}."""
+    the same hosts; mem: Zabbix memory per VM; path: storage hops already read (chain.hops).
+    → {"vms": {key: {groups, causes, unmeasured, cut}}, "picked" / "ram": reclaim.rightsizing of `vms`,
+    "facts" / "hops": VM facts and storage path by key}."""
     now = now or dt.datetime.utcnow()
     twice = {k for k, n in Counter(map(_key, vms)).items() if n > 1}       # configuration and load of two VMs of one name: not told apart
     inv = {_key(v): v for v in vms if _key(v) not in twice}
@@ -132,7 +134,7 @@ def diagnose_vms(db: Session, rows: Dict[Key, Dict[str, Any]], host_rows: Dict[K
         member = {"slow": row["level"] != "ok", "short": diagnose.is_short(found), "extra": cut is not None}
         out[k] = {"groups": [g for g in GROUPS if member[g]], "causes": found, "cut": cut,
                   "unmeasured": diagnose.unmeasured(c) if member["slow"] or found else []}
-    return {"vms": out, "picked": picked, "ram": ram, "facts": {k: facts.get((k[0], "vm", k[1]), {}) for k in out if k not in twice},
+    return {"vms": out, "picked": picked, "ram": ram, "facts": {k: facts.get((k[0], "vm", k[1]), {}) for k in out},
             "hops": {k: path.get((k[0], vm_key(inv[k]))) or [] for k in out if k in inv}}
 
 
@@ -146,16 +148,17 @@ def cluster_roots(db: Session, vc: str, cluster: str) -> Tuple[List[Dict[str, An
     """(roots of one cluster that hold at least one contended VM, when its VMs were measured); for the incident assistant."""
     rows, at = service.of_cluster(db, vc, cluster)
     of = {kind: {_key(r, "name"): r for r in rows if r["kind"] == kind} for kind in ("vm", "host")}
-    if not of["vm"]:
-        return [], None
+    signs = [r for r in of["vm"].values() if r["limitedPct"] or r["balloonMB"] or r["swappedMB"] or (r["latencyMs"] or 0) >= R.LATENCY[0]]
+    if len(signs) < roots.MIN_VMS:             # no root is possible: spare the whole diagnosis
+        return [], at
     res = diagnose_vms(db, of["vm"], of["host"], data_access.get_latest_combined(db, [vc])[1], {})
     hot = {name for (_vc, name), r in of["vm"].items() if r["level"] != "ok"}
     return [r for r in _roots(of["vm"], res) if r["cluster"] == cluster and hot & set(r["vms"])], at
 
 
 def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
-    """service.report + groups / causes / cut / unmeasured / plan / helps on every VM row; `roots` = one pool or host behind many slow VMs; `others` = VMs with a plan but no figures (off, not
-    measured); `held` = VMs whose vCPU cut waits."""
+    """service.report + groups / causes / cut / unmeasured / plan / helps on every VM row; `roots` = one pool or host behind many slow VMs;
+    `others` = VMs with a plan but no figures (off, not measured); `held` = VMs whose vCPU cut waits."""
     from ..monitoring.service import vm_metrics
     now = now or dt.datetime.utcnow()
     rep = service.report(db, osc)

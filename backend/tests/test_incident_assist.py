@@ -250,8 +250,9 @@ def test_shared_root_of_an_open_contention_incident(w, monkeypatch):
     """The pool or host behind many slow VMs: only while open, only for a VM of the root / the host that is the root."""
     from app.contention import advice, service as contention
     cl, h, vm, far = w.ci("cluster", "tl-cl"), w.ci("hypervisor_host", "tl-h"), w.ci("vm", "tl-v1"), w.ci("vm", "tl-far")
-    pool = {"kind": "pool_cpu", "name": "RP-secret", "vms": ["tl-v1", "b", "c"], "count": 3, "text": "Pool RP-secret đầy.", "action": "Nâng limit."}
-    host = {**pool, "kind": "paths", "name": "tl-h", "text": "Mất đường."}
+    pool = {"kind": "pool_cpu", "name": "RP-secret", "vms": ["tl-v1", "b", "c"], "count": 3, "text": "Pool RP-secret đầy.", "action": "Nâng limit.",
+            "title": "3 VM cùng bị một resource pool giữ lại"}
+    host = {**pool, "kind": "paths", "name": "tl-h", "title": "3 VM chờ disk trên một host đang mất đường tới LUN", "text": "Mất đường."}
     asked = []
     monkeypatch.setattr(contention, "for_entity", lambda db, kind, name, vc: {"cluster": "tl-cl", "latencyMs": 30.0})
     monkeypatch.setattr(advice, "cluster_roots", lambda db, vc, name: asked.append((vc, name)) or ([pool, host], T))
