@@ -16,6 +16,12 @@ STATUS_LABELS = {"pending": "Chờ hồ sơ", "submitted": "Đã nộp hồ sơ"
 DUE_SOON_DAYS = 30
 
 
+def check_paid_at(day: dt.date) -> dt.date:
+    if day.year < 2000 or day > fiscal.today_vn():
+        raise HTTPException(400, "Ngày thanh toán phải từ năm 2000 đến hôm nay.")
+    return day
+
+
 def mark_paid_legacy(db: Session, user: User, request: Optional[Request], contract: Contract, payment: ContractPayment,
                      paid_at: Optional[dt.date], paid_amount: Optional[int], payment_ref: Optional[str]) -> None:
     """Record a payment made before ICO was used: straight from `pending`, no checklist, `submitted_at` stays NULL.
@@ -24,8 +30,7 @@ def mark_paid_legacy(db: Session, user: User, request: Optional[Request], contra
         raise HTTPException(409, "Chỉ nhập dữ liệu cũ cho đợt đang chờ hồ sơ.")
     if paid_at is None:
         raise HTTPException(400, "Nhập ngày thanh toán cho đợt đã trả.")
-    if paid_at.year < 2000 or paid_at > fiscal.today_vn():
-        raise HTTPException(400, "Ngày thanh toán phải từ năm 2000 đến hôm nay.")
+    check_paid_at(paid_at)
     created = fiscal.today_vn(payment.created_at) if payment.created_at else fiscal.today_vn()
     if paid_at >= created:     # legacy = paid before the instalment existed in ICO; a live one goes through the checklist
         raise HTTPException(400, f"Ngày thanh toán phải trước ngày tạo đợt ({created:%d/%m/%Y}). Đợt mới trả thì nộp hồ sơ rồi ghi nhận như thường.")

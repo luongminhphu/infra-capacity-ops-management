@@ -52,6 +52,9 @@ def test_submit_requires_required_documents_and_paid_needs_approver(app_, admin,
     assert editor.post(_url(contract, p["id"], "documents", p["documents"][0]["id"], "file"),
                        files={"file": ("x.pdf", b"%PDF-1.7 x")}).status_code == 409
     assert editor.post(_url(contract, p["id"], "paid"), json={}).status_code == 403
+    for day in ("1999-12-31", (dt.date.today() + dt.timedelta(days=2)).isoformat()):
+        r = approver.post(_url(contract, p["id"], "paid"), json={"paidAt": day})
+        assert r.status_code == 400 and r.json()["detail"] == "Ngày thanh toán phải từ năm 2000 đến hôm nay."
     d = approver.post(_url(contract, p["id"], "paid"), json={"paidAt": "2026-11-20", "paidAmount": 499_000_000,
                                                             "paymentRef": "UNC-0123"}).json()
     item = d["items"][0]
