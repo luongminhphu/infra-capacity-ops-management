@@ -9,7 +9,7 @@ import json
 import ipaddress
 import logging
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
@@ -890,7 +890,7 @@ def _vnet(c) -> Dict[str, Any]:
             std[(g.vcenter_key, g.host)][g.name] = g
     dvs = {(g.vcenter_key, g.vswitch, g.name) for g in c.vnet_portgroups if g.kind == "dvs"}
     on = {(v.get("vcenterKey") or "", str(v.get("instanceUuid") or v["vm"])[:255], v["vm"][:255]): v for v in c.vms if v.get("isPoweredOn")}
-    used = defaultdict(lambda: defaultdict(set))       # cluster → ("std", "", port group) | ("dvs", switch, port group) → VM keys
+    used = defaultdict(lambda: defaultdict(dict))       # cluster → ("std", "", port group) | ("dvs", switch, port group) → VM key → its host
     for n in c.nets:
         v = on.get((n.source_key, n.owner_ref, n.owner_name)) if n.owner_kind == "vm" and n.vswitch and n.connected is not False else None
         key = v and (n.source_key, v.get("host"))
@@ -900,22 +900,23 @@ def _vnet(c) -> Dict[str, Any]:
         what = (("std", "", n.portgroup) if g is not None and g.vswitch == n.vswitch
                 else ("dvs", n.vswitch, n.portgroup) if (n.source_key, n.vswitch, n.portgroup) in dvs else None)
         if what:
-            used[group[key]][what].add((n.source_key, v["vm"]))
+            used[group[key]][what][(n.source_key, v["vm"])] = key
     c.memo["vnet"] = {"group": group, "members": {g: [k for k in ks if k in switches] for g, ks in members.items()}, "judged": judged & switches.keys(),
-                      "switches": switches, "std": std, "used": used,
-                      "hostOf": {(k[0], k[2]): v.get("host") for k, v in on.items()}}
+                      "switches": switches, "std": std, "used": used}
     return c.memo["vnet"]
 
 
-def _hold(c, rid: str, judged: Set[Key]) -> None:
-    c.held.update((rid, vc_key(*k)) for k in _esxi_hosts(c)[0] if k not in judged)
+def _hold(c, rid: str, hosts, judged: Set[Key]) -> bool:
+    """Hosts that cannot be judged keep their findings. True: none can, so the rule shows as paused."""
+    c.held.update((rid, vc_key(*k)) for k in hosts if k not in judged)
+    return bool(hosts) and not judged
 
 
 def _some(items: List[str], n: int = 3) -> str:
     return ", ".join(items[:n]) + (f" và {len(items) - n} mục khác" if len(items) > n else "")
 
 
-def _vms_text(label, vms: Set[Key]) -> str:
+def _vms_text(label, vms) -> str:
     return f"{len(vms)} VM đang bật dùng: {_some([label(k) for k in sorted(vms)])}"
 
 
@@ -927,7 +928,8 @@ def _host_finding(c, rid: str, key: Key, kind: str, level: str, title: str, deta
 @rule("X12", "Host thiếu port group hoặc khác VLAN", "warn", ("virtualization",), group="chain", on=False)
 def x12(c, p):
     net, label = _vnet(c), _vm_label(c)
-    _hold(c, "X12", net["judged"])
+    if _hold(c, "X12", net["group"], net["judged"]):
+        return None
     missing, differs = defaultdict(list), defaultdict(list)       # host → [(port group, evidence)]
     for grp, used in net["used"].items():
         hosts = net["members"][grp]
@@ -936,19 +938,15 @@ def x12(c, p):
                    else {k for k in hosts if any(s.kind == "dvs" and s.name == switch for s in net["switches"][k])})
             if _forgotten(len(has), len(hosts) - len(has)):
                 why = "" if kind == "std" else f"host không nối vào {switch}, "
+                row = (name, ev("vCenter", f"thiếu port group {name}", why + _vms_text(label, vms)))
                 for k in set(hosts) - has:
-                    missing[k].append((name, ev("vCenter", f"thiếu port group {name}", why + _vms_text(label, vms))))
+                    missing[k].append(row)
             if kind == "dvs":
                 continue
             vlan = {k: (net["std"][k][name].vlan_type, net["std"][k][name].vlan or "không gắn VLAN") for k in has if net["std"][k][name].vlan_type != "unknown"}
-            votes = defaultdict(int)
-            for v in vlan.values():
-                votes[v] += 1
+            votes, runs = Counter(vlan.values()), Counter(map(vlan.get, vms.values()))
             if len(votes) < 2:
                 continue
-            runs = defaultdict(int)
-            for vm in vms:
-                runs[vlan.get((vm[0], net["hostOf"].get(vm)))] += 1
             ref = max(sorted(votes), key=lambda v: (votes[v], runs[v]))        # most hosts, then most VMs
             for k, v in vlan.items():
                 if v != ref:
@@ -965,18 +963,21 @@ def x12(c, p):
 def x13(c, p):
     net, label = _vnet(c), _vm_label(c)
     judged = {k for k in net["judged"] if any(s.uplinks != "[]" for s in net["switches"][k])}      # no physical NIC at all: not read
-    _hold(c, "X13", judged)
+    if _hold(c, "X13", net["group"], judged):
+        return None
     rows = defaultdict(list)                              # (host, kind) → [(switch, words, evidence)]
     for k in sorted(judged):
         used = net["used"].get(net["group"][k], {})
         for s in net["switches"][k]:
             nics = {u["device"]: u for u in json.loads(s.uplinks)}
-            if s.kind == "std":
-                teams = [(net["std"][k][name], vms) for (kind, _, name), vms in used.items() if kind == "std" and name in net["std"][k]]
-                teams = [({*t.get("active", ()), *t.get("standby", ())} & nics.keys() or nics.keys(), vms)
-                         for t, vms in ((json.loads(g.teaming), vms) for g, vms in teams if g.vswitch == s.name)]
-            else:
-                teams = [(nics.keys(), vms) for (kind, switch, _), vms in used.items() if kind == s.kind and switch == s.name]
+            teams = []                                    # (its physical NICs, its VMs) of every port group in use
+            for (kind, switch, name), vms in used.items():
+                g = net["std"][k].get(name) if kind == "std" else None
+                if s.kind == "std" and g is not None and g.vswitch == s.name:
+                    t = json.loads(g.teaming)
+                    teams.append(({*t.get("active", ()), *t.get("standby", ())} & nics.keys() or nics.keys(), vms))      # order not told: every NIC
+                elif s.kind == kind == "dvs" and switch == s.name:
+                    teams.append((nics.keys(), vms))
             thin = [(team, vms) for team, vms in teams if team and sum(nics[d]["mbps"] > 0 for d in team) <= 1]
             if not thin:
                 continue
@@ -986,8 +987,9 @@ def x13(c, p):
             if any(nics[d].get("downAt") for d in down) and not lost:
                 c.held.add(("X13", vc_key(*k)))            # just went down: the next read tells
                 continue
+            left, size = min((sum(nics[d]["mbps"] > 0 for d in t), -len(t)) for t, _ in thin)      # the worst port group, not the union
             up = [d for d in sorted(team) if nics[d]["mbps"]]
-            words = f"{s.name}: {len(up)}/{len(team)} card có link"
+            words = f"{s.name}: {left}/{-size} card có link"
             detail = f"có link: {', '.join(up) or 'không card nào'} · mất link: {', '.join(down) or 'không'} · " + _vms_text(label, vms)
             if lost:
                 detail += f" · mất từ {to_vn_str(parse_iso_utc(min(nics[d]['downAt'] for d in lost)))}"
@@ -1004,8 +1006,9 @@ def x14(c, p):
     for n in c.nets:
         if n.owner_kind == "host" and (n.source_key, n.owner_ref) in group:
             vmks[(n.source_key, n.owner_ref)].append(n)
-    judged = {k for k in judged if k in vmks and all(n.mtu for n in vmks[k])}
-    _hold(c, "X14", judged)
+    judged = {k for k in judged if any(n.mtu for n in vmks.get(k, ())) and all(n.mtu or not n.services for n in vmks[k])}
+    if _hold(c, "X14", group, judged):
+        return None
     rows = defaultdict(list)                              # host → [(words, evidence)]
     for hosts in members.values():
         by_service = defaultdict(lambda: defaultdict(list))            # service → host → its vmkernels
@@ -1015,14 +1018,12 @@ def x14(c, p):
                     if n.mtu and svc in SERVICE_TEXT:
                         by_service[svc][k].append(n)
         for svc in sorted(by_service):
-            votes = defaultdict(int)
-            for ns in by_service[svc].values():
-                for mtu in {n.mtu for n in ns}:
-                    votes[mtu] += 1
-            ref = max(votes, key=lambda m: (votes[m], m))              # most hosts, then the larger one
+            votes = Counter(tuple(sorted({n.mtu for n in ns})) for ns in by_service[svc].values())      # a host may have two on purpose
+            ref = max(votes, key=lambda m: (votes[m], m[::-1]))        # most hosts, then the larger one
+            want = " / ".join(map(str, ref))
             for k, ns in by_service[svc].items():
-                for n in sorted((n for n in ns if n.mtu != ref), key=lambda n: n.nic or ""):
-                    rows[k].append((f"{SERVICE_TEXT[svc]} {n.nic} {n.mtu}, nơi khác {ref}", ev("vCenter", f"{n.nic} ({SERVICE_TEXT[svc]})", f"MTU {n.mtu}, {votes[ref]} host dùng {ref}")))
+                for n in sorted((n for n in ns if n.mtu not in ref), key=lambda n: n.nic or ""):
+                    rows[k].append((f"{SERVICE_TEXT[svc]} {n.nic} {n.mtu}, nơi khác {want}", ev("vCenter", f"{n.nic} ({SERVICE_TEXT[svc]})", f"MTU {n.mtu}, {votes[ref]} host dùng {want}")))
     return [_host_finding(c, "X14", k, "mtu", "warn", f"MTU vmkernel lệch các host cùng cluster ({_some([r[0] for r in rows[k]])})",
                           [ev("vCenter", "cluster", group[k][2])] + [r[1] for r in rows[k][:8]]) for k in sorted(rows.keys() & judged)]
 

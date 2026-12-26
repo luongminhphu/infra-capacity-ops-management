@@ -7,7 +7,7 @@ from pyVmomi import vim
 
 from app import inbox
 from app.correlation import engine, net
-from app.correlation.models import NetIface, XcheckFinding
+from app.correlation.models import NetIface, VnetSwitch, XcheckFinding
 from app.models import HostHealthState
 from app.vcenter.client import host_vnics
 from test_cmdb import db  # noqa: F401  (fixture: private SQLite)
@@ -176,6 +176,38 @@ def test_x13_internal_switch_and_nics_not_read(fleet):
     assert "esx2|single" in fleet.sync().open("X13")
     fleet.switches["esx2"].append(_sw("esx2", 1, name="vSwitch9"))      # NICs read: vSwitch0 is internal
     assert not fleet.sync().open("X13")
+
+
+def test_x13_a_host_absent_for_a_round_is_still_lost(fleet):
+    fleet.sync()
+    fleet.switches["esx2"] = [_sw("esx2", 25000, 0)]
+    fleet.sync().sync()
+    down, pgs = fleet.switches.pop("esx2"), fleet.pgs.pop("esx2")
+    assert "esx2|lost" in fleet.sync().open("X13") and not fleet.open("X12")
+    fleet.switches["esx2"], fleet.pgs["esx2"] = down, pgs
+    assert set(fleet.sync().open("X13")) == {"esx2|lost"}
+    del fleet.switches["esx2"]
+    fleet.sync(25 * 60)
+    assert not fleet.db.query(VnetSwitch).filter_by(host="esx2").count()            # a day without an answer
+
+
+def test_x13_counts_the_worst_port_group(fleet):
+    fleet.vms.append(_vm("b1", "esx1", "Web"))
+    for h in HOSTS:
+        fleet.pgs[h].append(_pg("Web", "access", 30, "30", h, **TEAM))
+    fleet.pgs["esx1"] = [_pg(n, "access", v, str(v), "esx1", active=[nic], standby=[]) for n, v, nic in (("App", 20, "vmnic0"), ("Web", 30, "vmnic1"))]
+    assert "(vSwitch0: 1/1 card có link)" in fleet.sync().open("X13")["esx1|single"][1]
+
+
+def test_x14_two_mtu_for_one_service_everywhere_is_uniform(fleet):
+    for h in fleet.hosts:
+        h["vnics"] = [_vmk("vmk0", 1500, "management", "vmotion"), _vmk("vmk1", 9000, "vmotion")]
+    assert not fleet.sync().open("X14")
+
+
+def test_a_network_never_read_pauses_the_rule(fleet):
+    fleet.sync(network=False)
+    assert {"X12", "X13"} <= set(engine.run(fleet.db, fleet.at)["paused"]) and "X14" not in engine.run(fleet.db, fleet.at)["paused"]
 
 
 def test_x14_same_service_only(fleet):

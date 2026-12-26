@@ -5,7 +5,12 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). M�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
-## VC-5 — Đường từ host tới LUN (26/12/2026)
+## ML — Quy tắc cấu hình mạng host bị lệch (26/12/2026)
+**M** Biết host nào không nhận được VM vì thiếu port group / khác VLAN (X12), chỉ còn một uplink cho VM (X13), lệch MTU vmkernel (X14). Không thêm lời gọi vCenter, quyền hay bảng. Mỗi cổng một vòng.
+- **QĐ** Cả ba tắt sẵn. Chuẩn của cluster tính trên mọi host có dữ liệu mạng (kể cả bảo trì); chỉ host connected, không bảo trì mới bị báo. Host không trả lời giữ dòng `vnet_*` cũ tối đa 24 giờ.
+- X13 `lost` (bad, Inbox từng host) chỉ khi ICO từng thấy link lên rồi mất (`downAt` trong `uplinks`); còn lại là `single` (warn). MTU so theo tập của từng dịch vụ (`net_iface.mtu`, `services`).
+**Mở** (1) chưa chạy trên vCenter thật: bật sau khi xem số; (2) VLAN từng dvPort và thứ tự uplink của dvPort group chưa xét; (3) cluster hai host không báo thiếu port group; (4) vmkernel iSCSI / NFS không so MTU.
+## VC-5 — Đường từ host tới LUN (#470, 26/12/2026)
 **M** Biết host nào đang mất đường tới LUN, còn mấy đường, và host nào không dùng được datastore của cluster. Chỉ đọc thêm 2 thuộc tính, không cần quyền mới. Gate 1 một vòng, Gate 2 hai vòng.
 **QĐ**
 - Bảng `host_path_state` (một dòng mỗi host) và cột `datastore_states.hosts`; nhịp đọc và mức ở `storage/paths.py`, việc đọc ở `vcenter/paths.py`, luôn là bước cuối của phiên. Không đọc `hostBusAdapter` (mật khẩu CHAP).

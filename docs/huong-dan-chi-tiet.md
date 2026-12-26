@@ -1565,7 +1565,11 @@ Ba quy tắc đối soát so mạng ảo của các host ESXi trong cùng một 
 - Bằng chứng ghi host, port group và VM đang bật dùng (kèm IP). Card đã rút và VM tắt không tính.
 - Thiếu port group chỉ báo khi từ hai host có và không quá 1/3 số host thiếu: thiếu nhiều hơn thường là chủ ý. Vì vậy cluster hai host không báo thiếu port group.
 - Host mất kết nối, đang bảo trì hoặc dữ liệu mạng quá 24 giờ giữ nguyên phát hiện cũ. Host bảo trì vẫn được tính khi so với phần lớn cluster.
-- Hai bên bằng nhau: VLAN lấy theo bên nhiều VM đang bật dùng hơn, MTU lấy số lớn hơn làm chuẩn. Kiểm bên nào đúng trước khi sửa.
+- Hai bên bằng nhau: VLAN lấy theo bên nhiều VM đang bật dùng hơn, MTU lấy số lớn hơn làm chuẩn (VLAN bằng nhau cả số VM thì ICO chọn một bên). Kiểm bên nào đúng trước khi sửa.
+
+- Mức CẢNH BÁO của X13 chỉ có với link mất sau khi nâng cấp lên bản này; link đã mất từ trước hiện ở mức THEO DÕI. Link chập chờn, mỗi lần mất dưới 30 phút, không được báo.
+- Không host nào xét được (không đọc được mạng) thì quy tắc hiện là tạm dừng.
+- Chỉ bật ba quy tắc khi mọi pod đã lên bản mới.
 
 Giới hạn: không kết luận gì về switch vật lý; không thấy VLAN đặt riêng ở từng cổng dvSwitch và thứ tự uplink của port group distributed; vmkernel không gắn dịch vụ (iSCSI, NFS) không được so MTU.
 

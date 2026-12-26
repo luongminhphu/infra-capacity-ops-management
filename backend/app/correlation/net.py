@@ -62,10 +62,13 @@ def keep_cards(db: Session, vcenter_key: str, rows: List[Dict[str, Any]], vm_row
 
 
 def store_network(db: Session, vcenter_key: str, data: Dict[str, Any], now: dt.datetime) -> None:
-    """Replace the virtual switches and port groups of one vCenter ({} = a platform without them). Caller commits."""
+    """Replace the virtual switches and port groups of one vCenter ({} = a platform without them). A host that did not answer this round
+    keeps its rows, with their own captured_at, for a day. Caller commits."""
     told = ("neighbor", "neighborPort", "proto", "toldAt")
     since = (now - NEIGHBOR_KEEP).isoformat()
-    old = {(s.host, u["device"]): u for s in db.query(VnetSwitch).filter(VnetSwitch.vcenter_key == vcenter_key) for u in json.loads(s.uplinks)}
+    stored = db.query(VnetSwitch).filter(VnetSwitch.vcenter_key == vcenter_key).all()
+    old = {(s.host, u["device"]): u for s in stored for u in json.loads(s.uplinks)}
+    absent = {s.host for s in stored if s.captured_at >= now - NEIGHBOR_KEEP} - {s["host"][:255] for s in data["switches"]} if data else set()
     before = {k: {t: u.get(t) for t in told} for k, u in old.items() if (u.get("toldAt") or "") >= since}
     for s in data.get("switches") or []:
         s["uplinks"] = [{**u, "toldAt": now.isoformat()} if s["hinted"] else       # else CDP / LLDP not read for this host this round
@@ -76,7 +79,7 @@ def store_network(db: Session, vcenter_key: str, data: Dict[str, Any], now: dt.d
             if down:
                 u["downAt"] = down
     for m in (VnetSwitch, VnetPortgroup):
-        db.query(m).filter(m.vcenter_key == vcenter_key).delete(synchronize_session=False)
+        db.query(m).filter(m.vcenter_key == vcenter_key, m.host.notin_(absent)).delete(synchronize_session=False)
     common = {"vcenter_key": vcenter_key, "captured_at": now}
     db.bulk_insert_mappings(VnetSwitch, [{**common, "host": s["host"][:255], "kind": s["kind"], "name": s["name"][:255], "mtu": s["mtu"],
                                           "version": (s["version"] or "")[:32] or None, "uplinks": json.dumps(s["uplinks"], ensure_ascii=False)}
