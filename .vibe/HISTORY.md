@@ -5,7 +5,7 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). M�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
-## TV-2a — Dọn rác xong bớt được mấy host (26/12/2026)
+## TV-2a — Dọn rác xong bớt được mấy host (#469, 26/12/2026)
 **M** Nối Dọn rác với Mô phỏng capacity: làm hết đề xuất thì mỗi cluster bớt được host nào. Làm trước TV-1 vì không cần dữ liệu VC-5. Gate 1 (BLOCK, nhận hết), Gate 2 (đạt, sửa 4).
 - **QĐ** Không đo được / chưa đọc được / đang nghẽn / vSAN / host bảo trì = nêu lý do, không ra số. Bốn phép: cấp phát và tải thật, ≤ 80 % và N+1 ≤ 100 %, sau 12 tháng tăng trưởng.
 - Chỗ của VM tắt tạm trong 30 ngày vẫn được giữ, nên cluster vừa dọn thật thì 30 ngày sau mới thấy thêm host. Chỉ đếm ngày có ≥ 8 lần đọc, cần 10 ngày.
