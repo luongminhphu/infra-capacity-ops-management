@@ -27,6 +27,11 @@ Key = Tuple[str, str]                  # (vCenter, VM)
 Job = Tuple[str, str]                  # (policy type, policy)
 
 
+def good_job(now: dt.datetime) -> Tuple[Any, ...]:
+    """Conditions on BackupJob: a backup of the last JOB_DAYS days that ended well."""
+    return J.category == "backup", J.state == "DONE", J.status <= 1, J.start_time >= now - dt.timedelta(days=JOB_DAYS)
+
+
 def why_left_out(d: Dict[str, Any]) -> Optional[str]:
     """independent_nonpersistent is not listed: what it holds is dropped at power-off by design."""
     return "rdm" if d.get("type") == "rdmPhysical" else "independent" if d.get("mode") == "independent_persistent" else None
@@ -46,14 +51,13 @@ def state(own: Iterable[Job], shared: Iterable[Job]) -> Optional[str]:
 
 def _rows(db: Session, found: Dict[Key, Tuple[Dict[str, Any], List[Dict[str, Any]]]], vms: List[Dict[str, Any]], now: Optional[dt.datetime]) -> List[Dict[str, Any]]:
     """found: {VM: (inventory row, its disks left out)}; vms: every VM, to tell a client key that several share."""
-    since = (now or dt.datetime.utcnow()) - dt.timedelta(days=JOB_DAYS)
     keys = {k: set(vm_client_keys(v)) for k, (v, _d) in found.items()}
     wanted = set().union(*keys.values()) if keys else set()
     users = Counter(c for v in vms for c in set(vm_client_keys(v)) if c in wanted)
     jobs: Dict[str, List[Job]] = defaultdict(list)
     for part in chunks(sorted(wanted)):
         for client, kind, policy in db.query(J.client_key, J.policy_type, J.policy_name).filter(
-                J.client_key.in_(part), J.category == "backup", J.state == "DONE", J.status <= 1, J.start_time >= since).distinct():
+                J.client_key.in_(part), *good_job(now or dt.datetime.utcnow())).distinct():
             jobs[client].append((kind or "", policy or ""))
     out = []
     for k, (v, disks) in found.items():
@@ -70,14 +74,15 @@ def _left_out(disks: Iterable[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 
 def for_vm(db: Session, v: Dict[str, Any], disks: List[Dict[str, Any]], vms: List[Dict[str, Any]], now: Optional[dt.datetime] = None) -> Optional[Dict[str, Any]]:
+    """None = nothing to say: no such disk, or no backup at all."""
     gone = _left_out(disks)
-    return _rows(db, {(v.get("vcenterKey") or "", v["vm"]): (v, gone)}, vms, now)[0] if gone else None
+    row = _rows(db, {(v.get("vcenterKey") or "", v["vm"]): (v, gone)}, vms, now)[0] if gone else None
+    return row if row and row["state"] else None
 
 
-def report(db: Session, members: Dict[int, List[Dict[str, Any]]], osc=None, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
-    """members: `dr.service.system_members`. `unread` = VMs whose disks are not known: not read, or two VMs of one name in a vCenter."""
+def report(db: Session, systems: List[Dict[str, Any]], osc=None, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
+    """systems: those of `dr.service.report`. `unread` = VMs whose disks are not known: not read, or two VMs of one name in a vCenter."""
     from .. import data_access
-    from ..owners.models import System
     vms = data_access.get_latest_combined(db, None)[1]
     names = Counter((v.get("vcenterKey") or "", v["vm"]) for v in vms)
     inv = {(v.get("vcenterKey") or "", v["vm"]): v for v in (osc.filter_vms(db, vms) if osc is not None else vms)}
@@ -89,16 +94,15 @@ def report(db: Session, members: Dict[int, List[Dict[str, Any]]], osc=None, now:
         disks = json.loads(raw or "{}").get("disks")
         if disks is None or names[(vc, name)] > 1:
             unread.add((vc, name))
-        elif _left_out(disks):
-            found[(vc, name)] = (inv[(vc, name)], _left_out(disks))
+        elif gone := _left_out(disks):
+            found[(vc, name)] = (inv[(vc, name)], gone)
     read = {vc for vc, _n in seen}                                      # sources with VM facts at all: Proxmox / Nutanix have none
     unread |= {k for k in inv if k[0] in read and k not in seen}
     rows = _rows(db, found, vms, now)
-    codes = {s.id: f"{s.code} — {s.name}" for s in db.query(System).filter(System.status == "active")} if rows else {}
-    system = {(m.get("vcenterKey") or "", m["vm"]): sid for sid, ms in members.items() if sid in codes for m in ms}
+    system = {(m["vcenterKey"] or "", m["vm"]): s for s in systems for m in s["vmRows"]}
     for r in rows:
-        r["systemId"] = system.get((r["vcenterKey"], r["vm"]))
-        r["system"] = codes.get(r["systemId"])
+        s = system.get((r["vcenterKey"], r["vm"]))
+        r["systemId"], r["system"] = (s["id"], f"{s['code']} — {s['name']}") if s else (None, None)
     shown = sorted((r for r in rows if r["state"]), key=lambda r: (list(STATES).index(r["state"]), -r["gb"], r["vm"]))
     count = Counter(r["state"] for r in rows)
     summary = {**{s: count[s] for s in STATES}, "noJob": count[None], "unread": len(unread)}

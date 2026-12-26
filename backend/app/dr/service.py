@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from ..backup.client import vm_client_keys
 from ..timeutil import to_iso_utc
+from . import disks
 from . import rules as R
 from ..outage.models import OutageSite, OutageSiteMember, OutageStorageUnit
 from .models import DRILL_RESULTS, BackupImage, BackupImageState, RestoreDrill, VcsaState
@@ -19,7 +20,6 @@ logger = logging.getLogger(__name__)
 VCSA_EVERY = dt.timedelta(hours=6)
 CATALOG_DAYS = 8
 CATALOG_MAX_AGE = dt.timedelta(days=2)    # check_catalog: the newest catalog read must be younger than this
-JOB_DAYS = 30                          # attach_last_jobs: how far back a good job is looked for
 RESTORE_DAYS = 400                     # first catalog read: every unexpired image (monthly fulls kept 1 year)
 BASELINE_DAYS = 45                     # backup jobs read for a what-if baseline when the catalog has no Full
 RESULT_LABELS = {"ok": "Đạt", "partial": "Đạt một phần", "failed": "Không đạt"}
@@ -317,13 +317,12 @@ def vm_backups(db: Session, vm_rows: Dict[Any, Dict[str, Any]], now: dt.datetime
 
 def full_report(db: Session, osc=None, today: Optional[dt.date] = None) -> Dict[str, Any]:
     """`report` + `disks` (VMs with a disk that a VMware backup leaves out): the page, the PDF / Excel and the ISO evidence."""
-    from . import disks
-    members = system_members(db)
-    return {**report(db, today, osc=osc, members=members), "disks": disks.report(db, members, osc)}
+    rep = report(db, today, osc=osc)
+    return {**rep, "disks": disks.report(db, rep["systems"], osc)}
 
 
 def page_report(db: Session, osc=None) -> Dict[str, Any]:
-    """`full_report` for the page: + `lastSuccessAt` of each VM with a catalog image: its newest good backup job of the last JOB_DAYS days, so the page can say
+    """`full_report` for the page: + `lastSuccessAt` of each VM with a catalog image: its newest good backup job of the last `disks.JOB_DAYS` days, so the page can say
     when job history and catalog disagree (same check as Client & RPO). One query per 500 clients."""
     from ..cmdb.registry import chunks
     from ..models import BackupJob as J
@@ -332,8 +331,7 @@ def page_report(db: Session, osc=None) -> Dict[str, Any]:
     last: Dict[str, dt.datetime] = {}
     for keys in chunks(sorted({r["clientKey"] for r in rows})):
         last.update(db.query(J.client_key, func.max(func.coalesce(J.end_time, J.start_time))).filter(
-            J.client_key.in_(keys), J.category == "backup", J.state == "DONE", J.status <= 1,
-            J.start_time >= dt.datetime.utcnow() - dt.timedelta(days=JOB_DAYS)).group_by(J.client_key).all())
+            J.client_key.in_(keys), *disks.good_job(dt.datetime.utcnow())).group_by(J.client_key).all())
     for r in rows:
         r["lastSuccessAt"] = to_iso_utc(last.get(r["clientKey"]))
     return rep

@@ -83,16 +83,17 @@ def test_report_states_ip_and_what_is_not_read(db, monkeypatch):  # noqa: F811
     db.add_all([_job(1, "a", "VMware"), _job(2, "a", "Standard", status=58), _job(3, "a", "Standard", days=31),         # failed / too old: do not count
                 _job(4, "b", "VMware"), _job(5, "10.0.0.2", "MS-SQL-Server"), _job(6, "c", "MS-Windows"), _job(7, "plain", "VMware")])
     db.flush()
-    got = disks.report(db, {}, now=NOW)
+    got = disks.report(db, [{"id": 7, "code": "SYS-7", "name": "Kho", "vmRows": [{"vcenterKey": "vc1", "vm": "a"}]}], now=NOW)
     assert [(r["vm"], r["ip"], r["state"], r["gb"], [x["name"] for x in r["disks"]]) for r in got["rows"]] == [
         ("a", "10.0.0.1", "missed", 500.0, ["Hard disk 2"]), ("b", "10.0.0.2", "other", 500.0, ["Hard disk 2"]), ("c", "10.0.0.3", "unknown", 500.0, ["Hard disk 2"])]
+    assert [(r["systemId"], r["system"]) for r in got["rows"]] == [(7, "SYS-7 — Kho"), (None, None), (None, None)]
     assert got["summary"] == {"missed": 1, "other": 1, "unknown": 1, "noJob": 1, "unread": 3}   # dark, twin (two VMs, one name), no facts
     assert "1 VM có loại đĩa này nhưng không có job" in got["note"] and "3 VM chưa đọc được đĩa" in got["note"]
     from types import SimpleNamespace
     only_b = SimpleNamespace(filter_vms=lambda _db, rows: [v for v in rows if v["vm"] == "b"])
-    mine = disks.report(db, {}, osc=only_b, now=NOW)
+    mine = disks.report(db, [], osc=only_b, now=NOW)
     assert [r["vm"] for r in mine["rows"]] == ["b"] and mine["summary"]["unread"] == mine["summary"]["noJob"] == 0
-    assert disks.for_vm(db, vms[0], gone, vms, NOW)["state"] == "missed" and disks.for_vm(db, vms[4], gone[:1], vms, NOW) is None
+    assert disks.for_vm(db, vms[0], gone, vms, NOW)["state"] == "missed" and disks.for_vm(db, vms[4], gone[:1], vms, NOW) is None and disks.for_vm(db, vms[3], gone, vms, NOW) is None
     assert baseline.vm_facts(db, "vc1", "twin") == {} and len(baseline.vm_facts(db, "vc1", "a")["disks"]) == 2
 
 

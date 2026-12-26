@@ -8,7 +8,7 @@ Row shapes (demo_generator.collect_config returns the same):
   clusters: {cluster, facts: {ha, admissionControl, drs, drsBehavior}}
   vms:      {vm, cluster, facts: {poweredOn, toolsStatus, hwVersion (int), needsConsolidation, disks[], and of powered-on VMs isos[], cpuHotAdd,
              cpuLimitMhz, memLimitMB (a limit only when one is set)}}
-  disks[]:  {name, gb, type (DISK_TYPES), ds (datastore moId), mode (unless "persistent"), iopsLimit (when set)}; no key = not read
+  disks[]:  {name, gb, type (thin / thick / eager / rdmPhysical / rdmVirtual / other), ds (datastore moId), mode (unless "persistent"), iopsLimit (when set)}; no key = not read
 The NUMA, limit, hot-add and disk facts feed the diagnosis (contention/diagnose.py) and dr/disks.py, not the baseline rules.
 """
 import logging
@@ -28,7 +28,6 @@ VM_DEVICE_PATH = "config.hardware.device"
 VM_PATHS = [VM_DEVICE_PATH, "config.cpuAllocation", "config.memoryAllocation", "config.cpuHotAddEnabled"]
 SERVICES = {"TSM-SSH": "ssh", "TSM": "shell"}
 _VMX = re.compile(r"vmx-(\d+)")
-DISK_TYPES = ("thin", "thick", "eager", "rdmPhysical", "rdmVirtual", "other")
 
 
 def _syslog(opt_mgr) -> Any:

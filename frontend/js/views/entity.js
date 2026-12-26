@@ -487,7 +487,7 @@ function enVmAreas(d) {
 
   const b = d.backup;
   if (featureOn('backup') && b) {
-    const cl = b.client, lv = lvOf('backup'), gone = b.disks && b.disks.state ? b.disks : null;
+    const cl = b.client, lv = lvOf('backup'), gone = b.disks;
     const last = cl && cl.lastSuccessAt ? `thành công ${spTimeSafe(cl.lastSuccessAt)}` : 'chưa có lần thành công';
     const why = of('backup').map(p => p.why).join('; ');
     const text = !cl ? 'Chưa khớp client backup nào'
