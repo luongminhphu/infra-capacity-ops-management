@@ -160,9 +160,6 @@ function drSystemHtml(d, id) {
 
 const drRefOf = (r) => (r && r.lastBackupAt ? `bản ${uiDate(r.lastBackupAt)} (${r.copies} copy)` : '');
 
-/* A drill of the log as the body of the add call (undo of an edit). */
-const drBody = (x) => ({ systemId: x.systemId, on: x.on, vm: x.vm || '', performedBy: x.performedBy, backupRef: x.backupRef || '', rtoMinutes: x.rtoMinutes ?? '', result: x.result, evidence: x.evidence || '', note: x.note || '' });
-
 /* Drill form of system `s`, in a dialog; VM and backup default to the member VM with the newest backup. `old` = correct that record. */
 function drDrillForm(mount, s, old) {
   const best = old ? (s.vmRows || []).find(r => r.vm === old.vm) : (s.vmRows || []).filter(r => r.lastBackupAt).sort((a, b) => b.lastBackupAt.localeCompare(a.lastBackupAt))[0];
@@ -186,12 +183,19 @@ function drDrillForm(mount, s, old) {
   }
   $('#drWho').focus();
   $('#drVm').addEventListener('change', () => { $('#drRef').value = drRefOf((s.vmRows || []).find(r => r.vm === $('#drVm').value)); });
+  // a pass needs a measured RTO and minutes; a pass recorded without them keeps its gaps while its day stays (the server decides the same way)
+  const proof = () => {
+    const asWas = old?.result === 'ok' && $('#drOn').value === old.on;
+    for (const [el, had] of [[$('#drRto'), old?.rtoMinutes], [$('#drEv'), old?.evidence]]) {
+      el.required = $('#drRes').value === 'ok' && !(asWas && !had);
+      if (el.type === 'number') el.min = el.required ? '1' : '0';
+      if (el.getAttribute('aria-invalid') === 'true') uiFieldCheck(el);
+    }
+  };
+  $('#drRes').addEventListener('change', proof); $('#drOn').addEventListener('change', proof); proof();
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!uiFormValid(form)) return;
-    // not blocked (the entry rule is the product owner's to decide): a pass without proof is confirmed, saying what is missing
-    const missing = [!$('#drRto').value.trim() && 'RTO đo được', !$('#drEv').value.trim() && 'biên bản'].filter(Boolean);
-    if ($('#drRes').value === 'ok' && missing.length && !await uiConfirm(`Ghi “Đạt” mà chưa có ${missing.join(' và ')}. Audit sẽ không có bằng chứng cho lần diễn tập này. Vẫn lưu?`, { okLabel: 'Vẫn lưu' })) return;
     const btn = $('#spDialog [type="submit"]');
     btn.disabled = true;
     try {
@@ -200,18 +204,14 @@ function drDrillForm(mount, s, old) {
       const d = old ? await api.dr.editDrill(old.id, { body }) : await api.dr.addDrill({ body });
       $('#spDialog').close();
       drState.data = d; drRender(mount); drFocusNew(mount, s.id);
-      // the server takes back only what it would accept as new: an entry older than 3 years, or on a VM that left the system, has no undo
-      const back = !old || drUndoable(old, s);
-      uiToast(old ? `Đã sửa diễn tập ${s.code}` : `Đã ghi diễn tập ${s.code}`, back && { undo: async () => {
-        drState.data = old ? await api.dr.editDrill(old.id, { body: drBody(old) }) : await api.dr.deleteDrill(d.addedId); drRender(mount); drFocusNew(mount, s.id);
+      uiToast(old ? `Đã sửa diễn tập ${s.code}` : `Đã ghi diễn tập ${s.code}`, { undo: async () => {
+        drState.data = old ? await api.dr.restoreDrill(old.id) : await api.dr.deleteDrill(d.addedId); drRender(mount); drFocusNew(mount, s.id);
       } });
     } catch (err) {
       if (!uiFieldError(form, err)) uiSetStatus('#spDialogMsg', err.message, 'error');
     } finally { btn.disabled = false; }
   });
 }
-/* The server takes back only what it would accept as new: not an entry older than 3 years, nor one on a VM that left the system. */
-const drUndoable = (x, s) => !!s && Date.now() - Date.parse(x.on) < 3 * 365 * 864e5 && (!x.vm || (s.vmRows || []).some(r => r.vm === x.vm));
 const drFocusNew = (mount, id) => (mount.querySelector(`[data-dr-new="${id}"]`) || mount.querySelector('#drList'))?.focus();
 
 function drBind(mount) {
@@ -252,8 +252,7 @@ function drBind(mount) {
         const x = drState.data.drills.find(r => String(r.id) === del.dataset.drDel);
         if (!await uiConfirm(`Xoá lần diễn tập ${x.system} ngày ${uiDate(x.on)} (VM ${x.vm || 'không ghi'}, ${x.resultLabel}, người thực hiện ${x.performedBy}) khỏi sổ? Đây là bằng chứng diễn tập; ghi sai thì bấm Sửa.`, { title: 'Xoá bằng chứng diễn tập', okLabel: 'Xoá lần diễn tập' })) return null;
         redraw(await api.dr.deleteDrill(del.dataset.drDel));
-        const back = drUndoable(x, drState.data.systems.find(y => y.id === x.systemId));
-        uiToast(`Đã xoá lần diễn tập ${x.system} ngày ${uiDate(x.on)}`, back && { undo: async () => redraw(await api.dr.addDrill({ body: drBody(x) })) });
+        uiToast(`Đã xoá lần diễn tập ${x.system} ngày ${uiDate(x.on)}`, { undo: async () => redraw(await api.dr.restoreDrill(x.id)) });
         const log = mount.querySelector('#drLog'); if (log) { log.tabIndex = -1; log.focus(); }
       }
     } catch (err) { uiFail(dl ? 'Chưa tải được báo cáo' : 'Chưa xoá được lần diễn tập', err); }

@@ -419,8 +419,14 @@ def due_drills(db: Session, today: dt.date, days: int) -> List[Dict[str, Any]]:
 
 
 # ---------------------------------------------------------------- drills
+def _gaps(rto: Optional[int], evidence: Optional[str]) -> List[str]:
+    """What a pass still lacks as proof (0 minutes is not a measurement)."""
+    return [name for name, value in (("RTO đo được (từ 1 phút)", rto), ("biên bản", evidence)) if not value]
+
+
 def add_drill(db: Session, data: Dict[str, Any], user: str, today: dt.date, old: Optional[RestoreDrill] = None) -> RestoreDrill:
-    """New drill, or `old` corrected in place: its recorder and time stay, and a VM / day left as recorded is not judged by today's members."""
+    """New drill, or `old` corrected in place: its recorder and time stay, and a VM / day left as recorded is not judged by today's members.
+    A pass needs a measured RTO and minutes; one recorded before that rule keeps its gaps while its system and day stay."""
     from ..owners.models import System
     try:
         sid = int(data.get("systemId"))
@@ -455,9 +461,15 @@ def add_drill(db: Session, data: Dict[str, Any], user: str, today: dt.date, old:
         names = {n.lower() for n, in db.query(Ci.name).join(SystemMember, SystemMember.ci_id == Ci.id).filter(SystemMember.system_id == sid)}
         if vm.lower() not in names:
             raise ValueError(f"VM {vm} không thuộc hệ thống này.")
+    evidence = txt("evidence", 500)
+    if result == "ok":
+        kept = _gaps(old.rto_minutes, old.evidence) if old and old.result == "ok" and (old.system_id, old.drilled_on) == (sid, on) else []
+        missing = [g for g in _gaps(rto, evidence) if g not in kept]
+        if missing:
+            raise ValueError(f"Kết quả Đạt cần có {' và '.join(missing)}.")
     d = old or RestoreDrill(created_by=user)
     d.system_id, d.vm, d.drilled_on, d.performed_by, d.rto_minutes, d.result = sid, vm, on, who, rto, result
-    d.backup_ref, d.evidence, d.note = txt("backupRef", 255), txt("evidence", 500), txt("note", 1000)
+    d.backup_ref, d.evidence, d.note = txt("backupRef", 255), evidence, txt("note", 1000)
     db.add(d)
     return d
 

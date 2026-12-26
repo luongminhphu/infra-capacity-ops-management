@@ -1,10 +1,7 @@
-# VN, Gate 1 và Gate 2 (26/12): PASS WITH CONCERNS, mọi góp ý đã xử lý
-- Gate 1 F1–F10 → Accepted hết: hạn giờ QueryNetworkHint, giữ card khi đọc lỗi, NIC tham chiếu từ CI, bỏ uplink, cắt chuỗi + esc, ghép theo device key, đọc tách, baseline chỉ VM bật, `vmsWithNic`, card không cắm.
-- Gate 2 F1 [Major] danh sách VLAN trunk dài vượt 255 ký tự trên PostgreSQL → Accepted: cột `vlan` là Text, không cắt; test 70 VLAN.
-- F2 thứ tự host có thể không xoay → Accepted: ngẫu nhiên. F3 switch hàng xóm cũ không có tuổi → Accepted: bỏ sau 24 giờ hoặc khi mất link. F4 "VLAN PVLAN" → Accepted.
-- F5 pod cũ ghi đè card trong lúc rollout → tự hết sau rollout, ghi trong PR.
-# IP360, Gate 1 hai vòng và Gate 2 (26/12): PASS WITH CONCERNS, mọi góp ý đã xử lý
-- Gate 2 F1 [Major] cờ ghép theo tên mất ở liên kết chạm đối tượng đang xem → Accepted: `_Walk.weak_ids`, test với tâm host, máy chủ, datastore, VM.
-- F2 nhãn gắn sai ô → Accepted cùng F1. F3 CI không còn thấy vẫn vẽ liên kết cũ → Accepted: nhánh rỗng, ẩn sơ đồ.
-- F4 trường IPAM thừa → Accepted, bỏ `comment`. F5 nguồn Sophos chặn ở một nơi → Accepted: lọc ở `_readable`, trang nói rõ có nguồn không được xem (`closed`).
-- Q1 người chỉ có `capacity` thấy ô máy chủ vật lý → giữ, giống `/impact`; không trả serial riêng.
+# DT, Gate 1 (26/12): PASS WITH CONCERNS, không Blocker
+- F1 [Major] dời bản cũ thiếu sang ngày / hệ thống khác → Accepted: phần thiếu chỉ được giữ khi ngày và hệ thống không đổi.
+- F2 [Major] xoá ORM rồi insert Core trùng khoá → Accepted: `query.delete()` trước `put_back`. F3 [Major] hoàn tác xoá đè bản khác cùng id → Accepted: `op`, 409, audit `was`; không thêm khoá phiên bản.
+- F4 RTO 0 của bản cũ → Accepted: một hàm `_gaps`. F5 0 chỉ là luật nhập → ghi HISTORY. F6 `keep` trước `add_drill` → Accepted.
+# DT, Gate 2 (26/12): PASS WITH CONCERNS, không Blocker / Major
+- F1 tab còn JS cũ lúc deploy → ghi trong PR (lấy lại được qua route hoàn tác, 24 giờ). F2 thiếu test quyền và hệ thống đã xoá → Accepted. F5 chữ "admin" trong tài liệu → Accepted.
+- F3 bản giữ 24 giờ không gắn người → giữ: nút chỉ hiện trên thông báo, có audit. F4 biên bản chỉ kiểm "có chữ" → giữ, không đặt độ dài tối thiểu.

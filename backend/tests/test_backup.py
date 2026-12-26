@@ -163,6 +163,34 @@ def test_demo_sync_upsert_and_api():
         after = c.put(f"/api/dr/drills/{drill['id']}", json=body)
         assert after.status_code == 200 and next(x for x in after.json()["drills"] if x["id"] == drill["id"])["performedBy"] == "Người sửa"
         assert c.put(f"/api/dr/drills/{drill['id']}", json={**body, "result": "x"}).status_code == 422 and c.put("/api/dr/drills/0", json=body).status_code == 404
+        # undo gives the record back word for word, also a pass from before the proof rule, once
+        from app.dr.models import RestoreDrill
+        url = f"/api/dr/drills/{drill['id']}"
+        row = lambda: (lambda s: ([getattr(r, k.key) for r in s.query(RestoreDrill).filter_by(id=drill["id"]) for k in RestoreDrill.__table__.columns], s.close())[0])(SessionLocal())  # noqa: E731
+        with SessionLocal() as s:
+            s.query(RestoreDrill).filter_by(id=drill["id"]).update({"result": "ok", "drilled_on": dt.date(2020, 1, 1), "vm": "vm-da-roi"})
+            s.commit()
+        was = row()
+        good = {**body, "result": "ok", "rtoMinutes": 45, "evidence": "BB-01"}
+        assert c.post("/api/dr/drills", json={**good, "evidence": ""}).status_code == 422
+        assert c.put(url, json=good).status_code == 200 and row() != was
+        assert c.put(url, json={**good, "evidence": ""}).status_code == 422                    # a refused edit leaves the kept copy alone
+        assert c.post(url + "/restore").status_code == 200 and row() == was and c.post(url + "/restore").status_code == 409
+        assert c.delete(url).status_code == 200 and row() == []
+        assert c.post(url + "/restore").status_code == 200 and row() == was
+        assert c.delete(url).status_code == 200
+        with SessionLocal() as s:                                                                 # the id went to another record: not touched
+            s.add(RestoreDrill(id=drill["id"], system_id=sysid, drilled_on=dt.date(2026, 1, 1), performed_by="Khác", result="failed"))
+            s.commit()
+        other = row()
+        assert c.post(url + "/restore").status_code == 409 and row() == other
+        assert c.delete(url).status_code == 200
+        from app.owners.models import System
+        with SessionLocal() as s:                                                                 # its system is gone: a message, not an error page
+            s.delete(s.get(System, sysid))
+            s.commit()
+        gone = c.post(url + "/restore")
+        assert gone.status_code == 409 and "hệ thống" in gone.json()["detail"] and row() == []
         th = c.put("/api/backup/thresholds", json={"rpo_hours": 30}).json()
         import json
         from app.models import AuditLog
