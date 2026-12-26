@@ -552,3 +552,14 @@ def a816(c: Ctx) -> Dict[str, Any]:
     return {"empty": False, "missing": None if active else "Không có kênh nào đang bật nhận cảnh báo",
             "facts": [("Nguồn cảnh báo đang bật", on), ("Kênh đang bật nhận cảnh báo", active), ("Sự cố mở trong kỳ", incidents)],
             "files": files}
+
+
+def a537(c: Ctx) -> Dict[str, Any]:
+    from ..iso import documents
+    docs = documents.rows(c.db, c.today)
+    s = documents.summary(docs)
+    gap = "Chưa có tài liệu nào đang áp dụng" if not s["active"] else f"{s['overdue']} tài liệu quá hạn rà soát" if s["overdue"] else None
+    people = lambda d: {**d, "owner": _login(d["owner"]), "approver": _login(d["approver"])}  # noqa: E731
+    return {"empty": not docs, "missing": gap,
+            "facts": [("Tài liệu trong danh mục", s["total"]), ("Đang áp dụng", s["active"]), ("Quá hạn rà soát", s["overdue"]), ("Bản nháp", s["draft"])],
+            "files": lambda: [("Danh_muc_tai_lieu.xlsx", documents.build_xlsx([people(d) for d in docs]))] if docs else []}

@@ -39,6 +39,7 @@ _BUILDERS: Dict[str, Tuple[str, Callable[[Ctx], Dict[str, Any]]]] = {
     "A.5.30": ("RPO theo mức quan trọng, bản immutable, diễn tập khôi phục, backup và sức khoẻ VCSA.", controls.a530),
     "A.5.33": ("Thời hạn lưu từng loại dữ liệu của ICO và số báo cáo trong Kho báo cáo.", controls.a533),
     "A.5.36": ("Ma trận VM × agent tiêu chuẩn, miễn trừ và VM thiếu agent, trạng thái lúc xuất.", controls.a536),
+    "A.5.37": ("Danh mục tài liệu: mã, phiên bản, người duyệt, ngày rà soát lại, trạng thái lúc xuất.", controls.a537),
     "A.7.8": ("Danh mục thiết bị và tủ rack, bản vẽ mặt tủ, trạng thái lúc xuất.", controls.a78),
     "A.7.11": ("Công suất từng tủ rack, nhánh điện A / B, trạng thái lúc xuất.", controls.a711),
     "A.7.13": ("Máy chủ Dell: hạn bảo hành, firmware so với baseline, trạng thái lúc xuất.", controls.a713),
@@ -149,6 +150,12 @@ def overview(db: Session, period: str, user: str, today: Optional[dt.date] = Non
             hit = _overview(Ctx(db, period, user, today))
             (_failed if hit["counts"]["error"] else _cache).put(key, hit)
     return hit
+
+
+def invalidate() -> None:
+    """After a change on the ISO page, so its controls answer at once (other pods within the cache's 5 minutes)."""
+    _cache.clear()
+    _failed.clear()
 
 
 def _overview(c: Ctx) -> Dict[str, Any]:

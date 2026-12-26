@@ -437,6 +437,16 @@
     'putAnomalySettings': _apiFn('PUT', '/settings/anomaly', [], 'infra.putAnomalySettings'),
   };
 
+  api.iso = {
+    'listDocuments': _apiFn('GET', '/iso/documents', [], 'iso.listDocuments'),
+    'addDocument': _apiFn('POST', '/iso/documents', [], 'iso.addDocument'),
+    'documentsXlsx': _apiFn('GET', '/iso/documents.xlsx', [], 'iso.documentsXlsx'),
+    'importDocuments': _apiFn('POST', '/iso/documents/import', [], 'iso.importDocuments'),
+    'previewDocuments': _apiFn('POST', '/iso/documents/import/preview', [], 'iso.previewDocuments'),
+    'deleteDocument': _apiFn('DELETE', '/iso/documents/{doc_id}', ['doc_id'], 'iso.deleteDocument'),
+    'updateDocument': _apiFn('PUT', '/iso/documents/{doc_id}', ['doc_id'], 'iso.updateDocument'),
+  };
+
   api.itsm = {
     'annualView': _apiFn('GET', '/itsm/annual', [], 'itsm.annualView'),
     'annualPdf': _apiFn('GET', '/itsm/annual/report.pdf', [], 'itsm.annualPdf'),

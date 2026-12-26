@@ -39,6 +39,7 @@ from .routers import solution as solution_router, sizing_scenarios as sizing_sce
 from .routers import health_score as health_score_router
 from .routers import monthly_report as monthly_report_router
 from .routers import evidence as evidence_router
+from .routers import iso as iso_router
 from .routers import itsm as itsm_router
 from .routers import hardware as hardware_router
 from .routers import flex as flex_router
@@ -295,6 +296,7 @@ app.include_router(showback_router.router)
 app.include_router(health_score_router.router)
 app.include_router(monthly_report_router.router)
 app.include_router(evidence_router.router)
+app.include_router(iso_router.router)
 app.include_router(incidents_router.changes_router)
 app.include_router(itsm_router.router)
 app.include_router(hardware_router.router)

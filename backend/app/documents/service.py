@@ -70,16 +70,22 @@ def _out(r: ControlledDocument) -> Dict[str, Any]:
             "classification": r.classification, "signers": _signers(r.report_key, r.signers), "edited": True}
 
 
+def clean_code(v: Any) -> Optional[str]:
+    """Upper-case document code or None; the same rule for ICO's reports and the ISO register."""
+    code = str(v or "").strip().upper() or None
+    if code and not CODE_RX.fullmatch(code):
+        raise ValueError("Mã tài liệu gồm chữ không dấu, số, dấu gạch nối, chấm, gạch chéo; tối đa 40 ký tự.")
+    return code
+
+
 def save(db: Session, key: str, code: Optional[str], version: str, classification: str, who: str,
          signers: Optional[List[str]] = None) -> Dict[str, Any]:
     """Write one report's row (the caller commits); a report back at its defaults keeps no row. Returns {"before", "after"}; ValueError = bad value, CodeTaken = used elsewhere.
     `signers` None = keep what is stored."""
     if key not in DEFAULTS:
         raise KeyError(key)
-    code = (code or "").strip().upper() or None
+    code = clean_code(code)
     version = (version or "").strip()
-    if code and not CODE_RX.fullmatch(code):
-        raise ValueError("Mã tài liệu gồm chữ không dấu, số, dấu gạch nối, chấm, gạch chéo; tối đa 40 ký tự.")
     if not VERSION_RX.fullmatch(version):
         raise ValueError("Phiên bản có dạng 0.1 hoặc 1.0.")
     if classification not in CLASSIFICATIONS:
@@ -89,6 +95,10 @@ def save(db: Session, key: str, code: Optional[str], version: str, classificatio
     taken = next((d for d in docs if code and d["code"] == code and d["reportKey"] != key), None)
     if taken:
         raise CodeTaken(f"Mã {code} đang dùng cho “{taken['title']}”.")
+    from ..iso.models import IsoDocument          # the register of documents outside ICO shares the code space
+    other = db.query(IsoDocument.title).filter(IsoDocument.code == code).first() if code else None
+    if other:
+        raise CodeTaken(f"Mã {code} đang dùng cho “{other.title}” ở ISO 27001 → Tài liệu.")
     row, default = db.query(ControlledDocument).filter_by(report_key=key).first(), DEFAULTS[key]
     roles = _clean_signers(key, signers) if signers is not None else row.signers if row else None
     if (code, version, classification, roles) == (default.code, DEFAULT_VERSION, default.classification, None):

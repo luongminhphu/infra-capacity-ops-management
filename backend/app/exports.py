@@ -56,6 +56,8 @@ EXPORTS: List[Dict[str, Any]] = [
      "method": "GET", "path": "/api/ransomware/report.pdf", "rx": r"^/api/ransomware/report\.pdf$", "feature": None, "role": None, "archive": True, "center": ["ransomware-pdf"]},
     {"id": "ransomware-xlsx", "doc": "ransomware", "group": "infra", "area": frozenset(["backup", "security"]), "label": "Sẵn sàng chống ransomware (Excel)", "format": "xlsx",
      "method": "GET", "path": "/api/ransomware/report.xlsx", "rx": r"^/api/ransomware/report\.xlsx$", "feature": None, "role": None, "archive": False, "center": ["ransomware-xlsx"]},
+    {"id": "iso-documents", "doc": None, "group": "compliance", "area": "iso", "label": "Danh mục tài liệu ISO 27001 (Excel, nhập lại được)", "format": "xlsx",
+     "method": "GET", "path": "/api/iso/documents.xlsx", "rx": r"^/api/iso/documents\.xlsx$", "feature": None, "role": None, "archive": False, "center": ["iso-docs"]},
     {"id": "vcaccess-pdf", "doc": "vcaccess", "group": "infra", "area": "audit", "label": "Quyền quản trị vCenter (PDF)", "format": "pdf",
      "method": "GET", "path": "/api/vcaccess/report.pdf", "rx": r"^/api/vcaccess/report\.pdf$", "feature": None, "role": None, "archive": True, "center": ["vcaccess-pdf"]},
     {"id": "vcaccess-xlsx", "doc": "vcaccess", "group": "infra", "area": "audit", "label": "Quyền quản trị vCenter (Excel)", "format": "xlsx",

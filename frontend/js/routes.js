@@ -60,6 +60,8 @@ const PAGES = [
       desc: 'Biện pháp nào của Phụ lục A ISO/IEC 27001:2022 đã có bằng chứng trong kỳ, còn thiếu gì, làm tiếp ở đâu.', scope: [] },
     { id: 'iso-controls', area: 'audit', view: 'iso', sub: 'controls', icon: 'list-checks', label: 'Biện pháp', title: 'ISO 27001 — biện pháp',
       desc: 'Từng biện pháp: số liệu đưa vào gói bằng chứng, chỗ còn thiếu, giới hạn, phần phải làm ngoài ICO.', scope: [] },
+    { id: 'iso-documents', area: 'iso', view: 'iso', sub: 'documents', icon: 'files', label: 'Tài liệu', title: 'ISO 27001 — tài liệu',
+      desc: 'Quy trình, hướng dẫn, biểu mẫu, biên bản: mã, phiên bản, người duyệt, ngày rà soát lại và link tới bản gốc trên SharePoint.', scope: [] },
     { id: 'infra-endpoint', area: 'security', view: 'endpoint', icon: 'shield-check', label: 'Bảo vệ endpoint', title: 'Bảo mật & tuân thủ — bảo vệ endpoint',
       desc: 'Sophos Central: VM máy chủ có / thiếu agent, sức khoẻ agent, chống gỡ agent, cảnh báo mã độc 30 ngày.', scope: ['owner'] },
     { id: 'ops-conform', area: 'security', view: 'conform', icon: 'shield-check', label: 'Agent tiêu chuẩn', title: 'Bảo mật & tuân thủ — agent tiêu chuẩn',
@@ -265,7 +267,7 @@ const MENU = [
       ['systems-reclaim', 'reclaim', 'Dọn rác hệ thống']] },
     { key: 'security', label: 'Bảo mật & tuân thủ', icon: 'shield-half', tabs: [['infra-config', '', 'Lệch cấu hình'], ['infra-lifecycle', 'lifecycle', 'Vòng đời & bản vá'], ['security-access', 'access', 'Quyền quản trị vCenter'],
       ['ops-conform', 'agents', 'Agent tiêu chuẩn'], ['infra-endpoint', 'endpoint', 'Bảo vệ endpoint'], ['conform-ransomware', 'ransomware', 'Sẵn sàng ransomware']] },
-    { key: 'iso', label: 'ISO 27001', icon: 'clipboard-check', tabs: [['iso-overview', '', 'Tổng quan'], ['iso-controls', 'controls', 'Biện pháp']] },
+    { key: 'iso', label: 'ISO 27001', icon: 'clipboard-check', tabs: [['iso-overview', '', 'Tổng quan'], ['iso-controls', 'controls', 'Biện pháp'], ['iso-documents', 'documents', 'Tài liệu']] },
   ] },
   { label: 'Tài chính', icon: 'wallet', domain: 'finance', entries: [
     { key: 'budget', label: 'Ngân sách', icon: 'wallet', tabs: [
@@ -320,7 +322,7 @@ const MODULES = {
   dcim: ['dcim'],
   dcimlink: ['dcim_linkage'],
   lifecycle: ['lifecycle'],
-  iso: ['iso'],
+  iso: ['iso', 'iso_manage'],
   retention: ['retention'],
   cfgbackup: ['config_backup'],
   apilib: ['api_library'],

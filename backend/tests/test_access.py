@@ -63,7 +63,7 @@ def test_default_matrix_is_the_one_the_owner_approved():
     got = {a: "".join(access.DEFAULTS[r][a][0] for r in ("operator", "engineer", "auditor", "finance")) for a in access.AREAS}
     assert got == {"home": "eevv", "capacity": "evvn", "backup": "evvn", "incidents": "eevn", "change": "evvn", "simulate": "eevn",
                    "demand": "evvv", "license": "evvv", "inventory": "evvn", "dcim": "evvv", "owners": "evvv", "security": "evvn",
-                   "audit": "nnvn"}
+                   "audit": "nnvn", "iso": "vvvn"}
 
 
 def test_every_route_and_block_is_classified():

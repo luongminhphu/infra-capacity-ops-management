@@ -22,7 +22,7 @@ TAG_AREA = {
     "owners": "owners", "owner-reviews": "owners", "showback": "owners",
     "baseline": "security", "lifecycle": "security", "endpoint": "security", "agent_compliance": "security",
     "ransomware": frozenset({"security", "backup"}),
-    "vcaccess": "audit", "evidence": "audit",
+    "vcaccess": "audit", "evidence": "audit", "iso": "iso",
     "monthly-report": frozenset({"capacity", "incidents"}),
     # administrators
     "admin": "settings", "admin-users": "settings", "config_backup": "settings", "import": "settings", "retention": "settings",
@@ -51,7 +51,7 @@ SOURCE_AREA = {
     **dict.fromkeys(("capacity", "headroom", "runway", "contention", "anomaly", "datastore", "guestdisk", "snapshot", "alarm", "storage", "health"), "capacity"),
     **dict.fromkeys(("backup", "flex", "dr"), "backup"), **dict.fromkeys(("endpoint", "agents", "config", "lifecycle"), "security"),
     **dict.fromkeys(("hardware", "asset"), "dcim"), **dict.fromkeys(("system", "review", "reclaim"), "owners"),
-    "license": "license", "xcheck": "inventory", "vcenter": "change", "spend": ALWAYS,                             # spend items carry their own role
+    "license": "license", "iso": "iso", "xcheck": "inventory", "vcenter": "change", "spend": ALWAYS,                             # spend items carry their own role
     **dict.fromkeys(("storage_blob", "database"), "settings"),
 }
 FEATURE_AREA = {"backup": "backup", "license": "license"}          # an item that needs a module needs its area too
