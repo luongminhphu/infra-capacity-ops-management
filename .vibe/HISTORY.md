@@ -5,7 +5,7 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). M�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
-## LK-4a — Sổ CI đủ datastore và volume của VM (#PRNUM, 26/12/2026)
+## LK-4a — Sổ CI đủ datastore và volume của VM (#456, 26/12/2026)
 **M** Tra tác động từ mảng / volume / datastore thấy đủ VM có đĩa ở đó; SLA, điểm sức khoẻ, cách gom sự cố không đổi. Gate 1 và Gate 2 hai vòng, không có phát hiện bảo mật.
 **QĐ**
 - Liên kết THÊM mang `attrs.secondary`; `primary_links()` = đúng đồ thị trước LK-4a, `settled_datastores()` = bỏ `stored_on` weak. Nơi đọc mới phải chọn một trong ba (bảng ở CLAUDE.md, dòng Sổ CI).
