@@ -146,7 +146,7 @@ def overview(db: Session, system_ids: List[int], user=None) -> Dict[str, Any]:
     from ..access.routes import SOURCE_AREA
     from ..cmdb.models import Ci, CiLink
     from ..correlation.models import IpBinding
-    from ..events.models import OpsEvent, OpsEventOpen, OpsIncident
+    from ..events.models import OpsEventOpen, OpsIncident
     from ..events.service import on_storage_of
     sees = _sees(user)
     rel = related_cis(db, system_ids)
@@ -167,8 +167,9 @@ def overview(db: Session, system_ids: List[int], user=None) -> Dict[str, Any]:
         OpsIncident.status != "resolved", or_(OpsIncident.ci_id.in_(related or {-1}), on_storage_of(related))).all() if sees("incidents") else []
     inc = [lv for _i, lv, _c in inc_rows]
     about: Dict[int, set] = {i: {c} for i, _lv, c in inc_rows}
-    for i, c in db.query(OpsEvent.incident_id, OpsEvent.ci_id).filter(OpsEvent.incident_id.in_([i for i, _lv, c in inc_rows if c not in related] or [-1]), OpsEvent.ci_id.in_(related)):
-        about[i].add(c)
+    for i, c in db.query(OpsEventOpen.incident_id, OpsEventOpen.ci_id).join(OpsIncident, OpsIncident.id == OpsEventOpen.incident_id).filter(
+            OpsIncident.status != "resolved", on_storage_of(related), OpsEventOpen.ci_id.in_(related)) if inc_rows else ():
+        about.get(i, set()).add(c)                              # an incident opened since the first query counts next time
     sys_of: Dict[int, List[int]] = {}
     for sid in system_ids:
         for c in rel.get(sid, ()):

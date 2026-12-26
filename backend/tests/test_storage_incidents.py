@@ -513,6 +513,33 @@ def test_the_system_profile_counts_the_incident_of_the_volume(w):
     assert len(w.open()) == 2                                    # hours later, another matter of the VM
 
 
+def test_a_worse_event_of_the_array_does_not_hide_the_incident_from_the_other_system(w):
+    from app.owners import profile
+    from app.owners.models import System, SystemMember
+    w.vm("a", "DS_FC", 60)
+    w.vm("b", "DS_FC", 5)
+    w.volume("vol1", 40, device=45)
+    g = w.cis()
+    for n in "ab":
+        w.db.add(s := System(name=f"SYS {n}", name_norm=f"sys {n}", code=f"SYS-{n}"))
+        w.db.flush()
+        w.db.add(SystemMember(system_id=s.id, ci_id=g[n]))
+    w.db.commit()
+    ids = [i for (i,) in w.db.query(System.id).order_by(System.id)]
+    w.round(NOW)
+    w.vm("b", "DS_FC", 52)
+    w.round(NOW + 3 * HOUR, inbox.item("storage", "crit", "st|fa1", "Storage FA-01", ci={"type": "storage_array", "key": "fa1"}))
+    [inc] = w.open()
+    assert (inc.title, inc.source, inc.ci_id, inc.root_ci_id) == ("Storage FA-01", "storage", g["vol1"], g["FA-01"])
+    assert [[i["id"] for i in profile.build(w.db, i, False)["incidents"]] for i in ids] == [[inc.id]] * 2
+    over = profile.overview(w.db, ids)
+    assert over["incidents"] == 1 and over["incidentSystems"] == [{"id": i, "incidents": 1} for i in ids]
+    inc.ci_id, inc.source = g["a"], "contention"                 # a VM that came first and kept the incident, minutes before the volume
+    w.db.commit()
+    assert [len(profile.build(w.db, i, False)["incidents"]) for i in ids] == [1, 1]
+    assert profile.overview(w.db, ids)["incidentSystems"] == [{"id": i, "incidents": 1} for i in ids]
+
+
 def test_a_round_that_could_not_read_contention_keeps_nothing_apart(w):
     w.vm("a", "DS_FC", 60)
     w.volume("vol1", 40, device=45)
