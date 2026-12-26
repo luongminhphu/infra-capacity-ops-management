@@ -8,7 +8,8 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from sqlalchemy import and_
 from sqlalchemy.orm import Session
 
-from ..timeutil import vn_to_utc
+from ..shared.text import login_name
+from ..timeutil import to_vn_str, vn_to_utc
 
 _PERIOD = re.compile(r"^(20\d\d)(?:-Q([1-4]))?$")
 NO_DATA = "Không có dữ liệu trong kỳ"
@@ -222,7 +223,6 @@ def a832(c: Ctx) -> Dict[str, Any]:
     from ..events.models import ChangeCursor
     from ..itsm.models import ItsmSourceState
     from ..events.report import vn_time
-    from ..timeutil import to_vn_str
     never = (not n and not reqs and not c.db.query(ChangeCursor).first()
              and not c.db.query(ItsmSourceState).filter(ItsmSourceState.last_ok_at.isnot(None)).first())
     book = lambda: _xlsx("Quản lý thay đổi", c.label, [  # noqa: E731
@@ -239,6 +239,17 @@ def a832(c: Ctx) -> Dict[str, Any]:
             "files": lambda: [("Nhat_ky_thay_doi.xlsx", book())]}
 
 
+def lacks_review(i: Any) -> bool:
+    """A closed security incident without its root cause or lessons."""
+    return i.status == "resolved" and not (i.root_cause and i.lessons)
+
+
+def security_incidents(c: Ctx) -> List[Any]:
+    """Incidents of the period a person marked as information security ones (also for the period report)."""
+    from ..events.models import OpsIncident
+    return c._once("security", lambda: c.db.query(OpsIncident).filter(c.within(OpsIncident.opened_at), OpsIncident.security.is_(True)).order_by(OpsIncident.opened_at).all())
+
+
 def a524(c: Ctx) -> Dict[str, Any]:
     from .. import excel_incidents
     from ..events import report
@@ -247,10 +258,16 @@ def a524(c: Ctx) -> Dict[str, Any]:
     month = st["byMonth"][-1] if st["byMonth"] else {}
     tag = f" {month['key']}" if len(st["byMonth"]) > 1 else ""            # multi-month period: say which month the MTTA / MTTR is
     val = lambda k: "—" if month.get(k) is None else month[k]  # noqa: E731
-    return {"empty": not st["total"] and not d["changes"]["total"], "missing": "Chưa đánh dấu sự cố nào là sự cố an toàn thông tin",
-            "facts": [("Sự cố mở trong kỳ", st["total"]), ("Sự cố chưa đóng (lúc xuất)", st["open"]), (f"MTTA tháng cuối kỳ{tag} (phút)", val("mttaMin")),
+    sec = security_incidents(c)
+    blank = sum(map(lacks_review, sec))
+    return {"empty": not st["total"] and not d["changes"]["total"], "missing": f"{blank} sự cố an toàn thông tin đã đóng chưa ghi nguyên nhân gốc hoặc bài học" if blank else None,
+            "facts": [("Sự cố an toàn thông tin trong kỳ", len(sec)), ("Sự cố mở trong kỳ", st["total"]), ("Sự cố chưa đóng (lúc xuất)", st["open"]), (f"MTTA tháng cuối kỳ{tag} (phút)", val("mttaMin")),
                       (f"MTTR tháng cuối kỳ{tag} (phút)", val("mttrMin"))],
-            "files": lambda: [("Su_co_ATTT.xlsx", excel_incidents.build_xlsx(d))]}
+            "files": lambda: [("Su_co_ATTT.xlsx", excel_incidents.build_xlsx(d)),
+                              *([("Nguyen_nhan_bai_hoc.xlsx", _xlsx("Sự cố an toàn thông tin", c.label, [
+                                  ("Sự cố", ["Số", "Sự cố", "Mở (giờ VN)", "Đóng (giờ VN)", "Người xử lý", "Phiếu ServiceDesk", "Cách xử lý", "Nguyên nhân gốc", "Bài học"],
+                                   [[i.id, i.title, to_vn_str(i.opened_at), to_vn_str(i.resolved_at) if i.resolved_at else "", login_name(i.assignee), i.ticket_ref, i.note, i.root_cause, i.lessons]
+                                    for i in sec])]))] if sec else [])]}
 
 
 def a518(c: Ctx) -> Dict[str, Any]:
@@ -298,11 +315,6 @@ def _level_text(lv: str) -> str:
 
 
 # ---------------------------------------------------------------- ISO-1: controls ICO already had data for
-def _login(name: Optional[str]) -> str:
-    """Entra sign-in names are e-mail addresses: the pack keeps the part before "@" only."""
-    return (name or "").split("@")[0]
-
-
 def a59(c: Ctx) -> Dict[str, Any]:
     from ..features import get_features, is_on
     from ..licensing import summary
@@ -336,7 +348,7 @@ def a515(c: Ctx) -> Dict[str, Any]:
             ("Ma trận quyền", ["Nhóm chức năng", *access.ROLES.values()],
              [[label, *(access.LEVEL_LABELS[m[r][a]] for r in access.ROLES)] for a, (label, _) in access.AREAS.items()]),
             ("Tài khoản", ["Tên đăng nhập", "Vai trò", "Phạm vi", "Quản trị viên", "Đang khoá"],
-             [[_login(u.username), roles.get(access.role_of(u), ""), "Cổng Owner" if u.access_scope == "owner" else "Toàn ứng dụng",
+             [[login_name(u.username), roles.get(access.role_of(u), ""), "Cổng Owner" if u.access_scope == "owner" else "Toàn ứng dụng",
                "Có" if is_admin(u) else "", "Có" if u.disabled_at else ""] for u in users])]))]
     return {"empty": False, "missing": None,
             "facts": [("Vai trò", len(access.ROLES)), ("Nhóm chức năng", len(access.AREAS)), ("Tài khoản ICO", len(users)),
@@ -397,7 +409,7 @@ def a536(c: Ctx) -> Dict[str, Any]:
                 r["ownerName"], r["ownerEmail"] = r["ownerName"] or "Đã có owner", "-"
             for cell in r["cells"].values():
                 if (cell.get("detail") or {}).get("by"):
-                    cell["detail"]["by"] = _login(cell["detail"]["by"])
+                    cell["detail"]["by"] = login_name(cell["detail"]["by"])
         return [("Tuan_thu_agent.xlsx", build_xlsx({**d, "ownerScope": ""}))]
     return {"empty": empty, "missing": ("Chưa khai nguồn agent nào" if not configured else "Chưa có VM nào") if empty else None,
             "facts": [("Nguồn agent đã khai", configured), ("VM cần agent", t["vms"]), ("VM đủ agent", t["full"]),
@@ -454,19 +466,21 @@ def a713(c: Ctx) -> Dict[str, Any]:
 
 
 def a714(c: Ctx) -> Dict[str, Any]:
-    from ..dc_assets import EXIT_DONE, row_name
+    from ..dc_assets import EXIT_DONE, WIPES, row_name
     from ..models import DcAsset
     rows = (c.db.query(DcAsset).filter(DcAsset.disposed_on >= c.start, DcAsset.disposed_on < c.end)
             .order_by(DcAsset.disposed_on, DcAsset.id).all())
-    disposed = sum((a.exit_kind or "dispose") == "dispose" for a in rows)
+    gone = [a for a in rows if (a.exit_kind or "dispose") == "dispose"]
+    open_ = sum(a.wipe_method is None for a in gone)
 
     def files() -> List[File]:
         return [] if not rows else [("Thiet_bi_roi_DC.xlsx", _xlsx("Thiết bị rời Data Center", c.label, [
-            ("Thiết bị", ["Tên", "Serial", "Mã tài sản", "Hình thức", "Ngày", "Người sửa gần nhất"],
+            ("Thiết bị", ["Tên", "Serial", "Mã tài sản", "Hình thức", "Ngày", "Xoá dữ liệu", "Ngày xoá", "Biên bản xoá", "Người sửa gần nhất"],
              [[row_name({"deviceId": a.device_id, "assetTag": a.asset_tag, "serial": a.serial, "id": a.id}), a.serial, a.asset_tag,
-               EXIT_DONE.get(a.exit_kind or "dispose"), a.disposed_on.strftime("%d/%m/%Y"), _login(a.updated_by)] for a in rows])]))]
-    return {"empty": not rows, "missing": f"{disposed} thiết bị thanh lý chưa ghi việc xoá dữ liệu" if disposed else None,
-            "facts": [("Thiết bị rời Data Center trong kỳ", len(rows)), ("Trong đó thanh lý", disposed)], "files": files}
+               EXIT_DONE.get(a.exit_kind or "dispose"), a.disposed_on.strftime("%d/%m/%Y"),
+               WIPES.get(a.wipe_method), a.wiped_on.strftime("%d/%m/%Y") if a.wiped_on else None, a.wipe_ref, login_name(a.updated_by)] for a in rows])]))]
+    return {"empty": not rows, "missing": f"{open_} thiết bị thanh lý chưa ghi việc xoá dữ liệu" if open_ else None,
+            "facts": [("Thiết bị rời Data Center trong kỳ", len(rows)), ("Trong đó thanh lý", len(gone)), ("Thanh lý đã ghi xoá dữ liệu", len(gone) - open_)], "files": files}
 
 
 def a814(c: Ctx) -> Dict[str, Any]:
@@ -559,7 +573,26 @@ def a537(c: Ctx) -> Dict[str, Any]:
     docs = documents.rows(c.db, c.today)
     s = documents.summary(docs)
     gap = "Chưa có tài liệu nào đang áp dụng" if not s["active"] else f"{s['overdue']} tài liệu quá hạn rà soát" if s["overdue"] else None
-    people = lambda d: {**d, "owner": _login(d["owner"]), "approver": _login(d["approver"])}  # noqa: E731
+    people = lambda d: {**d, "owner": login_name(d["owner"]), "approver": login_name(d["approver"])}  # noqa: E731
     return {"empty": not docs, "missing": gap,
             "facts": [("Tài liệu trong danh mục", s["total"]), ("Đang áp dụng", s["active"]), ("Quá hạn rà soát", s["overdue"]), ("Bản nháp", s["draft"])],
             "files": lambda: [("Danh_muc_tai_lieu.xlsx", documents.build_xlsx([people(d) for d in docs]))] if docs else []}
+
+
+AUDIT_ROWS = 50_000
+
+
+def a528(c: Ctx) -> Dict[str, Any]:
+    """The operation log of ICO: when, who, what. Never the detail (it holds values before / after) nor the address."""
+    from sqlalchemy import func
+    from ..models import AuditLog
+    q = c.db.query(AuditLog).filter(c.within(AuditLog.at))
+    n, people = c.db.query(func.count(AuditLog.id), func.count(func.distinct(AuditLog.username))).filter(c.within(AuditLog.at)).one()
+
+    def files() -> List[File]:
+        rows = q.with_entities(AuditLog.at, AuditLog.username, AuditLog.action).order_by(AuditLog.at.desc(), AuditLog.id.desc()).limit(AUDIT_ROWS).all()
+        cut = f". Chỉ có {AUDIT_ROWS} dòng mới nhất trong {n} dòng" if n > AUDIT_ROWS else ""
+        return [] if not rows else [("Nhat_ky_thao_tac.xlsx", _xlsx("Nhật ký thao tác ICO", c.label + cut, [
+            ("Thao tác", ["Thời điểm (giờ VN)", "Tài khoản", "Thao tác"], [[to_vn_str(at), login_name(u), a] for at, u, a in rows])]))]
+    return {"empty": not n, "missing": None if n else "Không có dòng nhật ký thao tác nào trong kỳ",
+            "facts": [("Dòng nhật ký thao tác trong kỳ", n), ("Tài khoản có thao tác", people)], "files": files}

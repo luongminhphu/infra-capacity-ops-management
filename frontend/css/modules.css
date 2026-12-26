@@ -3199,6 +3199,8 @@ i.dp-after{width:14px;height:14px;background:var(--chart-s1);box-shadow:0 0 0 2p
 #isoMount .ui-listbar .field{flex:1 1 150px;max-width:240px;}
 @media (max-width:1023px){.iso-two{grid-template-columns:minmax(0,1fr);}}
 @media (max-width:639px){.iso-bar{grid-template-columns:76px minmax(0,1fr);}.iso-bar > span:last-child{display:none;}}
+.iso-form{display:grid;gap:var(--space-4);}
+.iso-form .iso-pick{margin:0;}
 .iso-pick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-1) var(--space-4);max-height:220px;overflow:auto;margin:var(--space-4) 0 0;padding:var(--space-3);border:1px solid var(--border);border-radius:var(--radius-sm);}
 .iso-pick legend{padding:0 var(--space-1);font-size:var(--fs-caption);color:var(--text-secondary);}
 @media (max-width:639px){.iso-pick{grid-template-columns:minmax(0,1fr);}}

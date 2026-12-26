@@ -5,6 +5,15 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). M�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
+## ISO — Khung vận hành theo ISO/IEC 27001:2022 (ISO-1 #450, ISO-2 #451, ISO-3 #453, ISO-4 PR này; 26/12/2026)
+Mục *ISO 27001* `#/iso`: biện pháp nào có bằng chứng trong kỳ, còn thiếu gì; tài liệu, việc định kỳ, điểm khắc phục, báo cáo kỳ. Thiết kế: https://claude.ai/artifact/1g5JF4FMwq6gsqg3FyaJzz. Mỗi bước qua Gate 2 (PASS WITH CONCERNS, đã xử lý), không có phát hiện bảo mật mức cao / vừa.
+**QĐ**
+- ICO không kết luận "đạt chuẩn", không chép nguyên văn tiêu chuẩn, không tự đặt mã tài liệu, không giữ file tài liệu (bản gốc ở SharePoint, chỉ giữ link https). Trạng thái là Có bằng chứng / Còn thiếu / Không đọc được / Làm ngoài ICO, không phải 4 mức.
+- Trang, gói và báo cáo kỳ dùng CÙNG builder `evidence/controls.py`; `files` là hàm gọi sau. Trang cache 5 phút, gói và báo cáo kỳ luôn tính mới (`service.compute`). Biện pháp `basis = snapshot` phải ghi "hiện trạng" ở mọi nơi in ra.
+- Gói và báo cáo kỳ là phạm vi riêng: có `audit` là thấy đủ. File mới không mang tiền, mã hợp đồng, email, webhook, bí mật, trước / sau của nhật ký. Nhóm quyền `iso` chỉ cho ba trang quản lý.
+- Tài liệu ngoài ICO ở bảng riêng `iso_document`, không dùng `controlled_document`. Việc "ICO tự ghi" suy hạn từ bảng không bị xoá theo thời hạn, hạn = sớm nhất của mọi đối tượng. Sổ `iso_task_log` / `iso_action_log` chỉ thêm.
+- Người kiểm tra khắc phục khác người ghi, so `users.id` rồi tới username (SSO đổi được username); bản sao lưu cấu hình bỏ id. Sự cố ATTT do người đánh dấu, `_merge` giữ các cột đó và chuyển điểm khắc phục.
+**Mở**: (1) thiết bị xoá khỏi sổ không qua thanh lý, nguồn đã gỡ khỏi cấu hình: gói không thấy, chấp nhận; (2) chưa đo trên DB thật và PostgreSQL; (3) A.8.6 (đơn giá host), A.5.18 (email owner) là báo cáo sẵn có, còn nguyên nội dung; (4) nhãn trang trong `catalog.py` chép từ `routes.js`; (5) trang xem nhật ký thao tác: khi kiểm toán cần tra trực tiếp; (6) ngày rà soát của chính mẫu báo cáo ICO: khi HSC ban hành mẫu; (7) mặc định chỉ admin ghi được Khắc phục, quy tắc hai người cần hai người có Thao tác: chờ HSC chọn vai; (8) luân chuyển nội bộ không đòi biên bản xoá dữ liệu: chờ HSC xác nhận; (9) gộp hai sự cố đều có nguyên nhân gốc dài thì cắt ở 2.000 ký tự.
 ## RS — Sửa 4 điểm rà soát #443–#450 (#452, 26/12/2026)
 **QĐ** 4 điểm Minor của lượt rà độc lập ở `monthly/service.py`, `storage/netapp.py`, `ui.js`, CLAUDE.md. Báo cáo sẵn có trong gói ISO giữ nguyên nội dung (A.8.6 có đơn giá, A.5.18 có email owner).
 ## KB — Khung chung cho báo cáo và email (#446–#449; 26/12/2026)

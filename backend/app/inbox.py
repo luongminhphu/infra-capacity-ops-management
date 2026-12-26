@@ -1079,8 +1079,8 @@ def runway_items(db: Session) -> List[Dict[str, Any]]:
 
 
 def iso_items(db: Session, today: dt.date) -> List[Dict[str, Any]]:
-    """Documents to review again and recurring work, due within 30 days or late. Drills and documents of the schedule are not repeated."""
-    from .iso import documents, schedule
+    """Documents to review again, corrective actions and recurring work, due within 30 days or late. Drills and documents of the schedule are not repeated."""
+    from .iso import actions, documents, schedule
     out = []
     for d in documents.due(db, today, documents.SOON_DAYS):
         lv = _due_level(d["daysLeft"], 7)
@@ -1088,6 +1088,15 @@ def iso_items(db: Session, today: dt.date) -> List[Dict[str, Any]]:
                         " · ".join(x for x in (_due_text(d["daysLeft"]), f"phiên bản {d['version']}", d["owner"]) if x), page="iso-documents",
                         query=f"q={quote(d['code'] or d['title'])}", page_label="Mở danh mục tài liệu", due=dt.date.fromisoformat(d["reviewOn"]),
                         alert_key=_key("iso", "doc", d["id"])))
+    for a in actions.due(db, today, documents.SOON_DAYS):
+        lv = _due_level(a["daysLeft"], 7)
+        out.append(item("iso", lv, _key("iso", "act", a["id"], a["dueOn"], lv), f"{a['code']} {a['title']}: khắc phục",
+                        " · ".join(x for x in (_due_text(a["daysLeft"]), a["owner"]) if x), page="iso-actions", query=f"id={a['id']}",
+                        page_label="Mở điểm khắc phục", due=dt.date.fromisoformat(a["dueOn"]), alert_key=_key("iso", "act", a["id"])))
+    for a in actions.unchecked(db, today):
+        out.append(item("iso", "warn", _key("iso", "chk", a["id"], a["doneOn"]), f"{a['code']} {a['title']}: chờ kiểm tra hiệu quả",
+                        f"đã khắc phục {dt.date.fromisoformat(a['doneOn']):%d/%m/%Y}, cần người khác kiểm tra", page="iso-actions", query=f"id={a['id']}",
+                        page_label="Mở điểm khắc phục", alert_key=_key("iso", "chk", a["id"])))
     for t in schedule.reminders(db, today, documents.SOON_DAYS):
         n = t["daysLeft"]
         lv = "bad" if t["never"] else _due_level(n, 7)      # a part never done: no date to count from

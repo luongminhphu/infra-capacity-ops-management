@@ -997,6 +997,9 @@ class DcAsset(Base):
     decision_at = Column(DateTime)
     disposed_on = Column(Date)                     # exit date decided in ICO (removed = true); kept over re-imports
     exit_kind = Column(String(16))                 # dispose (Thanh lý) | transfer (Luân chuyển cho HN); NULL = dispose
+    wiped_on = Column(Date)                        # data of a device that left: when, how (dc_assets.WIPES) and which minutes
+    wipe_method = Column(String(16))
+    wipe_ref = Column(String(255))
     # N5 placement — written only by routers/racks.py (never by the Excel import / manual form, see dc_assets._COLS)
     rack_id = Column(Integer, ForeignKey("dc_rack.id", ondelete="SET NULL"), index=True)
     u_start = Column(Integer)

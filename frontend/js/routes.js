@@ -64,6 +64,8 @@ const PAGES = [
       desc: 'Quy trình, hướng dẫn, biểu mẫu, biên bản: mã, phiên bản, người duyệt, ngày rà soát lại và link tới bản gốc trên SharePoint.', scope: [] },
     { id: 'iso-schedule', area: 'iso', view: 'iso', sub: 'schedule', icon: 'calendar-check', label: 'Lịch định kỳ', title: 'ISO 27001 — lịch định kỳ',
       desc: 'Việc phải làm lại theo chu kỳ: lần gần nhất, hạn kế tiếp, bằng chứng. Việc ICO có số liệu thì tự tính ngày, việc còn lại người làm ghi.', scope: [] },
+    { id: 'iso-actions', area: 'iso', view: 'iso', sub: 'actions', icon: 'wrench', label: 'Khắc phục', title: 'ISO 27001 — khắc phục',
+      desc: 'Điểm không phù hợp: nguyên nhân gốc, cách ngăn lặp lại, hạn xử lý. Người kiểm tra hiệu quả phải khác người ghi đã khắc phục.', scope: [] },
     { id: 'infra-endpoint', area: 'security', view: 'endpoint', icon: 'shield-check', label: 'Bảo vệ endpoint', title: 'Bảo mật & tuân thủ — bảo vệ endpoint',
       desc: 'Sophos Central: VM máy chủ có / thiếu agent, sức khoẻ agent, chống gỡ agent, cảnh báo mã độc 30 ngày.', scope: ['owner'] },
     { id: 'ops-conform', area: 'security', view: 'conform', icon: 'shield-check', label: 'Agent tiêu chuẩn', title: 'Bảo mật & tuân thủ — agent tiêu chuẩn',
@@ -269,7 +271,7 @@ const MENU = [
       ['systems-reclaim', 'reclaim', 'Dọn rác hệ thống']] },
     { key: 'security', label: 'Bảo mật & tuân thủ', icon: 'shield-half', tabs: [['infra-config', '', 'Lệch cấu hình'], ['infra-lifecycle', 'lifecycle', 'Vòng đời & bản vá'], ['security-access', 'access', 'Quyền quản trị vCenter'],
       ['ops-conform', 'agents', 'Agent tiêu chuẩn'], ['infra-endpoint', 'endpoint', 'Bảo vệ endpoint'], ['conform-ransomware', 'ransomware', 'Sẵn sàng ransomware']] },
-    { key: 'iso', label: 'ISO 27001', icon: 'clipboard-check', tabs: [['iso-overview', '', 'Tổng quan'], ['iso-controls', 'controls', 'Biện pháp'], ['iso-documents', 'documents', 'Tài liệu'], ['iso-schedule', 'schedule', 'Lịch định kỳ']] },
+    { key: 'iso', label: 'ISO 27001', icon: 'clipboard-check', tabs: [['iso-overview', '', 'Tổng quan'], ['iso-controls', 'controls', 'Biện pháp'], ['iso-documents', 'documents', 'Tài liệu'], ['iso-schedule', 'schedule', 'Lịch định kỳ'], ['iso-actions', 'actions', 'Khắc phục']] },
   ] },
   { label: 'Tài chính', icon: 'wallet', domain: 'finance', entries: [
     { key: 'budget', label: 'Ngân sách', icon: 'wallet', tabs: [

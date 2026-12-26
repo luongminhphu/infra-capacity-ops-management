@@ -347,20 +347,34 @@ function incDrawDetail(i) {
   uiTimelineDraw(root, ['Thay đổi', 'Sự kiện'], all, { min, max, marks, areas, describedBy: 'incEvList incChgList' });
 }
 
+/* Marked by a person only: ICO cannot tell an information security incident from a failure. */
+async function incSecurityDialog(id) {
+  let i;
+  try { i = await api.incidents.incident(id); } catch (err) { uiFail(`Chưa đọc được sự cố #${id}`, err); return; }
+  const area = (name, label, v) => `<label class="field"><span>${label}</span><textarea name="${name}" rows="3" maxlength="2000">${esc(v || '')}</textarea></label>`;
+  uiPanelDialog(`Sự cố an toàn thông tin #${esc(String(id))}`, `<form id="incSecForm" class="iso-form" novalidate><label class="infra-check"><input type="checkbox" name="security"${i.security || !(i.rootCause || i.lessons) ? ' checked' : ''}> Đây là sự cố an toàn thông tin</label>
+    ${area('rootCause', 'Nguyên nhân gốc', i.rootCause)}${area('lessons', 'Bài học', i.lessons)}</form><p class="muted-sub">Hai ô này vào gói bằng chứng ISO 27001 (A.5.24 – A.5.27). Có thể bổ sung sau khi đóng sự cố.</p>`,
+  '<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button><button class="btn btn-primary btn-sm" type="submit" form="incSecForm">Lưu</button>');
+  uiDialogSubmit('#incSecForm', (f) => ({ security: f.has('security'), rootCause: f.get('rootCause'), lessons: f.get('lessons') }),
+    async (body) => { await api.incidents.securityReview(id, { body }); uiToast(`Đã lưu sự cố #${id}.`); renderIncidentsView(); });
+}
+
 function incDetailHtml(i, imp) {
   const note = `<button class="btn btn-secondary btn-sm" type="button" data-inc-act="note">${i.note ? 'Sửa ghi chú' : 'Ghi cách xử lý'}</button>`;
   const mine = i.status === 'acked' && !!currentUser && (uiIsAdmin() || i.ackedBy === (currentUser.displayName || currentUser.username));
+  const sec = [{ attr: 'data-inc-act="security"', label: i.security ? 'Sửa nguyên nhân gốc, bài học' : 'Đánh dấu sự cố ATTT' }, uiCanEdit('iso') && { attr: 'data-inc-act="fix"', label: 'Ghi điểm khắc phục' }];
   const canReopen = i.canReopen && i.resolvedBy !== 'system';
-  const act = !uiCanEdit('incidents') ? '' : i.status === 'resolved' ? `<div class="hm-d-actions">${canReopen ? '<button class="btn btn-secondary btn-sm" type="button" data-inc-act="reopen">Mở lại</button>' : ''}${note}<button class="btn btn-secondary btn-sm" type="button" data-inc-act="ticket">Số phiếu SDP</button></div>` : `<div class="hm-d-actions">
+  const act = !uiCanEdit('incidents') ? '' : i.status === 'resolved' ? `<div class="hm-d-actions">${canReopen ? '<button class="btn btn-secondary btn-sm" type="button" data-inc-act="reopen">Mở lại</button>' : ''}${note}<button class="btn btn-secondary btn-sm" type="button" data-inc-act="ticket">Số phiếu SDP</button>${uiMoreMenu(sec, 'Thao tác khác của sự cố')}</div>` : `<div class="hm-d-actions">
       ${i.status === 'open' ? '<button class="btn btn-primary btn-sm" type="button" data-inc-act="ack">Nhận xử lý <kbd>N</kbd></button>' : ''}
       <button class="btn ${i.status === 'open' ? 'btn-secondary' : 'btn-primary'} btn-sm" type="button" data-inc-act="resolve"><i data-lucide="check"></i>Đóng sự cố <kbd>E</kbd></button>
-      ${note}${uiMoreMenu([mine && { attr: 'data-inc-act="unack"', label: 'Bỏ nhận' }, { attr: 'data-inc-act="assign"', label: 'Giao việc' }, { attr: 'data-inc-act="ticket"', label: 'Số phiếu SDP' }], 'Thao tác khác của sự cố')}</div>`;
+      ${note}${uiMoreMenu([mine && { attr: 'data-inc-act="unack"', label: 'Bỏ nhận' }, { attr: 'data-inc-act="assign"', label: 'Giao việc' }, { attr: 'data-inc-act="ticket"', label: 'Số phiếu SDP' }, ...sec], 'Thao tác khác của sự cố')}</div>`;
   const facts = [['Trạng thái', uiTag(incStatusText(i))], ...(i.ci ? [['Đối tượng', incCi(i.ci)]] : []), ...(i.root ? [['Gốc sự cố', incCi(i.root)]] : []),
     ['Nhận', i.ackedAt ? `${esc(uiDateTime(i.ackedAt, 'short'))} · ${esc(i.ackedBy || '')}` : incWaiting(i) ? 'đã giao, chờ nhận' : 'chưa ai nhận'], ...(i.assignee ? [['Người xử lý', esc(i.assigneeName || i.assignee)]] : []),
     ...(i.resolvedAt ? [['Đóng', `${esc(uiDateTime(i.resolvedAt, 'short'))} · ${esc(i.resolvedBy === 'system' ? 'tự động (mọi sự kiện đã hết)' : i.resolvedBy || '')}`]] : []),
     ...(i.ticketRef ? [['Phiếu SDP', i.ticketUrl ? `<a href="${esc(i.ticketUrl)}" target="_blank" rel="noopener noreferrer">${esc(i.ticketRef)}</a>` : esc(i.ticketRef)]] : []),
     ...(i.activeFaults ? [['Lỗi ở nguồn', i.status === 'resolved' ? uiTag('Lỗi vẫn còn') : 'vẫn còn']] : []),
-    ...(i.flapping ? [['Chập chờn', 'Có: mở / đóng nhiều lần trong 6 giờ']] : []), ...(i.note ? [['Cách xử lý', esc(i.note)]] : [])];
+    ...(i.flapping ? [['Chập chờn', 'Có: mở / đóng nhiều lần trong 6 giờ']] : []), ...(i.note ? [['Cách xử lý', esc(i.note)]] : []),
+    ...(i.security ? [['Phân loại', uiTag('Sự cố ATTT')]] : []), ...(i.security || i.rootCause ? [['Nguyên nhân gốc', esc(i.rootCause || 'Chưa ghi')]] : []), ...(i.security || i.lessons ? [['Bài học', esc(i.lessons || 'Chưa ghi')]] : [])];
   return `${uiSheetBar('data-inc-back', 'Về danh sách sự cố')}
     <div class="hm-d-top">${uiLevelPill(i.level)}<h3>${esc(homeCleanTitle(i.title))}</h3></div>
     <div class="hm-d-meta"><span>Sự cố #${esc(String(i.id))}</span><span>${esc(i.sourceLabel)}</span><span>Mở ${esc(uiDateTime(i.openedAt, 'short'))}</span></div>
@@ -640,6 +654,8 @@ function incBind(mount) {
     if (a) {
       const id = incState.sel, action = a.dataset.incAct;
       let was = '';
+      if (action === 'security') { incSecurityDialog(id); return; }
+      if (action === 'fix') { location.hash = uiIsoFixHref({ title: homeCleanTitle(incState.detail.title), source: `Sự cố #${id}`, incident: id }); return; }
       if (action === 'note' || action === 'resolve') {      // the saved note, read first when E is faster than the pane: an empty box would overwrite it
         try { was = (incState.detail && String(incState.detail.id) === String(id) ? incState.detail : await api.incidents.incident(id)).note || ''; }
         catch (err) { uiFail(`Chưa đọc được ghi chú của sự cố #${id}`, err); return; }

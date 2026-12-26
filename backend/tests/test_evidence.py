@@ -15,7 +15,7 @@ from test_access import app_, by_role  # noqa: F401  (fixtures)
 from test_cmdb import db  # noqa: F401  (fixture: private SQLite)
 
 
-CODES = ["A.5.9", "A.5.15", "A.5.18", "A.5.22", "A.5.24 – A.5.27", "A.5.30", "A.5.33", "A.5.36", "A.5.37", "A.7.8", "A.7.11", "A.7.13", "A.7.14",
+CODES = ["A.5.9", "A.5.15", "A.5.18", "A.5.22", "A.5.24 – A.5.27", "A.5.28", "A.5.30", "A.5.33", "A.5.36", "A.5.37", "A.7.8", "A.7.11", "A.7.13", "A.7.14",
          "A.8.2", "A.8.6", "A.8.7", "A.8.8", "A.8.9", "A.8.13", "A.8.14", "A.8.15", "A.8.16", "A.8.17", "A.8.32"]
 TODAY = dt.date(2026, 11, 21)
 
@@ -59,7 +59,7 @@ def test_pack_every_control_hashes_match_and_failures_kept(db, monkeypatch):  # 
     names = set(z.namelist())
     assert {"00_Tong_hop.pdf", "manifest.json", "SHA256SUMS.txt", "A.8.32/Nhat_ky_thay_doi.xlsx", "A.5.24-A.5.27/Su_co_ATTT.xlsx"} <= names
     man = json.loads(z.read("manifest.json"))
-    assert man["period"] == "2026-Q3" and len(man["controls"]) == 24
+    assert man["period"] == "2026-Q3" and len(man["controls"]) == 25
     assert {f["path"] for f in man["files"]} == names - {"manifest.json", "SHA256SUMS.txt"}
     for f in man["files"]:
         assert hashlib.sha256(z.read(f["path"])).hexdigest() == f["sha256"] and len(z.read(f["path"])) == f["bytes"]
@@ -136,13 +136,13 @@ def test_overview_matches_pack_without_building_files_and_new_files_hide_secrets
     o = service.overview(db, "2026-Q3", "admin", today=TODAY)
     rows = {r["code"]: r for r in o["rows"]}
     assert len(o["rows"]) == 28 and o["counts"]["error"] == 0 and o["counts"]["out"] == 3
-    assert rows["A.5.28"]["state"] == rows["A.5.37"]["state"] == "gap"
+    assert rows["A.5.28"]["state"] == rows["A.5.37"]["state"] == "gap"            # no log line, no document in the period
     for c in d["controls"]:
         r = rows[c["control"]]
         assert (r["facts"], r["state"], r["missing"]) == (c["facts"], c["state"], c["missing"])
     assert rows["A.5.22"]["facts"] == [["Nhà cung cấp có dịch vụ còn hiệu lực", 1], ["Mục dịch vụ còn hiệu lực", 2],
                                        ["Hết hạn trong 90 ngày", 1]]
-    assert rows["A.7.14"]["facts"] == [["Thiết bị rời Data Center trong kỳ", 2], ["Trong đó thanh lý", 1]]
+    assert rows["A.7.14"]["facts"] == [["Thiết bị rời Data Center trong kỳ", 2], ["Trong đó thanh lý", 1], ["Thanh lý đã ghi xoá dữ liệu", 0]]
     assert rows["A.7.14"]["missing"] == "1 thiết bị thanh lý chưa ghi việc xoá dữ liệu"
     assert rows["A.8.16"]["state"] == "have"
 
@@ -174,8 +174,8 @@ def test_ha_headroom_counts_clusters_and_retention_and_future_period(db, monkeyp
 def test_overview_cached_and_errors_cached_briefly(db, monkeypatch):  # noqa: F811
     _clear()
     calls = []
-    real = service._overview
-    monkeypatch.setattr(service, "_overview", lambda c: calls.append(1) or real(c))
+    real = service.compute
+    monkeypatch.setattr(service, "compute", lambda c: calls.append(1) or real(c))
     a, b = (service.overview(db, "2026-Q3", "u", today=TODAY) for _ in range(2))
     assert a is b and len(calls) == 1
     _clear()

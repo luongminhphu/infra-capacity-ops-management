@@ -546,7 +546,7 @@ function dcKindText(a) {
 
 function dcDecisionText(x) {
   if (!x) return '<span class="muted-sub">Chưa quyết định</span>';
-  if (x.decision === 'dispose' || x.decision === 'transfer') return `${uiTag(x.label)} ${esc([`ngày ${dcDate(x.until)}`, x.note].filter(Boolean).join(' · '))}<span class="muted-sub">${esc(x.by || '')}</span>`;
+  if (x.decision === 'dispose' || x.decision === 'transfer') return `${uiTag(x.label)} ${esc([`ngày ${dcDate(x.until)}`, x.wipeLabel ? [x.wipeLabel.toLowerCase(), x.wipedOn && dcDate(x.wipedOn), x.wipeRef].filter(Boolean).join(' ') : x.decision === 'dispose' && 'chưa ghi xoá dữ liệu', x.note].filter(Boolean).join(' · '))}<span class="muted-sub">${esc(x.by || '')}</span>`;
   const bits = [x.reasonLabel, x.until ? `xem lại ${dcDate(x.until)}` : '', x.note].filter(Boolean);
   return `${uiTag(x.label)}${bits.length ? ` ${esc(bits.join(' · '))}` : ''}<span class="muted-sub">${esc(x.by || '')}</span>`;
 }
@@ -562,6 +562,8 @@ const DC_DECIDE_HELP = {
 
 /* Thay thế (Capex) or Dùng tiếp (renew in Opex) for one device or a whole plan line. Shared with Kế hoạch năm sau:
    base = { ids } or { groupOf, fiscalYear }; onDone runs after the decision is saved. */
+const DC_WIPES = { overwrite: 'Ghi đè dữ liệu', degauss: 'Khử từ', destroy: 'Phá huỷ ổ đĩa', none: 'Không có ổ lưu dữ liệu' };      // dc_assets.WIPES
+
 function dcDecisionForm({ title, subtitle, base, current, defaultUntil, onDone }) {
   const cur = current || {};
   const today = uiTodayVn();
@@ -575,6 +577,11 @@ function dcDecisionForm({ title, subtitle, base, current, defaultUntil, onDone }
       <label class="field"><span id="dcdUntilLbl">Dùng tiếp đến</span><input id="dcdUntil" data-date value="${esc(cur.until || defaultUntil || '')}"></label>
       <label class="field sp-span2"><span>Ghi chú</span><input id="dcdNote" maxlength="500" value="${esc(cur.note || '')}" placeholder="vd: dời sang FY sau, hãng còn hỗ trợ đến 2028"></label>
     </div>
+    <div class="form-grid-aligned dc-form" id="dcdWipe">
+      <label class="field"><span>Xoá dữ liệu</span><select id="dcdWipeHow" data-field="wipeMethod">${opt('', 'Chưa ghi', cur.wipeMethod)}${Object.entries(DC_WIPES).map(([k, t]) => opt(k, t, cur.wipeMethod)).join('')}</select></label>
+      <label class="field"><span>Ngày xoá</span><input id="dcdWipedOn" data-date max="${today}" value="${esc(cur.wipedOn || '')}"></label>
+      <label class="field"><span>Biên bản xoá</span><input id="dcdWipeRef" maxlength="255" value="${esc(cur.wipeRef || '')}" placeholder="Số biên bản hoặc link"></label>
+    </div>
     <p class="muted-sub dc-form-help" id="dcdUntilHelp">Để trống “Dùng tiếp đến” = dùng tiếp cho tới khi đổi quyết định. Nếu ngày này nằm trong năm kế hoạch,
       thiết bị quay lại dòng Thay thế từ ngày hôm sau.</p>`,
   `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
@@ -586,15 +593,19 @@ function dcDecisionForm({ title, subtitle, base, current, defaultUntil, onDone }
     $('#dcdUntilLbl').textContent = v === 'transfer' ? 'Ngày luân chuyển' : disp ? 'Ngày thanh lý' : 'Dùng tiếp đến';
     $('#dcdUntilHelp').classList.toggle('hidden', !ext);
     if (disp && !$('#dcdUntil').value) $('#dcdUntil').value = today;
+    const wiped = !['', 'none'].includes($('#dcdWipeHow').value);
+    $('#dcdWipe').classList.toggle('hidden', !disp);
+    ['#dcdWipedOn', '#dcdWipeRef'].forEach(s => { $(s).disabled = !(disp && wiped); $(s).required = disp && wiped; });
   };
-  $('#dcdDecision').onchange = sync; sync();
+  $('#dcdDecision').onchange = $('#dcdWipeHow').onchange = sync; sync();
   $('#dcdSave').onclick = async () => {
     if (!uiDatesValid($('#spDialogBody')) || !uiFormValid($('#spDialogBody'))) return;
     const pick = $('#dcdDecision').value;
     const exit = pick === 'dispose' || pick === 'transfer';
     if (exit && !(await uiConfirm(`${pick === 'transfer' ? 'Luân chuyển cho HN' : 'Thanh lý'} ${base.ids ? `${fmtInt(base.ids.length)} thiết bị` : 'các thiết bị của dòng này'}? Thiết bị rời cảnh báo và kế hoạch.`, { okLabel: pick === 'transfer' ? 'Luân chuyển' : 'Thanh lý' }))) return;
     const body = { ...base, decision: pick === 'none' ? null : pick, reason: exit ? null : ($('#dcdReason').value || null),
-      until: $('#dcdUntil').value || null, note: $('#dcdNote').value.trim() };
+      until: $('#dcdUntil').value || null, note: $('#dcdNote').value.trim(),
+      ...(exit && (current || $('#dcdWipeHow').value) ? { wipeMethod: $('#dcdWipeHow').value || null, wipedOn: $('#dcdWipedOn').value || null, wipeRef: $('#dcdWipeRef').value.trim() } : {}) };
     $('#dcdSave').disabled = true;
     try {
       await api.dcAssets.decide({ body });

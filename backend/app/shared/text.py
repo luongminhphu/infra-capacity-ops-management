@@ -115,3 +115,8 @@ def percentile(values: List[float], pct: float) -> Optional[float]:
         return None
     v = sorted(values)
     return v[max(0, math.ceil(pct / 100 * len(v)) - 1)]
+
+
+def login_name(name: Optional[str]) -> str:
+    """Entra sign-in names are e-mail addresses: files and logs people read keep the part before "@" only."""
+    return (name or "").split("@")[0]

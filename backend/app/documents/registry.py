@@ -47,6 +47,7 @@ DEFAULTS: Dict[str, Doc] = {
     "baseline": Doc("ITD-BC-AT-05", "Baseline cấu hình", _CONF),
     "lifecycle": Doc("ITD-BC-AT-06", "Vòng đời và bản vá", _CONF),
     "evidence": Doc("ITD-BC-AT-07", "Bằng chứng ISO 27001", _CONF),
+    "iso-period": Doc("ITD-BC-AT-08", "Báo cáo kỳ ISO 27001", _CONF, signers=_ACCESS),
     "asset-summary": Doc("ITD-BC-TS-01", "Tổng hợp tài sản và license"),
     "dc-catalog": Doc("ITD-BC-TS-02", "Danh mục thiết bị và tủ"),
     "dc-aged": Doc("ITD-BC-TS-03", "Thiết bị dùng từ 5 năm", signers=_INVEST),

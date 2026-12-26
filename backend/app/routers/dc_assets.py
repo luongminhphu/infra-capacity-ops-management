@@ -43,6 +43,7 @@ from ..config import get_settings
 from ..database import get_db
 from ..documents.service import frame
 from ..downloads import attachment, stamp
+from ..evidence import service as evidence
 from ..features import get_features, is_on
 from ..models import AuditLog, DcAsset, User, utcnow
 from ..owners.models import OwnerProposal
@@ -764,6 +765,8 @@ def decide(request: Request, data: Dict[str, Any] = Body(...), user: User = Depe
         assets = db.query(DcAsset).filter(DcAsset.id.in_(ids or [-1])).all()
     if not assets:
         raise HTTPException(404, "Không có thiết bị nào.")
+    # the record on wiping data can be replaced: keep what it was
+    old = {a.device_id: [a.wipe_method, str(a.wiped_on or ""), a.wipe_ref] for a in assets if a.wipe_method}
     try:
         n = dc_assets.set_decision(db, assets, data, user.username)
     except dc_assets.ImportError_ as exc:
@@ -771,9 +774,12 @@ def decide(request: Request, data: Dict[str, Any] = Body(...), user: User = Depe
         raise HTTPException(400, str(exc))
     _audit(request, db, user, "dc_assets.decision",
            {"decision": data.get("decision"), "reason": data.get("reason"), "until": data.get("until"),
+            **{k: str(data[k])[:255] for k in ("wipeMethod", "wipedOn", "wipeRef") if data.get(k)},
+            **({"wipeBefore": dict(list(old.items())[:50])} if old else {}),
             "devices": [a.device_id for a in assets][:50], "count": n})
     db.commit()
     inbox.invalidate()
+    evidence.invalidate()                   # A.7.14 counts the wipe record
     return {"updated": n}
 
 

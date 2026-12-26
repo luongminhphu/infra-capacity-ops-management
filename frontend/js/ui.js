@@ -1131,7 +1131,23 @@ function uiIsoPeriods(now = new Date()) {
   return [...Array.from({ length: 8 }, (_, i) => [`${Math.floor((q - i) / 4)}-Q${((q - i) % 4) + 1}`, `Quý ${((q - i) % 4) + 1}/${Math.floor((q - i) / 4)}`]),
     ...[y, y - 1, y - 2].map(v => [String(v), `Cả năm ${v}`])];
 }
-const uiIsoExport = (fmt, period) => ({ zip: api.evidence.evidenceZip, pdf: api.evidence.evidencePdf })[fmt].download({ query: { period } }, `ICO_Bang_chung_ISO27001_${period}.${fmt}`);
+const uiIsoExport = (fmt, period) => (fmt === 'report' ? api.evidence.periodReport.download({ query: { period } }, `ICO_Bao_cao_ISO27001_${period}.pdf`)
+  : ({ zip: api.evidence.evidenceZip, pdf: api.evidence.evidencePdf })[fmt].download({ query: { period } }, `ICO_Bang_chung_ISO27001_${period}.${fmt}`));
+/* Address that opens the "Ghi điểm khắc phục" form filled in (read by isoActions). */
+const uiIsoFixHref = (preset) => `#/iso/actions?${new URLSearchParams({ new: 1, ...preset })}`;
+/* Runs `save` for the open dialog: closes it when done, else shows why at the field or in the status line. */
+async function uiDialogRun(btn, save, form) {
+  btn.disabled = true;
+  try { await save(); $('#spDialog').close(); }
+  catch (err) { if (!form || !uiFieldError(form, err)) uiSetStatus('#spDialogMsg', err.message, 'error'); } finally { btn.disabled = false; }
+}
+function uiDialogSubmit(selector, bodyOf, save) {
+  const form = $(selector);
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (uiFormValid(form)) uiDialogRun($(`#spDialog [type="submit"]`), () => save(bodyOf(new FormData(form))), form);
+  });
+}
 /* One <option>, selected when value and current read the same as text. */
 const uiOption = (value, label, current) => `<option value="${esc(value)}"${String(value) === String(current) ? ' selected' : ''}>${esc(label)}</option>`;
 /* An image file the user picked, as a data: URL. */

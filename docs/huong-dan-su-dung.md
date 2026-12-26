@@ -203,6 +203,8 @@ Cho người vận hành và kiểm toán thấy biện pháp nào đã có bằ
 3. **Xuất báo cáo**: tải gói bằng chứng .zip của kỳ, hoặc PDF tổng hợp. Nên xuất ngay sau cuối kỳ và lưu ở nơi khác.
 4. **Tài liệu**: danh mục quy trình, biểu mẫu với link bản gốc trên SharePoint. Nhập một lần bằng Excel: *Xuất Excel*, điền, *Nhập từ Excel*. ICO nhắc trước hạn rà soát 30 ngày.
 5. **Lịch định kỳ**: việc phải làm lại theo chu kỳ. Việc *ICO tự ghi* tự cập nhật; việc còn lại bấm *Ghi hoàn thành* và nhập số biên bản sau mỗi lần làm.
+6. **Khắc phục**: ghi điểm không phù hợp, nguyên nhân gốc, hạn. Sửa xong bấm *Ghi đã khắc phục*, rồi một người khác bấm *Kiểm tra hiệu quả* để đóng.
+7. **Báo cáo kỳ**: *Xuất báo cáo → Báo cáo kỳ cho lãnh đạo*, PDF ngắn có việc cần quyết định và ô ký.
 
 ## Quy hoạch capacity
 

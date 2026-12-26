@@ -1,5 +1,5 @@
 /* =========================================================
-   Tài sản & Tuân thủ → ISO 27001 → Tài liệu (#/iso/documents) · Lịch định kỳ (#/iso/schedule) (nhóm quyền "iso", sửa cần Thao tác).
+   Tài sản & Tuân thủ → ISO 27001 → Tài liệu (#/iso/documents) · Lịch định kỳ (#/iso/schedule) · Khắc phục (#/iso/actions) (nhóm quyền "iso", sửa cần Thao tác).
    ICO giữ mã, phiên bản, ngày rà soát và link; bản gốc nằm trên SharePoint.
    ========================================================= */
 const isoDoc = { data: null, q: '', kind: '', view: 'all' };
@@ -14,20 +14,6 @@ const isoEvidence = (v) => isoExternal(v, 'link biên bản') || esc(v || '');
 
 /* Tick list of controls inside a form (name "controls"). `all` = [{code, title}]. */
 const isoControlPick = (all, on) => `<fieldset class="iso-pick"><legend>Biện pháp áp dụng</legend>${all.map(c => `<label class="infra-check"><input type="checkbox" name="controls" value="${esc(c.code)}"${on.includes(c.code) ? ' checked' : ''}> <span>${esc(c.code)} ${esc(c.title)}</span></label>`).join('')}</fieldset>`;
-/* Runs `save` for the open dialog: closes it when done, else shows why at the field or in the status line. */
-async function isoRun(btn, save, form) {
-  btn.disabled = true;
-  try { await save(); $('#spDialog').close(); }
-  catch (err) { if (!form || !uiFieldError(form, err)) uiSetStatus('#spDialogMsg', err.message, 'error'); } finally { btn.disabled = false; }
-}
-function isoSubmit(selector, bodyOf, save) {
-  const form = $(selector);
-  form.addEventListener('submit', (e) => {
-    e.preventDefault();
-    if (uiFormValid(form)) isoRun($(`#spDialog [type="submit"]`), () => save(bodyOf(new FormData(form))), form);
-  });
-}
-
 async function isoDocuments(mount) {
   isoDocBind(mount);
   const p = uiHashParams();
@@ -88,12 +74,12 @@ function isoDocForm(mount, doc) {
     ${isoControlPick(d.controls, x.controls)}</form>`,
   `${doc ? '<button class="btn btn-secondary btn-danger btn-sm" type="button" data-iso-doc-del>Xoá</button>' : ''}<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button><button class="btn btn-primary btn-sm" type="submit" form="isoDocForm">Lưu</button>`);
   const show = (data, text) => { isoDoc.data = data; isoDocRender(mount); uiToast(text); };
-  isoSubmit('#isoDocForm', (f) => ({ ...Object.fromEntries(['title', 'code', 'kind', 'version', 'owner', 'approver', 'status', 'link'].map(k => [k, f.get(k)])),
+  uiDialogSubmit('#isoDocForm', (f) => ({ ...Object.fromEntries(['title', 'code', 'kind', 'version', 'owner', 'approver', 'status', 'link'].map(k => [k, f.get(k)])),
     controls: f.getAll('controls'), approvedOn: $('#isoDocOn').value || null, reviewOn: $('#isoDocNext').value || null }),
   async (body) => show(await (doc ? api.iso.updateDocument(doc.id, { body }) : api.iso.addDocument({ body })), doc ? 'Đã lưu tài liệu.' : 'Đã thêm tài liệu.'));
   $('#spDialog [data-iso-doc-del]')?.addEventListener('click', async (e) => {
     if (await uiConfirm(`Xoá ${x.code || x.title} khỏi danh mục? Bản gốc trên SharePoint không bị xoá. Tài liệu không dùng nữa nên chuyển sang Hết hiệu lực để còn lịch sử.`, { okLabel: 'Xoá' }))
-      isoRun(e.target, async () => show(await api.iso.deleteDocument(doc.id), 'Đã xoá khỏi danh mục.'));
+      uiDialogRun(e.target, async () => show(await api.iso.deleteDocument(doc.id), 'Đã xoá khỏi danh mục.'));
   });
 }
 
@@ -116,7 +102,7 @@ function isoDocImport(mount) {
       uiSetStatus(msg, p.errors.length ? `${uiNumber(p.errors.length)} dòng lỗi. Sửa file rồi chọn lại, chưa ghi gì.` : n ? `Sẽ thêm ${uiNumber(p.create.length)}, cập nhật ${uiNumber(p.update.length)}, giữ nguyên ${uiNumber(p.same)}.` : 'Không có thay đổi nào.', p.errors.length ? 'error' : '');
     } catch (err) { uiSetStatus(msg, err.message, 'error'); }
   });
-  go.onclick = () => isoRun(go, async () => { isoDoc.data = await send(api.iso.importDocuments); isoDocRender(mount); uiToast('Đã nhập danh mục tài liệu.'); });
+  go.onclick = () => uiDialogRun(go, async () => { isoDoc.data = await send(api.iso.importDocuments); isoDocRender(mount); uiToast('Đã nhập danh mục tài liệu.'); });
 }
 
 function isoDocBind(mount) {
@@ -203,12 +189,12 @@ function isoTaskForm(mount, task) {
     form.elements.title.value = x[0]; form.elements.everyMonths.value = x[2];
     form.querySelectorAll('[name="controls"]').forEach(c => { c.checked = x[1].includes(c.value); });
   });
-  isoSubmit('#isoTaskForm', (f) => ({ title: f.get('title'), owner: f.get('owner'), note: f.get('note'), everyMonths: f.get('everyMonths'), firstDue: $('#isoTaskDue').value || null, controls: f.getAll('controls'), active: !task || f.has('active') }),
+  uiDialogSubmit('#isoTaskForm', (f) => ({ title: f.get('title'), owner: f.get('owner'), note: f.get('note'), everyMonths: f.get('everyMonths'), firstDue: $('#isoTaskDue').value || null, controls: f.getAll('controls'), active: !task || f.has('active') }),
     async (body) => isoSchDone(mount, await (task ? api.iso.updateTask(task.id, { body }) : api.iso.addTask({ body })), task ? 'Đã lưu việc.' : 'Đã thêm việc.'));
-  dlg.querySelector('[data-iso-task-del]')?.addEventListener('click', async (e) => { if (await uiConfirm(`Xoá việc “${task.title}” khỏi lịch?`, { okLabel: 'Xoá' })) isoRun(e.target, async () => isoSchDone(mount, await api.iso.deleteTask(task.id), 'Đã xoá việc.')); });
+  dlg.querySelector('[data-iso-task-del]')?.addEventListener('click', async (e) => { if (await uiConfirm(`Xoá việc “${task.title}” khỏi lịch?`, { okLabel: 'Xoá' })) uiDialogRun(e.target, async () => isoSchDone(mount, await api.iso.deleteTask(task.id), 'Đã xoá việc.')); });
   dlg.querySelectorAll('[data-iso-undo]').forEach(b => b.addEventListener('click', async () => {
     const reason = await uiPrompt('Lý do huỷ lần ghi này? Dòng cũ vẫn được giữ cho kiểm toán.', '', { okLabel: 'Huỷ lần ghi', required: 'Cần lý do huỷ.' });
-    if (reason) isoRun(b, async () => isoSchDone(mount, await api.iso.cancelTaskLog(b.dataset.isoUndo, { body: { reason } }), 'Đã huỷ lần ghi.'));
+    if (reason) uiDialogRun(b, async () => isoSchDone(mount, await api.iso.cancelTaskLog(b.dataset.isoUndo, { body: { reason } }), 'Đã huỷ lần ghi.'));
   }));
 }
 
@@ -218,7 +204,7 @@ function isoDoneForm(mount, task) {
       <label class="field"><span>Biên bản</span><input name="evidence" maxlength="1000" required placeholder="Số biên bản hoặc link SharePoint"></label><label class="field"><span>Ghi chú</span><input name="note" maxlength="1000"></label></div></form>
     <p class="muted-sub">Hạn kế tiếp = ngày làm + ${uiNumber(task.everyMonths)} tháng.</p>`,
   '<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button><button class="btn btn-primary btn-sm" type="submit" form="isoDoneForm">Ghi hoàn thành</button>');
-  isoSubmit('#isoDoneForm', (f) => ({ ...Object.fromEntries(f), on: $('#isoDoneOn').value }), async (body) => isoSchDone(mount, await api.iso.completeTask(task.id, { body }), 'Đã ghi hoàn thành.'));
+  uiDialogSubmit('#isoDoneForm', (f) => ({ ...Object.fromEntries(f), on: $('#isoDoneOn').value }), async (body) => isoSchDone(mount, await api.iso.completeTask(task.id, { body }), 'Đã ghi hoàn thành.'));
 }
 
 function isoSchBind(mount) {
@@ -237,5 +223,114 @@ function isoSchBind(mount) {
     else if (d) isoDoneForm(mount, find(d.dataset.isoDone));
     else if (e.target.closest('[data-iso-sch-clear]')) { Object.assign(isoSch, { q: '', view: 'all' }); isoSchRender(mount); }
     else if (e.target.closest('[data-iso-sch-export]')) api.iso.scheduleXlsx.download({}, 'ICO_Lich_dinh_ky.xlsx').catch(err => uiToast(err.message));
+  });
+}
+
+/* ---------------------------------------------------------------- Khắc phục (#/iso/actions) */
+const isoAct = { data: null, q: '', view: 'open', sel: '' };
+const ISO_ACT_VIEWS = { open: ['Đang mở', (a) => a.status === 'open'], late: ['Quá hạn', (a) => a.status === 'open' && a.daysLeft < 0], done: ['Chờ kiểm tra', (a) => a.status === 'done'],
+  verified: ['Đã đóng', (a) => a.status === 'verified'], all: ['Tất cả', () => true] };
+const isoActFind = (id) => isoAct.data.actions.find(a => String(a.id) === String(id)) || null;
+
+async function isoActions(mount) {
+  isoActBind(mount);
+  const deep = uiHashParams().get('id') || '';
+  if (deep) Object.assign(isoAct, { sel: deep, q: '', view: 'all' });
+  if (!isoAct.data) mount.innerHTML = uiLoading();
+  try { isoAct.data = await api.iso.listActions(); } catch (err) { mount.innerHTML = uiError(err.message); return; }
+  if (isoState.sub !== 'actions') return;
+  isoActRender(mount, !!deep);
+  const from = uiHashParams();
+  if (from.get('new') && uiCanEdit('iso')) { uiSetHashParams({ new: '', title: '', source: '', controls: '', incident: '' }); isoActForm(mount, null, { title: from.get('title') || '', source: from.get('source') || '', controls: (from.get('controls') || '').split(',').filter(Boolean), incidentId: from.get('incident') || '' }); }
+}
+
+function isoActVerdict(d) {
+  const s = d.summary, late = d.actions.filter(ISO_ACT_VIEWS.late[1]);
+  const lead = late.length === 1 ? `${late[0].code} ${late[0].title} quá hạn ${uiNumber(-late[0].daysLeft)} ngày.` : late.length ? `${uiNumber(late.length)} điểm quá hạn, lâu nhất là ${late[0].code} ${late[0].title}.`
+    : s.open ? `${uiNumber(s.open)} điểm đang mở, chưa điểm nào quá hạn.` : s.total ? 'Không còn điểm nào đang mở.' : 'Chưa ghi điểm khắc phục nào.';
+  return uiVerdict(late.length ? 'crit' : s.soon ? 'warn' : s.total ? 'ok' : 'info', 'Khắc phục', lead,
+    [s.soon && `${uiNumber(s.soon)} điểm đến hạn trong ${ISO_DOC_SOON} ngày`, s.done && `${uiNumber(s.done)} điểm chờ kiểm tra hiệu quả`, 'Người kiểm tra hiệu quả phải khác người ghi đã khắc phục'].filter(Boolean), 'Kết luận khắc phục');
+}
+
+function isoActRender(mount, deep) {
+  const d = isoAct.data, edit = uiCanEdit('iso');
+  const hit = d.actions.filter(a => uiMatchWords([a.code, a.title, a.owner, a.source, ...a.controls].join(' '), isoAct.q)), rows = hit.filter(ISO_ACT_VIEWS[isoAct.view][1]);
+  const row = (a) => `<li class="hm-row" role="option" id="iso-a-${a.id}" data-iso-act="${a.id}" aria-selected="${String(a.id) === String(isoAct.sel)}"><span class="hm-t">${esc(a.code)} ${esc(a.title)}</span>
+    <span class="hm-r">${a.status === 'open' ? isoDue(a.daysLeft) : uiTag(a.statusLabel)}</span><span class="hm-m">${esc([a.owner, a.status === 'open' && `hạn ${uiDate(a.dueOn)}`, ...a.controls].filter(Boolean).join(' · '))}</span></li>`;
+  const views = uiViews('data-iso-act-view', isoAct.view, Object.entries(ISO_ACT_VIEWS).map(([k, [l, test]]) => [k, `${l} ${uiNumber(hit.filter(test).length)}`]), 'Điểm khắc phục');
+  mount.innerHTML = uiListPage({ verdict: isoActVerdict(d), title: 'Điểm không phù hợp và khắc phục', sub: 'Mỗi điểm có nguyên nhân gốc, cách ngăn lặp lại, hạn xử lý và lần kiểm tra hiệu quả.',
+    actions: `${edit ? '<button class="btn btn-primary btn-sm" type="button" data-iso-act-new><i data-lucide="plus"></i>Ghi điểm mới</button>' : ''}<button class="btn btn-secondary btn-sm" type="button" data-iso-act-export><i data-lucide="download"></i>Xuất Excel</button>`,
+    bar: uiListBar({ qAttr: 'id="isoActQ" data-iso-act-q', q: isoAct.q, placeholder: 'Mã, tên, người, biện pháp', extra: views }),
+    split: rows.length ? `<section class="hm-split hm-sheet cp-split" data-sel-param="id" aria-label="Điểm khắc phục"><div class="hm-list"><ul class="hm-rows no-lv" id="isoActList" role="listbox" tabindex="0" aria-label="Điểm khắc phục">${rows.map(row).join('')}</ul></div>
+      <div class="hm-detail" id="isoActDetail" aria-live="polite"></div></section>` : d.actions.length ? uiNoMatch(d.actions.length, 'data-iso-act-clear', 'điểm') : uiEmpty('Chưa ghi điểm khắc phục nào.') });
+  if (rows.length) {
+    if (!deep) isoAct.sel = uiListPick('#isoActList', 'isoAct', isoAct.sel);
+    if (isoAct.sel) isoActSelect(isoAct.sel, !!deep);
+    if (deep) uiRevealSplit(mount);
+  }
+  refreshIcons();
+}
+
+function isoActSelect(id, open, focus) {
+  isoAct.sel = String(id);
+  const pane = uiPaneOpen({ detail: '#isoActDetail', list: '#isoActList', attr: 'isoAct', key: isoAct.sel, params: { id: isoAct.sel }, open, focus, back: 'data-iso-act-back' });
+  if (!pane) return;
+  const { box, bar, out } = pane, a = isoActFind(id), edit = uiCanEdit('iso');
+  if (!a) { box.innerHTML = bar + uiEmpty('Điểm này không còn trong danh sách.'); return; }
+  const sec = (title, body, empty) => `<div class="hm-d-sec"><h4>${title}</h4>${body || `<p class="muted-sub">${empty}</p>`}</div>`, para = (t) => (t ? `<p>${esc(t)}</p>` : '');
+  const btn = (act, label, kind = 'secondary') => `<button class="btn btn-${kind} btn-sm" type="button" data-iso-act-do="${act}">${label}</button>`;
+  const actions = !edit ? '' : a.status === 'open' ? btn('done', 'Ghi đã khắc phục', 'primary') + btn('edit', 'Sửa, đổi hạn') : a.status === 'done' ? (a.mine ? '<p class="muted-sub">Bạn đã ghi khắc phục, cần người khác kiểm tra hiệu quả.</p>' : btn('verify', 'Kiểm tra hiệu quả', 'primary')) : '';
+  const sub = [`Ghi nhận ${uiDate(a.openedOn)}`, a.source && `từ ${esc(a.source)}`, a.owner && `phụ trách ${esc(a.owner)}`, `hạn ${uiDate(a.dueOn)}`].filter(Boolean).join(' · ');
+  const inc = a.incidentId ? (navItemVisible('incidents') ? `<p><a class="inline-link" href="#/${PAGE_ROUTE.incidents.path}?id=${a.incidentId}">Sự cố #${a.incidentId}</a></p>` : `<p>Sự cố #${a.incidentId}</p>`) : '';
+  box.innerHTML = `${bar}${out ? uiOutOfList('data-iso-act-clear') : ''}${uiDetailHead(`${esc(a.code)} ${esc(a.title)}`, sub, a.status === 'open' && isoDue(a.daysLeft) || uiTag(a.statusLabel))}${uiDetailActions(actions)}
+    ${sec('Xử lý ngay', para(a.immediate), 'Chưa ghi.')}${sec('Nguyên nhân gốc', para(a.rootCause), 'Chưa ghi. Cần có trước khi ghi đã khắc phục.')}${sec('Ngăn lặp lại', para(a.prevent), 'Chưa ghi. Cần có trước khi ghi đã khắc phục.')}
+    ${a.controls.length ? sec('Biện pháp', `<p>${isoControlLinks(a.controls)}</p>`) : ''}${inc ? sec('Sự cố liên quan', inc) : ''}
+    ${sec('Các bước', `<ul class="iso-log">${a.log.map(x => `<li><b>${uiDate(x.on)}</b> ${esc(x.stepLabel)} · ${esc(x.by)}${x.note ? `: ${isoEvidence(x.note)}` : ''}</li>`).join('')}</ul>`)}`;
+  refreshIcons();
+}
+
+function isoActForm(mount, action, preset) {
+  const a = action || { controls: [], ...preset };
+  const box = (name, label, attrs = '') => `<label class="field"><span>${label}</span><input name="${name}" value="${esc(a[name] || '')}" ${attrs}></label>`, area = (name, label, hint) => `<label class="field"><span>${label}</span><textarea name="${name}" rows="2" maxlength="2000" placeholder="${hint}">${esc(a[name] || '')}</textarea></label>`;
+  uiPanelDialog(action ? `Sửa ${esc(a.code)}` : 'Ghi điểm khắc phục', `<form id="isoActForm" class="iso-form" novalidate>${box('title', 'Điểm không phù hợp', 'maxlength="255" required')}<div class="form-grid-aligned sp-form-2">
+      ${box('source', 'Phát hiện từ', 'maxlength="255" placeholder="VD: đánh giá nội bộ quý 4"')}${box('owner', 'Phụ trách', 'maxlength="120"')}
+      <label class="field"><span>Hạn xử lý</span><input data-date id="isoActDue" data-field="dueOn" value="${esc(a.dueOn || '')}"></label>${box('incidentId', 'Số sự cố', 'inputmode="numeric" maxlength="10" placeholder="Nếu phát hiện từ sự cố"')}</div>
+      ${area('immediate', 'Xử lý ngay', 'Đã làm gì để chặn ảnh hưởng')}${area('rootCause', 'Nguyên nhân gốc', 'Vì sao xảy ra')}${area('prevent', 'Ngăn lặp lại', 'Thay đổi gì để không lặp lại')}
+      ${isoControlPick(isoAct.data.controls, a.controls)}</form>`,
+  '<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button><button class="btn btn-primary btn-sm" type="submit" form="isoActForm">Lưu</button>');
+  uiDialogSubmit('#isoActForm', (f) => ({ ...Object.fromEntries(['title', 'source', 'owner', 'incidentId', 'immediate', 'rootCause', 'prevent'].map(k => [k, f.get(k)])), controls: f.getAll('controls'), dueOn: $('#isoActDue').value || null }),
+    async (body) => { isoAct.data = await (action ? api.iso.updateAction(action.id, { body }) : api.iso.addAction({ body })); isoActRender(mount); uiToast('Đã lưu điểm khắc phục.'); });
+}
+
+function isoActStep(mount, a, step) {
+  const verify = step === 'verify';
+  uiPanelDialog(`${verify ? 'Kiểm tra hiệu quả' : 'Ghi đã khắc phục'}: ${esc(a.code)}`, `<form id="isoActStep" class="iso-form" novalidate>${verify
+    ? `<label class="field"><span>Kết quả</span><select name="ok">${uiOption('yes', 'Đạt, đóng điểm này', '')}${uiOption('no', 'Không đạt, mở lại', '')}</select></label>` : `<label class="field"><span>Ngày khắc phục</span><input data-date id="isoActOn" data-field="on" value="${uiTodayVn()}" max="${uiTodayVn()}"></label>`}
+    <label class="field"><span>${verify ? 'Đã kiểm tra thế nào' : 'Bằng chứng'}</span><textarea name="note" rows="3" maxlength="1000" required placeholder="${verify ? 'Kiểm tra gì, ngày nào, kết quả' : 'Số phiếu, biên bản hoặc link'}"></textarea></label></form>`,
+  `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button><button class="btn btn-primary btn-sm" type="submit" form="isoActStep">Lưu</button>`);
+  uiDialogSubmit('#isoActStep', (f) => (verify ? { ok: f.get('ok') === 'yes', note: f.get('note') } : { on: $('#isoActOn').value, note: f.get('note') }),
+    async (body) => { isoAct.data = await (verify ? api.iso.verifyAction(a.id, { body }) : api.iso.completeAction(a.id, { body })); isoAct.view = 'all'; isoActRender(mount); uiToast(verify ? (body.ok ? `Đã đóng ${a.code}.` : `Đã mở lại ${a.code}.`) : `${a.code} chuyển sang chờ kiểm tra.`); });
+}
+
+function isoActBind(mount) {
+  if (mount.dataset.actBound) return;
+  mount.dataset.actBound = '1';
+  mount.addEventListener('input', (e) => {
+    if (!e.target.closest('[data-iso-act-q]')) return;
+    isoAct.q = e.target.value;
+    uiSearchRedraw(isoAct, e.target, () => isoActRender(mount));
+  });
+  mount.addEventListener('click', (e) => {
+    const v = e.target.closest('[data-iso-act-view]'), r = e.target.closest('[data-iso-act]'), go = e.target.closest('[data-iso-act-do]');
+    if (v) { isoAct.view = v.dataset.isoActView; isoActRender(mount); }
+    else if (e.target.closest('[data-iso-act-back]')) uiSheet(mount.querySelector('.hm-split'), false);
+    else if (r) isoActSelect(r.dataset.isoAct, true);
+    else if (go) { const a = isoActFind(isoAct.sel); if (go.dataset.isoActDo === 'edit') isoActForm(mount, a); else isoActStep(mount, a, go.dataset.isoActDo); }
+    else if (e.target.closest('[data-iso-act-new]')) isoActForm(mount, null, {});
+    else if (e.target.closest('[data-iso-act-clear]')) { Object.assign(isoAct, { q: '', view: 'all' }); isoActRender(mount); }
+    else if (e.target.closest('[data-iso-act-export]')) api.iso.actionsXlsx.download({}, 'ICO_Khac_phuc.xlsx').catch(err => uiToast(err.message));
+  });
+  mount.addEventListener('keydown', (e) => {
+    if (e.target.closest('#isoActList')) uiListKeys(e, 'isoAct', isoAct.sel, (k) => isoActSelect(k, false, true), () => uiFocusDetail('#isoActDetail'));
   });
 }

@@ -61,3 +61,44 @@ class IsoTaskLog(Base):
     logged_by = Column(String(255), nullable=False)
     logged_at = Column(DateTime, nullable=False, default=utcnow)
     cancels_id = Column(Integer, ForeignKey("iso_task_log.id", ondelete="CASCADE"), nullable=True, unique=True)
+
+
+ACTION_STATES = {"open": "Đang mở", "done": "Chờ kiểm tra", "verified": "Đã đóng"}
+ACTION_STEPS = {"create": "Ghi nhận", "due": "Đổi hạn", "done": "Đã khắc phục", "accept": "Kiểm tra đạt", "reject": "Kiểm tra không đạt"}
+
+
+class IsoAction(Base):
+    """A nonconformity and its corrective action (KP-<id>). Whoever checks that it worked is not who recorded the fix."""
+    __tablename__ = "iso_action"
+    __table_args__ = (CheckConstraint(in_check("status", tuple(ACTION_STATES)), name="ck_iso_action_status"),)
+
+    id = Column(Integer, primary_key=True)
+    title = Column(String(255), nullable=False)
+    source = Column(String(255), nullable=True)                    # where it was found
+    controls = Column(String(400), nullable=True)
+    owner = Column(String(120), nullable=True)
+    immediate = Column(String(2000), nullable=True)
+    root_cause = Column(String(2000), nullable=True)
+    prevent = Column(String(2000), nullable=True)
+    due_on = Column(Date, nullable=False)
+    status = Column(String(8), nullable=False, default="open", index=True)
+    done_on = Column(Date, nullable=True)
+    done_by = Column(String(255), nullable=True)                   # username of who recorded the fix
+    done_by_id = Column(Integer, nullable=True)                    # users.id, no FK: SSO renames a username; not restored from a config backup
+    verified_on = Column(Date, nullable=True)
+    incident_id = Column(Integer, ForeignKey("ops_incident.id", ondelete="SET NULL"), nullable=True, index=True)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+    updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
+
+
+class IsoActionLog(Base):
+    """Steps of an action, append-only: who, when, with what evidence."""
+    __tablename__ = "iso_action_log"
+    __table_args__ = (CheckConstraint(in_check("step", tuple(ACTION_STEPS)), name="ck_iso_action_log_step"),)
+
+    id = Column(Integer, primary_key=True)
+    action_id = Column(Integer, ForeignKey("iso_action.id", ondelete="CASCADE"), nullable=False, index=True)
+    at = Column(DateTime, nullable=False, default=utcnow)
+    by = Column(String(255), nullable=False)
+    step = Column(String(8), nullable=False)
+    note = Column(String(1000), nullable=True)

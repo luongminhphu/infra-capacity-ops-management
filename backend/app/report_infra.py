@@ -4,15 +4,11 @@
 Numbers come from infra.report_data (same rows as the Sức khoẻ hạ tầng pages and the Excel)."""
 from typing import Any, Dict
 
-from .pdf_kit import (data_table as _table, esc, html_to_pdf_bytes, level_pill, level_pill as _pill, now_str, report_page, short_date as _date,
+from .pdf_kit import (data_table as _table, esc, html_to_pdf_bytes, level_pill, level_pill as _pill, more_note, now_str, report_page, short_date as _date,
                       stat_tiles_html, vn as _vn)
 from .shared.levels import worst as _worst
 
 MAX_ROWS = 60                     # per section; the Excel has every row
-
-
-def _more(rows: list, shown: int) -> str:
-    return f'<div class="small-note">… và {_vn(len(rows) - shown)} dòng khác — xem đủ trong file Excel.</div>' if len(rows) > shown else ""
 
 
 def _issues(rows: list) -> list:
@@ -61,7 +57,7 @@ def render_html(d: Dict[str, Any], username: str, scope_label: str = "") -> str:
                 _vn(x["growthGBPerDay"], 2), f"{_vn(x['daysToFull'])}" if x.get("daysToFull") is not None else "—",
                 esc("; ".join(x["reasons"]) or "—")] for x in ds[:MAX_ROWS]]
     ds_html = _table(["Mức", "Datastore", "Cluster", "Dung lượng (GB)", "Đã dùng (%)", "Cấp phát (%)", "Tăng (GB/ngày)", "Đầy sau (ngày)",
-                      "Lý do"], ds_rows, (3, 4, 5, 6, 7)) + _more(ds, MAX_ROWS) if ds else '<div class="small-note">Chưa có dữ liệu datastore.</div>'
+                      "Lý do"], ds_rows, (3, 4, 5, 6, 7)) + more_note(len(ds), MAX_ROWS) if ds else '<div class="small-note">Chưa có dữ liệu datastore.</div>'
 
     arr_rows = [[_pill(a["level"]), f"<b>{esc(a['name'])}</b><br><span class='small-note'>{esc(a['vendor'])} {esc(a['model'] or '')}</span>",
                  _vn(a["capacityGB"]), _vn(a["usedPct"], 1), _vn(a["dataReduction"], 1), _vn(a["latencyReadMs"], 2),
@@ -76,19 +72,19 @@ def render_html(d: Dict[str, Any], username: str, scope_label: str = "") -> str:
                 esc(x.get("ip") or "—"), _vn(x["count"]), _vn(x["ageDays"]), _vn(x["sizeGB"], 1), "Có" if x["backupLike"] else "",
                 esc("; ".join(x["reasons"]) or "—")] for x in sn[:MAX_ROWS]]
     sn_html = _table(["Mức", "VM", "IP", "Số snapshot", "Cũ nhất (ngày)", "Dung lượng (GB)", "Của backup", "Lý do"], sn_rows, (3, 4, 5)) \
-        + _more(sn, MAX_ROWS) if sn else '<div class="small-note">Không VM nào có snapshot.</div>'
+        + more_note(len(sn), MAX_ROWS) if sn else '<div class="small-note">Không VM nào có snapshot.</div>'
 
     al_rows = [[_pill(a["level"]), esc(a["alarm"] or "—"), f"{esc(a['entity'] or '—')}<br><span class='small-note'>{esc(a['entityType'] or '')} · "
                 f"{esc(a['vcenterKey'])}</span>", esc(a.get("ip") or "—"), esc(a["cluster"] or "—"), _date(a["at"]),
                 "Đã xác nhận" if a["acknowledged"] else "Chưa"]
                for a in al[:MAX_ROWS]]
-    al_html = _table(["Mức", "Alarm", "Đối tượng", "IP (VM)", "Cluster", "Từ ngày", "Xác nhận"], al_rows) + _more(al, MAX_ROWS) \
+    al_html = _table(["Mức", "Alarm", "Đối tượng", "IP (VM)", "Cluster", "Từ ngày", "Xác nhận"], al_rows) + more_note(len(al), MAX_ROWS) \
         if al else '<div class="small-note">Không có alarm đang kích hoạt.</div>'
 
     bad_hosts = _issues(hh)
     hh_rows = [[_pill(h["level"]), f"<b>{esc(h['host'])}</b><br><span class='small-note'>{esc(h['vcenterKey'])}</span>", esc(h["cluster"] or "—"),
                 esc(h["connection"] or "—"), "Có" if h["maintenance"] else "", esc("; ".join(h["reasons"][:6]) or "—")] for h in bad_hosts[:MAX_ROWS]]
-    hh_html = _table(["Mức", "Host", "Cluster", "Kết nối", "Bảo trì", "Cảm biến / lý do"], hh_rows) + _more(bad_hosts, MAX_ROWS) \
+    hh_html = _table(["Mức", "Host", "Cluster", "Kết nối", "Bảo trì", "Cảm biến / lý do"], hh_rows) + more_note(len(bad_hosts), MAX_ROWS) \
         if bad_hosts else f'<div class="small-note">{_vn(len(hh))} host, không host nào có cảm biến bất thường.</div>'
 
     scope = f"<span>Phạm vi: <b>{esc(scope_label)}</b></span>" if scope_label else "<span>Phạm vi: <b>toàn bộ</b></span>"

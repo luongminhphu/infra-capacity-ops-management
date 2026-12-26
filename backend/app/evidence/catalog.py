@@ -2,13 +2,13 @@
 
 folder = the control's folder in the evidence pack (None = not in the pack); basis = "period" (rows of the chosen period)
 or "snapshot" (state at export time); sources = source_status families it reads; purged = retention kind that cuts old
-periods; missing = why a control that ICO should cover is not in the pack yet."""
+periods."""
 from typing import Any, Dict, List
 
 
-def _c(code, title, have, limit, outside, pages, folder, basis="snapshot", sources=(), missing=None, purged=None) -> Dict[str, Any]:
+def _c(code, title, have, limit, outside, pages, folder, basis="snapshot", sources=(), purged=None) -> Dict[str, Any]:
     return {"code": code, "title": title, "have": have, "limit": limit, "outside": outside, "pages": [list(p) for p in pages],
-            "folder": folder, "basis": basis, "sources": sources, "missing": missing, "purged": purged}
+            "folder": folder, "basis": basis, "sources": sources, "purged": purged}
 
 
 CATALOG: List[Dict[str, Any]] = [
@@ -28,11 +28,11 @@ CATALOG: List[Dict[str, Any]] = [
        "Chưa có phiếu đánh giá nhà cung cấp định kỳ; gói chỉ có số mục dịch vụ và hạn gần nhất", "Điều khoản bảo mật trong hợp đồng",
        [("spend-vendors", "Nhà cung cấp"), ("agenda", "Lịch hạn")], "A.5.22"),
     _c("A.5.24 – A.5.27", "Quản lý sự cố an toàn thông tin", "Sự cố, MTTA / MTTR, người nhận, cách xử lý, số phiếu ServiceDesk",
-       "Chưa đánh dấu sự cố nào là sự cố ATTT, chưa có ô nguyên nhân gốc và bài học", "Quy trình ứng phó, báo cáo cơ quan quản lý",
+       "Chỉ biết sự cố an toàn thông tin mà người vận hành đã đánh dấu ở trang Sự cố", "Quy trình ứng phó, báo cáo cơ quan quản lý",
        [("incidents", "Sự cố")], "A.5.24-A.5.27", basis="period", sources=("virtualization",), purged="change_log"),
     _c("A.5.28", "Thu thập chứng cứ", "Nhật ký thao tác ICO, mã SHA-256 của từng file trong gói",
-       "Chưa xem hay xuất được nhật ký thao tác trên giao diện", "Quy trình giữ chứng cứ số",
-       [("reports", "Trung tâm báo cáo")], None, missing="Nhật ký thao tác ICO chưa có trong gói bằng chứng"),
+       "Gói chỉ có thời điểm, tài khoản và tên thao tác; nội dung trước và sau nằm trong cơ sở dữ liệu ICO", "Quy trình giữ chứng cứ số",
+       [("reports", "Trung tâm báo cáo")], "A.5.28", basis="period", purged="audit_log"),
     _c("A.5.30", "Sẵn sàng ICT cho hoạt động liên tục", "Khôi phục & DR: RPO, diễn tập khôi phục, backup VCSA",
        "Chỉ tính được diễn tập đã ghi vào ICO", "Kế hoạch kinh doanh liên tục, phân tích tác động",
        [("bk-dr", "Khôi phục & DR")], "A.5.30", basis="period", sources=("backup",)),
@@ -57,8 +57,8 @@ CATALOG: List[Dict[str, Any]] = [
     _c("A.7.13", "Bảo trì thiết bị", "Bảo hành Dell, Opex bảo hành, firmware so với baseline",
        "Chưa ghi lượt bảo trì tại chỗ; chỉ gồm máy chủ Dell đọc qua OME", "Biên bản bảo trì của nhà cung cấp",
        [("hardware", "Máy chủ"), ("dc-assets", "Thiết bị")], "A.7.13", sources=("hardware",)),
-    _c("A.7.14", "Thanh lý hoặc dùng lại thiết bị an toàn", "Ngày thanh lý, luân chuyển của thiết bị",
-       "Chưa có chỗ ghi đã xoá dữ liệu ổ đĩa", "Biên bản xoá hoặc huỷ ổ đĩa",
+    _c("A.7.14", "Thanh lý hoặc dùng lại thiết bị an toàn", "Ngày thanh lý, luân chuyển của thiết bị, cách xoá dữ liệu và số biên bản",
+       "Chỉ đòi ghi xoá dữ liệu với thiết bị thanh lý, không với thiết bị luân chuyển nội bộ; không kiểm nội dung biên bản", "Bản gốc biên bản xoá hoặc huỷ ổ đĩa",
        [("dc-assets", "Thiết bị")], "A.7.14", basis="period"),
     _c("A.8.2", "Quyền truy cập đặc quyền", "Quyền quản trị vCenter, xác nhận tối đa 183 ngày một lần",
        "Chỉ có vCenter", "Tài khoản quản trị của các hệ thống khác",

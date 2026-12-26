@@ -358,6 +358,7 @@
     'evidencePdf': _apiFn('GET', '/evidence/iso27001.pdf', [], 'evidence.evidencePdf'),
     'evidenceZip': _apiFn('GET', '/evidence/iso27001.zip', [], 'evidence.evidenceZip'),
     'overview': _apiFn('GET', '/evidence/overview', [], 'evidence.overview'),
+    'periodReport': _apiFn('GET', '/evidence/period-report.pdf', [], 'evidence.periodReport'),
   };
 
   api.exportFiles = {
@@ -413,6 +414,7 @@
     'incidentAssignees': _apiFn('GET', '/incidents/{iid}/assignees', ['iid'], 'incidents.incidentAssignees'),
     'incidentAssist': _apiFn('GET', '/incidents/{iid}/assist', ['iid'], 'incidents.incidentAssist'),
     'incidentAssistAi': _apiFn('POST', '/incidents/{iid}/assist/ai', ['iid'], 'incidents.incidentAssistAi'),
+    'securityReview': _apiFn('POST', '/incidents/{iid}/security', ['iid'], 'incidents.securityReview'),
     'incidentAction': _apiFn('POST', '/incidents/{iid}/{action}', ['iid', 'action'], 'incidents.incidentAction'),
   };
 
@@ -438,6 +440,12 @@
   };
 
   api.iso = {
+    'listActions': _apiFn('GET', '/iso/actions', [], 'iso.listActions'),
+    'addAction': _apiFn('POST', '/iso/actions', [], 'iso.addAction'),
+    'actionsXlsx': _apiFn('GET', '/iso/actions.xlsx', [], 'iso.actionsXlsx'),
+    'updateAction': _apiFn('PUT', '/iso/actions/{action_id}', ['action_id'], 'iso.updateAction'),
+    'completeAction': _apiFn('POST', '/iso/actions/{action_id}/done', ['action_id'], 'iso.completeAction'),
+    'verifyAction': _apiFn('POST', '/iso/actions/{action_id}/verify', ['action_id'], 'iso.verifyAction'),
     'listDocuments': _apiFn('GET', '/iso/documents', [], 'iso.listDocuments'),
     'addDocument': _apiFn('POST', '/iso/documents', [], 'iso.addDocument'),
     'documentsXlsx': _apiFn('GET', '/iso/documents.xlsx', [], 'iso.documentsXlsx'),

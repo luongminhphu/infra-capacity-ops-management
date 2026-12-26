@@ -96,7 +96,7 @@ def _writes(role):
 
 def test_upgrade_gives_an_existing_account_exactly_what_it_could_change_before():
     before = {"PUT /api/import-mappings", "POST /api/inbox/ack", "POST /api/inbox/assign", "POST /api/incidents/bulk/ack",
-              "POST /api/incidents/{iid}/{action}", "POST /api/sizing/scenarios", "DELETE /api/sizing/scenarios/{sid}",
+              "POST /api/incidents/{iid}/{action}", "POST /api/incidents/{iid}/security", "POST /api/sizing/scenarios", "DELETE /api/sizing/scenarios/{sid}",
               "PUT /api/sizing/scenarios/{sid}"}
     assert _writes(None) == _writes("engineer") == before
     assert _writes("auditor") == _writes("finance") == set()

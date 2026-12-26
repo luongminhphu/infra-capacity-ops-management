@@ -135,8 +135,10 @@ def _generate(out):
                                    ("technical", {"view": "technical"}), ("technical-nas", {"view": "technical", "policy": pols})],
                     "capacity-pdf": [("executive", {"view": "executive"}), ("technical", {"view": "technical"}), ("planning", {"view": "planning"})],
                     "outage-pdf": [("", {"t": targets})], "prechange-pdf": [("", {"t": host_t})], "dc-inventory-pdf": [("", {"ids": [x["id"] for x in c.get("/api/assets/dc").json()["items"]]})], "monthly-pdf": [("", {"month": month})], "incidents-pdf": [("", {"month": month})],
-                    "review-pdf": [("", {})], "evidence-pdf": [("", {"period": "2026"})],
+                    "review-pdf": [("", {})], "evidence-pdf": [("", {"period": "2026"})], "iso-period-pdf": [("", {"period": month[:4]})],
                     "sizing-pdf": [("full", {**sz, "detail": "full"}), ("brief", {**sz, "detail": "brief"})]}
+        for i in range(8):                       # late corrective actions for the ISO period report
+            assert c.post("/api/iso/actions", json={"title": f"Điểm không phù hợp số {i}", "owner": "Người phụ trách", "dueOn": "2026-01-15", "controls": ["A.5.30"]}).status_code == 200
         for vendor in ("Alpha", "Beta"):
             c.post(f"/api/spend/quotes/{rec['rfq']}/quotations", data={"vendorName": vendor}, files={"file": ("bao-gia.xlsx", _quote_file())})
         boms = c.post("/api/bom/parse", files={"file": ("bom.xlsx", dell_configurator())}).json()["configs"]

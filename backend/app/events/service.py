@@ -245,6 +245,7 @@ class _Correlator:
 
     def _merge(self, other: OpsIncident, target: OpsIncident) -> None:
         self.db.flush()
+        self.db.refresh(other, ["security", "root_cause", "lessons"])      # a person may have written them since the round started
         self.db.query(OpsEvent).filter(OpsEvent.incident_id == other.id).update({"incident_id": target.id}, synchronize_session="evaluate")
         self.db.query(OpsEventOpen).filter(OpsEventOpen.incident_id == other.id).update({"incident_id": target.id},
                                                                                          synchronize_session="evaluate")
@@ -255,7 +256,11 @@ class _Correlator:
             target.acked_at, target.acked_by = other.acked_at, other.acked_by
         target.assignee = target.assignee or other.assignee
         target.ticket_ref = target.ticket_ref or other.ticket_ref
-        target.note = " · ".join(dict.fromkeys(n for n in (target.note, other.note) if n))[:2000] or None
+        for k in ("note", "root_cause", "lessons"):
+            setattr(target, k, " · ".join(dict.fromkeys(n for n in (getattr(target, k), getattr(other, k)) if n))[:2000] or None)
+        target.security = bool(target.security or other.security)
+        from ..iso.models import IsoAction
+        self.db.query(IsoAction).filter(IsoAction.incident_id == other.id).update({"incident_id": target.id}, synchronize_session=False)
         for k in [k for k, v in self.incidents.items() if v is other]:
             self.incidents[k] = target
         self.by_id.pop(other.id, None)
@@ -438,7 +443,7 @@ def incident_out(i: OpsIncident, cis: Dict[int, Dict[str, Any]], names: Optional
             "root": cis.get(i.root_ci_id) if i.root_ci_id and i.root_ci_id != i.ci_id else None,
             "openedAt": _iso(i.opened_at), "ackedAt": _iso(i.acked_at), "ackedBy": i.acked_by, "resolvedAt": _iso(i.resolved_at),
             "resolvedBy": i.resolved_by, "assignee": i.assignee, "assigneeName": names.get(i.assignee) if names else None, "eventCount": i.event_count, "flapping": bool(i.flapping),
-            "note": i.note}
+            "note": i.note, "security": bool(i.security), "rootCause": i.root_cause, "lessons": i.lessons}
 
 
 def _assignee_names(db: Session, rows) -> Dict[str, str]:
@@ -604,6 +609,18 @@ def act(db: Session, user, iid: int, action: str, assignee: Optional[str] = None
         inc.note = note.strip()[:2000] or None
     audit(db, user, f"incident.{action}", ip, id=iid, assignee=inc.assignee, ticket=inc.ticket_ref,
           **({"oldNote": old} if old and old != inc.note else {}))
+    db.commit()
+    return incident_out(inc, _ci_names(db, [inc.ci_id]), _assignee_names(db, [inc]), sdp_base())
+
+
+def security_review(db: Session, user, iid: int, security: bool, root_cause: str, lessons: str, ip: Optional[str] = None) -> Dict[str, Any]:
+    """Mark (or unmark) an information security incident with its root cause and lessons; also on a closed one."""
+    from ..owners.service import audit
+    inc = get_incident(db, iid)
+    old = {"security": bool(inc.security), "rootCause": inc.root_cause, "lessons": inc.lessons}
+    inc.security = security
+    inc.root_cause, inc.lessons = root_cause.strip()[:2000] or None, lessons.strip()[:2000] or None
+    audit(db, user, "incident.security", ip, id=iid, security=security, old=old)
     db.commit()
     return incident_out(inc, _ci_names(db, [inc.ci_id]), _assignee_names(db, [inc]), sdp_base())
 

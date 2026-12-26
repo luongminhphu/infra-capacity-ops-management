@@ -101,6 +101,17 @@ def bulk_ack(request: Request, data: Dict[str, Any] = Body(default={}), user: Us
     return service.bulk_ack(db, user, data.get("ids"), client_ip(request))
 
 
+@router.post("/{iid}/security", summary="Đánh dấu sự cố an toàn thông tin, ghi nguyên nhân gốc và bài học")
+def security_review(iid: int, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db)):
+    from ..evidence.service import invalidate
+    if not isinstance(data.get("security"), bool):
+        raise HTTPException(422, "Chọn có hoặc không phải sự cố an toàn thông tin.")
+    text = lambda k: data[k] if isinstance(data.get(k), str) else ""      # noqa: E731
+    out = service.security_review(db, user, iid, data["security"], text("rootCause"), text("lessons"), client_ip(request))
+    invalidate()
+    return out
+
+
 @router.post("/{iid}/{action}", summary="Nhận, giao, ghi phiếu, ghi chú, đóng hoặc hoàn tác sự cố")
 def incident_action(iid: int, request: Request, action: str = Path(pattern="^(ack|unack|assign|ticket|note|resolve|reopen)$"),
                     data: Dict[str, Any] = Body(default={}), user: User = Depends(require_operate), db: Session = Depends(get_db)):
