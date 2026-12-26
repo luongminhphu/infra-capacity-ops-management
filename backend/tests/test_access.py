@@ -161,6 +161,7 @@ def test_auditor_reads_audit_pages_but_confirms_nothing(by_role):
 def test_view_only_is_refused_when_it_changes_data(by_role):
     body = {"name": "RACK-PQ", "uHeight": 42}
     assert by_role("auditor").post("/api/racks", json=body).status_code == 403
+    assert by_role("auditor").post("/api/dr/drills/1/restore").status_code == 403
     assert "chỉ được xem" in by_role("engineer").post("/api/racks", json=body).json()["detail"]
     ok = by_role("operator").post("/api/racks", json=body)
     assert ok.status_code == 200, ok.text

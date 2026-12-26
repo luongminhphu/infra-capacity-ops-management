@@ -149,7 +149,7 @@ def test_db_demo_seed_report_client_rpo_and_inbox(db, monkeypatch):  # noqa: F81
     assert any(t.startswith("VCSA vc2:") for t in titles) and any("Core Banking (demo)" in t for t in titles)
     with pytest.raises(ValueError):
         service.add_drill(db, {"systemId": core["id"], "on": "2027-01-01", "result": "ok", "performedBy": "x"}, "t", TODAY)
-    d = service.add_drill(db, {"systemId": core["id"], "on": "2026-11-01", "result": "ok", "performedBy": "Nguyễn A", "rtoMinutes": "45"}, "t", TODAY)
+    d = service.add_drill(db, {"systemId": core["id"], "on": "2026-11-01", "result": "ok", "performedBy": "Nguyễn A", "rtoMinutes": "45", "evidence": "BB-01"}, "t", TODAY)
     db.commit()
     assert d.rto_minutes == 45 and service.report(db, TODAY, NOW)["systems"][0]["drill"]["level"] == "ok"
     assert db.query(RestoreDrill).count() == 2
@@ -163,6 +163,25 @@ def test_db_demo_seed_report_client_rpo_and_inbox(db, monkeypatch):  # noqa: F81
     db.flush()
     fixed = service.add_drill(db, {"systemId": core["id"], "on": "2020-01-01", "vm": "gone-vm", "performedBy": "B", "result": "failed"}, "second", TODAY, old)
     assert fixed is old and (old.result, old.performed_by, old.created_by) == ("failed", "B", "first")
+    # a pass needs a measured RTO and minutes, a partial / failed one does not
+    ok = {**base, "result": "ok", "rtoMinutes": "45", "evidence": "BB-01"}
+    for bad, lacks in (({"rtoMinutes": ""}, "cần có RTO đo được .từ 1 phút.[.]"), ({"rtoMinutes": "0"}, "RTO"), ({"evidence": "  "}, "cần có biên bản[.]"),
+                       ({"rtoMinutes": None, "evidence": None}, "RTO đo được .* và biên bản")):
+        with pytest.raises(ValueError, match=lacks):
+            service.add_drill(db, {**ok, **bad}, "t", TODAY)
+    # a pass from before the rule: its text can be corrected as it is, but it cannot become the proof of another day or system
+    for rto in (None, 0):
+        was = service.RestoreDrill(system_id=core["id"], drilled_on=dt.date(2026, 10, 1), performed_by="A", result="ok", rto_minutes=rto, created_by="first")
+        db.add(was)
+        db.flush()
+        same = {"systemId": core["id"], "on": "2026-10-01", "result": "ok", "performedBy": "Sửa tên", "rtoMinutes": rto}
+        assert service.add_drill(db, same, "t", TODAY, was).performed_by == "Sửa tên"
+        for moved in ({"on": "2026-11-01"}, {"systemId": web["id"]}):
+            with pytest.raises(ValueError, match="cần có"):
+                service.add_drill(db, {**same, **moved}, "t", TODAY, was)
+        assert service.add_drill(db, {**same, "rtoMinutes": 30, "evidence": "BB-02"}, "t", TODAY, was).evidence == "BB-02"
+        with pytest.raises(ValueError, match="biên bản"):                                 # complete now, so it stays complete
+            service.add_drill(db, {**same, "rtoMinutes": 30}, "t", TODAY, was)
 
 
 def test_page_report_adds_the_last_good_job(db, monkeypatch):  # noqa: F811
