@@ -54,6 +54,7 @@ class Inputs:
         """`light`: hosts + firmware only (progress of a plan), no VMs / health / datastores / vSAN / policy / VMSA / EoGS.
         `extra_tags`: service tags of plan items whose host may be gone."""
         from .. import data_access
+        from ..baseline.service import placement
         from ..cmdb.registry import chunks
         from ..hardware.models import HwDeviceState, HwFirmwareState, HwSourceState
         from ..lifecycle import service as lifecycle
@@ -64,7 +65,7 @@ class Inputs:
         self.now, self.today, self.ome_hours, self.keys = now, today_vn(now), st.ome_inventory_hours, keys
         self.vlcm = vlcm_service.rows(db, keys, now)
         self.hosts, self.vms, _ = data_access.get_latest_combined(db, keys, include_import=False)
-        self.health, self.datastores, self.policy, self.vmsa, self.eogs, self.vsan = {}, {}, None, [], [], set()
+        self.health, self.datastores, self.policy, self.vmsa, self.eogs, self.vsan, self.facts = {}, {}, None, [], [], set(), {}
         if light:
             self.vms = []
         else:
@@ -74,6 +75,7 @@ class Inputs:
             self.datastores = {(vc, n): {"hostCount": hc, "vmCount": vmc} for vc, n, hc, vmc in
                                db.query(DatastoreState.vcenter_key, DatastoreState.name, DatastoreState.host_count, DatastoreState.vm_count)
                                .filter(DatastoreState.vcenter_key.in_(keys or [""]))}
+            self.facts = placement(db, keys, now)
             self.policy = data_access.get_effective_policy(db, st)
             self.vmsa, self.eogs = lifecycle.vmsa_rows(db), [e for e in lifecycle.eogs_rows(db) if e["product"] == "esxi"]
             self.vsan = {(k, ref) for k, ref in db.query(NetIface.source_key, NetIface.owner_ref)
@@ -205,7 +207,7 @@ def _plan_lock(plan_id: int):
 
 def _cell_capacity(inp: Inputs, cells: Dict[Tuple[str, dt.datetime], List[Dict[str, Any]]]) -> Dict[Tuple[str, dt.datetime], List[Dict[str, str]]]:
     """Capacity reasons of every (group, start) cell: its hosts out together."""
-    return {ck: calc.wave_capacity(hs, *inp.scope(hs[0]["vcenterKey"]), inp.health, inp.policy) for ck, hs in cells.items()}
+    return {ck: calc.wave_capacity(hs, *inp.scope(hs[0]["vcenterKey"]), inp.health, inp.policy, inp.facts) for ck, hs in cells.items()}
 
 
 def _taken(db: Session, hosts: List[str]) -> Dict[Tuple[Any, str], int]:

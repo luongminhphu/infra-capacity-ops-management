@@ -128,11 +128,13 @@ def _backup(db: Session, vms: List[Dict[str, Any]], sys_of: Dict[int, Dict[str, 
 def report(db: Session, target: str, start: Optional[str] = None, end: Optional[str] = None, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
     from .. import data_access, vm_ip
     from ..cmdb.models import vc_key
+    from ..baseline.service import placement
     from ..config import get_settings
     from ..events import service as events, sla
     from ..models import DatastoreState, HostHealthState
     from ..owners.profile import related_cis
     from ..owners.service import systems_of_vms
+    from ..sources import platform_of
     now = now or dt.datetime.utcnow()
     lo, hi = parse_window(start, end, now)
     tgt = _parse_target(target)
@@ -173,7 +175,11 @@ def report(db: Session, target: str, start: Optional[str] = None, end: Optional[
         reasons.append(calc.reason("unknown", f"Dữ liệu vCenter {vc} cũ hơn {STALE_HOURS} giờ hoặc chưa có: số liệu có thể đã đổi.", "fresh"))
     if target_ci is None:
         reasons.append(calc.reason("unknown", "Mục tiêu chưa có trong sổ CI: chưa kiểm được sự cố và cửa sổ bảo trì.", "fresh"))
-    reasons += cap_reasons + calc.local_datastore(tgt, hosts, vms, datastores) + calc.datastore_unlisted(tgt, len(aff), datastores, unmatched)
+    tied = []
+    if tgt["type"] != "datastore":
+        near = sorted({n for v in aff for n in (v["vm"], v.get("cluster")) if n})
+        tied = calc.stuck_vms(tgt, hosts, vms, health, placement(db, [vc], now, near) if platform_of(vc) == "vmware" else None)
+    reasons += cap_reasons + calc.local_datastore(tgt, hosts, vms, datastores) + tied + calc.datastore_unlisted(tgt, len(aff), datastores, unmatched)
     backup, b_reasons, per_vm = _backup(db, aff, sys_of, now, all_vms, off_too=tgt["type"] == "datastore")
     reasons += b_reasons
     missing = sum(1 for v, c in zip(aff, vm_ci) if c is None and v.get("isPoweredOn"))

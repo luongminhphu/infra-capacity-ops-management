@@ -7,14 +7,15 @@ Levels: crit = VƯỢT NGƯỠNG, bad = CẢNH BÁO, warn = THEO DÕI, info = th
 import datetime as dt
 import json
 import ipaddress
+import logging
 import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
+from ..cmdb.models import vc_key
 from ..config import noise_networks
 from ..endpoint import HEALTH_TEXT
-from ..cmdb.models import vc_key
 from ..storage import paths
 from .index import CHANGE_DAYS, PROVISION_DAYS, vm_ci_of
 from ..hardware.warranty import CASES as _CASES
@@ -22,6 +23,8 @@ from ..itsm import fulfil
 from ..shared.codes import fnv_code
 from ..timeutil import parse_iso_utc, to_vn_str
 from ..shared.identity import is_noise_ip, norm_mac, short_name, usable_serial
+
+logger = logging.getLogger(__name__)
 
 RUNNING = ("host", "ome_device", "storage_controller", "zbx_device")        # serial rows proving a device is running
 RUN_FAMILIES = {"server": ("virtualization", "hardware"), "storage": ("storage",)}   # source families that can see a ledger group running (S02, Liên thông)
@@ -591,8 +594,28 @@ def x02(c, p):
             s = c.systems[vms[0]]
             out.append(Finding("X02", "ci", f"{code}|{srv}", "warn",
                                f"{code} {s['name']} (mức {s['criticality']}): {n}/{len(vms)} VM đang bật nằm trên máy {_ci_name(c, srv)}",
-                               [ev("Hệ thống", "VM trên máy", f"{n}/{len(vms)}")], srv))
+                               [ev("Hệ thống", "VM trên máy", f"{n}/{len(vms)}")] + _apart_rule(c, [v for v in vms if srv_of.get(v) == srv]), srv))
     return out
+
+
+def _vm_key(c, vm: int) -> Tuple[str, str]:
+    return c.cis[vm]["attrs"].get("vcenterKey") or "", c.cis[vm]["name"]
+
+
+def _vm_label(c) -> Callable[[Tuple[str, str]], str]:
+    ips = {(v.get("vcenterKey") or "", v["vm"]): v.get("ipAddress") for v in c.vms}
+    return lambda k: f"{k[1]} ({ips.get(k) or 'không có IP'})"
+
+
+def _apart_rule(c, vms: List[int]) -> List[Dict[str, Any]]:
+    """Evidence only: does a DRS rule keep these VMs of one server apart? Nothing when the rules of their cluster were not read."""
+    names, clusters = {_vm_key(c, v) for v in vms}, {(c.cis[v]["attrs"].get("vcenterKey") or "", c.cis[v]["attrs"].get("cluster")) for v in vms}
+    read = [x for x in c.clusters if (x["vcenterKey"], x["cluster"]) in clusters and _fresh(c, x)]
+    if not read:
+        return []
+    found = [r for x in read for r in x["facts"]["rules"] if r["kind"] == "apart" and sum((x["vcenterKey"], vm) in names for vm in r["vms"]) > 1]
+    text = ", ".join(r["name"] + ("" if r["on"] else " (đang tắt)") for r in found) or "chưa có"
+    return [ev("vCenter", "luật tách VM", text)]
 
 
 @rule("X03", "Máy chủ không thuộc owner nào", "warn", ("virtualization",), group="chain")
@@ -710,6 +733,59 @@ def x07(c, p):
     return out
 
 
+DRS_SETTLE = dt.timedelta(minutes=30)          # DRS looks at a cluster every few minutes, and a vMotion may be under way
+DRS_KINDS = {"apart": "phải tách host", "together": "phải ở chung một host", "must": "phải chạy trên nhóm host chỉ định", "mustNot": "không được chạy trên nhóm host chỉ định"}
+FACTS_STALE = dt.timedelta(hours=24)
+
+
+def _placement_read(c) -> bool:
+    """Every cluster was read lately: findings would otherwise open or close on what nobody looked at."""
+    late = [x["cluster"] for x in c.clusters if not _fresh(c, x)]
+    if late:
+        logger.info("X08 / X11 paused: no recent configuration of clusters %s", ", ".join(late[:10]))
+    return bool(c.clusters) and not late
+
+
+def _fresh(c, x) -> bool:
+    return "rules" in x["facts"] and c.now - x["at"] <= FACTS_STALE
+
+
+@rule("X08", "Luật DRS đang bị vi phạm", "info", ("virtualization",), group="chain")
+def x08(c, p):
+    if not _placement_read(c):
+        return None
+    label = _vm_label(c)
+    out = []
+    for x in c.clusters:
+        f, vc = x["facts"], x["vcenterKey"]
+        for r in f.get("rules") or []:
+            if not r.get("broken") or c.now - parse_iso_utc(r["since"]) < DRS_SETTLE:
+                continue
+            why = ("nhiều VM bật hơn số host nên không thực thi được" if r.get("crowded") else "DRS của cluster đang tắt nên không ai thực thi" if not f.get("drs")
+                   else "DRS không tự chuyển VM ở chế độ này" if f.get("drsBehavior") != "fullyAutomated" else "DRS chưa sửa được")
+            out.append(Finding("X08", "ci", f"{vc}|{x['cluster']}|{r['key']}", "info",
+                               f"Cluster {x['cluster']}: luật {r['name']} ({DRS_KINDS[r['kind']]}) đang bị vi phạm, {why}",
+                               [ev("vCenter", host, ", ".join(label((vc, vm)) for vm in vms)) for host, vms in r["where"].items()],
+                               c.ci_by.get(("cluster", vc_key(vc, x["cluster"])))))
+    return out
+
+
+@rule("X11", "VM của hệ thống quan trọng bị tắt HA", "info", ("virtualization",), group="chain")
+def x11(c, p):
+    if not _placement_read(c):
+        return None
+    label = _vm_label(c)
+    out = []
+    for code, vms in _systems_on(c).items():
+        s = c.systems[vms[0]]
+        off = [v for v in vms if _vm_key(c, v) in c.ha_off]
+        if off and s["criticality"] is not None and s["criticality"] <= 2:
+            out.append(Finding("X11", "ci", code, "info",
+                               f"{code} {s['name']} (mức {s['criticality']}): {len(off)} VM đang bật không được HA bật lại khi host hỏng",
+                               [ev("vCenter", "HA restart đang tắt", label(_vm_key(c, v))) for v in off], off[0]))
+    return out
+
+
 # ---------------------------------------------------------------- host → datastore / LUN (VC-5)
 NOT_MOUNTED = ("notMounted", "unmounted")
 WHY_TEXT = {"notMounted": "chưa mount", "unmounted": "đã unmount", "AllPathsDown_Start": "mất mọi đường (APD)",
@@ -818,6 +894,8 @@ WHEN = {
     "X07": "Phiếu cấp VM đóng trong {days} ngày qua (tối đa 90) mà VM chưa thấy hoặc cấu hình lệch phiếu.",
     "X09": "Host đang kết nối không dùng được datastore mà host khác dùng được (đọc hai lần cách nhau từ 30 phút); chưa mount chỉ báo khi số host thiếu không quá 1/3 cluster.",
     "X10": "Đường từ host tới LUN bị mất hoặc chỉ còn một, thấy ở hai lần đọc cách nhau từ 30 phút.",
+    "X08": "Luật affinity bắt buộc của DRS bị vi phạm từ 30 phút, không tính lúc cluster có host bảo trì hoặc mất kết nối.",
+    "X11": "VM đang bật của hệ thống mức 1–2 nằm trong cluster có HA nhưng HA restart của VM bị tắt.",
     "P01": "VM máy chủ đang chạy không có agent Sophos.",
     "P02": "Sophos báo sức khoẻ của agent là xấu hoặc đáng ngờ.",
     "P03": "Tamper protection của agent đang tắt.",

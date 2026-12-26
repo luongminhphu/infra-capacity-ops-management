@@ -81,6 +81,8 @@ const XC_TODO = {
   X07: ['Chỉnh VM theo phiếu hoặc bổ sung phiếu.', 'itsm-provision'],
   X09: ['Kiểm tra mount datastore, zoning và masking cho host này.', 'infra-ds'],
   X10: ['Kiểm tra HBA, cáp, cổng switch và cổng mảng của host này.'],
+  X08: ['Duyệt đề xuất DRS hoặc chuyển VM cho đúng luật, hoặc sửa luật.'],
+  X11: ['Bật lại HA restart cho VM (Cluster → VM Overrides).', 'systems'],
   P01: ['Cài agent Sophos cho VM.', 'infra-endpoint'], P02: ['Xử lý cảnh báo sức khoẻ của agent trên Sophos Central.', 'infra-endpoint'],
   P03: ['Bật lại Tamper protection trên Sophos Central.', 'infra-endpoint'], P04: ['Kiểm tra agent và kết nối của VM.', 'infra-endpoint'],
   P05: ['Gỡ endpoint đã bỏ khỏi Sophos Central, hoặc đặt đúng tên máy.', 'infra-endpoint'],

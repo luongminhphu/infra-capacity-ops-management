@@ -15,13 +15,13 @@ from ..showback.reclaim import RAM_TARGET_PCT, SNAPSHOT_DAYS
 from . import rules as R
 
 LABELS = {"cpu_limit": "CPU limit giữ lại", "too_many_vcpu": "Quá nhiều vCPU", "host_cpu": "Chờ CPU của host", "few_vcpu": "Thiếu vCPU",
-          "ram": "Thiếu RAM", "storage": "Storage chậm", "iops_limit": "IOPS limit trên đĩa", "snapshot": "Snapshot", "net_drop": "Mạng rớt gói",
+          "ram": "Thiếu RAM", "pool_cpu": "CPU limit của resource pool", "pool_ram": "Memory limit của resource pool", "storage": "Storage chậm", "iops_limit": "IOPS limit trên đĩa", "snapshot": "Snapshot", "net_drop": "Mạng rớt gói",
           "numa": "Vượt một NUMA node", "change": "Vừa có thay đổi"}
 HOST_CPU_HIGH = 80.0
 HOT_DAYS = 5
 GUEST_RAM_HIGH = 90.0
 VNUMA_MIN_VCPU = 8          # above it ESXi builds a virtual NUMA topology, unless CPU hot-add is on (hardware version < 20)
-LIMIT_NEAR = 0.9            # IOPS this close to the limit of a disk: the limit is what holds it
+LIMIT_NEAR = 0.9            # IOPS this close to the limit of a disk, CPU / RAM this close to the limit of a pool: the limit is what holds the VM
 IO_UNIT = 32                # MB/s × 32 = commands of 32 KB: ESXi counts a larger command as several against the limit (Broadcom KB 385258)
 RECLAIM = "owners/reclaim"
 
@@ -45,14 +45,38 @@ def unmeasured(c: Dict[str, Any]) -> List[str]:
     return [label for label, v in parts if v is None]
 
 
+def _pools(facts: Dict[str, Any], kind: str) -> Any:
+    """([(share of its limit in use, name, text)] of the pools above the VM with a limit of this kind, the fullest first), None = not read."""
+    if facts.get("pools") is None:
+        return None
+    limit, used, unit = ("cpuLimitMhz", "cpuUsedMhz", "MHz") if kind == "cpu" else ("memLimitMB", "memUsedMB", "MB")
+    rows = [((p.get(used) or 0) / max(p[limit], 1), p["name"], f"{p['name']} " + (f"đang dùng {vn_num(p[used], 0)} / {vn_num(p[limit], 0)} {unit}" if p.get(used) is not None
+             else f"limit {vn_num(p[limit], 0)} {unit}, chưa đọc được mức dùng")) for p in facts["pools"] if limit in p]
+    return sorted(rows, reverse=True)
+
+
+def _pool_hint(pools: Any) -> str:
+    """What to look at when a limit holds the VM, it has none itself and no pool above it is full."""
+    if pools is None:
+        return "VM không đặt limit: kiểm tra CPU limit của resource pool hoặc vApp chứa VM."
+    if not pools:
+        return "VM và resource pool chứa nó đều không đặt CPU limit: limit có thể vừa được gỡ, xem lại ở lần đọc sau."
+    return f"Kiểm tra CPU limit của resource pool {'; '.join(t for _, _, t in pools)}. vSphere chia limit cho từng host nên pool chưa đầy vẫn có thể giữ VM."
+
+
 def _cpu(c: Dict[str, Any], out) -> None:
     row, vm, facts, host = c.get("row") or {}, c.get("vm") or {}, c.get("facts") or {}, c.get("host") or {}
     ready, costop, held = row.get("readyPct") or 0.0, row.get("costopPct") or 0.0, row.get("limitedPct")
     limit, vcpu, cpu_days = facts.get("cpuLimitMhz"), int(vm.get("vcpu") or row.get("vcpu") or 0), vm.get("cpuDays")
-    if (held or 0) >= R.LIMITED[0]:
+    pools = _pools(facts, "cpu")
+    full = bool(pools) and pools[0][0] >= LIMIT_NEAR
+    if (held or 0) >= R.LIMITED[0] and full:
+        out("pool_cpu", held >= R.LIMITED[1] and limit is None, f"Bị limit giữ lại {vn_num(held, 1)} % thời gian; resource pool {pools[0][2]}",
+            f"Nâng CPU limit của resource pool {pools[0][1]} hoặc chuyển bớt VM khỏi pool.", limited=True)
+    if (held or 0) >= R.LIMITED[0] and (limit is not None or not full):
         out("cpu_limit", held >= R.LIMITED[1], f"Bị limit giữ lại {vn_num(held, 1)} % thời gian"
             + (f", limit của VM {vn_num(limit, 0)} MHz" if limit is not None else ""),
-            "Gỡ hoặc nâng CPU limit của VM." if limit is not None else "VM không đặt limit: kiểm tra CPU limit của resource pool hoặc vApp chứa VM.")
+            "Gỡ hoặc nâng CPU limit của VM." if limit is not None else _pool_hint(pools))
     elif held is None and limit is not None:
         out("cpu_limit", False, f"VM đặt CPU limit {vn_num(limit, 0)} MHz, vCenter không trả số đo mức bị giữ lại",
             "Gỡ CPU limit nếu không có lý do giữ.")
@@ -93,6 +117,12 @@ def _memory(c: Dict[str, Any], out) -> None:
     limited = limit is not None and limit < ram * 1024
     squeezed = [f"{name} {vn_num(row[key], 0)} MB ({row[polls]} lần đồng bộ liên tiếp)" for name, key, polls in
                 (("balloon", "balloonMB", "balloonPolls"), ("swap", "swappedMB", "swapPolls")) if (row.get(key) or 0) > 0 and (row.get(polls) or 0) >= R.SUSTAINED]
+    pools = _pools(c.get("facts") or {}, "ram")
+    if squeezed and pools and pools[0][0] >= LIMIT_NEAR:
+        plenty = (c.get("host") or {}).get("balloonMB") == 0           # the host itself is not short of RAM
+        out("pool_ram", plenty, f"{'; '.join(squeezed)}; resource pool {pools[0][2]}",
+            f"Nâng memory limit của resource pool {pools[0][1]} hoặc chuyển bớt VM khỏi pool.", limited=True)
+        squeezed = []
     evidence, actions, after = list(squeezed), [], None
     if limited:
         evidence.append(f"memory limit {vn_num(limit / 1024, 1)} GB, thấp hơn RAM cấp {vn_num(ram, 0)} GB")

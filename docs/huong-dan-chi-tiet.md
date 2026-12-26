@@ -1775,6 +1775,10 @@ KPI 12 tháng: mỗi chỉ số một ô có số hiện tại, đường 12 th�
   - **Không cộng** số này với tiền trong kết quả rà soát owner: hai nơi có thể nói về cùng một VM.
 - **Rủi ro đơn điểm** (quy tắc đối soát): X04 mọi VM đang bật của một hệ thống cùng có dữ liệu trên một datastore, kể cả datastore phụ từ 24 giờ (CẢNH BÁO nếu mức 1–2),
   X05 hệ thống mức 1–2 chỉ có một VM đang bật; cùng X02 (từ 2 VM và ≥ 50 % VM dồn một máy chủ).
+- **Luật DRS và HA** (hai quy tắc đối soát, mức thông tin: chỉ hiện ở trang Đối soát, không vào Inbox, không gửi cảnh báo):
+  - X08 luật affinity bắt buộc bị vi phạm từ 30 phút, kèm lý do DRS không tự sửa (đang tắt, không tự động, nhiều VM hơn host). Cluster có host bảo trì / mất kết nối thì giữ kết luận trước đó.
+  - X11 VM đang bật của hệ thống mức 1–2 bị tắt HA restart trong khi cluster có HA.
+  - Cấu hình cluster cũ hơn 24 giờ thì cả hai tạm dừng, giữ phát hiện đang có. Phát hiện X02 ghi thêm đã có luật tách VM chưa.
 - **VM tạo / xoá không có phiếu ServiceDesk** (quy tắc đối soát X06, CẢNH BÁO, 30 ngày, dung sai 14 ngày): sự kiện tạo VM (gồm clone /
   deploy / register) cần liên kết chắc chắn tới yêu cầu *VM provisioning*; sự kiện xoá cần liên kết tới yêu cầu *Decommission* có
   khoảng thời gian chứa sự kiện. Bỏ qua sự kiện không có người thực hiện và VM `vCLS-*`. Quy tắc tạm dừng khi còn nguồn ServiceDesk
@@ -1795,6 +1799,10 @@ nút cùng tên trên thẻ host / cluster / datastore mở thẳng trang này).
 - **Kết luận**: Sẵn sàng / Cần xem lại / Không nên làm theo mức xấu nhất trong các lý do (sức chứa còn lại sau khi trừ mục tiêu — cluster trừ thêm host lớn nhất,
   backup trong RPO, sự cố đang mở, cửa sổ bảo trì trùng). Nguồn không kiểm được (dữ liệu vCenter cũ hơn 24 giờ, NetBackup lỗi) = “Không kiểm được”, kết luận tối đa là Cần xem lại.
 - **Mục tiêu là datastore**: tính mọi VM có dữ liệu trên đó, kể cả khi đó là datastore phụ. VM chỉ gắn ISO được nêu số lượng, không liệt kê.
+- **VM bị giữ lại** (mục tiêu là host / cluster của vCenter VMware): VM đang bật mà vMotion không tự chuyển đi được, tối đa 5 tên kèm IP cho mỗi lý do. Cluster được hiểu là bảo trì lần lượt từng host.
+  - THEO DÕI: PCI passthrough, SR-IOV, SCSI bus sharing kiểu virtual (phải tắt VM); luật DRS bắt buộc không còn host nào được phép; luật tách VM có nhiều VM bật hơn số host còn lại.
+  - Chỉ thông tin: vGPU, SCSI bus sharing kiểu physical, VM hoặc cluster không để DRS tự động (phải chuyển tay), luật khuyến nghị sẽ tạm bị trái.
+  - *Chưa kiểm*: cấu hình cũ hơn 24 giờ, chưa đọc được, hoặc VM trùng tên trong một vCenter. Proxmox VE và Nutanix chưa đọc các ràng buộc này. Chưa xét reservation và luật thứ tự khởi động VM.
 - **Giới hạn**: nguồn không báo datastore phụ (Proxmox VE, Nutanix) thì VM chỉ ghép theo datastore chính. Trang không áp bộ lọc owner: kết luận và người nhận luôn tính trên toàn bộ VM bị ảnh hưởng.
 - **Người nhận / nháp email**: owner, Cc (phó owner + email hỗ trợ), hệ thống, số VM; VM / hệ thống không có người nhận được đếm riêng. Tải nháp .eml (một owner) hoặc .zip (mọi owner) — chỉ nháp, ICO không gửi; cần admin hoặc quản trị Hệ thống & Owner.
 - **Mở cửa sổ bảo trì** (cùng quyền): tạo cửa sổ phạm vi một đối tượng cho mục tiêu. Cửa sổ trên cluster giờ phủ cả host và VM của cluster và giữ im cảnh báo của chúng;
@@ -2481,6 +2489,7 @@ kiểu VMware. Mục không đọc được (tài khoản thiếu quyền, host 
 | NTP phải có server và ntpd chạy | Host | CẢNH BÁO | Có ít nhất 1 server và ntpd đang chạy |
 | Log phải gửi tới syslog tập trung | Host | THEO DÕI | `Syslog.global.logHost` có giá trị |
 | HA và admission control phải bật | Cluster | CẢNH BÁO | Cả hai bật |
+| HA phải giữ đủ chỗ cho host lớn nhất | Cluster | THEO DÕI | Phần trăm CPU và RAM đặt tay ở admission control không thấp hơn tỷ lệ của host lớn nhất (bỏ phần lẻ: ba host thì 33 % là đủ). Không xét khi vSphere tự tính, giữ chỗ theo slot / host dự phòng, hoặc cluster một host |
 | DRS phải bật | Cluster | THEO DÕI | Bật (partially hay fully automated đều đạt) |
 | Mọi host trong cluster phải cùng build ESXi | Cluster | THEO DÕI | Mọi host trong cluster (cùng vCenter) một build |
 | VMware Tools phải cập nhật | VM đang chạy | THEO DÕI | Current / unmanaged (open-vm-tools) |
@@ -2494,6 +2503,8 @@ kiểu VMware. Mục không đọc được (tài khoản thiếu quyền, host 
   Kết quả có thể cũ (policy gắn tag trên VMFS thường chỉ được kiểm lúc gán): chi tiết ghi *kiểm lúc dd/mm/yyyy*, muốn mới thì bấm *Check compliance* trên vSphere.
   Chưa thử trên vCenter thật: log `SPBM read failed: KeyError` nghĩa là dịch vụ PBM trả cookie phiên khác dự kiến — báo lại để sửa client.
 - Mỗi lệch có **mã đối soát** `CFG-XXXXX` ổn định (FNV-1a của quy tắc + vCenter + cluster + đối tượng).
+- **Luật DRS, HA của từng VM, limit của resource pool** được đọc cùng lượt kiểm kê (chỉ đọc, không cần thêm quyền) và dùng ở Kiểm tra trước thay đổi, Kế hoạch nâng cấp, Hiệu suất VM, Đối soát dữ liệu.
+  Lượt nào không đọc được cấu hình của một cluster thì ICO giữ bản trước tối đa 48 giờ, không coi là HA / DRS đang tắt.
 - **Admin** bật / tắt quy tắc, đổi mức và tham số ngay trên trang — áp dụng ngay vì quy tắc được đánh giá khi đọc.
 - **Chấp nhận có hạn**: cho một đối tượng hoặc cả cluster, có lý do và ngày hết hạn (tối đa 1 năm). Hết hạn thì lệch hiện lại.
   Đánh dấu nhiều dòng **cùng một quy tắc** để chấp nhận một lần (ICO lưu lần lượt từng mục, báo số thành công / lỗi); thông báo có *Hoàn tác*.
@@ -2516,7 +2527,7 @@ Menu **Vận hành → Sự cố & thay đổi → Kế hoạch nâng cấp** (`
 - **Host cần nâng cấp**: host ESXi của vCenter VMware có VMSA chưa vá, dòng ESXi hết hỗ trợ (EoGS mức CẢNH BÁO / VƯỢT NGƯỠNG; chọn *Dòng ESXi đích*) hoặc linh kiện Dell cũ hơn baseline OME (ghép theo service tag), hoặc lệch image vLCM của cluster. Host không cần nâng cấp bị loại và được đếm.
 - **vLCM (chỉ đọc)**: mỗi 6 giờ ICO đọc *kết quả Check compliance gần nhất* mà vCenter đã có cho từng cluster dùng image (GET `/api/esx/settings/clusters/{cluster}/software/compliance`); ICO **không bao giờ chạy** Check compliance. Host lệch base image / add-on / thành phần → lý do ở phạm vi ESXi; lệch gói hỗ trợ phần cứng (HSP) → lý do ở phạm vi Firmware; chữ lý do có “kiểm lúc dd/mm/yyyy”. Kết quả có build base hiện tại khác build ESXi của kiểm kê bị coi là lỗi thời và bỏ qua. Host *incompatible* (image không áp được, kể cả image thấp hơn bản đang chạy) không vào kế hoạch mà được đếm trong dòng ghi chú vLCM trên trang. Dòng ghi chú còn nêu vCenter chưa có quyền *Image Privileges → Read*, cluster chưa có kết quả (dùng baseline hoặc chưa chạy Check compliance), cluster đọc lỗi / bị cắt và host vLCM không khớp tên host kiểm kê. Dữ liệu quá 48 giờ không dùng.
 - **Nhóm và song song**: nhóm theo cluster (host không cluster = nhóm riêng). *Gợi ý song song* = số host lớn nhất cùng vắng mà cluster vẫn không CẢNH BÁO / VƯỢT NGƯỠNG về sức chứa (cùng định nghĩa Kiểm tra trước thay đổi); ép về 1 khi cluster dùng vSAN, HA hoặc DRS tắt / không rõ, hoặc có VM bật chỉ nằm trên datastore local. Có thể chọn song song nhỏ hơn gợi ý.
-- **Thứ tự và thí điểm**: trong nhóm, host của hệ thống ít quan trọng nhất trước, rồi ít VM bật trước. Thí điểm: đêm đầu chỉ 1 host ít ảnh hưởng nhất của toàn kế hoạch. Mỗi ô giờ hiện sức chứa còn lại khi các host của ô đó cùng vắng; đêm trùng cửa sổ bảo trì toàn bộ có ghi chú.
+- **Thứ tự và thí điểm**: trong nhóm, host của hệ thống ít quan trọng nhất trước, rồi ít VM bật trước. Thí điểm: đêm đầu chỉ 1 host ít ảnh hưởng nhất của toàn kế hoạch. Mỗi ô giờ hiện sức chứa còn lại khi các host của ô đó cùng vắng; đêm trùng cửa sổ bảo trì toàn bộ có ghi chú. Cùng dòng đó nêu VM bị giữ lại (định nghĩa ở *Kiểm tra trước thay đổi*, tính khi cả đợt cùng vắng); gợi ý song song không đổi theo các VM này.
 - Host đã nằm trong kế hoạch đang chạy khác thì không lưu được (xem trước báo trùng).
 
 **Trên trang**: kết luận chỉ đếm kế hoạch đang chạy. Nút *Lưu kế hoạch* khoá cho tới khi đã *Xem trước* đúng tham số hiện tại và không trùng host; lý do ghi cạnh nút.
@@ -2610,6 +2621,8 @@ cấu hình) · *Thừa tài nguyên* (có đề xuất giảm vCPU / RAM, đún
 | Nguyên nhân | Dấu hiệu |
 |---|---|
 | CPU limit giữ lại | Bị giữ lại ≥ 1 % thời gian (≥ 5 % là số đo rõ) |
+| CPU limit của resource pool | Bị giữ lại ≥ 1 % thời gian và một pool chứa VM dùng từ 90 % CPU limit của nó; số đo rõ khi ≥ 5 % và VM không đặt limit riêng |
+| Memory limit của resource pool | Balloon / swap ≥ 3 lần đồng bộ liên tiếp và một pool chứa VM dùng từ 90 % memory limit của nó; số đo rõ khi host không balloon |
 | Quá nhiều vCPU | Co-stop ≥ 3 %, từ 4 vCPU, và CPU 30 ngày cho phép giảm |
 | Chờ CPU của host | CPU ready còn ≥ 5 % sau khi trừ phần do limit; số đo rõ khi đo được phần limit và CPU host ≥ 80 % |
 | Thiếu vCPU | ≥ 5 ngày trong 30 ngày có từ hai khung 30 phút CPU VM ≥ 80 %, không phải chờ host |
@@ -2624,6 +2637,8 @@ cấu hình) · *Thừa tài nguyên* (có đề xuất giảm vCPU / RAM, đún
 - IOPS limit: vCenter chỉ cho số IOPS theo VM và datastore, không theo đĩa, nên VM có nhiều đĩa chung datastore thì ICO không nói được đĩa nào chạm limit. ESXi tính một lệnh lớn hơn
   32 KB thành nhiều lệnh, nên ICO xét cả MB/s. ICO chỉ thấy limit đặt trên đĩa; limit đặt qua storage policy có thể không hiện.
 - Ngưỡng 0,1 % gói rớt và 2 ms hàng đợi host do ICO chọn, không phải ngưỡng Broadcom công bố.
+- Resource pool: xét mọi pool từ VM lên tới gốc, bỏ pool gốc ẩn của cluster (limit của nó chỉ là sức chứa cluster). vSphere chia limit của pool cho từng host nên pool chưa đầy vẫn có thể giữ VM:
+  khi đó ICO nêu tên pool và mức dùng ở dòng *CPU limit giữ lại* để người vận hành tự xem.
 - Đề xuất tăng luôn là *có thể*: owner xác nhận ứng dụng cần thêm thì mới tăng. Số vCPU đề xuất đưa lúc bận nhất về dưới 70 %, tối đa gấp đôi.
 - VM đang bị limit, thiếu RAM hoặc storage chậm thì **chưa được đề xuất giảm vCPU** (điều kiện ở *Chưa xét giảm vCPU*, mục Dọn rác hệ thống).
 - Không cần thêm quyền vCenter: vẫn là `QueryPerf` và đọc thuộc tính bằng tài khoản chỉ đọc hiện có.
@@ -2631,7 +2646,7 @@ cấu hình) · *Thừa tài nguyên* (có đề xuất giảm vCPU / RAM, đún
 **Kế hoạch tối ưu của từng VM** (khung chi tiết và thẻ VM) gộp nguyên nhân chậm với đề xuất dọn rác thành các bước theo thứ tự:
 
 1. VM tắt lâu / không dùng: thu hồi cả VM, không có bước nào khác.
-2. Xoá snapshot cũ, gộp disk. 3. Gỡ CPU limit / IOPS limit / memory limit.
+2. Xoá snapshot cũ, gộp disk. 3. Gỡ CPU limit / IOPS limit / memory limit, nâng limit của resource pool.
 4. Các việc cần tắt VM (vCPU, RAM, CPU hot-add) làm trong một lần tắt.
 
 - Tiền tiết kiệm lấy đúng từ Dọn rác hệ thống nên tổng hai trang bằng nhau với cùng một tập VM; chi phí thêm khi tăng vCPU / RAM để riêng, không trừ vào phần tiết kiệm.

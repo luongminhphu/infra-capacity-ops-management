@@ -96,10 +96,10 @@ def _it(kind, saving, **more):
 
 def test_plan_order_money_and_one_power_off():
     p = plan.steps(V, [_it("rightsize", 800_000, vcpuAfter=8), _it("snapshot", 50_000)],
-                   [{"key": "cpu_limit", "action": "Gỡ hoặc nâng CPU limit của VM."}, {"key": "ram", "limited": True, "ramAfter": 80},
+                   [{"key": "cpu_limit", "action": "Gỡ hoặc nâng CPU limit của VM."}, {"key": "ram", "limited": True, "ramAfter": 80}, {"key": "pool_cpu", "action": "Nâng CPU limit của pool."},
                     {"key": "numa", "strength": "strong", "step": "Tắt CPU hot-add"}], PRICES)
     assert [(s["key"], s["off"], s.get("saving"), s.get("cost")) for s in p["steps"]] == [
-        ("snapshot", False, 50_000, None), ("cpu_limit", False, None, None), ("mem_limit", False, None, None),
+        ("snapshot", False, 50_000, None), ("cpu_limit", False, None, None), ("pool_cpu", False, None, None), ("mem_limit", False, None, None),
         ("vcpu", True, 800_000, None), ("ram", True, None, 320_000)]                       # the vCPU cut already solves NUMA
     assert (p["saving"], p["cost"], p["off"]) == (850_000, 320_000, True)
 

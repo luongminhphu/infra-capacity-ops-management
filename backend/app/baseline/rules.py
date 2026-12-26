@@ -9,6 +9,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from ..shared.levels import LEVEL_RANK
 from ..capacity import finding_code
+from ..shared.text import vn_num
 from ..timeutil import parse_iso_to_vn_str
 
 Check = Callable[[Dict[str, Any], Any], Tuple[Optional[bool], str]]
@@ -54,6 +55,15 @@ def _ha(f, _p):
     if f.get("ha") is None:
         return None, ""
     return bool(f["ha"]) and bool(f.get("admissionControl")), f"HA {'bật' if f['ha'] else 'tắt'}, admission control {'bật' if f.get('admissionControl') else 'tắt'}"
+
+
+def _reserve(f, _p):
+    r = f.get("haReserve")
+    if not r:
+        return None, ""
+    short = [f"{name} giữ {r[kept]} %, host lớn nhất chiếm {vn_num(r[need], 1)} %" for name, kept, need in
+             (("CPU", "cpuPct", "hostCpuPct"), ("RAM", "ramPct", "hostRamPct")) if (r[kept] or 0) < int(r[need])]       # 33 % is enough for one host of three
+    return not short, "; ".join(short)
 
 
 def _drs(f, _p):
@@ -109,6 +119,7 @@ RULES: Dict[str, Tuple[str, str, str, Any, str, Check]] = {
     "ntp": ("host", "NTP phải có server và ntpd chạy", "bad", None, "", _ntp),
     "syslog": ("host", "Log phải gửi tới syslog tập trung", "warn", None, "", _syslog),
     "cluster_ha": ("cluster", "HA và admission control phải bật", "bad", None, "", _ha),
+    "ha_reserve": ("cluster", "HA phải giữ đủ chỗ cho host lớn nhất", "warn", None, "", _reserve),
     "cluster_drs": ("cluster", "DRS phải bật", "warn", None, "", _drs),
     "build_drift": ("cluster", "Mọi host trong cluster phải cùng build ESXi", "warn", None, "", _builds),
     "vm_tools": ("vm", "VMware Tools phải cập nhật", "warn", None, "", _tools),

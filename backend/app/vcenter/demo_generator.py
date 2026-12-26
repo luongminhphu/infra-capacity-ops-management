@@ -431,7 +431,7 @@ def collect_extras(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows:
 
 # One VM per cause of "Vì sao VM chậm?" (contention/diagnose.py): position among the powered-on VMs → case. The other causes come
 # from the general pattern of collect_perf (co-stop, latency) and collect_extras (snapshots).
-DEMO_SLOW = {4: "cpuLimit", 30: "memLimit", 38: "netDrop", 55: "busyHost", 69: "numa", 72: "changed", 42: "iopsLimit", 71: "iopsLoose"}
+DEMO_SLOW = {4: "cpuLimit", 30: "memLimit", 38: "netDrop", 55: "busyHost", 69: "numa", 72: "changed", 42: "iopsLimit", 71: "iopsLoose", 60: "poolCpu", 53: "poolRam"}
 DEMO_IOPS = {"iopsLimit": 500, "iopsLoose": 5000}        # IOPS limit of their disk: the first VM runs at it, the second is only slow
 
 
@@ -465,10 +465,10 @@ def collect_perf(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows: L
                     "costopPct": round(4.2 + 2 * wave, 2) if hot and (v.get("vcpu") or 0) >= 8 else round(0.1 * (i % 3), 2),
                     "balloonMB": 512.0 if i % 23 == 7 else 0.0, "swappedMB": 128.0 if i % 31 == 11 else 0.0,
                     "latencyMs": round(28 + 30 * wave, 1) if i % 29 == 13 else round(2 + (i % 7) * 0.8, 1),
-                    "limitedPct": round(6.3 + wave, 2) if case == "cpuLimit" else 0.0,
+                    "limitedPct": round(6.3 + wave, 2) if case in ("cpuLimit", "poolCpu") else 0.0,
                     "activeMB": round(float(v.get("ramGB") or 0) * 1024 * (0.1 + (i % 6) * 0.08), 1),
                     "dropPct": 0.6 if case == "netDrop" else 0.0})
-        vms[-1].update({"memLimit": {"balloonPolls": 2}, "netDrop": {"dropPolls": 2},        # the first sync already is the third in a row
+        vms[-1].update({"memLimit": {"balloonPolls": 2}, "poolRam": {"balloonPolls": 2}, "netDrop": {"dropPolls": 2},        # the first sync already is the third in a row
                         "changed": {"hotSince": _demo_changed_at(datetime.datetime.utcnow()) + datetime.timedelta(hours=1)}}.get(case, {}))
     busy = next((v["host"] for v in vm_rows if slow.get(v["vm"]) == "busyHost"), None)
     # LUNs of the VMFS datastores: slow at the array on the first one that holds a slow VM, queued in the host on the others
@@ -637,6 +637,23 @@ def _demo_disks(v: Dict[str, Any], ds_key: str, case: Optional[str]) -> List[Dic
     return [disk(1, size * 0.4), disk(2, size * 0.6, **extra)] if size >= 100 or extra else [disk(1, size)]
 
 
+def _demo_drs_rules(cluster: str, drs: bool, host_rows, vm_rows, now) -> List[Dict[str, Any]]:
+    """Two rules a cluster: two VMs of one host to be kept apart (broken since yesterday where DRS is off, switched off elsewhere) and a VM
+    bound to one host by a must rule."""
+    on: Dict[str, List[str]] = {}
+    for v in vm_rows:
+        if v["cluster"] == cluster and v.get("isPoweredOn") and v.get("host"):
+            on.setdefault(v["host"], []).append(v["vm"])
+    hosts = [h["host"] for h in host_rows if h["cluster"] == cluster]
+    crowded = next((h for h in hosts if len(on.get(h, [])) > 2), None)
+    if len(hosts) < 2 or crowded is None:
+        return []
+    pair, bound = on[crowded][:2], on[crowded][2]
+    broken = {} if drs else {"broken": True, "where": {crowded: pair}, "crowded": False, "since": (now - datetime.timedelta(days=1)).isoformat()}
+    return [{"key": 1, "name": "tach-app", "kind": "apart", "on": not drs, "vms": pair, "hosts": [], **broken},
+            {"key": 2, "name": "license-host", "kind": "must", "on": True, "vms": [bound], "hosts": [crowded], "broken": False}]
+
+
 def collect_config(host_rows: List[Dict[str, Any]], vm_rows: List[Dict[str, Any]], spbm: Optional[str] = "ok") -> Dict[str, List[Dict[str, Any]]]:
     """Configuration facts (vcenter/config_facts.py shape) with fixed deviations: SSH on one host, ESXi Shell on another,
     lockdown off, no NTP, no syslog, one cluster with a different ESXi build, HA admission control off, DRS off,
@@ -657,7 +674,12 @@ def collect_config(host_rows: List[Dict[str, Any]], vm_rows: List[Dict[str, Any]
     clusters = []
     for i, c in enumerate(dict.fromkeys(h["cluster"] for h in host_rows)):
         clusters.append({"cluster": c, "facts": {"ha": True, "admissionControl": i != 0, "drs": i != 1,
-                                                 "drsBehavior": "partiallyAutomated" if i == 1 else "fullyAutomated"}})
+                                                 "drsBehavior": "partiallyAutomated" if i == 1 else "fullyAutomated",
+                                                 "rules": _demo_drs_rules(c, i != 1, host_rows, vm_rows, now)}})
+        peers = [h for h in host_rows if h["cluster"] == c]
+        if i == 2 and len(peers) > 1 and all(h.get("ramGB") and h.get("cores") for h in peers):       # 10 % kept: less than the largest host
+            share = lambda k: round(max(h[k] for h in peers) * 100 / sum(h[k] for h in peers), 1)  # noqa: E731
+            clusters[-1]["facts"]["haReserve"] = {"cpuPct": 10, "ramPct": 10, "hostCpuPct": share("cores"), "hostRamPct": share("ramGB")}
     vms = []
     slow = {v["vm"]: case for case, v in _demo_slow(vm_rows).items()}
     ds_keys = {n: _demo_ds_key(i) for i, n in enumerate(sorted({v.get("datastore") or "" for v in vm_rows}))}
@@ -672,7 +694,11 @@ def collect_config(host_rows: List[Dict[str, Any]], vm_rows: List[Dict[str, Any]
         if on:
             vms[-1]["facts"].update({"cpuHotAdd": case == "numa" or i % 5 == 0, **{
                 "cpuLimit": {"cpuLimitMhz": 2000}, "memLimit": {"memLimitMB": int((v.get("ramGB") or 0) * 512)},
-                "changed": {"needsConsolidation": True}}.get(case, {})})
+                "changed": {"needsConsolidation": True}}.get(case, {}),
+                "stuck": {12: ["pci"], 22: ["vgpu"], 32: ["scsiPhysical"]}.get(i % 60, []), "haOff": i % 37 == 9,
+                **({"drsMode": "manual"} if i % 53 == 15 else {}),
+                "pools": {"poolCpu": [{"name": "RP-Web", "cpuLimitMhz": 20000, "cpuUsedMhz": 19400}],
+                          "poolRam": [{"name": "RP-Analytics", "memLimitMB": 131072, "memUsedMB": 127900}]}.get(case, [])})
         if spbm == "ok" and (i % 17 == 4 or i % 19 == 7):
             bad = i % 17 == 4
             vms[-1]["facts"].update({

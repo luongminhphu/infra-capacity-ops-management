@@ -5,7 +5,14 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). M�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
-## VC-3 — Đĩa ảo của VM (26/12/2026)
+## VC-4 — Luật cluster, HA và limit của resource pool (26/12/2026)
+**M** Biết VM nào không tự rời host được trước bảo trì / nâng cấp, pool nào giữ VM lại, luật DRS nào đang bị vi phạm. Chỉ đọc, thêm một lời gọi (thuộc tính resource pool). Gate 1 và Gate 2 mỗi cổng một vòng.
+**QĐ**
+- Fact cluster `rules` / `haReserve`, fact VM `stuck` / `pools` / `haOff` / `drsMode`; thiếu khoá = chưa đọc. Pool gốc bỏ theo kiểu của `parent`, không theo tên.
+- Fact đọc theo tên qua `baseline.service.by_name` (bỏ VM trùng tên); quá 24 giờ = "chưa kiểm"; cluster đọc lỗi giữ bản cũ ≤ 48 giờ. Có cluster chưa đọc thì X08 / X11 tạm dừng.
+- `prechange/calc.stuck_vms` dùng chung cho Kiểm tra trước thay đổi và Kế hoạch nâng cấp; không đổi `safe_parallel`. X08 / X11 mức `info` (không Inbox).
+**Mở** (1) chưa chạy trên vCenter thật; nâng mức X08 / X11 sau khi có số đếm ở HSC; (2) chưa đọc reservation / shares, luật thứ tự khởi động VM, tag; (3) `summary.quickStats` của pool rỗng thì không có `pool_cpu` / `pool_ram`.
+## VC-3 — Đĩa ảo của VM (#467, 26/12/2026)
 **M** Thấy VM nào có đĩa mà backup VMware không chứa, và VM nào chậm vì IOPS limit. Không thêm lời gọi vCenter nào. Gate 1 và Gate 2 mỗi cổng một vòng.
 **QĐ**
 - `cfg_fact_state` của VM có thêm `disks`; thiếu khoá = chưa đọc được, `[]` = không có đĩa.
@@ -33,14 +40,12 @@ Trạng thái "todo" trong bảng task của file cũ thường không được 
 - Hoàn tác sửa / xoá đi qua `undo` ở server (`POST /api/dr/drills/{id}/restore`), không gửi lại nội dung: gửi lại sẽ bị luật mới từ chối và mất bản cũ.
 **Mở** (1) RTO 0 chỉ bị chặn khi ghi "Đạt"; Kịch bản mất site vẫn đọc 0 của bản cũ là số đo; (2) hai người cùng sửa một bản trong vài giây: Hoàn tác lấy bản trước lần sửa cuối, lần ra qua audit `dr.drill.restore`.
 ## VN — Mạng ảo vCenter trên trang Tra IP (#463, 26/12/2026)
-**M** Yêu cầu anh Phú 26/12 14:15: thêm dữ liệu sâu network, VLAN từ vSwitch vCenter; chỉ đọc. Gate 1 và Gate 2 mỗi cổng một vòng, nhận hết.
 **QĐ**
 - `vcenter/network.py` chỉ đọc thuộc tính + `QueryNetworkHint` (20 giây mỗi lượt, thứ tự ngẫu nhiên, host chưa hỏi tới giữ switch hàng xóm cũ tối đa 24 giờ). Đọc lỗi → `extras["network"]` None → giữ bảng cũ và port group của card.
 - `config.hardware.device` nay đọc cho mọi VM; quy tắc baseline vẫn chỉ xét VM bật. Card không cắm và không IP không tham gia ghép Sophos / Zabbix / agent.
 - VLAN lệch chỉ so khi vCenter là access và ô VLAN của IPAM là đúng một số. Port group uplink bị bỏ. `/vlan/{vlan}` thuộc nhóm quyền kiểm kê, ≤ 500 card, có tổng.
 **Mở** (1) VLAN đặt riêng ở từng dvPort, NSX; (2) quy tắc đối soát VLAN và trang danh sách VLAN / báo cáo; (3) thời gian QueryNetworkHint và quyền thấy dvSwitch chưa thử trên vCenter thật.
 ## IP360 — Tra IP nhìn 360 độ quanh máy giữ IP (#462, 26/12/2026)
-**M** Yêu cầu anh Phú 26/12: từ một IP thấy owner, VM, phần cứng, storage, mạng dạng sơ đồ, bấm để đi sâu, sửa được owner khi gán tay sai. Gate 1 hai vòng, Gate 2 một vòng.
 **QĐ**
 - `GET /api/ci/{id}/around` cho mọi loại CI, đi theo quan hệ tường minh; tổng tính trên tập đủ, trả ≤ 200 mục; `weak` = danh sách ô ghép theo tên; CI không còn thấy không có nhánh nào. Không trả số thuộc nhóm quyền khác; nhánh không có quyền = None.
 - Đường đi sâu nằm trong URL (`ci=12,30`), Back của trình duyệt đúng bước. Thẻ tìm theo tên nên chỉ dùng khi `d.ci.id` trùng CI đang xem.
@@ -48,7 +53,6 @@ Trạng thái "todo" trong bảng task của file cũ thường không được 
 - Cột tuỳ chỉnh IPAM chỉ hiện owner / usage / zone; owner cần quyền `owners`. IP do nguồn người đọc không được xem báo thì nói rõ, không gọi là IP trống. Client backup không tính là trùng IP.
 **Đóng** (1) ở VN. **Mở** (2) hoàn tác đổi hệ thống ghi người hoàn tác là người gán; (3) chưa chạy trên dữ liệu thật của HSC và PostgreSQL.
 ## RV — Rà soát 26/12: thư viện, CI, 6 điểm (#460 và RV-2; 26/12/2026)
-Yêu cầu anh Phú 26/12 "Làm cả 2 PR", tự merge khi test, Gate 2 và rà bảo mật đạt.
 **QĐ**
 - Endpoint dùng `Depends(get_db, scope="function")` (test chặn chỗ quên): fastapi mới giữ phiên DB tới khi client nhận hết response. Test chạy 4 phần trên GitHub, image chỉ build khi đạt; `skip_tests` cho lần build khẩn. Đồng hồ test cố định ở conftest (`TEST_NOW`).
 - Volume và VM chờ disk đã hết → sự cố volume đóng, phần còn lại (CPU / RAM) sang sự cố riêng của VM, mở lúc tách, chưa ai nhận (`events._split_off`); storage hoặc contention không đọc được thì không tách. Sự cố VM mở trước volume > 6 giờ: có người nhận thì để riêng, chưa ai nhận thì chỉ chuyển sự kiện.
@@ -57,13 +61,11 @@ Yêu cầu anh Phú 26/12 "Làm cả 2 PR", tự merge khi test, Gate 2 và rà 
 - Điểm sức khoẻ tính EoGS / VMSA của ESXi cho cluster, một lần mỗi mục; đổi số so với trước 26/12. Ngày thanh toán từ 2000 đến hôm nay ở mọi đường ghi.
 **Đóng** LK-4b (6), (8); (1), (2) ở DT. **Mở** (3) sự cố VM có người nhận trong 6 giờ trước volume vẫn gộp vào volume và đóng cùng; (4) chập chờn đã đóng quá 6 giờ trong giờ yên lặng không báo lại; (5) hai cluster trùng tên trong một vCenter bị tính vào một.
 ## ISO-5 — Mục ISO 27001 theo việc hằng ngày của IT Infra Manager (#459, 26/12/2026)
-Yêu cầu anh Phú 26/12 11:21: mục ISO chủ yếu cho người khắc phục (vận hành), tập trung công cụ và kiểm soát cho IT Infra Manager.
 **QĐ** `#/iso` = *Việc cần làm*, nhóm quyền `iso`, ghép `listActions` + `listSchedule` + `listDocuments` ở trình duyệt, không endpoint riêng; biện pháp còn thiếu (quý hiện tại) chỉ khi có `audit`; phần cho đánh giá viên / lãnh đạo gập cuối trang, chọn kỳ và xuất ở Biện pháp.
 - Người khắc phục được tự kiểm tra và đóng. Cột `status` VẪN `done` + `self_checked_on` (nơi quên cờ sẽ in "Chờ kiểm tra", sai về phía an toàn); `actions.state()` = `self` "Đã đóng, tự kiểm tra". Chỉ tài khoản khác (id, username, email) mới thành `verified`; `verified_on` luôn là ngày người khác kiểm tra. Tự mở lại được, không tự xác nhận lần hai.
 - Báo cáo kỳ đếm riêng theo ngày tự kiểm tra, in lại kỳ cũ không đổi; số tồn mọi kỳ ở Việc cần quyết định.
 **Mở**: (1) hai tài khoản khác email của một người thì ICO không nhận ra, ghi trong hướng dẫn; (2) trang tải cả nhật ký bước của Khắc phục: thêm cờ `with_log` khi bảng lớn; (3) chưa chạy trên PostgreSQL và DB thật; (4) một việc quá hạn có thể hiện ở cả hai bảng.
 ## LK-4b — Sự cố gom theo volume chậm (#457, sửa bù ở PR sau; 26/12/2026)
-**M** Nhiều VM chờ cùng một volume = một mục Inbox, một sự cố, gốc là volume; trang sự cố chỉ ra VM bị ảnh hưởng và VM nên xem trước. Gate 1 và Gate 2 hai vòng, không có phát hiện bảo mật.
 **QĐ**
 - Mở: ≥ 2 VM bật chờ ≥ 20 ms, một VM ≥ 50 ms, đoạn chậm là mảng / QoS / đường truyền. Giữ tới khi mảng và VM đều < 20 ms; mất số đo giữ ≤ 6 giờ. LUN trong FlexVol tính cho FlexVol; volume stretched ở lại mảng đang mở.
 - Mục nghẽn mang `disk` ("" / only / also) và `volume`. VM chờ disk vào thẳng sự cố volume, không theo cửa sổ 15 phút; VM chờ lâu hơn ở volume khác, hoặc còn sự kiện khác, giữ sự cố riêng. Dòng nghẽn không còn trong vòng = không coi là chờ disk.
@@ -72,7 +74,6 @@ Yêu cầu anh Phú 26/12 11:21: mục ISO chủ yếu cho người khắc phụ
 - Bộ lọc Owner của sự cố xét cả sự kiện bên trong. NFS khớp IP mảng là liên kết strong, chỉ trùng đường dẫn vẫn weak.
 **Mở** (1) số sự cố, MTTR, điểm sức khoẻ phần sự cố đổi so với trước; (2) ngưỡng giữ trên volume đông VM: chờ số thật; (3) chưa thử với vCenter / mảng thật, lệch đồng hồ > 15 phút thì đoạn chậm là "chưa kết luận" và mục không mở; (4) VM chỉ chờ disk vì hàng đợi ESXi, hoặc chờ ở đĩa gắn chưa đủ 24 giờ, vẫn bị tắt cảnh báo khi mọi datastore đã ổn định của nó đang bảo trì; (5) gọn code chưa làm: `top_at` / `_top` / `volume_history` có phần chọn VM đứng đầu giống nhau, khoá CI volume tách / ghép ở bốn nơi; (7) đóng ở DT: không tính; (9) VM ở sự cố riêng không gộp được thì mỗi vòng vẫn dựng đồ thị CI.
 ## LK-4a — Sổ CI đủ datastore và volume của VM (#456, 26/12/2026)
-**M** Tra tác động từ mảng / volume / datastore thấy đủ VM có đĩa ở đó; SLA, điểm sức khoẻ, cách gom sự cố không đổi. Gate 1 và Gate 2 hai vòng, không có phát hiện bảo mật.
 **QĐ**
 - Liên kết THÊM mang `attrs.secondary`; `primary_links()` = đúng đồ thị trước LK-4a, `settled_datastores()` = bỏ `stored_on` weak. Nơi đọc mới phải chọn một trong ba (bảng ở CLAUDE.md, dòng Sổ CI).
 - Datastore phụ weak tới 24 giờ (`registry.SETTLE`, theo `first_seen`), mất một vòng thì đếm lại. Dòng không có số dung lượng (có thể chỉ là ISO) không tạo liên kết.
@@ -80,7 +81,6 @@ Yêu cầu anh Phú 26/12 11:21: mục ISO chủ yếu cho người khắc phụ
 - X04: một phát hiện mỗi hệ thống dù chung nhiều datastore, khoá = datastore chính nên mã đã bỏ qua giữ nguyên.
 **Đóng** SLA, điểm sức khoẻ theo datastore phụ ở DT: không tính. **Mở** (1) `VmSnapshot.datastore` = datastore nhiều dữ liệu nhất: đổi số đã báo cáo, cần quyết định riêng; (2) VM proxy backup có tính đĩa gắn nóng trong `perDatastoreUsage` không: cần dữ liệu thật; (3) khoá X04 của hệ thống chỉ chung nhau qua datastore phụ có thể đổi khi VM đầu đổi.
 ## LK-3 — VM nào tạo tải lên volume (#455, 26/12/2026)
-**M** Volume / datastore chậm: thấy VM nào chiếm phần lớn tải, xem lại lúc trước volume ra sao và ai đứng đầu. Gate 1 và Gate 2 hai vòng, không có phát hiện bảo mật.
 **QĐ**
 - Tải VM × datastore đọc bằng `QueryPerf` (counter `datastore.*`, `perf.ds_load`), dừng ở `WHY_SHARE`; cột trên `vm_datastore_state`, None = chưa đo, không giữ số cũ. % IOPS và % MB/s là hai số riêng, tính trên các VM đo được.
 - Gọi tên VM khi phủ ≥ 80 % (`LOAD_COVER`), ≥ 2 VM bật, chiếm ≥ 30 %, ≥ 500 IOPS hoặc 50 MB/s, một extent; vào việc nên làm khi thêm: chậm tại mảng / QoS và tổng VM ≥ 2/3 IOPS mảng đếm (cộng mọi bản của volume). Nói "xem trước", không nói gây ra.
