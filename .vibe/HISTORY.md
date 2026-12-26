@@ -5,7 +5,7 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). M�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
-## VN — Mạng ảo vCenter trên trang Tra IP (PR này, 26/12/2026)
+## VN — Mạng ảo vCenter trên trang Tra IP (#463, 26/12/2026)
 **M** Yêu cầu anh Phú 26/12 14:15: thêm dữ liệu sâu network, VLAN từ vSwitch vCenter; chỉ đọc. Gate 1 và Gate 2 mỗi cổng một vòng, nhận hết.
 **QĐ**
 - `vcenter/network.py` chỉ đọc thuộc tính + `QueryNetworkHint` (20 giây mỗi lượt, thứ tự ngẫu nhiên, host chưa hỏi tới giữ switch hàng xóm cũ tối đa 24 giờ). Đọc lỗi → `extras["network"]` None → giữ bảng cũ và port group của card.
