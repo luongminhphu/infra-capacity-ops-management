@@ -5,6 +5,7 @@ GET /api/ci/export.xlsx?type=&status=                    — Sổ CI (Excel)
 GET /api/ci/stats                                        — CIs per type, hosts with a serial, weak links
 GET /api/ci/{id}                                         — one CI with its keys and links in both directions
 GET /api/ci/{id}/impact?direction=down|up&depth=        — downstream / upstream impact (cmdb/impact.py)
+GET /api/ci/{id}/around                                    — relation map: systems, VMs, hardware, storage, network (cmdb/around.py)
 """
 from typing import Optional
 
@@ -56,6 +57,13 @@ def ci_impact(ci_id: int, direction: str = Query(default="down", max_length=4), 
               user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     """down: what fails with this CI (host → VM → backup client…); up: what this CI depends on."""
     return svc.impact(db, user, ci_id, direction, depth)
+
+
+@router.get("/{ci_id}/around", summary="Các đối tượng quanh một CI: hệ thống, VM, phần cứng, storage, mạng")
+def ci_around(ci_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
+    """The relation map of "Tra IP" (cmdb/around.py)."""
+    from ..cmdb.around import around
+    return around(db, user, ci_id)
 
 
 @router.get("/{ci_id}/timeline", summary="Dòng sự kiện của một CI, mới nhất trước")

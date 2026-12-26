@@ -139,31 +139,35 @@ document.addEventListener('focusin', (e) => {
   if (area && $('#entityMount').enOpen) $('#entityMount').enOpen.focus = area.dataset.enKey;
 });
 
+/* The "Sự kiện & thay đổi" row from the open events of a CI. One full partition is one row: its open event is counted on the Zabbix row (`zabbix`), at the worse of the two levels. */
+function enEventAreas(d, all, areas) {
+  const zbx = areas.find(a => a.key === 'zabbix'), same = zbx && zbx.disk ? all.filter(x => x.source === 'guestdisk') : [];
+  const open = all.filter(x => !same.includes(x)), worst = (l) => (l.length ? uiWorst(...l.map(x => x.level)) : ''), lv = worst(open);
+  const link = (l) => (l.length && navItemVisible('incidents') ? enIncidentLink(l, worst(l)) : '');
+  const top = homeCleanTitle((open.find(x => x.level === lv) || {}).title)      // the card title already says whose event it is
+    .replace(new RegExp(`^((VM|Host|Cluster|Datastore|Máy chủ) )?${String(d.name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}: `, 'i'), '');
+  return {
+    zabbix: same.length ? { ...zbx, lv: uiWorst(zbx.lv, ...same.map(x => x.level)), text: zbx.text.replace(/(?=<span)|$/, ' · Zabbix và sự kiện đang mở cùng báo'), action: link(same) } : null,      // before the muted note, if any
+    events: { key: 'events', lv: lv || (same.length ? '' : 'ok'), tag: 'đã tính', open: open.length, action: link(open),
+      text: (open.length ? esc(`${fmtInt(open.length)} sự kiện đang mở, nặng nhất: ${top}`)
+        : same.length ? 'Sự kiện đang mở duy nhất đã tính ở Giám sát Zabbix' : 'Không có sự kiện đang mở')
+        + (d.type === 'cluster' ? ' <span class="muted-sub">Chỉ sự kiện của riêng cluster, không gồm host và datastore.</span>' : '') } };
+}
+
 /* Event timeline (G5) + change log (G6) of this CI, in the "Sự kiện & thay đổi" area; a failed load shows an error with a retry. */
 function enTimeline(mount, d, ciId) {
   const gone = () => mount.enD !== d;   // the user moved on, or the card was redrawn
   const fail = (err) => { if (!gone()) enAreaFailed(mount, 'events', err, () => enTimeline(mount, d, ciId)); };
   Promise.all([api.cmdb.ciTimeline(ciId), api.cmdb.ciChanges(ciId)]).then(([t, c]) => {
     if (gone()) return;
-    // one full partition is one row: its open event is counted on the Zabbix row, at the worse of the two levels
-    const zbx = mount.enAreas.find(a => a.key === 'zabbix'), same = zbx && zbx.disk ? t.open.filter(x => x.source === 'guestdisk') : [];
-    const open = t.open.filter(x => !same.includes(x)), worstLv = open.length ? uiWorst(...open.map(x => x.level)) : '';
-    if (same.length) {
-      enAreaUpdate(mount, { ...zbx, lv: uiWorst(zbx.lv, ...same.map(x => x.level)), text: zbx.text.replace(/(?=<span)|$/, ' · Zabbix và sự kiện đang mở cùng báo'),      // before the muted note, if any
-        action: navItemVisible('incidents') ? enIncidentLink(same, uiWorst(...same.map(x => x.level))) : '' });
-    }
-    const top = homeCleanTitle((open.find(x => x.level === worstLv) || {}).title)      // the card title already says whose event it is
-      .replace(new RegExp(`^((VM|Host|Cluster|Datastore|Máy chủ) )?${String(d.name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}: `, 'i'), '');
+    const ev = enEventAreas(d, t.open, mount.enAreas);
+    if (ev.zabbix) enAreaUpdate(mount, ev.zabbix);
     const panels = `<section class="panel" id="enTimeline"><div class="panel-title" role="heading" aria-level="2">Timeline sự kiện</div>
       <p class="panel-sub">Lịch sử mở / nặng hơn / hết của sự kiện, gồm cả sự kiện đã đóng, và lần đặt / dời / gỡ thiết bị khỏi tủ. Số "đang mở" ở hàng này chỉ đếm sự kiện còn mở. Mỗi điểm là sự kiện / thay đổi trong cùng giờ; hình theo mức; bấm điểm để mở.</p>
       ${uiTimelineHtml({ table: incEventsHtml(t.items, true) })}</section>
       ${!c.items ? '' : `<section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Thay đổi gần đây</div>
         <div class="panel-toolbar"><a class="btn btn-secondary btn-sm" href="${esc(homeLink('changes', `q=${encodeURIComponent(d.name)}&days=90`))}">Nhật ký thay đổi</a></div></div>${chgListHtml(c.items)}</section>`}`;
-    enAreaUpdate(mount, { key: 'events', lv: worstLv || (same.length ? '' : 'ok'), tag: 'đã tính', open: open.length, body: panels,
-      action: open.length && navItemVisible('incidents') ? enIncidentLink(open, worstLv) : '',
-      text: (open.length ? esc(`${fmtInt(open.length)} sự kiện đang mở, nặng nhất: ${top}`)
-        : same.length ? 'Sự kiện đang mở duy nhất đã tính ở Giám sát Zabbix' : 'Không có sự kiện đang mở')
-        + (d.type === 'cluster' ? ' <span class="muted-sub">Chỉ sự kiện của riêng cluster, không gồm host và datastore.</span>' : '') });
+    enAreaUpdate(mount, { ...ev.events, body: panels });
     const tl = mount.querySelector('#enTimeline');
     uiTimelineDraw(tl, ['Sự cố', 'Thay đổi', 'Cảnh báo / sự kiện'], [
       ...t.items.map(e => incEventPoint(e, e.incidentId ? 0 : e.source === 'dcim' ? 1 : 2)), ...(c.items || []).filter(x => x.at).map(x => incChangePoint(x, 1))].filter(x => x.t));
@@ -353,6 +357,9 @@ const enCoverPill = (b) => { const cv = EN_COVER[b.coverage]; return cv ? uiPill
 const enCoverageHref = (name, vc) => homeLink('bk-coverage', `cq=${encodeURIComponent(name)}&state=all${vc ? `&vc=${encodeURIComponent(vc)}` : ''}`);
 const enOwnerRows = (s) => [['Owner', s.ownerEmail ? `${esc(s.ownerName || '')} <span class="mono">${esc(s.ownerEmail)}</span>` : uiTag('Chưa có owner')],
   ...(s.deputyEmail ? [['Owner dự phòng', `${esc(s.deputyName || '')} <span class="mono">${esc(s.deputyEmail)}</span>`]] : [])];
+/* The other facts of a system, on the VM card and on Tra IP. */
+const enSystemRows = (s) => [...((s.supportEmails || []).length || s.supportName ? [['Support (đội dự án)', `${esc(s.supportName || '')}${(s.supportEmails || []).map(e => ` <span class="mono">${esc(e)}</span>`).join(',')}${s.supportContact ? `<span class="muted-sub">${esc(s.supportContact)}</span>` : ''}`]] : []),
+  ['Dự án · phòng ban', esc([s.project, s.department].filter(Boolean).join(' · ') || '—')], ['Mức quan trọng', uiTag(s.criticalityLabel)]];
 
 const enIpsHtml = (ips) => ips.length ? `<span class="mono">${ips.map(esc).join('</span>, <span class="mono">')}</span>` : '—';
 const enAgentPairs = (a) => a.cols.map(col => { const [, label, tone] = CMP_CELL[(a.cells[col.code] || {}).state] || CMP_CELL.unknown; return `<span class="en-pair">${esc(col.label)} ${uiPill(tone, label)}</span>`; }).join(' ');
@@ -571,18 +578,17 @@ function enSummary(d, areas, partial) {
   return { mark: `${mark}${d.config ? ` ${uiPower(d.config.isPoweredOn)}` : ''}`, lead: note ? `${lead} ${note}` : lead };
 }
 
-function enVmInfoHtml(d) {
+/* owner = false: Tra IP shows the owner in its own block. */
+function enVmInfoHtml(d, owner = true) {
   const c = d.config, s = d.system, r = enVmRows(d);
   const has = (v) => v !== null && v !== undefined;
-  const btn = d.canAssignSystem ? `<button class="btn btn-secondary btn-sm" type="button" data-en-assign="${esc(d.ci.id)}" data-en-vm="${esc(d.name)}">${s ? 'Đổi hệ thống' : 'Gán hệ thống'}</button>` : '';
-  const resp = !uiCan('owners') ? [] : !s ? [['Hệ thống', `${uiTag('Chưa gán hệ thống')} ${btn}`]] : [['Hệ thống', `${r.resp[0][1]} <span class="muted-sub mono">${esc(s.code)}</span>`],
+  const btn = owner && d.canAssignSystem ? `<button class="btn btn-secondary btn-sm" type="button" data-en-assign="${esc(d.ci.id)}" data-en-vm="${esc(d.name)}">${s ? 'Đổi hệ thống' : 'Gán hệ thống'}</button>` : '';
+  const resp = !owner || !uiCan('owners') ? [] : !s ? [['Hệ thống', `${uiTag('Chưa gán hệ thống')} ${btn}`]] : [['Hệ thống', `${r.resp[0][1]} <span class="muted-sub mono">${esc(s.code)}</span>`],
     ...r.resp.slice(1),
-    ...((s.supportEmails || []).length || s.supportName ? [['Support (đội dự án)', `${esc(s.supportName || '')}${(s.supportEmails || []).map(e => ` <span class="mono">${esc(e)}</span>`).join(',')}${s.supportContact ? `<span class="muted-sub">${esc(s.supportContact)}</span>` : ''}`]] : []),
-    ['Dự án · phòng ban', esc([s.project, s.department].filter(Boolean).join(' · ') || '—')],
-    ['Mức quan trọng', uiTag(s.criticalityLabel)], ['Gán bởi', esc(`${({ manual: 'Gán tay', itsm: 'Yêu cầu ServiceDesk' })[s.source] || s.source}${s.assignedBy ? ' · ' + s.assignedBy : ''}`)]];
+    ...enSystemRows(s), ['Gán bởi', esc(`${({ manual: 'Gán tay', itsm: 'Yêu cầu ServiceDesk' })[s.source] || s.source}${s.assignedBy ? ' · ' + s.assignedBy : ''}`)]];
   return `<section class="panel en-info"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Thông tin</div>
       <div class="panel-toolbar">${enNavBtn('history', 'Xu hướng & biến động')}${enNavBtn('lic-os', 'Hệ điều hành')}
-        ${s ? `${btn}<a class="btn btn-secondary btn-sm" href="#/systems?id=${encodeURIComponent(s.id)}">Mở hệ thống</a>` : enNavBtn('systems', 'Hệ thống & Owner')}</div></div>
+        ${!owner ? '' : s ? `${btn}<a class="btn btn-secondary btn-sm" href="#/systems?id=${encodeURIComponent(s.id)}">Mở hệ thống</a>` : enNavBtn('systems', 'Hệ thống & Owner')}</div></div>
     ${enDl([...r.ident, ['vCPU · RAM', `${enVal(c.vcpu, ' vCPU')} · ${enVal(c.ramGB, ' GB')}`], ['Disk cấp / dùng', `${enVal(c.diskProvGB)} / ${enVal(c.diskUsedGB, ' GB')}`],
       ...r.where, ['VMware Tools', enVal(UI_TOOLS_LABEL[c.toolsStatus] || c.toolsStatus)],
       ...(has(c.lastActivityDays) ? [['Hoạt động gần nhất', c.lastActivityDays < 1 ? 'hôm nay' : `${fmtInt(c.lastActivityDays)} ngày trước`]] : []),
@@ -629,10 +635,11 @@ function enHeadSub(p, d) {
   return [d.vcenterKey || (d.attrs || {}).vcenterKey, p.type === 'ci' ? EN_CI_TYPE[d.type] || d.type : EN_KIND[p.type]].filter(Boolean).join(' · ');
 }
 
+const enAreasOf = (p, d) => ({ vm: enVmAreas, host: enHostAreas, server: enServerAreas, datastore: enDatastoreAreas, ci: enCiAreas })[p.type](d, p);
+
 /* The whole card. Open areas are kept on the mount, so a redraw of the same object (gán hệ thống, đối soát) keeps them open. */
 function enCardHtml(mount, p, d) {
-  const build = { vm: enVmAreas, host: enHostAreas, server: enServerAreas, datastore: enDatastoreAreas, ci: enCiAreas }[p.type];
-  let areas = build(d, p);
+  let areas = enAreasOf(p, d);
   if (p.type !== 'vm' && d.ci && d.ci.id && typeof incEventsHtml === 'function') areas = [enLoading('events'), ...areas];
   const every = areas.length;
   areas = mount.enAreas = enSeen(areas);

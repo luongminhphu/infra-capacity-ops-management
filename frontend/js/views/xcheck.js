@@ -1,7 +1,7 @@
 /* =========================================================
    Đối soát dữ liệu (đợt E): serial / IP / tài sản.
    - Hồ sơ thiết bị: khối Đối soát · Định danh & khoá · Mạng / IP · Linh kiện trên thẻ máy chủ (entity.js gọi xcDeviceHtml).
-   - Trang Kiểm kê → Đối soát (#/assets/xcheck) và Tra IP (#/assets/ip).
+   - Trang Kiểm kê → Đối soát (#/assets/xcheck) (Tra IP ở views/ip360.js).
    Mọi số lấy từ correlation/* (correlation/service.py) — cùng nguồn với PDF / Excel và Inbox.
    ========================================================= */
 
@@ -89,7 +89,7 @@ function xcTodoHtml(f) {
   if (!text) return '';
   const ip = f.rule[0] === 'I' && /\b(?:\d{1,3}\.){3}\d{1,3}\b/.exec(f.title);
   const go = page ? (PAGE_ROUTE[page] ? navLink(page, 'btn btn-primary btn-sm', `Mở ${esc(NAV_ITEMS[page].label)}`) : '')
-    : ip ? `<a class="btn btn-primary btn-sm" href="#/assets/ip?ip=${encodeURIComponent(ip[0])}">Tra IP ${esc(ip[0])}</a>` : '';
+    : ip ? `<a class="btn btn-primary btn-sm" href="${esc(ipHref(ip[0]))}">Tra IP ${esc(ip[0])}</a>` : '';
   return `<div class="xc-todo"><div class="sp-h" role="heading" aria-level="4">Việc cần làm</div><p>${esc(text)}</p>${go}</div>`;
 }
 
@@ -255,7 +255,7 @@ function xcIpByObject(rows) {
 function xcIpRowsHtml(rows, opts = {}) {
   if (!rows.length) return uiEmpty(opts.empty || 'Chưa có IP nào.');
   return `<div class="table-scroll"><table class="data-table table-stack table-stack-inline" data-ui-sort><thead><tr><th>IP</th><th>Vai trò</th><th>Đối tượng</th><th>Nguồn</th>
-      <th>Từ</th><th>Đến</th></tr></thead><tbody>${rows.map(b => `<tr><td class="mono">${esc(b.ip)}</td><td data-label="Vai trò">${esc((b.roles || [b.roleLabel]).join(', '))}</td>
+      <th>Từ</th><th>Đến</th></tr></thead><tbody>${rows.map(b => `<tr><td class="mono"><a class="entity-link" href="${esc(ipHref(b.ip))}">${esc(b.ip)}</a></td><td data-label="Vai trò">${esc((b.roles || [b.roleLabel]).join(', '))}</td>
       <td class="wrap" data-label="Đối tượng"><span>${b.ci ? xcCiLink(b.ci) : `${esc(b.label || '—')}${b.of ? ` <span class="muted-sub">${xcCiLink(b.of)}</span>` : ''}`}</span></td>
       <td data-label="Nguồn">${(b.sources || [[b.sourceLabel, b.sourceKey]]).map(([l, k]) => `<span class="xc-src">${esc(l)} <span class="muted-sub">${esc(k)}</span></span>`).join('')}</td><td data-label="Từ">${esc(uiDateTime(b.firstSeen))}</td>
       <td data-label="Đến">${b.current ? uiTag('đang giữ') : esc(uiDateTime(b.endedAt))}</td></tr>`).join('')}</tbody></table></div>`;
@@ -462,84 +462,4 @@ function xcDraw(mount, dev, fnd) {
   }
   xcState.deep = false;      // a deep link counts once, on whichever tab it landed
   refreshIcons();
-}
-
-/* ---------- Kiểm kê → Tra IP (#/assets/ip) ---------- */
-/* IPv4, optionally /22–/32; anything with ':' is IPv6 and judged by the server. */
-function ipInputOk(v) {
-  if (v.includes(':')) return true;
-  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?:\/(\d{1,2}))?$/.exec(v);
-  return !!m && m.slice(1, 5).every(o => +o <= 255) && (m[5] === undefined || (+m[5] >= 22 && +m[5] <= 32));
-}
-async function renderIpLookupView() {
-  const mount = $('#ipLookupMount');
-  if (!mount) return;
-  const q = new URLSearchParams((location.hash.split('?')[1]) || '');
-  const ip = q.get('ip') || '';
-  mount.innerHTML = `<section class="panel">
-      <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Tra IP</div>
-        <p class="panel-sub">Ai đang giữ IP (hoặc cả dải /22 trở xuống), giữ từ khi nào, trước đó là máy nào. Chỉ đọc từ nguồn đã khai, ICO không dò mạng.</p></div></div>
-      <form class="xc-ip-form" id="ipForm" novalidate>
-        <label class="field"><span>IP hoặc dải mạng</span><input id="ipIn" data-field="ip" value="${esc(ip)}" placeholder="10.1.2.3 hoặc 10.1.2.0/24" required maxlength="64"></label>
-        <label class="field"><span>Tại thời điểm</span><input id="ipAt" data-datetime></label>
-        <button class="btn btn-primary btn-sm" type="submit"><i data-lucide="search"></i>Tra</button>
-      </form>
-      <div id="ipRecent"></div><div id="ipOut"></div></section>`;
-  xcDrawRecent();
-  $('#ipIn').addEventListener('input', (e) => e.target.setCustomValidity(''));
-  $('#ipForm').onsubmit = (e) => { e.preventDefault(); ipLookup(); };
-  refreshIcons();
-  if (ip) ipLookup();
-}
-
-/* The last IPs looked up in this browser (a per-viewer shortcut only). */
-const xcRecentIps = () => { try { return JSON.parse(localStorage.getItem('ico.recentIps') || '[]'); } catch (err) { return []; } };
-function xcDrawRecent() {
-  const box = $('#ipRecent'), list = xcRecentIps();
-  if (!box) return;
-  box.innerHTML = list.length ? `<p class="xc-recent"><span class="muted-sub">Vừa tra:</span>${list.map(ip => `<button class="btn btn-secondary btn-sm mono" type="button" data-ip-recent="${esc(ip)}">${esc(ip)}</button>`).join('')}</p>` : '';
-  box.onclick = (e) => { const b = e.target.closest('[data-ip-recent]'); if (b) { $('#ipIn').value = b.dataset.ipRecent; ipLookup(); } };
-}
-
-async function ipLookup() {
-  const out = $('#ipOut');
-  const form = $('#ipForm'), v = $('#ipIn').value.trim();
-  $('#ipIn').setCustomValidity(!v || ipInputOk(v) ? '' : 'Nhập IPv4 như 10.1.2.3 hoặc dải từ /22 đến /32.');
-  if (!uiFormValid(form)) { out.innerHTML = ''; return; }      // never the previous IP's answer under an error
-  uiSetHashParams({ ip: v });
-  try { localStorage.setItem('ico.recentIps', JSON.stringify([v, ...xcRecentIps().filter(x => x !== v)].slice(0, 6))); } catch (err) { /* private mode */ }
-  xcDrawRecent();
-  out.innerHTML = uiLoading();
-  try {
-    if (v.includes('/')) {
-      const r = await api.correlation.cidr({ query: { cidr: v } });
-      const cis = new Map();      // address → the machines the sources name for it
-      r.rows.forEach(b => { if (b.ci) (cis.get(b.ip) || cis.set(b.ip, new Map()).get(b.ip)).set(b.ci.id, b.ci); });
-      r.rows.forEach(b => { if (!b.ci && cis.get(b.ip)?.size === 1) b.of = [...cis.get(b.ip).values()][0]; });
-      const dup = [...cis].filter(([, m]) => m.size > 1).map(([ip]) => ip);
-      const rows = xcIpByObject(r.rows);      // the same address on two sources is one line
-      out.innerHTML = `<p class="muted-sub">${esc(r.cidr)}: ${fmtInt(new Set(rows.map(b => b.ip)).size)} IP đang được giữ.</p>${dup.length ? uiNote(`${fmtInt(dup.length)} IP có nhiều máy cùng giữ: ${dup.join(', ')}. Tra từng IP để xem phát hiện.`) : ''}${xcIpRowsHtml(rows.sort((a, b) => dup.includes(b.ip) - dup.includes(a.ip)), { empty: 'Không IP nào trong dải này đang được nguồn báo.' })}`;
-      return;
-    }
-    const at = $('#ipAt').value ? new Date($('#ipAt').value).toISOString() : '';
-    const r = await api.correlation.ipLookup(v, { query: at ? { at } : undefined });
-    const past = r.history.filter(b => !b.current);      // open bindings are the "Đang giữ" rows: never twice
-    let link = '';
-    if (r.conflict) {
-      const f = (await api.correlation.findings({ query: { rule: 'I01', q: r.ip, state: 'open' } }).catch(() => null))?.items.find(x => x.title.split(/[^\d.]+/).includes(r.ip));
-      link = f ? `<a class="inline-link" href="${esc(xcHref({ code: f.code }))}">Xem phát hiện ${esc(f.code)}</a>` : `Xem các phát hiện quy tắc ${xcRuleLink('I01')}`;
-    }
-    // one machine behind the holders: a source that only has a name (IPAM) links to it too
-    const cis = [...new Map(r.holders.filter(b => b.ci).map(b => [b.ci.id, b.ci])).values()];
-    if (!r.conflict && cis.length === 1) r.holders.forEach(b => { if (!b.ci) b.of = cis[0]; });
-    const owners = cis.length ? cis.map(xcCiLink) : [...new Set(r.holders.map(b => b.label).filter(Boolean))].map(esc);
-    const answer = r.conflict || !owners.length ? '' : `<p><strong>IP ${esc(r.ip)} ${at ? 'lúc đó do' : 'đang do'} ${owners.join(', ')} giữ</strong> <span class="muted-sub">theo ${esc([...new Set(r.holders.map(b => b.sourceLabel))].join(', '))}</span></p>`;
-    const net = !r.holders.length && /^(\d+\.\d+\.\d+)\.\d+$/.exec(r.ip);
-    out.innerHTML = `${r.conflict ? `<div class="insight-box">${uiLevelPill('bad')} IP ${esc(r.ip)} đang ở nhiều máy cùng lúc. ${link}</div>` : answer}
-      <div class="panel-title" role="heading" aria-level="3">${at ? 'Đang giữ tại thời điểm đã chọn' : 'Đang giữ'}</div>
-      ${xcIpRowsHtml(xcIpByObject(r.holders), { empty: at ? 'Không ai giữ IP này tại thời điểm đó.' : 'Không nguồn nào đang báo IP này.' })}
-      ${net ? `<p><button class="btn btn-secondary btn-sm" type="button" id="ipNet">Tra cả dải ${esc(`${net[1]}.0/24`)}</button></p>` : ''}
-      <div class="panel-title" role="heading" aria-level="3">Đã gán trước đây (13 tháng)</div>${xcIpRowsHtml(xcIpByObject(past), { empty: 'Chưa có lần gán nào đã đóng.' })}`;
-    if (net) $('#ipNet').onclick = () => { $('#ipIn').value = `${net[1]}.0/24`; ipLookup(); };
-  } catch (err) { if (uiFieldError(form, err)) out.innerHTML = ''; else out.innerHTML = uiError(err.message); }
 }

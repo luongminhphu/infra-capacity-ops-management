@@ -38,7 +38,7 @@ PATH_AREA = {
     "/api/outage/targets": ("simulate", "change"),     # the object picker of Kiểm tra trước thay đổi too
     "/api/reports/planning": "simulate",
     "/api/entities/server/{serial}": ("dcim", "inventory"),
-    **{f"/api/ci/{{ci_id}}{x}": ("inventory", "capacity") for x in ("", "/impact", "/timeline", "/changes")},      # the card of a cluster / array
+    **{f"/api/ci/{{ci_id}}{x}": ("inventory", "capacity") for x in ("", "/impact", "/timeline", "/changes", "/around")},      # the card of a cluster / array
     "/api/import-mappings": "simulate",               # layouts remembered for everyone who loads a host / VM file
     "/api/ai/home-brief": "home",
     "/api/ai/backup-analysis": "backup", "/api/ai/vm-changes": "capacity", "/api/ai/os-classify": ("license", "inventory"),

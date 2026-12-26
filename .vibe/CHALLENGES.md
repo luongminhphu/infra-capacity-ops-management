@@ -1,6 +1,5 @@
-# RV-2, Gate 2 (26/12): PASS WITH CONCERNS
-- F1 [Major] sự cố CPU đã có người nhận bị đóng cùng volume → Accepted: mở trước volume > 6 giờ thì để riêng, có test.
-- F2 [Major] VM báo trước volume vài phút thì sự cố không thành của volume → Accepted: đổi nhãn mỗi vòng, có test.
-- F3 [Minor] nguồn đã tắt vẫn báo chập chờn → Accepted; dồn tin lần đầu và giờ yên lặng > 6 giờ → chấp nhận, ghi tài liệu / PR.
-- F4 [Minor] dựng CiResolver hai lần → Accepted; cache điểm sức khoẻ → Rejected: cả trang 25 ms trên demo.
-- F5 [Minor] docstring ngược → Accepted.
+# IP360, Gate 1 hai vòng và Gate 2 (26/12): PASS WITH CONCERNS, mọi góp ý đã xử lý
+- Gate 2 F1 [Major] cờ ghép theo tên mất ở liên kết chạm đối tượng đang xem → Accepted: `_Walk.weak_ids`, test với tâm host, máy chủ, datastore, VM.
+- F2 nhãn gắn sai ô → Accepted cùng F1. F3 CI không còn thấy vẫn vẽ liên kết cũ → Accepted: nhánh rỗng, ẩn sơ đồ.
+- F4 trường IPAM thừa → Accepted, bỏ `comment`. F5 nguồn Sophos chặn ở một nơi → Accepted: lọc ở `_readable`, trang nói rõ có nguồn không được xem (`closed`).
+- Q1 người chỉ có `capacity` thấy ô máy chủ vật lý → giữ, giống `/impact`; không trả serial riêng.
