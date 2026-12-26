@@ -1,7 +1,7 @@
 """Kế hoạch tối ưu của một VM (pure, tested): its reclaim proposals and its causes put in the order to carry them out.
 
   1 a VM off / idle for long: reclaim it whole, nothing else       2 delete old snapshots, consolidate the disks
-  3 take away CPU / memory limits                                  4 one power-off for everything that needs it: vCPU, RAM, CPU hot-add
+  3 take away CPU / IOPS / memory limits                           4 one power-off for everything that needs it: vCPU, RAM, CPU hot-add
 Each step {key, text, off (the VM must be off), saving?, cost?}: VND per month, left out when there is no money in it or its unit has no
 price. What a step saves and what an added vCPU / GB costs are summed apart."""
 from typing import Any, Dict, List, Optional
@@ -24,6 +24,8 @@ def steps(v: Dict[str, Any], items: List[Dict[str, Any]], causes: List[Dict[str,
             add("snapshot", why["snapshot"]["action"].rstrip("."))
         if "cpu_limit" in why:
             add("cpu_limit", why["cpu_limit"]["action"].rstrip("."))
+        if (why.get("iops_limit") or {}).get("limited"):
+            add("iops_limit", why["iops_limit"]["action"].rstrip("."))
         if (why.get("ram") or {}).get("limited"):
             add("mem_limit", "Gỡ memory limit")
         vcpu, ram = int(v.get("vcpu") or 0), float(v.get("ramGB") or 0)

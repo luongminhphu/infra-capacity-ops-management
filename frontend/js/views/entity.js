@@ -428,6 +428,15 @@ function vmQuickHtml(d, hit) {
 /* ---------- The one card frame (Cần xử lý · Thông tin · Các phần khác), each area exactly once ---------- */
 /* VM → datastore → volume → array of every datastore holding data of the VM, with what each side measured (storage/chain.py). */
 const EN_HOP_AT = { esxi: 0, path: 1, array: 2, qos: 2 };      // the box the slow segment belongs to
+const EN_DISK_TYPES = { thin: 'Thin', thick: 'Thick', eager: 'Thick (eager)', rdmPhysical: 'RDM physical', rdmVirtual: 'RDM virtual', other: 'Khác' };
+/* Virtual disks of a VM; null = not read yet (or two VMs of one name). */
+function enDisksHtml(disks) {
+  if (!disks || !disks.length) return '';
+  return enPanel('Đĩa ảo', `<div class="table-scroll"><table class="data-table"><thead><tr><th>Đĩa</th><th class="num">GB</th><th>Loại</th><th>Datastore</th><th class="num">IOPS limit</th></tr></thead>
+    <tbody>${disks.map(x => `<tr><td>${esc(x.name)}</td><td class="num">${uiNumber(x.gb, 1)}</td><td>${esc(EN_DISK_TYPES[x.type] || x.type)}${x.mode ? ` ${uiTag(x.mode.startsWith('independent') ? 'independent' : x.mode, x.mode)}` : ''}</td>
+      <td>${x.datastore ? uiDsLink(x.datastore) : '—'}</td><td class="num">${x.iopsLimit ? fmtInt(x.iopsLimit) : 'Không đặt'}</td></tr>`).join('')}</tbody></table></div>`);
+}
+
 function enStorageArea(hops, d) {
   const ms = (v) => (v === null || v === undefined ? '—' : `${uiNumber(v, 1)}\u00a0ms`);
   const slow = hops.filter(h => h.at in EN_HOP_AT || h.at === 'unclear');
@@ -447,7 +456,7 @@ function enStorageArea(hops, d) {
   const names = hops.map(h => `${h.datastore}${h.volumes.length ? ` → ${[...new Set(h.volumes.map(v => v.array))].join(', ')}` : ''}`).join(' · ');
   return { key: 'storage', tag: `${fmtInt(hops.length)} datastore`, text: esc(slow.length ? slow.map(h => `${h.datastore}: ${h.label.toLowerCase()}. ${h.text}`).join(' ') : names || 'Chưa có datastore trong dữ liệu mới nhất')
       + uiInfo('Độ trễ thiết bị và hàng đợi do ESXi đo, trung bình 15 phút của mọi VM trên host. Độ trễ volume do mảng tự đo lúc đọc. ICO không đọc SAN switch.', 'Số đo từng chặng'),
-    action: enNavA('infra-path', `vm=${encodeURIComponent(d.name)}&vc=${encodeURIComponent(d.vcenterKey || '')}`, 'Xem sơ đồ'), body: hops.length ? enPanel('', hops.map(path).join('')) : '' };
+    action: enNavA('infra-path', `vm=${encodeURIComponent(d.name)}&vc=${encodeURIComponent(d.vcenterKey || '')}`, 'Xem sơ đồ'), body: (hops.length ? enPanel('', hops.map(path).join('')) : '') + enDisksHtml(d.vdisks) };
 }
 
 const EN_AREAS = { events: 'Sự kiện & thay đổi', backup: 'Backup', storage: 'Đường đi storage', agents: 'Agent tiêu chuẩn', sophos: 'Sophos', contention: 'Hiệu suất',
@@ -478,20 +487,21 @@ function enVmAreas(d) {
 
   const b = d.backup;
   if (featureOn('backup') && b) {
-    const cl = b.client, lv = lvOf('backup');
+    const cl = b.client, lv = lvOf('backup'), gone = b.disks;
     const last = cl && cl.lastSuccessAt ? `thành công ${spTimeSafe(cl.lastSuccessAt)}` : 'chưa có lần thành công';
     const why = of('backup').map(p => p.why).join('; ');
     const text = !cl ? 'Chưa khớp client backup nào'
       : bad(lv) ? (cl.consecutiveFail > 0 ? `Lỗi ${fmtInt(cl.consecutiveFail)} lần liên tiếp, ` : `${enCap(why)}, `)
         + (cl.lastSuccessAt ? `thành công gần nhất ${spTimeSafe(cl.lastSuccessAt)}` : last)
-        : [enCap(last), cl.rpoHours === null || cl.rpoHours === undefined ? '' : `RPO ${uiNumber(cl.rpoHours)} giờ`, (cl.policies || [])[0]].filter(Boolean).join(' · ');
+        : [enCap(last), cl.rpoHours === null || cl.rpoHours === undefined ? '' : `RPO ${uiNumber(cl.rpoHours)} giờ`, (cl.policies || [])[0], gone && gone.state === 'missed' ? `${fmtInt(gone.disks.length)} đĩa không nằm trong backup VMware` : ''].filter(Boolean).join(' · ');
     const cover = `<a class="btn btn-secondary btn-sm" href="${esc(enCoverageHref(d.name, d.vcenterKey))}">Xem độ phủ backup</a>`;
     add('backup', { tag: 'chưa có dữ liệu', text: esc(text),
       action: cl ? `<button class="btn btn-secondary btn-sm" type="button" data-en-restore="${esc(cl.key)}" data-client="${esc(cl.client)}"><i data-lucide="history"></i>Điểm khôi phục &amp; giả định</button>` : cover,
       body: cl ? `<section class="panel">${enDl([['Client', `<a class="entity-link" href="#/backup/clients?client=${encodeURIComponent(cl.client)}" title="Mở client trong Client &amp; RPO">${esc(cl.client)}</a>${b.matchedBy ? ' ' + uiTag('ghép theo tên', EN_MATCH[b.matchedBy] || '') : ''}`], ['Đánh giá', uiPill(({ ok: 'ok', warn: 'warn', crit: 'crit' })[cl.status] || 'na', cl.statusLabel)],
           ['Độ phủ', enCoverPill(b)], ['Policy', enVal((cl.policies || []).join(', '))], ['Thành công gần nhất', cl.lastSuccessAt ? esc(spTimeSafe(cl.lastSuccessAt)) : '—'],
           ['Đã qua (giờ)', enVal(cl.hoursSinceSuccess)], ['RPO (giờ)', enVal(cl.rpoHours)],
-          ['Lỗi liên tiếp', enVal(cl.consecutiveFail)], ['Kết quả lần cuối', enVal(cl.lastStatusText)]])}<div class="panel-toolbar">${cover}</div></section>` : '' });
+          ['Lỗi liên tiếp', enVal(cl.consecutiveFail)], ['Kết quả lần cuối', enVal(cl.lastStatusText)],
+          ...(gone ? [['Đĩa ngoài backup VMware', `${esc(gone.disks.map(x => `${x.name} (${x.why}, ${fmtNum(x.gb, 0)} GB)`).join(', '))}<span class="muted-sub">${esc(gone.note)}.</span>`]] : [])])}<div class="panel-toolbar">${cover}</div></section>` : '' });
   }
 
   const a = d.agents;

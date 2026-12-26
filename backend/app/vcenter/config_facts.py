@@ -6,9 +6,10 @@ Row shapes (demo_generator.collect_config returns the same):
   hosts:    {host, cluster, facts: {sshRunning, sshPolicy, shellRunning, shellPolicy, lockdown, ntpServers[], ntpRunning, syslogHost,
              build, version, numaCores (cores of one NUMA node)}}
   clusters: {cluster, facts: {ha, admissionControl, drs, drsBehavior}}
-  vms:      {vm, cluster, facts: {poweredOn, toolsStatus, hwVersion (int), needsConsolidation, and of powered-on VMs isos[], cpuHotAdd,
+  vms:      {vm, cluster, facts: {poweredOn, toolsStatus, hwVersion (int), needsConsolidation, disks[], and of powered-on VMs isos[], cpuHotAdd,
              cpuLimitMhz, memLimitMB (a limit only when one is set)}}
-The NUMA, limit and hot-add facts feed the diagnosis (contention/diagnose.py), not the baseline rules.
+  disks[]:  {name, gb, type (thin / thick / eager / rdmPhysical / rdmVirtual / other), ds (datastore moId), mode (unless "persistent"), iopsLimit (when set)}; no key = not read
+The NUMA, limit, hot-add and disk facts feed the diagnosis (contention/diagnose.py) and dr/disks.py, not the baseline rules.
 """
 import logging
 import re
@@ -90,6 +91,22 @@ def vm_devices(content, vms) -> Dict[str, Dict[str, Any]]:
         return {}
 
 
+def _disk(d) -> Dict[str, Any]:
+    b = _safe_attr(d, "backing")
+    if isinstance(b, vim.vm.device.VirtualDisk.RawDiskMappingVer1BackingInfo):
+        kind = "rdmPhysical" if _safe_attr(b, "compatibilityMode") == "physicalMode" else "rdmVirtual"
+    elif isinstance(b, vim.vm.device.VirtualDisk.FlatVer2BackingInfo):
+        kind = "thin" if _safe_attr(b, "thinProvisioned") else "eager" if _safe_attr(b, "eagerlyScrub") else "thick"
+    else:
+        kind = "other"
+    size = _safe_attr(d, "capacityInBytes") or (_safe_attr(d, "capacityInKB") or 0) * 1024
+    mode, limit = str(_safe_attr(b, "diskMode") or "persistent"), _safe_attr(d, "storageIOAllocation", "limit")
+    out = {"name": str(_safe_attr(d, "deviceInfo", "label") or f"Disk {_safe_attr(d, 'key')}")[:80], "gb": round(size / 1024 ** 3, 1), "type": kind,
+           "ds": _moid(_safe_attr(b, "datastore")), "mode": mode if mode != "persistent" else None,
+           "iopsLimit": int(limit) if limit is not None and limit > 0 else None}           # -1 = no limit
+    return {k: v for k, v in out.items() if v is not None}
+
+
 def _vm_facts(vms, host_info, devices, policy=None) -> List[Dict[str, Any]]:
     on = {moid for moid, (_, props) in vms.items()
           if str(_safe_attr(props.get("summary"), "runtime", "powerState") or "") == "poweredOn"}
@@ -101,8 +118,11 @@ def _vm_facts(vms, host_info, devices, policy=None) -> List[Dict[str, Any]]:
         m = _VMX.match(str(_safe_attr(s, "config", "hwVersion") or ""))
         if m:
             f["hwVersion"] = int(m.group(1))
+        hardware = devices.get(moid, {}).get(VM_DEVICE_PATH)
+        if hardware is not None:
+            f["disks"] = [_disk(d) for d in hardware if isinstance(d, vim.vm.device.VirtualDisk)]
         if moid in on and moid in devices:
-            f["isos"] = [str(_safe_attr(d, "backing", "fileName") or "ISO")[:200] for d in devices[moid].get(VM_DEVICE_PATH) or []
+            f["isos"] = [str(_safe_attr(d, "backing", "fileName") or "ISO")[:200] for d in hardware or []
                          if isinstance(d, vim.vm.device.VirtualCdrom) and isinstance(_safe_attr(d, "backing"), vim.vm.device.VirtualCdrom.IsoBackingInfo)
                          and _safe_attr(d, "connectable", "connected")]
             f["cpuHotAdd"] = devices[moid].get("config.cpuHotAddEnabled")

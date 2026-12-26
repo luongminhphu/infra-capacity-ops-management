@@ -15,12 +15,14 @@ from ..showback.reclaim import RAM_TARGET_PCT, SNAPSHOT_DAYS
 from . import rules as R
 
 LABELS = {"cpu_limit": "CPU limit giữ lại", "too_many_vcpu": "Quá nhiều vCPU", "host_cpu": "Chờ CPU của host", "few_vcpu": "Thiếu vCPU",
-          "ram": "Thiếu RAM", "storage": "Storage chậm", "snapshot": "Snapshot", "net_drop": "Mạng rớt gói",
+          "ram": "Thiếu RAM", "storage": "Storage chậm", "iops_limit": "IOPS limit trên đĩa", "snapshot": "Snapshot", "net_drop": "Mạng rớt gói",
           "numa": "Vượt một NUMA node", "change": "Vừa có thay đổi"}
 HOST_CPU_HIGH = 80.0
 HOT_DAYS = 5
 GUEST_RAM_HIGH = 90.0
 VNUMA_MIN_VCPU = 8          # above it ESXi builds a virtual NUMA topology, unless CPU hot-add is on (hardware version < 20)
+LIMIT_NEAR = 0.9            # IOPS this close to the limit of a disk: the limit is what holds it
+IO_UNIT = 32                # MB/s × 32 = commands of 32 KB: ESXi counts a larger command as several against the limit (Broadcom KB 385258)
 RECLAIM = "owners/reclaim"
 
 
@@ -144,6 +146,37 @@ def _storage(c: Dict[str, Any], out) -> None:
     out("storage", True, evidence, storage_actions(hop))
 
 
+def _iops_limit(c: Dict[str, Any], out) -> None:
+    """IOPS limits of the disks against what the VM does on their datastore (there is no figure per disk).
+    shortcut: never "strong" — whether disk.maxTotalLatency holds the time a limit keeps a command waiting is not verified; raise it once seen on a real vCenter."""
+    slow = ((c.get("row") or {}).get("latencyMs") or 0) >= R.LATENCY[0]
+    hops = {h.get("dsKey"): h for h in c.get("hops") or []}
+    on: Dict[Optional[str], List[Dict[str, Any]]] = {}
+    for d in (c.get("facts") or {}).get("disks") or []:
+        on.setdefault(d.get("ds"), []).append(d)
+    parts, held = [], False
+    for ds, disks in on.items():
+        limited = [d for d in disks if d.get("iopsLimit")]
+        hop = hops.get(ds) or {}
+        if not limited:
+            continue
+        least, iops = min(d["iopsLimit"] for d in limited), hop.get("iops")
+        near = iops is not None and iops >= LIMIT_NEAR * least
+        large = not near and (hop.get("mbps") or 0) * IO_UNIT >= LIMIT_NEAR * least
+        if not (near or large) and (iops is not None or not slow):        # measured and far from the limit: not the reason, however slow the VM is
+            continue
+        held = held or near or large
+        text = ", ".join(f"{d['name']} limit {vn_num(d['iopsLimit'], 0)} IOPS" for d in limited)
+        text += f"; VM đang chạy {vn_num(iops, 0)} IOPS trên {hop['datastore']}" if iops is not None else "; chưa đo được IOPS của VM trên datastore này"
+        if large:
+            text += f", {vn_num(hop['mbps'], 0)} MB/s (lệnh lớn hơn 32 KB bị tính thành nhiều lần)"
+        if len(disks) > 1 and (near or large):
+            text += f", tính chung {len(disks)} đĩa nên chưa biết đĩa nào chạm limit"
+        parts.append(text)
+    if parts:
+        out("iops_limit", False, "; ".join(parts), "Gỡ hoặc nâng IOPS limit của đĩa nếu không có lý do giữ" + (", trước khi tìm lỗi ở storage." if slow and held else "."), limited=held or None)
+
+
 def causes(c: Dict[str, Any]) -> List[Dict[str, Any]]:
     found: List[Dict[str, Any]] = []
 
@@ -155,6 +188,7 @@ def causes(c: Dict[str, Any]) -> List[Dict[str, Any]]:
     _cpu(c, out)
     _memory(c, out)
     _storage(c, out)
+    _iops_limit(c, out)
     if (row.get("dropPolls") or 0) >= R.SUSTAINED and (row.get("dropPct") or 0) >= R.DROP:
         out("net_drop", True, f"{vn_num(row['dropPct'], 2)} % gói mạng bị rớt ({row['dropPolls']} lần đồng bộ liên tiếp)",
             "Kiểm tra driver vmxnet3, ring buffer trong HĐH và uplink của host.")

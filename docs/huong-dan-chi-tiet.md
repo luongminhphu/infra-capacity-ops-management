@@ -2598,11 +2598,14 @@ cấu hình) · *Thừa tài nguyên* (có đề xuất giảm vCPU / RAM, đún
 | Thiếu vCPU | ≥ 5 ngày trong 30 ngày có từ hai khung 30 phút CPU VM ≥ 80 %, không phải chờ host |
 | Thiếu RAM | Balloon / swap ≥ 3 lần đồng bộ liên tiếp, memory limit thấp hơn RAM cấp, hoặc RAM trong HĐH đỉnh ≥ 90 % (Zabbix) |
 | Storage chậm | Độ trễ disk ≥ 20 ms; đoạn chậm (mảng, QoS, giữa host và mảng, hàng đợi trong host ≥ 2 ms) lấy từ datastore chậm nhất của VM, xem *Đường đi storage* |
+| IOPS limit trên đĩa | Đĩa có đặt IOPS limit, và VM chạy từ 90 % limit trên datastore đó, hoặc VM đang chậm mà chưa đo được IOPS. Đã đo và còn xa limit thì không nêu. Luôn là *có thể* |
 | Snapshot | VM đang chậm và có snapshot cũ hơn 7 ngày, hoặc vCenter báo disk cần gộp |
 | Mạng rớt gói | ≥ 0,1 % gói rớt trong ≥ 3 lần đồng bộ liên tiếp |
 | Vượt một NUMA node | vCPU nhiều hơn số core của một NUMA node, và VM đang chậm hoặc CPU hot-add che NUMA |
 | Vừa có thay đổi | VM đang chậm và có người sửa VM trong 24 giờ trước lúc bắt đầu chậm |
 
+- IOPS limit: vCenter chỉ cho số IOPS theo VM và datastore, không theo đĩa, nên VM có nhiều đĩa chung datastore thì ICO không nói được đĩa nào chạm limit. ESXi tính một lệnh lớn hơn
+  32 KB thành nhiều lệnh, nên ICO xét cả MB/s. ICO chỉ thấy limit đặt trên đĩa; limit đặt qua storage policy có thể không hiện.
 - Ngưỡng 0,1 % gói rớt và 2 ms hàng đợi host do ICO chọn, không phải ngưỡng Broadcom công bố.
 - Đề xuất tăng luôn là *có thể*: owner xác nhận ứng dụng cần thêm thì mới tăng. Số vCPU đề xuất đưa lúc bận nhất về dưới 70 %, tối đa gấp đôi.
 - VM đang bị limit, thiếu RAM hoặc storage chậm thì **chưa được đề xuất giảm vCPU** (điều kiện ở *Chưa xét giảm vCPU*, mục Dọn rác hệ thống).
@@ -2611,7 +2614,7 @@ cấu hình) · *Thừa tài nguyên* (có đề xuất giảm vCPU / RAM, đún
 **Kế hoạch tối ưu của từng VM** (khung chi tiết và thẻ VM) gộp nguyên nhân chậm với đề xuất dọn rác thành các bước theo thứ tự:
 
 1. VM tắt lâu / không dùng: thu hồi cả VM, không có bước nào khác.
-2. Xoá snapshot cũ, gộp disk. 3. Gỡ CPU limit / memory limit.
+2. Xoá snapshot cũ, gộp disk. 3. Gỡ CPU limit / IOPS limit / memory limit.
 4. Các việc cần tắt VM (vCPU, RAM, CPU hot-add) làm trong một lần tắt.
 
 - Tiền tiết kiệm lấy đúng từ Dọn rác hệ thống nên tổng hai trang bằng nhau với cùng một tập VM; chi phí thêm khi tăng vCPU / RAM để riêng, không trừ vào phần tiết kiệm.
@@ -2699,6 +2702,13 @@ Menu **Vận hành → Backup → Khôi phục & DR** (`#/backup/dr`, cần modu
 - **VCSA**: mỗi 6 giờ đọc sức khoẻ và backup file-based của từng vCenter VMware qua vSphere Automation API (mở / đóng phiên `/api/session`,
   còn lại chỉ GET; cần vSphere 7.0 U2+). Sức khoẻ đỏ → VƯỢT NGƯỠNG, vàng / cam → THEO DÕI; chưa có lịch, lần gần nhất lỗi hoặc > 7 ngày không
   có bản thành công → CẢNH BÁO. Không đọc được (quyền) chỉ hiện trên trang.
+- **Đĩa không nằm trong backup VMware**: đĩa *independent persistent* và *RDM physical* không có dữ liệu trong bản backup VMware của NetBackup, dù job
+  báo thành công (theo tài liệu NetBackup for VMware). ICO đọc loại đĩa từ vCenter, xem job backup thành công 30 ngày dưới tên, hostname và IP của VM rồi kết luận:
+  - *Chưa thấy cách backup khác*: chỉ có job policy VMware. Kiểm lại với owner; cần giữ dữ liệu thì cài NetBackup client trong VM hoặc bỏ chế độ independent.
+  - *Có backup loại khác*: có thêm policy khác (SQL, Oracle, Windows…), kiểm lại có gồm đĩa này.
+  - *Không kiểm được*: không có job VMware khớp riêng VM này.
+  Danh sách chỉ để kiểm, không có mức cảnh báo và không đổi RPO, mức của hệ thống hay điểm ransomware. ICO không thấy: đĩa bị loại trong policy, ổ iSCSI gắn trong HĐH,
+  backup chạy dưới tên cluster / listener của ứng dụng. Thẻ VM có cùng thông tin ở mục Backup; mục Đường đi storage liệt kê mọi đĩa ảo (GB, loại, datastore, IOPS limit).
 - Inbox nguồn *Khôi phục & DR* (gửi Discord mặc định từ CẢNH BÁO); khung chi tiết hệ thống ở Hệ thống & Owner (`#/systems?id=`) có khối DR từng VM.
 - DEMO: khi chưa có hệ thống nào, tạo 2 hệ thống mẫu (mức 1, 2) và một lần diễn tập cũ để trang có ví dụ.
 

@@ -106,10 +106,10 @@ def restore_drill(did: int, user: User = Depends(require_operate), db: Session =
 @router.get("/report.xlsx", summary="Tải Excel báo cáo khôi phục và DR")
 def report_xlsx(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     from ..excel_dr import build_xlsx
-    return attachment(build_xlsx(service.report(db, osc=osc)), "ICO_Khoi_phuc_DR.xlsx")
+    return attachment(build_xlsx(service.full_report(db, osc)), "ICO_Khoi_phuc_DR.xlsx")
 
 
 @router.get("/report.pdf", summary="Tải PDF báo cáo khôi phục và DR")
 def report_pdf(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     from ..report_dr import build_pdf
-    return attachment(build_pdf(service.report(db, osc=osc), user.display_name or user.username), "ICO_Khoi_phuc_DR.pdf")
+    return attachment(build_pdf(service.full_report(db, osc), user.display_name or user.username), "ICO_Khoi_phuc_DR.pdf")

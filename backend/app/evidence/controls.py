@@ -68,7 +68,7 @@ class Ctx:
     def dr(self) -> Dict[str, Any]:                  # shared by A.5.30 and A.8.13: built once
         def read():
             from ..dr import service
-            return service.report(self.db, self.today)
+            return service.full_report(self.db, today=self.today)
         return self._once("dr", read)
 
     def inventory(self) -> Tuple[list, list, list]:  # A.8.6 and A.8.14

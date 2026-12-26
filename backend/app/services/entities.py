@@ -529,11 +529,17 @@ def vm_card(db: Session, user: User, name: str, vcenter: str = "") -> Dict[str, 
     out["infra"] = _vm_infra(db, user, features, _find(hosts, "host", v.get("host") or "", v.get("vcenterKey") or ""), ci,
                              v.get("datastore"))
     out["storagePath"] = chain.hops(db, [v], inventory=vms)[(v.get("vcenterKey") or "", vm_key(v))]
+    twin = sum(x["vm"] == v["vm"] and x.get("vcenterKey") == v.get("vcenterKey") for x in vms) > 1
+    disks = None if twin else baseline.vm_facts(db, v.get("vcenterKey") or "", v["vm"]).get("disks")
+    ds_names = {h["dsKey"]: h["datastore"] for h in out["storagePath"]}
+    out["vdisks"] = disks and [{**d, "datastore": ds_names.get(d.get("ds"))} for d in disks]
+    if out["backup"] and disks:
+        from ..dr import disks as dr_disks
+        out["backup"]["disks"] = dr_disks.for_vm(db, v, disks, vms)
     out["agents"] = _vm_agents(db, ci)
     out["cfgFindings"] = baseline.for_entity(db, "vm", v["vm"], v.get("vcenterKey") or "")
     mem = (out.get("zabbix") or {}).get("memory")
     out["contention"] = advice.for_vm(db, v, vms, mem, out["storagePath"])
-    twin = sum(x["vm"] == v["vm"] and x.get("vcenterKey") == v.get("vcenterKey") for x in vms) > 1
     out["plan"] = None if twin else advice.plan_for_vm(db, v, (out["contention"] or {}).get("causes") or [], mem)
     if ci is not None and get_settings().itsm():
         from ..itsm.link import vm_requests

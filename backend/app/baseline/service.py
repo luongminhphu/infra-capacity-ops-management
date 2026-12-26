@@ -142,6 +142,12 @@ def for_entity(db: Session, scope: str, name: str, vcenter_key: str) -> List[Dic
     return [f for f in res["findings"] if keep(f)] + [f for f in res["excepted"] if keep(f)]
 
 
+def vm_facts(db: Session, vcenter_key: str, name: str) -> Dict[str, Any]:
+    """Facts of one VM; {} when not read or when two VMs of that vCenter share the name."""
+    got = db.query(CfgFactState.facts).filter(CfgFactState.vcenter_key == vcenter_key, CfgFactState.scope == "vm", CfgFactState.entity == name).limit(2).all()
+    return json.loads(got[0][0] or "{}") if len(got) == 1 else {}
+
+
 def save_rule(db: Session, rule: str, data: Dict[str, Any], user: str) -> None:
     if rule not in R.RULES:
         raise ValueError("Quy tắc không tồn tại.")

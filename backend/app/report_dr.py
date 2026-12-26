@@ -1,6 +1,6 @@
 """PDF "Khôi phục & DR" (A4, HSC) — ICO v2 G9d; evidence for ISO 27001 A.5.30 / A.8.13. Numbers from dr.service.report.
 
-  Tổng kết → 1 Mức sẵn sàng → 2 Theo hệ thống → 3 VCSA → 4 Sổ diễn tập"""
+  Tổng kết → 1 Mức sẵn sàng → 2 Theo hệ thống → 3 VCSA → 4 Đĩa không nằm trong backup → 5 Sổ diễn tập"""
 from typing import Any, Dict
 
 from .pdf_kit import (bar_rows_html, data_table as _table, esc, html_to_pdf_bytes, level_or_unknown_pill, now_str, report_page, short_date,
@@ -30,6 +30,9 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     drills = _table(["Ngày", "Hệ thống", "VM", "Người thực hiện", "RTO (phút)", "Kết quả", "Biên bản"],
                     [[esc(short_date(x["on"])), esc(x["system"] or "—"), esc(x["vm"] or "—"), esc(x["performedBy"]), _vn(x["rtoMinutes"]),
                       esc(x["resultLabel"]), esc(x["evidence"] or "—")] for x in d["drills"]], (4,))
+    gone = _table(["VM", "IP", "Hệ thống", "Đĩa", "GB", "Policy", "Kết luận"],
+                  [[f"<b>{esc(r['vm'])}</b>", esc(r["ip"] or "—"), esc(r["system"] or "—"), esc(", ".join(f"{x['name']} ({x['why']})" for x in r["disks"])),
+                    _vn(r["gb"]), esc(", ".join(r["policies"]) or "—"), esc(r["stateLabel"])] for r in d["disks"]["rows"]], (4,))
     empty = '<div class="small-note">Không có.</div>'
     vms, prot = sum(x["vms"] for x in d["systems"]), sum(x["protected"] for x in d["systems"])
     ready = [(label, ok / n, f"{_vn(100 * ok / n)} %", f"{_vn(ok)} / {_vn(n)} {unit}") for label, ok, n, unit in (
@@ -47,7 +50,8 @@ def render_html(d: Dict[str, Any], username: str) -> str:
   <div class="section"><div class="section-title">1. Mức sẵn sàng khôi phục</div>{bar_rows_html(ready, 11) if ready else empty}</div>
   <div class="section"><div class="section-title">2. Theo hệ thống</div>{sys_rows if d['systems'] else empty}</div>
   <div class="section"><div class="section-title">3. Backup &amp; sức khoẻ VCSA</div>{vcsa if d['vcsa'] else empty}</div>
-  <div class="section"><div class="section-title">4. Sổ diễn tập khôi phục</div>{drills if d['drills'] else empty}</div>""", generated)
+  <div class="section"><div class="section-title">4. Đĩa không nằm trong backup VMware</div>{gone if d['disks']['rows'] else empty}<div class="small-note">{esc(d['disks']['note'])}</div></div>
+  <div class="section"><div class="section-title">5. Sổ diễn tập khôi phục</div>{drills if d['drills'] else empty}</div>""", generated)
 
 
 def build_pdf(d: Dict[str, Any], username: str) -> bytes:

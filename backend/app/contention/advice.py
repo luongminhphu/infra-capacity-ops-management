@@ -95,7 +95,7 @@ def plan_for_vm(db: Session, v: Dict[str, Any], found: List[Dict[str, Any]], mem
 def _cut(v: Dict[str, Any], vcpu: Optional[int], ram: Optional[int], found: List[Dict[str, Any]]) -> Dict[str, Any]:
     out: Dict[str, Any] = {k: x for k, x in (("vcpuAfter", vcpu), ("ramAfter", ram)) if x}
     out["text"] = "Giảm " + ", ".join(filter(None, (f"{int(v['vcpu'])} → {vcpu} vCPU" if vcpu else "", f"RAM {v['ramGB']:g} → {ram} GB" if ram else "")))
-    held = [x["label"] for x in found if x["key"] in ("cpu_limit", "ram", "storage")]
+    held = [x["label"] for x in found if x["key"] in ("cpu_limit", "ram", "storage") or x["key"] == "iops_limit" and x.get("limited")]
     if held:
         out["note"] = f"Xử lý trước: {', '.join(held).lower()}. Mức dùng đo được có thể thấp hơn nhu cầu thật."
     return out
@@ -111,7 +111,8 @@ def diagnose_vms(db: Session, rows: Dict[Key, Dict[str, Any]], host_rows: Dict[K
     vcs = sorted({vc for vc, _ in rows} | {vc for vc, _ in inv})
     one = [name for _, name in rows] + [name for _, name in host_rows] if len(rows) == 1 else None
     facts = _facts(db, vcs, one)
-    laggy = [k for k, r in rows.items() if (r.get("latencyMs") or 0) >= R.LATENCY[0]]            # only they need their storage path
+    laggy = [k for k, r in rows.items() if (r.get("latencyMs") or 0) >= R.LATENCY[0]             # only they need their storage path
+             or any(d.get("iopsLimit") for d in facts.get((k[0], "vm", k[1]), {}).get("disks") or [])]
     if path is None:
         path = chain.hops(db, [inv[k] for k in laggy if k in inv], inventory=vms)
     snaps = {(s.vcenter_key, s.vm): {"days": (now - s.oldest_at).days if s.oldest_at else 0, "count": s.snapshot_count, "sizeGB": s.size_gb}

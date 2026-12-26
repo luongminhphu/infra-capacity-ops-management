@@ -399,7 +399,8 @@ def collect_extras(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows:
 
 # One VM per cause of "Vì sao VM chậm?" (contention/diagnose.py): position among the powered-on VMs → case. The other causes come
 # from the general pattern of collect_perf (co-stop, latency) and collect_extras (snapshots).
-DEMO_SLOW = {4: "cpuLimit", 30: "memLimit", 38: "netDrop", 55: "busyHost", 69: "numa", 72: "changed"}
+DEMO_SLOW = {4: "cpuLimit", 30: "memLimit", 38: "netDrop", 55: "busyHost", 69: "numa", 72: "changed", 42: "iopsLimit", 71: "iopsLoose"}
+DEMO_IOPS = {"iopsLimit": 500, "iopsLoose": 5000}        # IOPS limit of their disk: the first VM runs at it, the second is only slow
 
 
 def _demo_slow(vm_rows: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
@@ -448,12 +449,12 @@ def collect_perf(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows: L
     hosts = [{"host": h["host"], "cluster": h["cluster"], "balloonMB": 0.0, "latencyMs": round(3 + (i % 4) * 1.5, 1),
               "cpuPct": 87.5 if h["host"] == busy else h.get("cpuUsagePctRaw"), "luns": luns.get(h["cluster"], {})}
              for i, h in enumerate(host_rows)]
-    load = None if vm_datastores is None else _demo_load(cfg, vm_rows, vms, vm_datastores, lagging[:1], set(slow))
+    load = None if vm_datastores is None else _demo_load(cfg, vm_rows, vms, vm_datastores, lagging[:1], slow)
     return {"vms": vms, "hosts": hosts, "cut": 0, "load": load, "loadWhole": sorted({r["ds"] for r in load or []})}
 
 
 def _demo_load(cfg: VCenterConfig, vm_rows: List[Dict[str, Any]], perf_rows: List[Dict[str, Any]], vm_datastores: List[Dict[str, Any]],
-               lagging: List[str], cases: set) -> List[Dict[str, Any]]:
+               lagging: List[str], cases: Dict[str, str]) -> List[Dict[str, Any]]:
     """Load per VM × datastore (perf.py `load`). Two stories: on the slow volume another VM floods it, and on an NFS datastore one
     VM alone waits (that VM's `latencyMs` in `perf_rows` is raised when it is not already)."""
     from .perf import vm_key
@@ -468,6 +469,7 @@ def _demo_load(cfg: VCenterConfig, vm_rows: List[Dict[str, Any]], perf_rows: Lis
                 key=lambda p: (p[0]["latencyMs"] < 20, p[0]["readyPct"] < 5))
     if waits:
         waits[0]["latencyMs"] = max(waits[0]["latencyMs"], 28.0)
+    at_limit = next((vm for vm, case in cases.items() if case == "iopsLimit"), None)
     out = []
     for r, ds in pairs:
         h = int(hashlib.sha256(f"load/{cfg.key}/{r['vm']}/{ds}".encode()).hexdigest(), 16)
@@ -480,6 +482,8 @@ def _demo_load(cfg: VCenterConfig, vm_rows: List[Dict[str, Any]], perf_rows: Lis
                 iops, mbps = 5200, 260
             elif r["latencyMs"] >= 20:                       # the VM that waits longest: this volume has its inbox item (LK-4b)
                 ms = 55.0
+        if r["vm"] == at_limit:
+            iops, mbps = 490, 7.6
         out.append({"key": vm_key(r), "ds": ds, "iops": float(iops), "mbps": round(float(mbps), 2), "latencyMs": round(ms, 2)})
     return out
 
@@ -590,6 +594,17 @@ def collect_permissions(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_
             "icoNote": None}
 
 
+def _demo_disks(v: Dict[str, Any], ds_key: str, case: Optional[str]) -> List[Dict[str, Any]]:
+    """Virtual disks (vcenter/config_facts.py shape): two per VM from 100 GB, one below. By the end of the name: -012 / -018 hold an independent
+    disk (the demo NetBackup also backs -012 up with a SQL policy), -024 a physical RDM. The VMs with an IOPS limit have a single disk."""
+    size, name = float(v.get("diskProvGB") or 0), v["vm"]
+    disk = lambda n, gb, **kw: {"name": f"Hard disk {n}", "gb": round(gb, 1), "type": "thin", "ds": ds_key, **kw}  # noqa: E731
+    if case in DEMO_IOPS:
+        return [disk(1, size, iopsLimit=DEMO_IOPS[case])]
+    extra = {"mode": "independent_persistent", "type": "eager"} if name.endswith(("-vm-012", "-vm-018")) else {"type": "rdmPhysical"} if name.endswith("-vm-024") else {}
+    return [disk(1, size * 0.4), disk(2, size * 0.6, **extra)] if size >= 100 or extra else [disk(1, size)]
+
+
 def collect_config(host_rows: List[Dict[str, Any]], vm_rows: List[Dict[str, Any]], spbm: Optional[str] = "ok") -> Dict[str, List[Dict[str, Any]]]:
     """Configuration facts (vcenter/config_facts.py shape) with fixed deviations: SSH on one host, ESXi Shell on another,
     lockdown off, no NTP, no syslog, one cluster with a different ESXi build, HA admission control off, DRS off,
@@ -613,12 +628,15 @@ def collect_config(host_rows: List[Dict[str, Any]], vm_rows: List[Dict[str, Any]
                                                  "drsBehavior": "partiallyAutomated" if i == 1 else "fullyAutomated"}})
     vms = []
     slow = {v["vm"]: case for case, v in _demo_slow(vm_rows).items()}
+    ds_keys = {n: _demo_ds_key(i) for i, n in enumerate(sorted({v.get("datastore") or "" for v in vm_rows}))}
     for i, v in enumerate(vm_rows):
         on = bool(v.get("isPoweredOn"))
         vms.append({"vm": v["vm"], "cluster": v["cluster"], "facts": {
             "poweredOn": on, "toolsStatus": "guestToolsNeedUpgrade" if i % 7 == 3 else "guestToolsCurrent",
             "hwVersion": 13 if i % 11 == 5 else 19, "isos": ["[DS01] iso/rhel-9.4.iso"] if on and i % 13 == 6 else []}})
         case = slow.get(v["vm"])
+        if spbm:
+            vms[-1]["facts"]["disks"] = _demo_disks(v, ds_keys[v.get("datastore") or ""], case)
         if on:
             vms[-1]["facts"].update({"cpuHotAdd": case == "numa" or i % 5 == 0, **{
                 "cpuLimit": {"cpuLimitMhz": 2000}, "memLimit": {"memLimitMB": int((v.get("ramGB") or 0) * 512)},
