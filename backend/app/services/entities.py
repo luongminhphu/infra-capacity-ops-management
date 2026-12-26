@@ -464,14 +464,14 @@ def host_card(db: Session, user: User, name: str, vcenter: str = "") -> Dict[str
         "ci": cq.card_extras(db, user, cq.find(db, "hypervisor_host", f"{h.get('vcenterKey') or ''}:{h['host']}")),
         "cfgFindings": baseline.for_entity(db, "host", h["host"], h.get("vcenterKey") or ""),
         "contention": contention.for_entity(db, "host", h["host"], h.get("vcenterKey") or ""),
-        "paths": _host_paths(db, h.get("vcenterKey") or "", h["host"]),
+        **({"paths": _host_paths(db, h.get("vcenterKey") or "", h["host"])} if h.get("platform", "vmware") == "vmware" else {}),
     }
     return prune(user, out)
 
 
 def _host_paths(db: Session, vc: str, host: str) -> Optional[Dict[str, Any]]:
     """Paths of one host to its LUNs (VC-5); None = no current reading."""
-    reading = lun_paths.current(db, vcenter_key=vc, host=host).get((vc, host))
+    reading = lun_paths.current(db, hosts=[host]).get((vc, host))
     if reading is None:
         return None
     found = lun_paths.problems(vc, reading, lun_paths.used_luns(db.query(DatastoreState).filter(DatastoreState.vcenter_key == vc)))

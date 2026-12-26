@@ -446,8 +446,9 @@ def alarm_items(db: Session) -> List[Dict[str, Any]]:
     # A storage alarm of a host gets the LUNs behind it (VC-5), read once and only when there is such an alarm.
     on_storage = lambda a: a["entityType"] == "host" and "storage" in a["alarm"].lower()  # noqa: E731
     readings, used = {}, {}
-    if any(on_storage(a) and not a["acknowledged"] for a in every):
-        readings, used = paths.current(db), paths.used_luns(db.query(DatastoreState))
+    names = {a["entity"] for a in every if on_storage(a) and not a["acknowledged"]}
+    if names:
+        readings, used = paths.current(db, hosts=names), paths.used_luns(db.query(DatastoreState))
     for a in every:
         if a["acknowledged"]:
             continue

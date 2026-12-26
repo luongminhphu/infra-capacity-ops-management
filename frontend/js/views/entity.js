@@ -283,7 +283,7 @@ function enHostAreas(d, p) {
     ...(d.cfgFindings ? [{ ...enConfigArea(d, []), body: enConfigHtml(d.cfgFindings) }] : [])];
   if (d.ome) out.push(enOmeArea(d.ome));
   out.push(enContentionArea(d.contention, false, ''));
-  out.push(enPathsArea(d.paths));
+  if (d.paths !== undefined) out.push(enPathsArea(d.paths));      // absent: not an ESXi host
   if (cl) out.push({ key: 'cluster', tag: `${fmtInt(cl.hosts)} host`, action: uiEntityLink('cluster', cl.name, d.vcenterKey), text: esc(`${cl.name}: ${fmtInt(cl.hosts)} host, ${fmtInt(cl.vms)} VM, capacity ${String(cl.overall.text).toLowerCase()}${
     cl.overall.cls !== 'crit' && buildHostRows().some(h => h.cluster === cl.name && h.vcenterKey === d.vcenterKey && h.overall.cls === 'crit') ? ' (tổng), có host vượt ngưỡng' : ''}`),
     body: enPanel(`Cluster ${esc(cl.name)} ${uiPill(cl.overall.cls, cl.overall.text)}`, enDl([['Host', enVal(cl.hosts)], ['VM', enVal(cl.vms)], ['CPU', enPct(cl.cpuPct)], ['RAM', enPct(cl.ramPct)],

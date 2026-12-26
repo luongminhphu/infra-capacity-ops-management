@@ -44,6 +44,7 @@ def test_parse_counts_alive_and_dead_paths():
                  (_disk("k6", "naa.fc", cls=H.ScsiLun), _unit("k6", ["active"])),            # no localDisk, FC path
                  (_disk("k7", "naa.sas", cls=H.ScsiLun), _unit("k7", ["active"], SAS)),      # no localDisk, stays in the box
                  (_disk("k8", "naa.e8"), _unit("k8", ["active"], ISCSI)),                 # localDisk unset
+                 (_disk("k11", "naa.d6", localDisk=False), _unit("k11", ["active"], SAS)),   # a local RAID disk that says it is not local
                  (_disk("k9", "naa.off", state=("off",), localDisk=False), _unit("k9", ["dead"])),
                  (_disk("k10", "naa.nopath", localDisk=False), H.MultipathInfo.LogicalUnit(lun="k10")))
     assert got == {"624a9370aaaa": {"up": 2, "total": 4, "dead": 2}, "b": {"up": 1, "total": 3, "dead": 0},
@@ -79,12 +80,15 @@ def test_read_takes_the_longest_untried_first_and_skips_what_is_not_due():
     hosts, names = _hosts(4)
     hosts["host-3"][1]["summary"].runtime.connectionState = "disconnected"
     seen = []
-    got = paths.read(_content(seen=seen), hosts, names, {"esx00": NOW, "esx01": NOW - MIN, "esx02": None})
+    got = paths.read(_content(seen=seen), hosts, names, {"esx00": (False, NOW), "esx01": (False, NOW - MIN), "esx02": None})
     assert seen == [["host-1", "host-0"]]
     assert got == {n: {"624a9370aaaa": {"up": 1, "total": 2, "dead": 1}} for n in ("esx01", "esx00")}
     seen.clear()
-    paths.read(_content(seen=seen), hosts, names, {"esx00": NOW})       # never tried goes before tried
+    paths.read(_content(seen=seen), hosts, names, {"esx00": (False, NOW)})       # never tried goes before tried
     assert seen == [["host-1", "host-2", "host-0"]]
+    seen.clear()
+    paths.read(_content(seen=seen), hosts, names, {"esx00": (True, NOW - MIN), "esx01": (True, NOW)})    # failed last time: last and alone
+    assert seen == [["host-2"], ["host-0"], ["host-1"]]
 
 
 def test_read_keeps_what_it_has_when_the_link_dies_or_time_runs_out():
@@ -140,29 +144,45 @@ def test_store_known_and_problems(db):
     store.store(db, "vc-p", {"paths": {"a": bad, "b": {"l2": _lun(4)}, "c": None}}, hosts, NOW)
     db.flush()
     used = {("vc-p", "l1"): {"name": "DS1", "hosts": 3, "vms": 12}, ("vc-p", "l3"): {"name": "DS3", "hosts": 2, "vms": 1}}
-    reading = store.current(db, NOW, "vc-p", "a")[("vc-p", "a")]
+    reading = store.current(db, NOW, ["a"])[("vc-p", "a")]
     assert store.problems("vc-p", reading, used) == {}                       # seen once only
     k = store.known(db, "vc-p", NOW)                                          # unconfirmed: again next round
-    assert k == {"a": NOW, "b": None, "c": None}
-    assert store.known(db, "vc-p", NOW + 59 * MIN)["c"] is None and store.known(db, "vc-p", NOW + 60 * MIN)["c"] == NOW
-    assert store.known(db, "vc-p", NOW + 359 * MIN)["b"] is None and store.known(db, "vc-p", NOW + 360 * MIN)["b"] == NOW
+    assert k == {"a": (False, NOW), "b": None, "c": None}
+    assert store.known(db, "vc-p", NOW + 59 * MIN)["c"] is None and store.known(db, "vc-p", NOW + 60 * MIN)["c"] == (True, NOW)
+    assert store.known(db, "vc-p", NOW + 359 * MIN)["b"] is None and store.known(db, "vc-p", NOW + 360 * MIN)["b"] == (False, NOW)
 
     later = NOW + 30 * MIN
     store.store(db, "vc-p", {"paths": {"a": {k: dict(v) for k, v in bad.items()}, "b": None}}, hosts, later)
     db.flush()
-    reading = store.current(db, later, "vc-p", "a")[("vc-p", "a")]
+    reading = store.current(db, later, ["a"])[("vc-p", "a")]
     got = store.problems("vc-p", reading, used)
     assert {kind: [r["lun"] for r in rows] for kind, rows in got.items()} == {
         "lost": ["l1"], "single": ["l3"], "unused": ["l4"], "degraded": ["l5"]}
     assert got["lost"][0]["since"] == "2026-12-26T12:00:00Z" and store.lun_text(got["lost"][0]) == "1/4 đường · datastore DS1 (12 VM)"
     assert store.known(db, "vc-p", later)["a"] is None                        # confirmed: hourly from here
-    assert store.known(db, "vc-p", later + 60 * MIN)["a"] == later
+    assert store.known(db, "vc-p", later + 60 * MIN)["a"] == (False, later)
     row = db.query(HostPathState).filter_by(vcenter_key="vc-p", host="b").one()
     assert json.loads(row.luns) == {"l2": _lun(4)} and row.captured_at == NOW and row.tried_at == later   # failed read keeps figures
-    assert store.current(db, NOW + dt.timedelta(hours=24, minutes=1), "vc-p", "b") == {}
+    assert store.current(db, NOW + dt.timedelta(hours=24, minutes=1), ["b"]) == {}
     store.store(db, "vc-p", {"paths": None}, hosts[:2], later)                  # nothing read: rows stay, host c left
     db.flush()
     assert sorted(r.host for r in db.query(HostPathState).filter_by(vcenter_key="vc-p")) == ["a", "b"]
+
+
+def test_a_lun_that_gets_worse_is_confirmed_anew(db):
+    used = {("vc-p", "l"): {"name": "DS1", "hosts": 3, "vms": 12}}
+
+    def step(minutes, lun):
+        at = NOW + minutes * MIN
+        store.store(db, "vc-p", {"paths": {"a": {"l": lun}}}, [{"host": "a"}], at)
+        db.flush()
+        return list(store.problems("vc-p", store.current(db, at, ["a"])[("vc-p", "a")], used)), store.known(db, "vc-p", at)["a"]
+    assert step(0, _lun(1, 1)) == ([], None) and step(400, _lun(1, 1)) == (["single"], None)
+    assert store.known(db, "vc-p", NOW + 750 * MIN)["a"] is None                   # one healthy path does not bring a host back early
+    assert step(800, _lun(0, 1, 1)) == ([], (False, NOW + 800 * MIN))
+    assert step(830, _lun(2, dead=2))[0] == ["degraded"]
+    assert step(840, _lun(1, dead=3)) == (["degraded"], (False, NOW + 840 * MIN))   # still degraded; "lost" waits for a second read
+    assert step(870, _lun(1, dead=3)) == (["lost"], None)
 
 
 def test_datastore_off_since_is_carried(db):
@@ -174,7 +194,13 @@ def test_datastore_off_since_is_carried(db):
     infra.store(db, "vc-p", {"datastores": [ds("notMounted")]}, NOW + 30 * MIN)
     assert off() == {"why": "notMounted", "since": "2026-12-26T12:00:00Z"} and store.confirmed(off()["since"], NOW + 30 * MIN)
     assert not store.confirmed(off()["since"], NOW + 29 * MIN)
-    infra.store(db, "vc-p", {"datastores": [ds("unmounted")]}, NOW + 60 * MIN)    # another reason starts over
+    infra.store(db, "vc-p", {"datastores": [ds("AllPathsDown_Start")]}, NOW + 60 * MIN)    # another kind of problem starts over
     assert off()["since"] == "2026-12-26T13:00:00Z"
+    infra.store(db, "vc-p", {"datastores": [ds("AllPathsDown_Timeout")]}, NOW + 70 * MIN)
+    assert off() == {"why": "AllPathsDown_Timeout", "since": "2026-12-26T13:00:00Z"}
+    infra.store(db, "vc-p", {"datastores": [ds("inaccessible")], "health": [{"host": "b", "connection": "disconnected"}]}, NOW + 80 * MIN)
+    assert off()["since"] is None and not store.confirmed(None, NOW)               # the clock starts when the host is back
+    infra.store(db, "vc-p", {"datastores": [ds("inaccessible")], "health": [{"host": "b", "connection": "connected"}]}, NOW + 90 * MIN)
+    assert off()["since"] == "2026-12-26T13:30:00Z"
     infra.store(db, "vc-p", {"datastores": [{**ds("x"), "hosts": None}]}, NOW)
     assert db.query(DatastoreState.hosts).filter_by(vcenter_key="vc-p").scalar() is None

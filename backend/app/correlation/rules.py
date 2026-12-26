@@ -787,7 +787,6 @@ def x11(c, p):
 
 
 # ---------------------------------------------------------------- host → datastore / LUN (VC-5)
-NOT_MOUNTED = ("notMounted", "unmounted")
 WHY_TEXT = {"notMounted": "chưa mount", "unmounted": "đã unmount", "AllPathsDown_Start": "mất mọi đường (APD)",
             "AllPathsDown_Timeout": "mất mọi đường quá thời gian chờ (APD)", "PermanentDeviceLoss": "mảng báo mất thiết bị (PDL)"}
 
@@ -814,9 +813,9 @@ def x09(c, p):
                 continue
             cluster, on = clusters[key], info.get("on") or []
             reason = WHY_TEXT.get(why, "không truy cập được")
-            if why not in NOT_MOUNTED and on:
+            if why not in paths.NOT_MOUNTED and on:
                 level, title = "bad", f"{host} không truy cập được datastore {d.name} ({reason}), {len(on)} host khác vẫn dùng được"
-            elif why in NOT_MOUNTED and cluster and cluster != "UNKNOWN":
+            elif why in paths.NOT_MOUNTED and cluster and cluster != "UNKNOWN":
                 same = lambda h: clusters.get((d.vcenter_key, h)) == cluster  # noqa: E731
                 used, missing = sum(map(same, on)), sum(map(same, info["off"]))
                 if used < 2 or missing * 3 > used + missing:          # a datastore kept off many hosts is likely meant to be
@@ -836,7 +835,7 @@ def x09(c, p):
     return out
 
 
-X10_TITLES = {paths.LOST: "{n} LUN datastore mất đường, còn tối đa một", paths.DEGRADED: "{n} LUN mất một phần đường",
+X10_TITLES = {paths.LOST: "{n} LUN datastore còn tối đa một đường sống", paths.DEGRADED: "{n} LUN mất một phần đường",
               paths.SINGLE: "{n} LUN datastore dùng chung chỉ có một đường",
               paths.UNUSED: "{n} LUN mất hết đường, không có datastore (đã gỡ khỏi mảng mà chưa detach, hoặc là RDM)"}
 
@@ -849,7 +848,7 @@ def x10(c, p):
     out = []
     for key in sorted(judged):
         for kind, rows in paths.problems(key[0], c.host_paths.get(key), used).items():
-            title = f"{key[1]}: {X10_TITLES[kind].format(n=len(rows))}; nặng nhất {rows[0]['lun']} ({paths.lun_text(rows[0])})"
+            title = f"{key[1]}: {X10_TITLES[kind].format(n=len(rows))} ({'nặng nhất ' if len(rows) > 1 else ''}{paths.lun_text(rows[0])})"
             detail = [ev("Host", "số LUN", len(rows))] + [ev("Host", f"LUN {r['lun']}", paths.lun_text(r)) for r in rows[:8]]
             out.append(Finding("X10", "ci", f"{vc_key(*key)}|{kind}", "bad" if kind == paths.LOST else "warn", title, detail,
                                c.ci_by.get(("hypervisor_host", vc_key(*key)))))

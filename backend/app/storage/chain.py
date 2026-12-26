@@ -84,7 +84,7 @@ def _paths(reading: Optional[Dict[str, Any]], naas: List[str]) -> Optional[Dict[
     return {"up": x["up"], "total": x["total"], "dead": x["dead"], "single": x["up"] == 1 and not x["dead"], "readAt": iso_z(reading["at"])}
 
 
-def _hop(ds: DatastoreState, luns: Dict[str, List[float]], measured: Optional[dt.datetime], corr, reading=None) -> Tuple[Dict[str, Any], Optional[StorageVolumeState], Optional[Dict[str, Any]], bool]:
+def _hop(ds: DatastoreState, luns: Dict[str, List[float]], measured: Optional[dt.datetime], corr, reading=None, host="Host") -> Tuple[Dict[str, Any], Optional[StorageVolumeState], Optional[Dict[str, Any]], bool]:
     """One datastore as a host sees it (the same for every VM of that host), the volume it is judged with and its figures, is it a LUN. The verdict is that of its
     slowest measured extent."""
     by_naa, _by_nfs, _ips, arrays = corr
@@ -106,7 +106,7 @@ def _hop(ds: DatastoreState, luns: Dict[str, List[float]], measured: Optional[dt
             **locate(lun, figures, gap), "paths": _paths(reading, naas)}
     p = hop["paths"]
     if p and (p["dead"] or p["up"] <= 1):          # evidence only: `at` stays what the latencies say
-        hop["text"] += f" Host còn {p['up']}/{p['total']} đường tới LUN này (đọc lúc {to_vn_str(reading['at'], '%H:%M %d/%m')})."
+        hop["text"] += f" {host} còn {p['up']}/{p['total']} đường tới LUN này (đọc lúc {to_vn_str(reading['at'], '%H:%M %d/%m')})."
     return hop, vol, figures, bool(naas)
 
 
@@ -134,7 +134,7 @@ def hops(db: Session, vms: Iterable[Dict[str, Any]], corr=None, inventory: Optio
         ContentionState.kind == "host", ContentionState.vcenter_key.in_(vcs), ContentionState.luns.isnot(None),
         ContentionState.name.in_({v.get("host") for v in vms} - {None}))}
     corr = corr or infra._correlation(db)
-    readings = paths.current(db, now)
+    readings = paths.current(db, now, {v.get("host") for v in vms} - {None})
     seen: Dict[tuple, tuple] = {}                                 # (vCenter, host, datastore) → _hop
     out: Dict[Key, List[Dict[str, Any]]] = {}
     for v in vms:
@@ -146,7 +146,7 @@ def hops(db: Session, vms: Iterable[Dict[str, Any]], corr=None, inventory: Optio
                 continue
             at = (vc, host, d.ds_key)
             if at not in seen:
-                seen[at] = _hop(d, *luns.get((vc, host), ({}, None)), corr, readings.get((vc, host)))
+                seen[at] = _hop(d, *luns.get((vc, host), ({}, None)), corr, readings.get((vc, host)), host)
             hop, vol, figures, is_lun = seen[at]
             row = {**hop, "usedGB": gb, "iops": iops, "mbps": mbps, "vmMs": None, "waitMs": hop["deviceMs"], "pusher": None}
             if not is_lun and ms is not None:                     # NFS: no figure per LUN, but the VM's own wait is known

@@ -51,7 +51,7 @@ def store(db: Session, vcenter_key: str, extras: Dict[str, Any], now: Optional[d
     if extras.get("alarms") is not None:            # None: the alarms alone could not be read
         models.append(VcAlarmState)
     ds = extras.get("datastores") or []
-    carried = host_paths.carry_since(db, vcenter_key, ds, now)     # reads the rows deleted just below
+    carried = host_paths.carry_since(db, vcenter_key, ds, now, extras.get("health") or [])     # reads the rows deleted just below
     for model in models:
         db.query(model).filter(model.vcenter_key == vcenter_key).delete(synchronize_session=False)
     db.bulk_insert_mappings(DatastoreState, [{

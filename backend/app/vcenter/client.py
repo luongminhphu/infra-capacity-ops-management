@@ -445,7 +445,7 @@ def collect_inventory(cfg: VCenterConfig) -> Tuple[List[Dict[str, Any]], List[Di
 
 
 def collect_inventory_full(cfg: VCenterConfig, events_since: Optional[dt.datetime] = None,
-                           paths_known: Optional[Dict[str, Optional[dt.datetime]]] = None
+                           paths_known: Optional[Dict[str, Optional[Tuple[bool, dt.datetime]]]] = None
                            ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], Dict[str, List[Dict[str, Any]]]]:
     """(host_rows, vm_rows, extras) in one session; extras = datastores / snapshots / alarms / health
     (vcenter/extras.py) + `events` / `eventsUntil` (vcenter/events.py, from `events_since`, G6). A failure reading the

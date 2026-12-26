@@ -26,7 +26,7 @@ def _off(why="inaccessible", ago=AGO):
 
 
 def _lun(up, total=4, ago=AGO):
-    return {"up": up, "total": total, "dead": total - up, "since": iso_z(NOW - ago)}
+    return {"up": up, "total": total, "dead": total - up, "since": iso_z(NOW - ago), **({"low": iso_z(NOW - ago)} if up <= 1 else {})}
 
 
 def _ds(key, name, on, off, naa=(NAA,), hosts=True):
@@ -167,7 +167,7 @@ def test_chain_hop_shows_paths_and_keeps_its_verdict(db, world):  # noqa: F811
     after = chain.hops(db, world)[("vc1", "u-app")]
     assert [h["at"] for h in after] == [h["at"] for h in before]
     ds1, ds2 = after
-    assert (ds1["paths"]["up"], ds1["paths"]["total"]) == (1, 4) and "Host còn 1/4 đường tới LUN này" in ds1["text"]
+    assert (ds1["paths"]["up"], ds1["paths"]["total"]) == (1, 4) and "esx1 còn 1/4 đường tới LUN này" in ds1["text"]
     assert ds2["paths"]["single"] and before[0]["paths"] is None
     from app.contention.diagnose import storage_actions
     assert "HBA" in storage_actions(ds1) and "HBA" not in storage_actions(ds2)

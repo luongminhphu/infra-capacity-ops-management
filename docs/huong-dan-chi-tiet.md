@@ -1538,7 +1538,8 @@ với NetApp đoạn giữa host và mảng chỉ dừng ở *Chưa kết luận
 
 ICO đọc từ vCenter (chỉ thuộc tính `config.storageDevice.multipathInfo` và `scsiLun`, không cần thêm quyền) số đường của từng host ESXi tới từng LUN, và host nào dùng được từng datastore.
 
-- **Nhịp đọc theo từng host:** 6 giờ một lần khi bình thường, 1 giờ một lần khi host đang có vấn đề hoặc lần đọc trước không được trả lời. Vấn đề chỉ được tính khi hai lần đọc cách nhau từ 30 phút đều thấy. Số đọc quá 24 giờ không còn được dùng.
+- **Nhịp đọc theo từng host:** 6 giờ một lần khi bình thường, 1 giờ một lần khi host có đường chết hoặc lần đọc trước không được trả lời. Vấn đề chỉ được tính khi hai lần đọc cách nhau từ 30 phút đều thấy. LUN xấu đi (ví dụ từ 2/4 xuống 1/4) được xác nhận lại từ đầu. Số đọc quá 24 giờ không còn được dùng.
+- **LUN được tính:** đĩa đi qua FC, iSCSI hoặc NVMe qua mạng. Đĩa trong máy (kể cả sau card RAID) không tính.
 - **Nơi hiện:** thẻ host (khối *Đường tới LUN*), thẻ VM và sơ đồ *Đường đi storage* (số đường của host tới LUN đang xét), mục Inbox của alarm vCenter về storage (thêm từng LUN lỗi của host). Đường còn lại không đổi kết luận đoạn nào chậm, chỉ là bằng chứng.
 - **Hai quy tắc đối soát tắt sẵn:** **X09** (host không dùng được datastore của cluster) và **X10** (LUN mất đường hoặc còn một đường). Xem số thật rồi bật ở Cài đặt → Đối soát & mô phỏng → Quy tắc đối soát. Host mất kết nối, đang bảo trì hoặc chưa đọc được giữ nguyên phát hiện cũ.
 
