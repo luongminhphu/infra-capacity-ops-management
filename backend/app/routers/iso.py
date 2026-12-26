@@ -201,8 +201,8 @@ def complete_action(action_id: int, data: Dict[str, Any] = Body(...), user: User
     return _changed(db, user, "iso.action.done", {"code": actions.code(row)}, _actions(user))
 
 
-@router.post("/actions/{action_id}/verify", summary="Kiểm tra hiệu quả khắc phục, người khác người khắc phục")
+@router.post("/actions/{action_id}/verify", summary="Kiểm tra hiệu quả khắc phục; người khắc phục làm thì ghi là tự kiểm tra")
 def verify_action(action_id: int, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db)):
     row = _action(db, action_id)
     _try(lambda: actions.verify(db, row, data, user, today_vn()))
-    return _changed(db, user, "iso.action.verify", {"code": actions.code(row), "status": row.status}, _actions(user))
+    return _changed(db, user, "iso.action.verify", {"code": actions.code(row), "status": actions.state(row)}, _actions(user))

@@ -1146,7 +1146,7 @@ def iso_items(db: Session, today: dt.date) -> List[Dict[str, Any]]:
                         page_label="Mở điểm khắc phục", due=dt.date.fromisoformat(a["dueOn"]), alert_key=_key("iso", "act", a["id"])))
     for a in actions.unchecked(db, today):
         out.append(item("iso", "warn", _key("iso", "chk", a["id"], a["doneOn"]), f"{a['code']} {a['title']}: chờ kiểm tra hiệu quả",
-                        f"đã khắc phục {dt.date.fromisoformat(a['doneOn']):%d/%m/%Y}, cần người khác kiểm tra", page="iso-actions", query=f"id={a['id']}",
+                        f"đã khắc phục {dt.date.fromisoformat(a['doneOn']):%d/%m/%Y}, xem đã hết lỗi chưa rồi đóng", page="iso-actions", query=f"id={a['id']}",
                         page_label="Mở điểm khắc phục", alert_key=_key("iso", "chk", a["id"])))
     for t in schedule.reminders(db, today, documents.SOON_DAYS):
         n = t["daysLeft"]

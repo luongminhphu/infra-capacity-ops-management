@@ -7,6 +7,8 @@ const ISO_DOC_SOON = 30;
 
 /* How far a due date is: 4-level pill when late or near, '' when far. Same thresholds as the Inbox. */
 const isoDue = (n) => (n === null || n > ISO_DOC_SOON ? '' : uiPill(n < 0 ? 'crit' : n <= 7 ? 'bad' : 'warn', n < 0 ? `quá ${uiNumber(-n)} ngày` : n ? `còn ${uiNumber(n)} ngày` : 'hôm nay'));
+/* One person often runs the whole page: their name and a date are already in the forms. */
+const isoMe = () => (currentUser ? currentUser.displayName || currentUser.username.split('@')[0] : '');
 const isoControlLinks = (codes) => codes.map(c => (navItemVisible('iso-controls') ? `<a class="inline-link" href="${esc(`#/iso/controls?${new URLSearchParams({ id: c })}`)}">${esc(c)}</a>` : esc(c))).join(', ');
 const isoExternal = (url, text) => (/^https:\/\/[^\s"'<>\\]+$/.test(url || '') ? `<a class="inline-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>` : '');
 const isoOriginal = (d, text) => isoExternal(d.link, text);
@@ -128,7 +130,8 @@ function isoDocBind(mount) {
 const isoSch = { data: null, q: '', view: 'all' };
 /* Suggestions of the add form: [title, controls, months]. Nothing is added by itself. */
 const ISO_TASK_IDEAS = [['Rà soát tài khoản và quyền trong ICO', ['A.5.15', 'A.5.18'], 6], ['Đánh giá nhà cung cấp', ['A.5.22'], 12], ['Kiểm kê thiết bị Data Center', ['A.5.9', 'A.7.14'], 12],
-  ['Bảo trì UPS và điều hoà phòng máy', ['A.7.11', 'A.7.13'], 6], ['Xuất và lưu gói bằng chứng ISO 27001', ['A.5.28'], 3]];
+  ['Bảo trì UPS và điều hoà phòng máy', ['A.7.11', 'A.7.13'], 6], ['Khôi phục thử một bản backup', ['A.8.13'], 3],
+  ['Rà tài khoản đặc quyền trên storage, backup và iDRAC', ['A.8.2'], 6], ['Kiểm tra log đã về máy chủ syslog', ['A.8.15'], 3], ['Xuất và lưu gói bằng chứng ISO 27001', ['A.5.28'], 3]];
 const isoSchLate = (t) => t.active && t.late, isoSchSoon = (t) => t.active && !t.late && t.daysLeft !== null && t.daysLeft <= ISO_DOC_SOON;
 const ISO_SCH_VIEWS = { all: ['Đang theo dõi', (t) => t.active], late: ['Quá hạn', isoSchLate], soon: [`${ISO_DOC_SOON} ngày tới`, isoSchSoon], off: ['Ngừng', (t) => !t.active] };
 const isoSchPill = (t) => (!t.active ? uiTag('Ngừng theo dõi') : t.never ? uiPill('crit', 'VƯỢT NGƯỠNG', t.never) : isoDue(t.daysLeft));
@@ -169,7 +172,7 @@ function isoSchRender(mount) {
 const isoSchDone = (mount, data, text) => { isoSch.data = data; isoSchRender(mount); uiToast(text); };
 
 function isoTaskForm(mount, task) {
-  const t = task || { title: '', everyMonths: 12, controls: [], active: true }, edit = uiCanEdit('iso'), all = isoSch.data.controls;
+  const t = task || { title: '', owner: isoMe(), everyMonths: 12, controls: [], active: true }, edit = uiCanEdit('iso'), all = isoSch.data.controls;
   const log = (task && task.log.length) ? `<h3 class="iso-h">Lần đã làm</h3><ul class="iso-log">${task.log.map(l => `<li><b>${uiDate(l.on)}</b> ${esc(l.by)} · ${isoEvidence(l.evidence)}${l.note ? ` · ${esc(l.note)}` : ''}
       ${l.cancelled ? `<span class="muted-sub">Đã huỷ: ${esc(l.cancelled.reason)} (${esc(l.cancelled.by)})</span>` : edit ? `<button class="btn btn-ghost btn-sm" type="button" data-iso-undo="${l.id}" aria-label="Huỷ lần ghi ngày ${uiDate(l.on)}">Huỷ lần này</button>` : ''}</li>`).join('')}</ul>` : '';
   uiPanelDialog(task ? esc(task.title) : 'Thêm việc định kỳ', `${task || !edit ? '' : `<label class="field"><span>Gợi ý</span><select id="isoIdea">${uiOption('', 'Tự nhập', '')}${ISO_TASK_IDEAS.map((x, i) => uiOption(String(i), x[0], '')).join('')}</select></label>`}
@@ -200,7 +203,7 @@ function isoTaskForm(mount, task) {
 
 function isoDoneForm(mount, task) {
   uiPanelDialog(`Ghi hoàn thành: ${esc(task.title)}`, `<form id="isoDoneForm" novalidate><div class="form-grid-aligned sp-form-2">
-      <label class="field"><span>Ngày làm</span><input data-date id="isoDoneOn" data-field="on" value="${uiTodayVn()}" max="${uiTodayVn()}"></label><label class="field"><span>Người làm</span><input name="by" maxlength="120" required value="${esc(task.owner || '')}"></label>
+      <label class="field"><span>Ngày làm</span><input data-date id="isoDoneOn" data-field="on" value="${uiTodayVn()}" max="${uiTodayVn()}"></label><label class="field"><span>Người làm</span><input name="by" maxlength="120" required value="${esc(task.owner || isoMe())}"></label>
       <label class="field"><span>Biên bản</span><input name="evidence" maxlength="1000" required placeholder="Số biên bản hoặc link SharePoint"></label><label class="field"><span>Ghi chú</span><input name="note" maxlength="1000"></label></div></form>
     <p class="muted-sub">Hạn kế tiếp = ngày làm + ${uiNumber(task.everyMonths)} tháng.</p>`,
   '<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button><button class="btn btn-primary btn-sm" type="submit" form="isoDoneForm">Ghi hoàn thành</button>');
@@ -229,7 +232,7 @@ function isoSchBind(mount) {
 /* ---------------------------------------------------------------- Khắc phục (#/iso/actions) */
 const isoAct = { data: null, q: '', view: 'open', sel: '' };
 const ISO_ACT_VIEWS = { open: ['Đang mở', (a) => a.status === 'open'], late: ['Quá hạn', (a) => a.status === 'open' && a.daysLeft < 0], done: ['Chờ kiểm tra', (a) => a.status === 'done'],
-  verified: ['Đã đóng', (a) => a.status === 'verified'], all: ['Tất cả', () => true] };
+  verified: ['Đã đóng', (a) => a.status === 'verified' || a.status === 'self'], all: ['Tất cả', () => true] };
 const isoActFind = (id) => isoAct.data.actions.find(a => String(a.id) === String(id)) || null;
 
 async function isoActions(mount) {
@@ -249,7 +252,7 @@ function isoActVerdict(d) {
   const lead = late.length === 1 ? `${late[0].code} ${late[0].title} quá hạn ${uiNumber(-late[0].daysLeft)} ngày.` : late.length ? `${uiNumber(late.length)} điểm quá hạn, lâu nhất là ${late[0].code} ${late[0].title}.`
     : s.open ? `${uiNumber(s.open)} điểm đang mở, chưa điểm nào quá hạn.` : s.total ? 'Không còn điểm nào đang mở.' : 'Chưa ghi điểm khắc phục nào.';
   return uiVerdict(late.length ? 'crit' : s.soon ? 'warn' : s.total ? 'ok' : 'info', 'Khắc phục', lead,
-    [s.soon && `${uiNumber(s.soon)} điểm đến hạn trong ${ISO_DOC_SOON} ngày`, s.done && `${uiNumber(s.done)} điểm chờ kiểm tra hiệu quả`, 'Người kiểm tra hiệu quả phải khác người ghi đã khắc phục'].filter(Boolean), 'Kết luận khắc phục');
+    [s.soon && `${uiNumber(s.soon)} điểm đến hạn trong ${ISO_DOC_SOON} ngày`, s.done && `${uiNumber(s.done)} điểm chờ kiểm tra hiệu quả`, s.self && `${uiNumber(s.self)} điểm đã đóng do người khắc phục tự kiểm tra, chưa có người kiểm tra độc lập`].filter(Boolean), 'Kết luận khắc phục');
 }
 
 function isoActRender(mount, deep) {
@@ -279,18 +282,19 @@ function isoActSelect(id, open, focus) {
   if (!a) { box.innerHTML = bar + uiEmpty('Điểm này không còn trong danh sách.'); return; }
   const sec = (title, body, empty) => `<div class="hm-d-sec"><h4>${title}</h4>${body || `<p class="muted-sub">${empty}</p>`}</div>`, para = (t) => (t ? `<p>${esc(t)}</p>` : '');
   const btn = (act, label, kind = 'secondary') => `<button class="btn btn-${kind} btn-sm" type="button" data-iso-act-do="${act}">${label}</button>`;
-  const actions = !edit ? '' : a.status === 'open' ? btn('done', 'Ghi đã khắc phục', 'primary') + btn('edit', 'Sửa, đổi hạn') : a.status === 'done' ? (a.mine ? '<p class="muted-sub">Bạn đã ghi khắc phục, cần người khác kiểm tra hiệu quả.</p>' : btn('verify', 'Kiểm tra hiệu quả', 'primary')) : '';
+  const actions = !edit ? '' : a.status === 'open' ? btn('done', 'Ghi đã khắc phục', 'primary') + btn('edit', 'Sửa, đổi hạn') : a.status === 'done' ? btn('verify', a.mine ? 'Tự kiểm tra và đóng' : 'Kiểm tra hiệu quả', 'primary') : a.status === 'self' && !a.mine ? btn('verify', 'Kiểm tra độc lập', 'primary') : '';
   const sub = [`Ghi nhận ${uiDate(a.openedOn)}`, a.source && `từ ${esc(a.source)}`, a.owner && `phụ trách ${esc(a.owner)}`, `hạn ${uiDate(a.dueOn)}`].filter(Boolean).join(' · ');
   const inc = a.incidentId ? (navItemVisible('incidents') ? `<p><a class="inline-link" href="#/${PAGE_ROUTE.incidents.path}?id=${a.incidentId}">Sự cố #${a.incidentId}</a></p>` : `<p>Sự cố #${a.incidentId}</p>`) : '';
   box.innerHTML = `${bar}${out ? uiOutOfList('data-iso-act-clear') : ''}${uiDetailHead(`${esc(a.code)} ${esc(a.title)}`, sub, a.status === 'open' && isoDue(a.daysLeft) || uiTag(a.statusLabel))}${uiDetailActions(actions)}
     ${sec('Xử lý ngay', para(a.immediate), 'Chưa ghi.')}${sec('Nguyên nhân gốc', para(a.rootCause), 'Chưa ghi. Cần có trước khi ghi đã khắc phục.')}${sec('Ngăn lặp lại', para(a.prevent), 'Chưa ghi. Cần có trước khi ghi đã khắc phục.')}
+    ${a.selfCheckedOn ? sec('Kiểm tra hiệu quả', `<p>Người khắc phục tự kiểm tra ngày ${uiDate(a.selfCheckedOn)}. ${a.verifiedOn ? `Người khác kiểm tra đạt ngày ${uiDate(a.verifiedOn)}.` : 'Chưa có người kiểm tra độc lập.'}</p>`) : ''}
     ${a.controls.length ? sec('Biện pháp', `<p>${isoControlLinks(a.controls)}</p>`) : ''}${inc ? sec('Sự cố liên quan', inc) : ''}
     ${sec('Các bước', `<ul class="iso-log">${a.log.map(x => `<li><b>${uiDate(x.on)}</b> ${esc(x.stepLabel)} · ${esc(x.by)}${x.note ? `: ${isoEvidence(x.note)}` : ''}</li>`).join('')}</ul>`)}`;
   refreshIcons();
 }
 
 function isoActForm(mount, action, preset) {
-  const a = action || { controls: [], ...preset };
+  const a = action || { controls: [], owner: isoMe(), dueOn: uiTodayVn(ISO_DOC_SOON), ...preset };
   const box = (name, label, attrs = '') => `<label class="field"><span>${label}</span><input name="${name}" value="${esc(a[name] || '')}" ${attrs}></label>`, area = (name, label, hint) => `<label class="field"><span>${label}</span><textarea name="${name}" rows="2" maxlength="2000" placeholder="${hint}">${esc(a[name] || '')}</textarea></label>`;
   uiPanelDialog(action ? `Sửa ${esc(a.code)}` : 'Ghi điểm khắc phục', `<form id="isoActForm" class="iso-form" novalidate>${box('title', 'Điểm không phù hợp', 'maxlength="255" required')}<div class="form-grid-aligned sp-form-2">
       ${box('source', 'Phát hiện từ', 'maxlength="255" placeholder="VD: đánh giá nội bộ quý 4"')}${box('owner', 'Phụ trách', 'maxlength="120"')}
@@ -306,10 +310,11 @@ function isoActStep(mount, a, step) {
   const verify = step === 'verify';
   uiPanelDialog(`${verify ? 'Kiểm tra hiệu quả' : 'Ghi đã khắc phục'}: ${esc(a.code)}`, `<form id="isoActStep" class="iso-form" novalidate>${verify
     ? `<label class="field"><span>Kết quả</span><select name="ok">${uiOption('yes', 'Đạt, đóng điểm này', '')}${uiOption('no', 'Không đạt, mở lại', '')}</select></label>` : `<label class="field"><span>Ngày khắc phục</span><input data-date id="isoActOn" data-field="on" value="${uiTodayVn()}" max="${uiTodayVn()}"></label>`}
-    <label class="field"><span>${verify ? 'Đã kiểm tra thế nào' : 'Bằng chứng'}</span><textarea name="note" rows="3" maxlength="1000" required placeholder="${verify ? 'Kiểm tra gì, ngày nào, kết quả' : 'Số phiếu, biên bản hoặc link'}"></textarea></label></form>`,
+    <label class="field"><span>${verify ? 'Đã kiểm tra thế nào' : 'Bằng chứng'}</span><textarea name="note" rows="3" maxlength="1000" required placeholder="${verify ? 'Kiểm tra gì, ngày nào, kết quả' : 'Số phiếu, biên bản hoặc link'}"></textarea></label>
+    ${verify && a.mine ? '<p class="muted-sub">Bạn là người đã khắc phục. ICO ghi đây là tự kiểm tra, chưa có người kiểm tra độc lập; người khác vẫn kiểm tra lại sau được.</p>' : ''}</form>`,
   `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button><button class="btn btn-primary btn-sm" type="submit" form="isoActStep">Lưu</button>`);
   uiDialogSubmit('#isoActStep', (f) => (verify ? { ok: f.get('ok') === 'yes', note: f.get('note') } : { on: $('#isoActOn').value, note: f.get('note') }),
-    async (body) => { isoAct.data = await (verify ? api.iso.verifyAction(a.id, { body }) : api.iso.completeAction(a.id, { body })); isoAct.view = 'all'; isoActRender(mount); uiToast(verify ? (body.ok ? `Đã đóng ${a.code}.` : `Đã mở lại ${a.code}.`) : `${a.code} chuyển sang chờ kiểm tra.`); });
+    async (body) => { isoAct.data = await (verify ? api.iso.verifyAction(a.id, { body }) : api.iso.completeAction(a.id, { body })); isoAct.view = 'all'; isoActRender(mount); uiToast(verify ? (body.ok ? `Đã đóng ${a.code}${a.mine ? ', ghi là tự kiểm tra' : ''}.` : `Đã mở lại ${a.code}.`) : `${a.code} chuyển sang chờ kiểm tra.`); });
 }
 
 function isoActBind(mount) {

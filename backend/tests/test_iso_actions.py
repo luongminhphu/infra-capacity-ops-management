@@ -1,4 +1,4 @@
-"""ISO-4: corrective actions (own check refused), information security incidents, operation log in the pack, wipe record, period report."""
+"""ISO-4: corrective actions (a check by who fixed it is recorded as one), information security incidents, operation log in the pack, wipe record, period report."""
 import datetime as dt
 import io
 import json
@@ -34,7 +34,7 @@ def _incident(db, **kw):  # noqa: F811
     return i
 
 
-def test_steps_and_own_check_is_refused(db):  # noqa: F811
+def test_steps_of_an_action(db):  # noqa: F811
     r = _action(db)
     day = {"on": "2026-12-26", "note": "BB-3"}
     with pytest.raises(ValueError, match="nguyên nhân gốc"):
@@ -46,8 +46,6 @@ def test_steps_and_own_check_is_refused(db):  # noqa: F811
         with pytest.raises(ValueError):
             A.done(db, r, bad, A_USER, TODAY)
     A.done(db, r, day, A_USER, TODAY)
-    with pytest.raises(A.Conflict, match="khác"):
-        A.verify(db, r, {"ok": True, "note": "ổn"}, A_USER, TODAY)
     with pytest.raises(A.Conflict):
         A.save(db, {"title": "đổi", "dueOn": "2027-01-01"}, "a@x", r)
     A.verify(db, r, {"ok": False, "note": "chưa đủ"}, B_USER, TODAY)
@@ -70,12 +68,53 @@ def test_overdue_action_is_in_the_inbox(db):  # noqa: F811
     assert got == [("crit", "KP-1 Chưa diễn tập khôi phục: khắc phục", "iso-actions")]
 
 
-def test_renamed_account_still_cannot_check_its_own_fix(db):  # noqa: F811
+def _self_closed(db, me=A_USER, on=TODAY, **kw):  # noqa: F811
+    r = _action(db, rootCause="x", prevent="y", **kw)
+    A.done(db, r, {"on": "2026-09-10", "note": "BB-1"}, A_USER, TODAY)
+    A.verify(db, r, {"ok": True, "note": "chạy lại, hết lỗi"}, me, on)
+    db.commit()
+    return r
+
+
+def test_own_check_closes_but_is_never_shown_as_independent(db):  # noqa: F811
+    r = _self_closed(db)
+    a = A.rows(db, TODAY, A_USER)[0]
+    assert (a["status"], a["statusLabel"], a["selfCheckedOn"], a["verifiedOn"]) == ("self", "Đã đóng, tự kiểm tra", "2026-12-26", None)
+    assert a["log"][-1]["stepLabel"] == "Tự kiểm tra đạt" and r.status == "done"          # older code reads "Chờ kiểm tra", never "Đã đóng"
+    assert A.summary([a])["self"] == 1 and not A.unchecked(db, TODAY + dt.timedelta(days=60))
+    cells = "|".join(str(c) for ws in load_workbook(io.BytesIO(A.build_xlsx([a], TODAY))) for row in ws.iter_rows(values_only=True) for c in row if c)
+    assert "Đã đóng, tự kiểm tra" in cells and "Tự kiểm tra đạt" in cells
+    with pytest.raises(A.Conflict, match="người khác"):
+        A.verify(db, r, {"ok": True, "note": "lần hai"}, A_USER, TODAY)
+    A.verify(db, r, {"ok": True, "note": "đã xem"}, B_USER, TODAY)                       # someone else confirms: the self-check stays on record
+    db.commit()
+    a = A.rows(db, TODAY)[0]
+    assert (a["status"], a["selfCheckedOn"], a["verifiedOn"]) == ("verified", "2026-12-26", "2026-12-26")
+    assert [x["stepLabel"] for x in a["log"]][-2:] == ["Tự kiểm tra đạt", "Kiểm tra đạt"]
+
+
+def test_someone_else_can_reopen_a_self_closed_action(db):  # noqa: F811
+    r = _self_closed(db)
+    A.verify(db, r, {"ok": False, "note": "vẫn lỗi"}, B_USER, TODAY)
+    db.commit()
+    a = A.rows(db, TODAY)[0]
+    assert (a["status"], a["selfCheckedOn"], a["doneOn"]) == ("open", None, None) and a["log"][-1]["stepLabel"] == "Kiểm tra không đạt"
+
+
+def test_same_person_under_another_name_is_a_self_check(db):  # noqa: F811
+    db.add_all([User(id=1, username="a@x", email="A@hsc.local", password_hash="x"), User(id=7, username="a.local", email=" a@hsc.local", password_hash="x"), User(id=8, username="c", email="", password_hash="x"),
+                User(id=9, username="d", email="", password_hash="x")])
+    db.commit()
+    for me in (User(id=1, username="a.new@x"), db.get(User, 7)):                         # renamed at the identity provider; a second account on the same e-mail
+        r = _self_closed(db, me)
+        assert A.state(r) == "self"
+    assert A.state(_self_closed(db, db.get(User, 8))) == "verified"                      # an empty e-mail matches nobody
+
+
+def test_unchecked_fix_comes_back_to_the_inbox(db):  # noqa: F811
     r = _action(db, rootCause="x", prevent="y")
     A.done(db, r, {"on": "2026-12-10", "note": "BB-1"}, A_USER, TODAY)
     db.commit()
-    with pytest.raises(A.Conflict):
-        A.verify(db, r, {"ok": True, "note": "ổn"}, User(id=1, username="a.new@x"), TODAY)
     titles = lambda day: [i["title"] for i in inbox.iso_items(db, day) if "chờ kiểm tra" in i["title"]]  # noqa: E731
     assert len(titles(dt.date(2026, 12, 17))) == 1 and not titles(dt.date(2026, 12, 16))
 
@@ -149,6 +188,21 @@ def test_period_report(db, monkeypatch):  # noqa: F811
         report_iso.build(db, "2027-Q3", "u")
 
 
+def test_period_report_keeps_self_checked_apart(db, monkeypatch):  # noqa: F811
+    monkeypatch.setattr("app.spend.fiscal.today_vn", lambda *_a: TODAY)
+    r = _self_closed(db, on=dt.date(2026, 9, 20))
+    q3 = lambda: report_iso.build(db, "2026-Q3", "u")  # noqa: E731
+    d = q3()
+    assert ([x["code"] for x in d["selfClosed"]], d["closed"], d["open"]) == (["KP-1"], [], []) and "tự kiểm tra" in " ".join(a for a, _ in d["decisions"])
+    html = report_iso.render_html(d, "u")
+    assert "1 điểm đóng do người khắc phục tự kiểm tra" in html and "Chưa có" in html
+    A.verify(db, r, {"ok": True, "note": "đã xem"}, B_USER, TODAY)                       # confirmed a quarter later: Q3 still says it closed without one
+    db.commit()
+    d = q3()
+    assert len(d["selfClosed"]) == 1 and not d["closed"] and "26/12/2026" in report_iso.render_html(d, "u")
+    assert [x["code"] for x in report_iso.build(db, "2026-Q4", "u")["closed"]] == ["KP-1"]
+
+
 def test_api(by_role, admin):  # noqa: F811
     from app.database import SessionLocal
     body = {"title": "Thiếu biên bản xoá ổ đĩa", "dueOn": "2099-01-01", "rootCause": "x", "prevent": "y"}
@@ -165,7 +219,10 @@ def test_api(by_role, admin):  # noqa: F811
             row = s.get(IsoAction, a["id"])
             row.status, row.done_by = "done", "admin"
             s.commit()
-        assert admin.post(f"/api/iso/actions/{a['id']}/verify", json={"ok": True, "note": "tự xem"}).status_code == 409
+        check = lambda: admin.post(f"/api/iso/actions/{a['id']}/verify", json={"ok": True, "note": "tự xem"})  # noqa: E731
+        assert next(x for x in check().json()["actions"] if x["id"] == a["id"])["status"] == "self" and check().status_code == 409
+        with SessionLocal() as s:
+            assert json.loads(s.query(AuditLog).filter(AuditLog.action == "iso.action.verify").order_by(AuditLog.id.desc()).first().detail)["status"] == "self"
         assert admin.get("/api/iso/actions.xlsx").content[:2] == b"PK"
         url = f"/api/incidents/{iid}/security"
         assert by_role("auditor").post(url, json={"security": True}).status_code == 403

@@ -34,7 +34,7 @@ hợp đồng), cùng nhóm **Hệ thống** (báo cáo, cài đặt). Tính nă
 | Tài sản & Tuân thủ | **Trung tâm dữ liệu** (DX-1) | Tổng quan · Sơ đồ & tủ · Thiết bị · Máy chủ · Giữ chỗ |
 | | **Hệ thống & Owner** | Hệ thống · VM chưa có owner · Chi phí theo hệ thống (showback) · Dọn rác hệ thống |
 | | **Bảo mật & tuân thủ** | Lệch cấu hình (baseline) · Vòng đời & bản vá (EoGS, VMSA, chứng chỉ TLS) · Quyền quản trị vCenter · Agent tiêu chuẩn (ma trận VM × agent, miễn trừ, agent không khớp VM) · Bảo vệ endpoint (Sophos) · Sẵn sàng ransomware |
-| | **ISO 27001** | Tổng quan · Biện pháp (bằng chứng theo kỳ, chỗ còn thiếu, xuất gói) · Tài liệu (danh mục quy trình, biểu mẫu) · Lịch định kỳ (việc phải làm lại, hạn, bằng chứng) · Khắc phục (điểm không phù hợp, nguyên nhân gốc, kiểm tra hiệu quả) |
+| | **ISO 27001** | Việc cần làm (quá hạn, sắp đến hạn, biện pháp còn thiếu) · Khắc phục (điểm không phù hợp, nguyên nhân gốc, kiểm tra hiệu quả) · Lịch định kỳ (việc phải làm lại, hạn, bằng chứng) · Biện pháp (bằng chứng theo kỳ, xuất gói) · Tài liệu (danh mục quy trình, biểu mẫu) |
 | Tài chính | **Ngân sách** | Tổng quan ngân sách · Opex · Capex · Ngân sách năm sau |
 | | **Mua sắm** | Nhà cung cấp · So sánh báo giá · Mẫu báo giá đã học · Tờ trình · Quản lý dự án (dự án IT + cải tạo văn phòng) |
 | | **Giải pháp & báo giá** | Chuẩn hoá BOM · Báo giá hãng · Phương án giải pháp (pre-sale: quote của hãng ở dạng chuẩn, phương án A / B / C kiểm đủ / thiếu host) |
@@ -2784,12 +2784,15 @@ Chỉ đọc dữ liệu đã đồng bộ (vCenter, backup, showback), không t
 - **Giới hạn:** VM chỉ tính theo datastore chính; máy chủ NetBackup, VCSA và hạ tầng ngoài mục tiêu coi là không bị tắt; không mô phỏng DRS / affinity;
   chi phí là showback, không phải thiệt hại kinh doanh. Bộ lọc Owner trên thanh trên thu hẹp kết quả về VM trong phạm vi; cổng Owner không dùng trang này.
 
-### ISO 27001 và gói bằng chứng (Tài sản & Tuân thủ → ISO 27001, `#/iso`; nhóm quyền *Kiểm toán*)
+### ISO 27001 và gói bằng chứng (Tài sản & Tuân thủ → ISO 27001, `#/iso`)
 
 ICO cho thấy bằng chứng và chỗ còn thiếu, **không kết luận “đạt chuẩn”**. Tên biện pháp được diễn đạt lại; cần đối chiếu với bản tiêu chuẩn có bản quyền của công ty.
 
-- **Tổng quan**: chọn kỳ (quý hoặc năm), số biện pháp đã có bằng chứng / còn thiếu / làm ngoài ICO, các chỗ thiếu, vòng quản lý.
-- **Biện pháp** (`#/iso/controls`): 28 dòng của Phụ lục A liên quan tới hạ tầng. Mỗi dòng có số liệu đưa vào gói, còn thiếu gì, giới hạn, phần phải làm ngoài ICO và nút mở
+- **Việc cần làm** (`#/iso`; nhóm quyền *ISO 27001: tài liệu, lịch, khắc phục*): trang của người vận hành, hiện trạng lúc mở.
+  - Bảng trên gộp mọi điểm khắc phục chưa đóng, việc định kỳ và tài liệu quá hạn hoặc đến hạn trong 30 ngày, việc quá hạn lâu nhất lên đầu. Mỗi dòng có nút mở đúng chỗ làm.
+  - Bảng dưới (cần thêm quyền *Kiểm toán*) là biện pháp còn thiếu bằng chứng của quý hiện tại, nút mở trang để làm phần thiếu. Biện pháp đã có điểm khắc phục đang mở thì hiện mã `KP-n` thay cho nút ghi mới. Một việc quá hạn có thể xuất hiện ở cả hai bảng.
+  - Khối gập *Cho đánh giá viên và lãnh đạo*: tỷ lệ biện pháp có bằng chứng, vòng quản lý theo điều khoản.
+- **Biện pháp** (`#/iso/controls`; nhóm quyền *Kiểm toán*): chọn kỳ (quý hoặc năm). 28 dòng của Phụ lục A liên quan tới hạ tầng. Mỗi dòng có số liệu đưa vào gói, còn thiếu gì, giới hạn, phần phải làm ngoài ICO và nút mở
   trang liên quan. Số liệu lấy từ cùng hàm với gói bằng chứng; ICO giữ kết quả tối đa 5 phút (giờ tính hiện ở đầu trang), còn gói luôn tính mới.
 - **Trạng thái**: *Có bằng chứng* · *Còn thiếu* (kèm câu nói thiếu gì) · *Không đọc được* (lỗi, xem log máy chủ) · *Làm ngoài ICO*. *Còn thiếu* gồm cả khi có dữ liệu nhưng chưa đủ,
   ví dụ còn quyền vCenter chưa xác nhận, cluster không chịu được mất một host, nguồn ngừng đồng bộ, hoặc kỳ cũ hơn thời hạn lưu.
@@ -2856,8 +2859,11 @@ ICO cho thấy bằng chứng và chỗ còn thiếu, **không kết luận “�
 
 - Mỗi điểm không phù hợp có mã `KP-n`, nơi phát hiện, biện pháp liên quan, phụ trách, hạn, xử lý ngay, nguyên nhân gốc và cách ngăn lặp lại. Ghi từ nút *Ghi điểm mới*,
   nút *Ghi điểm khắc phục* ở biện pháp còn thiếu, hoặc menu *Khác* của một sự cố (tên và nguồn điền sẵn).
-- Ba bước: *Đang mở* → *Chờ kiểm tra* (cần có nguyên nhân gốc, cách ngăn lặp lại và bằng chứng) → *Đã đóng*. **Người kiểm tra hiệu quả phải khác người ghi đã khắc phục**, nên cần ít nhất
-  hai người có mức *Thao tác* ở nhóm quyền này; mặc định chỉ quản trị viên có, cấp thêm ở Cài đặt → Người dùng & quyền. Kiểm tra không đạt thì điểm mở lại kèm lý do. Các bước và mỗi lần đổi hạn được giữ, không sửa được.
+- Ba bước: *Đang mở* → *Chờ kiểm tra* (cần có nguyên nhân gốc, cách ngăn lặp lại và bằng chứng) → đóng. Mặc định chỉ quản trị viên ghi được, cấp thêm ở Cài đặt → Người dùng & quyền.
+- **Một người làm hết được.** Người khắc phục bấm *Tự kiểm tra và đóng*: điểm thành *Đã đóng, tự kiểm tra*, và trang, Excel, báo cáo kỳ đều ghi chưa có người kiểm tra độc lập. ICO tự nhận ra, không tắt được.
+  Người khác có thể bấm *Kiểm tra độc lập* sau đó: đạt thì thành *Đã đóng*, ngày tự kiểm tra vẫn giữ; không đạt thì mở lại.
+- ICO nhận ra cùng một người qua tài khoản hoặc cùng email. Hai tài khoản khác email của một người thì ICO không biết, nên đừng dùng tài khoản thứ hai để kiểm tra việc của mình.
+- Kiểm tra không đạt thì điểm mở lại kèm lý do. Các bước và mỗi lần đổi hạn được giữ, không sửa được.
 - Inbox nhắc từ 30 ngày trước hạn, quá hạn là vượt ngưỡng; điểm chờ kiểm tra quá 7 ngày cũng được nhắc. Hạn có trong lịch việc ở Trang chủ.
 
 **Sự cố an toàn thông tin**: ICO không tự phân loại. Ở trang Sự cố, *Khác → Đánh dấu sự cố ATTT*, ghi nguyên nhân gốc và bài học (làm được cả khi sự cố đã đóng). Sự cố ATTT đã đóng mà thiếu một
@@ -2868,6 +2874,7 @@ chưa ghi thì biện pháp là *Còn thiếu*; thiết bị luân chuyển nộ
 
 **Báo cáo kỳ** (*Xuất báo cáo → Báo cáo kỳ cho lãnh đạo*; `GET /api/evidence/period-report.pdf?period=`): việc cần quyết định, biện pháp còn thiếu, khắc phục, sự cố ATTT, tài liệu và việc định kỳ
 quá hạn, ô ký. Sự cố và biện pháp dựa trên việc làm trong kỳ thì tính theo kỳ; biện pháp ghi “hiện trạng”, khắc phục, tài liệu, việc định kỳ là số ngày lập. Cần quyền *Kiểm toán*; báo cáo thấy đủ phần Khắc phục, Tài liệu, Lịch định kỳ.
+Điểm đóng do người khắc phục tự kiểm tra được đếm và liệt kê riêng, tính theo ngày tự kiểm tra; nếu sau đó có người khác kiểm tra thì in thêm ngày đó.
 
 ### Sự cố & SLA tháng (Trung tâm báo cáo → Sức khoẻ & cấu hình hạ tầng; nút trên Vận hành → Sự cố)
 
