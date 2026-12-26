@@ -16,3 +16,8 @@
 - F5 [Minor] tiêu đề cộng cả host thừa sẵn → Accepted. Q1 host kế tiếp bị chặn vì gì → chưa làm.
 # TV-1, Gate 1 (26/12)
 - Uplink: BLOCK, không có số đo từng card → bỏ, ghi ở Hoãn. Gắn vào Trợ lý sự cố: BLOCK → thu hẹp: chỉ sự cố mở, cùng loại nguyên nhân, VM của sự cố nằm trong nhóm.
+# TV-2b, Gate 1 (26/12): PASS WITH CONCERNS → nhận hết (bản đủ: project files `vcenter-depth/tv2b-ke-hoach.md`)
+- F1 [Major] "đã kiểm" phải xét theo từng hệ thống; F2 giới hạn 255 ký tự; F3 X08 chỉ tính 2 VM của chính hệ thống chung host; F4 chỉ lấy "HA tắt", tách dừng cả / một phần; F5 X01 lộ hệ thống khác sang cổng Owner → Accepted.
+# TV-2b, Gate 2 (26/12): vòng 1 PASS WITH CONCERNS, vòng 2 PASS
+- F1 [Major] tên hệ thống khác vẫn sang cổng Owner qua `facets.top` và tên sự cố (có từ trước) → Accepted: `profile.shown`. F2 [Major] luật vừa bật bị coi là đã kiểm → Accepted: lưu cả luật tắt.
+- F3 host ngoài dịch vụ, F4 bỏ qua hết hạn, F5 lý do chấp nhận sang owner, F6 link, Q1 tách "Không áp dụng" → Accepted.

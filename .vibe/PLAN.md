@@ -11,10 +11,10 @@ Merge: mỗi PR chờ anh Phú duyệt. Kế hoạch đủ: project files `vcent
 | VC-2 | Khoá chỉ đọc trong code, phần chưa đọc được trên trang quyền | done (#466) |
 | VC-3 | Đĩa ảo của VM; đĩa ngoài backup VMware, IOPS limit | done (#467) |
 | VC-4 | Quy tắc cluster, HA từng VM, limit của resource pool | done (#468) |
-| VC-5 | Đường host → LUN | chờ anh Phú duyệt merge |
+| VC-5 | Đường host → LUN | done (#470) |
 | TV-2a | Dọn rác xong bớt được mấy host, nối sang Mô phỏng capacity | done (#469) |
 | TV-1 | Nguyên nhân gốc chung của nhiều VM: resource pool, đường tới storage | todo, phần đường làm sau VC-5 |
-| TV-2b | Hồ sơ hệ thống gom điểm lỗi đơn | todo, sau VC-5 |
+| TV-2b | Hồ sơ hệ thống gom điểm hỏng đơn | xong code, chờ anh Phú duyệt merge |
 
 # Chờ lượt: phần còn lại của LK
 LK: liên kết VMware ↔ storage để chẩn đoán (app → VM → ESXi / datastore → volume → mảng)
@@ -35,6 +35,7 @@ Uỷ quyền merge: anh Phú viết trong thread này 26/12/2026 00:08 (giờ VN
 LK-1 → LK-4b đã xong, quyết định còn hiệu lực ở HISTORY.md. LK-5 cần Gate 1 riêng.
 
 # Hoãn
+- TV-2b: mục "host còn một uplink" (X13 của thread mạng) nối vào `owners/spof.py` khi luật đó đã vào main; chuyển trạng thái lượt đối soát (`xcheck.paused`) sang `correlation/engine.py` khi có nơi thứ hai cần đọc.
 - VC-5: đếm đường theo HBA, so số đường giữa các host, bỏ CHECK mã quy tắc trong DB, khai "một mục Inbox mỗi máy" trên `Rule` thay `XCHECK_PER_CI`: chỉ làm khi thêm quy tắc mới hoặc có số thật.
 - TV-1: nguyên nhân gốc ở uplink vật lý. ICO chỉ có tỷ lệ rớt gói cả VM, không có số đo từng card; làm khi đọc thêm counter `net` của host.
 - VC-4: reservation / shares, luật thứ tự khởi động VM, tag (cần ngoại lệ REST mới); mức X08 / X11: xem lại sau lượt đồng bộ thật.

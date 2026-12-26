@@ -524,7 +524,7 @@ function osSpofHtml(p, links) {
   const s = p.spof;
   if (!s) return p.counts.on ? '' : '<p class="muted-sub">Không có VM đang bật nên chưa xét điểm hỏng đơn.</p>';
   const source = (x) => !links ? '' : x.datastore ? ` ${uiDsLink(x.datastore)}` : x.check === 'ha' ? ` <a class="inline-link mono" href="#/security?rule=&lv=&q=${encodeURIComponent(x.code)}">${esc(x.code)}</a>`
-    : ` <a class="inline-link mono" href="${esc(xcHref({ code: x.code, state: x.accepted ? 'ignored' : 'open' }))}">${esc(x.code)}</a>`;
+    : ` <a class="inline-link mono" href="${esc(xcHref({ code: x.code, state: x.state }))}">${esc(x.code)}</a>`;
   const vm = (v) => `${esc(v.name)} ${uiVmIp(v.ip)}`, day = (iso) => esc(iso.length > 10 ? uiDateTime(iso) : uiDate(iso));
   const item = (x) => `<li class="home-item"><div class="home-item-main"><p class="home-item-title">${uiTag(x.label)}${source(x)}</p>
       <p class="home-item-detail">${esc(x.title)}${x.accepted ? `. Đã chấp nhận${x.accepted.until ? ` tới ${day(x.accepted.until)}` : ''}${x.accepted.reason ? `: ${esc(x.accepted.reason)}` : ''}` : ''}${x.seenAt ? `. Kết quả cũ, thấy lần cuối ${day(x.seenAt)}` : ''}</p>

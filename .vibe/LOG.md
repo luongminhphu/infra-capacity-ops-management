@@ -1,3 +1,4 @@
 # Log
 - VC-5 26/12: Gate 1 một vòng (BLOCK, sửa kế hoạch), Gate 2 hai vòng (đạt). Hai task giao sonnet-coder, Opus nối phần còn lại và gộp VC-4. Rà dọn gọn: sửa 9 điểm, để lại 3 (`held` theo dạng chuỗi, `XCHECK_PER_CI`, CHECK mã quy tắc; xem mục Hoãn).
 - TV-2a 26/12: Gate 1 một vòng (BLOCK, nhận hết), Gate 2 một vòng (đạt, sửa 4, không sửa 1). Opus tự code (một module ~170 dòng). Rà gọn: bỏ 2 chỗ thừa. Rà bảo mật: 1 điểm trung bình (vai trò Tài chính thấy số capacity), đã sửa. Rà gọn và bảo mật gộp trong một agent vì diff nhỏ.
+- TV-2b 26/12: Gate 1 một vòng, Gate 2 hai vòng (đạt). Opus tự code (một module ~190 dòng). Rà gọn: sửa 2 điểm; để lại: đọc fact / đường LUN cả khi luật tắt (đọc theo tên của hệ thống, truy vấn có index), `xcheck.paused` nằm ở `spof.py`, `findings` trong API chỉ dùng số đếm. Rà bảo mật: không có điểm từ mức trung bình. Rà gọn gộp trong một agent vì diff nhỏ.

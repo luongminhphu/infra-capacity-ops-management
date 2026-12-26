@@ -5,6 +5,12 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). M�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
+## TV-2b — Hồ sơ hệ thống gom điểm hỏng đơn (26/12/2026)
+**M** Một chỗ thấy mọi thứ chỉ cần hỏng một là hệ thống dừng hoặc không tự phục hồi. Chỉ gom X02, X04, X05, X08–X11, HA tắt (baseline) và datastore một host; không luật, cảnh báo, bảng hay route mới. Gate 1 một vòng, Gate 2 hai vòng.
+- **QĐ** Mục không chấm được nằm ở *Chưa kiểm được* kèm lý do, không bao giờ ở *Đã kiểm, không có*; thêm luật vào `owners/spof.py` thì phải khai cả điều kiện luật đó bỏ qua (`blind`). Không đổi `level` / `facets`.
+- `app_settings` `xcheck.paused` = giờ lượt đối soát và luật SPOF không chạy ở lượt đó (≤ 255 ký tự, không vào file sao lưu cấu hình).
+- Cổng Owner không thấy tiêu đề đối soát và lý do bỏ qua của hạ tầng dùng chung (`profile.shown`).
+**Mở** (1) X13 uplink chờ thread mạng; (2) chưa xem trên dữ liệu thật; X09 / X10 còn tắt nên hai mục đó là "chưa kiểm".
 ## VC-5 — Đường từ host tới LUN (26/12/2026)
 **M** Biết host nào đang mất đường tới LUN, còn mấy đường, và host nào không dùng được datastore của cluster. Chỉ đọc thêm 2 thuộc tính, không cần quyền mới. Gate 1 một vòng, Gate 2 hai vòng.
 **QĐ**
@@ -25,12 +31,7 @@ Trạng thái "todo" trong bảng task của file cũ thường không được 
 - Fact đọc theo tên qua `baseline.service.by_name` (bỏ VM trùng tên); quá 24 giờ = "chưa kiểm"; cluster đọc lỗi giữ bản cũ ≤ 48 giờ. Có cluster chưa đọc thì X08 / X11 tạm dừng.
 - `prechange/calc.stuck_vms` dùng chung cho Kiểm tra trước thay đổi và Kế hoạch nâng cấp; không đổi `safe_parallel`. X08 / X11 mức `info` (không Inbox).
 **Mở** (1) chưa chạy trên vCenter thật; nâng mức X08 / X11 sau khi có số đếm ở HSC; (2) chưa đọc reservation / shares, luật thứ tự khởi động VM, tag; (3) `summary.quickStats` của pool rỗng thì không có `pool_cpu` / `pool_ram`.
-## VC-3 — Đĩa ảo của VM (#467, 26/12/2026)
-**M** Thấy VM nào có đĩa mà backup VMware không chứa, và VM nào chậm vì IOPS limit. Không thêm lời gọi vCenter nào. Gate 1 và Gate 2 mỗi cổng một vòng.
-- **QĐ** `cfg_fact_state` của VM có thêm `disks`; thiếu khoá = chưa đọc được, `[]` = không có đĩa.
-- `dr/disks.py`: chỉ đĩa independent persistent và RDM physical. Không gọi là lỗi, không có mức: client NetBackup có thể mang tên khác. VM trùng tên thì đếm vào *chưa đọc được*.
-- `iops_limit` luôn là "có thể", không thay nguyên nhân Storage; so với limit nhỏ nhất trên datastore, không cộng dồn.
-**Mở** (1) chưa chạy trên vCenter thật; limit đặt qua storage policy có thể không hiện ở `storageIOAllocation`; (2) danh sách đĩa loại trừ trong policy NetBackup chưa đọc.
+## VC-3 — Đĩa ảo của VM (#467, 26/12/2026) — QĐ: fact VM `disks` (thiếu khoá = chưa đọc được); `dr/disks.py` chỉ đĩa independent persistent và RDM physical, không gọi là lỗi, VM trùng tên = *chưa đọc được*; `iops_limit` luôn là "có thể". Mở: chưa chạy trên vCenter thật; limit đặt qua storage policy và đĩa loại trừ trong policy NetBackup chưa đọc.
 ## VC-2 — Khoá chỉ đọc vCenter trong mã (#466, 26/12/2026) — QĐ: `vcenter/readonly.py` là danh sách cho phép viết tay, bọc `InvokeMethod`; `test_vc_readonly.py` buộc danh sách đúng bằng những gì bộ đọc gửi; lỗi bị chặn không được là OSError; đọc alarm lỗi giữ alarm cũ. Mở: sau deploy, dòng *đã chặn* ở Quyền quản trị vCenter phải trống trên cả 4 vCenter; hai việc ở mục Hoãn của PLAN. Chi tiết `git show 80fed63:.vibe/HISTORY.md`.
 ## VC-1 — Nhật ký thay đổi đọc đúng event vCenter thật (#465, 26/12/2026) — QĐ: test event vCenter dùng đối tượng `vim.*` thật (tên lớp là `vim.event.X`); đổi cấu hình VM chỉ lưu trường cho phép của `vcenter/vm_changes.py`; `changes.is_note` không là nguyên nhân mạnh; alarm không vào `change_log`. Mở: số event mỗi ngày ở HSC chưa đo; file A.8.32 cắt ở 50.000 thay đổi. Chi tiết `git show 80fed63:.vibe/HISTORY.md`.
 ## DT — Diễn tập khôi phục "Đạt" phải có bằng chứng (#464, 26/12/2026)

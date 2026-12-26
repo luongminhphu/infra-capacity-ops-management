@@ -141,7 +141,8 @@ def test_accepted_is_listed_apart(w):
     got = spof.for_system(w.db, s, profile.build(w.db, s.id, False)["vms"], {}, {}, lambda a: True)
     assert [x["accepted"]["reason"] for x in got["accepted"]] == ["đã duyệt", "lab"]
     w.db.query(XcheckFinding).update({"ignored_until": NOW - dt.timedelta(days=1)})
-    assert _checks(w.get(s)["items"]) == [("X05", True)]                                    # the acceptance has run out
+    [x] = w.get(s)["items"]
+    assert (x["check"], x["state"]) == ("X05", "ignored")                                    # the acceptance has run out
 
 
 def test_ha_off_and_one_host_datastore(w):

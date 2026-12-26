@@ -81,7 +81,7 @@ def for_system(db: Session, system, on: List[Dict[str, Any]], server_of: Dict[in
         if accepted:
             accepted = {"reason": accepted["reason"] if not owner or check in OF_SYSTEM else None, "until": accepted["until"]}
         items.append({"check": check, "title": title, "stop": stop, "vms": [{"name": v["name"], "ip": v["ip"]} for v in vms],
-                      "code": f.code if f is not None else code, "accepted": accepted, "datastore": datastore,
+                      "code": f.code if f is not None else code, "state": f.state if f is not None else None, "accepted": accepted, "datastore": datastore,
                       "seenAt": to_iso_utc(f.last_seen) if f is not None else None})
 
     vcs = {v["vcenterKey"] or "" for v in on}
@@ -138,7 +138,10 @@ def for_system(db: Session, system, on: List[Dict[str, Any]], server_of: Dict[in
     for r in RULES:
         why[r] = state(r) or blind.get(r, "")
     for f in db.query(F).options(load_only(F.code, F.rule, F.subject, F.title, F.state, F.ignored_reason, F.ignored_until, F.last_seen)).filter(
-            F.state.in_(("open", "ignored")), or_(mine(system.code), F.rule.in_(("X08", "X09", "X10")))).order_by(F.rule, F.code):
+            F.state.in_(("open", "ignored")), or_(
+                mine(system.code), F.subject.in_([f"{vc_key(*h)}|{kind}" for h in host_of for kind in (paths.LOST, paths.SINGLE)]) & (F.rule == "X10"),
+                *(F.subject.startswith(f"{vc}|{c}|", autoescape=True) & (F.rule == "X08") for vc, c in clusters),
+                *(F.subject.endswith(f"|{d.ds_key}", autoescape=True) & (F.rule == "X09") for d in dss.values()))).order_by(F.rule, F.code):
         head, _, tail = f.subject.rpartition("|")
         if f.rule in ("X05", "X11"):
             add(f.rule, f.title, on if f.rule == "X05" else [v for (vc, n), v in names.items() if vm_facts.get((vc, "vm", n), {}).get("haOff")], f.rule == "X05", f)
@@ -157,7 +160,7 @@ def for_system(db: Session, system, on: List[Dict[str, Any]], server_of: Dict[in
         elif f.rule == "X10":
             for vc, host in host_of:
                 if head == vc_key(vc, host):
-                    rows = paths.problems(vc, readings.get((vc, host)), luns).get(tail, []) if tail in (paths.LOST, paths.SINGLE) else []
+                    rows = paths.problems(vc, readings.get((vc, host)), luns).get(tail, [])
                     if rows:
                         add("X10", f"{host}: {len(rows)} LUN của hệ thống còn tối đa một đường ({paths.lun_text(rows[0])})",
                             [v for v in on if (v["vcenterKey"] or "", v["host"]) == (vc, host)], f=f)
