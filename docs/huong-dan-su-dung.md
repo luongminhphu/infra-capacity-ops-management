@@ -196,14 +196,14 @@ Việc làm mỗi tuần:
 
 ## ISO 27001
 
-Cho người vận hành và kiểm toán thấy biện pháp nào đã có bằng chứng, còn thiếu gì. ICO không kết luận “đạt chuẩn”.
+Cho người vận hành thấy hôm nay phải làm gì để đủ bằng chứng ISO 27001. ICO không kết luận “đạt chuẩn”.
 
-1. **Tổng quan**: chọn *Kỳ*, đọc phần *Còn thiếu gì*, bấm vào biện pháp để xem chi tiết.
-2. **Biện pháp**: mỗi biện pháp có số liệu trong gói, giới hạn, việc phải làm ngoài ICO và nút mở trang liên quan. Thẻ *Hiện trạng* nghĩa là số lấy lúc xem, kể cả khi chọn kỳ cũ.
-3. **Xuất báo cáo**: tải gói bằng chứng .zip của kỳ, hoặc PDF tổng hợp. Nên xuất ngay sau cuối kỳ và lưu ở nơi khác.
-4. **Tài liệu**: danh mục quy trình, biểu mẫu với link bản gốc trên SharePoint. Nhập một lần bằng Excel: *Xuất Excel*, điền, *Nhập từ Excel*. ICO nhắc trước hạn rà soát 30 ngày.
-5. **Lịch định kỳ**: việc phải làm lại theo chu kỳ. Việc *ICO tự ghi* tự cập nhật; việc còn lại bấm *Ghi hoàn thành* và nhập số biên bản sau mỗi lần làm.
-6. **Khắc phục**: ghi điểm không phù hợp, nguyên nhân gốc, hạn. Sửa xong bấm *Ghi đã khắc phục*, rồi một người khác bấm *Kiểm tra hiệu quả* để đóng.
+1. **Việc cần làm**: làm từ trên xuống. Mỗi dòng có nút mở đúng chỗ làm. Bảng dưới là biện pháp còn thiếu bằng chứng của quý này.
+2. **Khắc phục**: ghi điểm không phù hợp, nguyên nhân gốc, hạn. Sửa xong bấm *Ghi đã khắc phục*, rồi kiểm tra để đóng. Làm một mình thì bấm *Tự kiểm tra và đóng*; ICO ghi rõ là chưa có người kiểm tra độc lập.
+3. **Lịch định kỳ**: việc phải làm lại theo chu kỳ. Việc *ICO tự ghi* tự cập nhật; việc còn lại bấm *Ghi hoàn thành* và nhập số biên bản sau mỗi lần làm.
+4. **Biện pháp**: chọn *Kỳ*. Mỗi biện pháp có số liệu trong gói, giới hạn, việc phải làm ngoài ICO và nút mở trang liên quan. Thẻ *Hiện trạng* nghĩa là số lấy lúc xem, kể cả khi chọn kỳ cũ.
+5. **Xuất báo cáo** (ở *Biện pháp*): tải gói bằng chứng .zip của kỳ, hoặc PDF tổng hợp. Nên xuất ngay sau cuối kỳ và lưu ở nơi khác.
+6. **Tài liệu**: danh mục quy trình, biểu mẫu với link bản gốc trên SharePoint. Nhập một lần bằng Excel: *Xuất Excel*, điền, *Nhập từ Excel*. ICO nhắc trước hạn rà soát 30 ngày.
 7. **Báo cáo kỳ**: *Xuất báo cáo → Báo cáo kỳ cho lãnh đạo*, PDF ngắn có việc cần quyết định và ô ký.
 
 ## Quy hoạch capacity

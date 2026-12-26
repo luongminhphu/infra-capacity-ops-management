@@ -51,6 +51,8 @@ def ensure_schema() -> None:
             time.sleep(2)
     additive = {
         "maint_window": [("series_id", "VARCHAR(36)")],
+        "iso_action": [("self_checked_on", "DATE")],
+        "iso_action_log": [("self_check", "BOOLEAN NOT NULL DEFAULT FALSE")],
         "controlled_document": [("signers", "VARCHAR(255)")],
         "ds_scan_state": [("skipped_dirs", "INTEGER")],
         "std_agent_host": [("match_candidates", "TEXT")],

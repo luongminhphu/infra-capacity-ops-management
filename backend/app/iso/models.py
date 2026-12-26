@@ -1,5 +1,5 @@
 """Tables of the ISO 27001 page."""
-from sqlalchemy import Boolean, CheckConstraint, Column, Date, DateTime, ForeignKey, Integer, String
+from sqlalchemy import Boolean, CheckConstraint, Column, Date, DateTime, ForeignKey, Integer, String, false
 
 from ..documents.registry import KINDS
 from ..models import Base, utcnow
@@ -63,14 +63,18 @@ class IsoTaskLog(Base):
     cancels_id = Column(Integer, ForeignKey("iso_task_log.id", ondelete="CASCADE"), nullable=True, unique=True)
 
 
-ACTION_STATES = {"open": "Đang mở", "done": "Chờ kiểm tra", "verified": "Đã đóng"}
+# What readers see. "self" is not stored: a "done" row with self_checked_on, closed by who fixed it, nobody independent has checked.
+STATES = {"open": "Đang mở", "done": "Chờ kiểm tra", "self": "Đã đóng, tự kiểm tra", "verified": "Đã đóng"}
+ACTION_STATES = tuple(k for k in STATES if k != "self")
 ACTION_STEPS = {"create": "Ghi nhận", "due": "Đổi hạn", "done": "Đã khắc phục", "accept": "Kiểm tra đạt", "reject": "Kiểm tra không đạt"}
+SELF_STEPS = {"accept": "Tự kiểm tra đạt", "reject": "Tự kiểm tra không đạt"}
 
 
 class IsoAction(Base):
-    """A nonconformity and its corrective action (KP-<id>). Whoever checks that it worked is not who recorded the fix."""
+    """A nonconformity and its corrective action (KP-<id>). "verified" = checked by another account than the one that recorded the fix;
+    a check by the same account only sets self_checked_on, so code that ignores it still says "Chờ kiểm tra"."""
     __tablename__ = "iso_action"
-    __table_args__ = (CheckConstraint(in_check("status", tuple(ACTION_STATES)), name="ck_iso_action_status"),)
+    __table_args__ = (CheckConstraint(in_check("status", ACTION_STATES), name="ck_iso_action_status"),)
 
     id = Column(Integer, primary_key=True)
     title = Column(String(255), nullable=False)
@@ -85,6 +89,7 @@ class IsoAction(Base):
     done_on = Column(Date, nullable=True)
     done_by = Column(String(255), nullable=True)                   # username of who recorded the fix
     done_by_id = Column(Integer, nullable=True)                    # users.id, no FK: SSO renames a username; not restored from a config backup
+    self_checked_on = Column(Date, nullable=True)                  # kept when someone else confirms later
     verified_on = Column(Date, nullable=True)
     incident_id = Column(Integer, ForeignKey("ops_incident.id", ondelete="SET NULL"), nullable=True, index=True)
     created_at = Column(DateTime, nullable=False, default=utcnow)
@@ -102,3 +107,4 @@ class IsoActionLog(Base):
     by = Column(String(255), nullable=False)
     step = Column(String(8), nullable=False)
     note = Column(String(1000), nullable=True)
+    self_check = Column(Boolean, nullable=False, default=False, server_default=false())      # accept / reject by who recorded the fix

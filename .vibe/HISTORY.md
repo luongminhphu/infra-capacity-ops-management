@@ -5,6 +5,12 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). M�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
+## ISO-5 — Mục ISO 27001 theo việc hằng ngày của IT Infra Manager (#459, 26/12/2026)
+Yêu cầu anh Phú 26/12 11:21: mục ISO chủ yếu cho người khắc phục (vận hành), tập trung công cụ và kiểm soát cho IT Infra Manager.
+**QĐ** `#/iso` = *Việc cần làm*, nhóm quyền `iso`, ghép `listActions` + `listSchedule` + `listDocuments` ở trình duyệt, không endpoint riêng; biện pháp còn thiếu (quý hiện tại) chỉ khi có `audit`; phần cho đánh giá viên / lãnh đạo gập cuối trang, chọn kỳ và xuất ở Biện pháp.
+- Người khắc phục được tự kiểm tra và đóng. Cột `status` VẪN `done` + `self_checked_on` (nơi quên cờ sẽ in "Chờ kiểm tra", sai về phía an toàn); `actions.state()` = `self` "Đã đóng, tự kiểm tra". Chỉ tài khoản khác (id, username, email) mới thành `verified`; `verified_on` luôn là ngày người khác kiểm tra. Tự mở lại được, không tự xác nhận lần hai.
+- Báo cáo kỳ đếm riêng theo ngày tự kiểm tra, in lại kỳ cũ không đổi; số tồn mọi kỳ ở Việc cần quyết định.
+**Mở**: (1) hai tài khoản khác email của một người thì ICO không nhận ra, ghi trong hướng dẫn; (2) trang tải cả nhật ký bước của Khắc phục: thêm cờ `with_log` khi bảng lớn; (3) chưa chạy trên PostgreSQL và DB thật; (4) một việc quá hạn có thể hiện ở cả hai bảng.
 ## LK-4b — Sự cố gom theo volume chậm (#457, sửa bù ở PR sau; 26/12/2026)
 **M** Nhiều VM chờ cùng một volume = một mục Inbox, một sự cố, gốc là volume; trang sự cố chỉ ra VM bị ảnh hưởng và VM nên xem trước. Gate 1 và Gate 2 hai vòng, không có phát hiện bảo mật.
 **QĐ**
@@ -37,8 +43,8 @@ Mục *ISO 27001* `#/iso`: biện pháp nào có bằng chứng trong kỳ, còn
 - Trang, gói và báo cáo kỳ dùng CÙNG builder `evidence/controls.py`; `files` là hàm gọi sau. Trang cache 5 phút, gói và báo cáo kỳ luôn tính mới (`service.compute`). Biện pháp `basis = snapshot` phải ghi "hiện trạng" ở mọi nơi in ra.
 - Gói và báo cáo kỳ là phạm vi riêng: có `audit` là thấy đủ. File mới không mang tiền, mã hợp đồng, email, webhook, bí mật, trước / sau của nhật ký. Nhóm quyền `iso` chỉ cho ba trang quản lý.
 - Tài liệu ngoài ICO ở bảng riêng `iso_document`, không dùng `controlled_document`. Việc "ICO tự ghi" suy hạn từ bảng không bị xoá theo thời hạn, hạn = sớm nhất của mọi đối tượng. Sổ `iso_task_log` / `iso_action_log` chỉ thêm.
-- Người kiểm tra khắc phục khác người ghi, so `users.id` rồi tới username (SSO đổi được username); bản sao lưu cấu hình bỏ id. Sự cố ATTT do người đánh dấu, `_merge` giữ các cột đó và chuyển điểm khắc phục.
-**Mở**: (1) thiết bị xoá khỏi sổ không qua thanh lý, nguồn đã gỡ khỏi cấu hình: gói không thấy, chấp nhận; (2) chưa đo trên DB thật và PostgreSQL; (3) A.8.6 (đơn giá host), A.5.18 (email owner) là báo cáo sẵn có, còn nguyên nội dung; (4) nhãn trang trong `catalog.py` chép từ `routes.js`; (5) trang xem nhật ký thao tác: khi kiểm toán cần tra trực tiếp; (6) ngày rà soát của chính mẫu báo cáo ICO: khi HSC ban hành mẫu; (7) mặc định chỉ admin ghi được Khắc phục, quy tắc hai người cần hai người có Thao tác: chờ HSC chọn vai; (8) luân chuyển nội bộ không đòi biên bản xoá dữ liệu: chờ HSC xác nhận; (9) gộp hai sự cố đều có nguyên nhân gốc dài thì cắt ở 2.000 ký tự.
+- (Quy tắc hai người ở Khắc phục đã thay ở ISO-5.) Bản sao lưu cấu hình bỏ id người khắc phục. Sự cố ATTT do người đánh dấu, `_merge` giữ các cột đó và chuyển điểm khắc phục.
+**Mở**: (1) thiết bị xoá khỏi sổ không qua thanh lý, nguồn đã gỡ khỏi cấu hình: gói không thấy, chấp nhận; (2) chưa đo trên DB thật và PostgreSQL; (3) A.8.6 (đơn giá host), A.5.18 (email owner) là báo cáo sẵn có, còn nguyên nội dung; (4) nhãn trang trong `catalog.py` chép từ `routes.js`; (5) trang xem nhật ký thao tác: khi kiểm toán cần tra trực tiếp; (6) ngày rà soát của chính mẫu báo cáo ICO: khi HSC ban hành mẫu; (7) mặc định chỉ admin ghi được Khắc phục: chờ HSC chọn vai; (8) luân chuyển nội bộ không đòi biên bản xoá dữ liệu: chờ HSC xác nhận; (9) gộp hai sự cố đều có nguyên nhân gốc dài thì cắt ở 2.000 ký tự.
 ## RS — Sửa 4 điểm rà soát #443–#450 (#452, 26/12/2026)
 **QĐ** 4 điểm Minor của lượt rà độc lập ở `monthly/service.py`, `storage/netapp.py`, `ui.js`, CLAUDE.md. Báo cáo sẵn có trong gói ISO giữ nguyên nội dung (A.8.6 có đơn giá, A.5.18 có email owner).
 ## KB — Khung chung cho báo cáo và email (#446–#449; 26/12/2026)

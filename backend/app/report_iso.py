@@ -8,6 +8,7 @@ from .pdf_kit import data_table as _table, esc, html_to_pdf_bytes, more_note, no
 from .shared.text import login_name
 
 MAX_ROWS = 20
+_SELF_NOTE = "<p>Đóng trong kỳ do người khắc phục tự kiểm tra, lúc đóng chưa có người kiểm tra độc lập:</p>"
 
 
 def build(db: Session, period: str, user: str) -> Dict[str, Any]:
@@ -23,12 +24,14 @@ def build(db: Session, period: str, user: str) -> Dict[str, Any]:
     sec = [{"id": i.id, "title": i.title, "closed": i.status == "resolved", "rootCause": i.root_cause, "lessons": i.lessons, "blank": lacks_review(i)} for i in security_incidents(c)]
     out = {"label": view["label"], "from": view["from"], "to": view["to"], "today": today.isoformat(), "counts": view["counts"],
            "gaps": [r for r in view["rows"] if r["state"] in ("gap", "error")],
-           "open": [a for a in acts if a["status"] != "verified"],
+           "open": [a for a in acts if a["status"] in ("open", "done")],
            "closed": [a for a in acts if c.in_period(a["verifiedOn"])],
+           "selfClosed": [a for a in acts if c.in_period(a["selfCheckedOn"]) and not c.in_period(a["verifiedOn"])],
+           "alone": sum(a["status"] == "self" for a in acts),
            "opened": sum(c.in_period(a["openedOn"]) for a in acts),
            "documents": documents.due(db, today, -1),
            "tasks": [t for t in schedule.listing(db, today, lambda area: True)["tasks"] if t["active"] and t["late"]], "security": sec}
-    for r in (*out["open"], *out["closed"], *out["documents"], *out["tasks"]):
+    for r in (*out["open"], *out["closed"], *out["selfClosed"], *out["documents"], *out["tasks"]):
         r["owner"] = login_name(r["owner"])
     out["decisions"] = _decisions(out)
     return out
@@ -44,7 +47,8 @@ def _decisions(d: Dict[str, Any]) -> List[List[str]]:
         d["documents"] and [f"{len(d['documents'])} tài liệu quá hạn rà soát", "Giao người phụ trách rà soát, chốt ngày duyệt lại"],
         d["tasks"] and [f"{len(d['tasks'])} việc định kỳ quá hạn", "Xếp lịch làm trong kỳ tới, hoặc đổi chu kỳ"],
         blank and [f"{len(blank)} sự cố an toàn thông tin chưa có nguyên nhân gốc hoặc bài học", "Giao người xử lý sự cố bổ sung"],
-        uncovered and [f"{len(d['gaps'])} biện pháp còn thiếu bằng chứng, chưa ghi điểm khắc phục nào", "Chọn biện pháp cần khắc phục và giao người"]) if r]
+        d["alone"] and [f"{d['alone']} điểm khắc phục đã đóng (mọi kỳ) chỉ do người khắc phục tự kiểm tra", "Cử người khác kiểm tra lại, hoặc chấp nhận tự kiểm tra"],
+        uncovered and [f"{len(d['gaps'])} biện pháp còn thiếu bằng chứng, không có điểm khắc phục nào đang mở", "Chọn biện pháp cần khắc phục và giao người"]) if r]
 
 
 def _list(head, rows, num=(), empty="Không có.") -> str:
@@ -65,8 +69,11 @@ def render_html(d: Dict[str, Any], username: str) -> str:
         ("Việc cần quyết định", _list(["Vấn đề", "Đề nghị", "Quyết định, hạn"], [[esc(a), esc(b), '<div style="width:40mm;height:8mm"></div>'] for a, b in d["decisions"]],
                                       empty="Không có việc nào cần lãnh đạo quyết định theo số liệu của ICO.")),
         ("Biện pháp còn thiếu bằng chứng", _list(["Biện pháp", "Nội dung", "Còn thiếu"], [[f"<b>{esc(r['code'])}</b>", esc(r["title"]) + (" <i>(hiện trạng)</i>" if r["basis"] == "snapshot" else ""), esc(r["error"] or r["missing"])] for r in d["gaps"]])),
-        ("Khắc phục", f"<p>Trong kỳ ghi mới {_vn(d['opened'])} điểm, đóng {_vn(len(d['closed']))} điểm. Đang chưa đóng:</p>"
-         + _list(["Mã", "Điểm", "Phụ trách", "Hạn", "Trạng thái"], [[esc(a["code"]), esc(a["title"]), esc(a["owner"] or "—"), due(a), esc(a["statusLabel"])] for a in d["open"]])),
+        ("Khắc phục", f"<p>Trong kỳ ghi mới {_vn(d['opened'])} điểm, {_vn(len(d['closed']))} điểm đóng sau khi người khác kiểm tra, {_vn(len(d['selfClosed']))} điểm đóng do người khắc phục tự kiểm tra. Đang chưa đóng:</p>"
+         + _list(["Mã", "Điểm", "Phụ trách", "Hạn", "Trạng thái"], [[esc(a["code"]), esc(a["title"]), esc(a["owner"] or "—"), due(a), esc(a["statusLabel"])] for a in d["open"]])
+         + (_SELF_NOTE + _list(["Mã", "Điểm", "Người khắc phục", "Ngày tự kiểm tra", "Kiểm tra độc lập"],
+                               [[esc(a["code"]), esc(a["title"]), esc(a["doneBy"] or "—"), esc(short_date(a["selfCheckedOn"])), esc(short_date(a["verifiedOn"])) if a["verifiedOn"] else "Chưa có"]
+                                for a in d["selfClosed"]]) if d["selfClosed"] else "")),
         ("Sự cố an toàn thông tin trong kỳ", _list(["Số", "Sự cố", "Nguyên nhân gốc", "Bài học"],
                                                    [[f"#{i['id']}", esc(i["title"]) + ("" if i["closed"] else " (chưa đóng)"), esc(i["rootCause"] or "Chưa ghi"), esc(i["lessons"] or "Chưa ghi")] for i in d["security"]],
                                                    empty="Không có sự cố nào được đánh dấu là sự cố an toàn thông tin.")),

@@ -56,8 +56,8 @@ const PAGES = [
       desc: 'Host cần vá ESXi hoặc nâng firmware Dell xếp thành các đợt theo cluster (báo đợt thiếu sức chứa), gán đêm bảo trì, các bước thực hiện và tiến độ tự cập nhật. ICO chỉ lập lịch và theo dõi.', scope: [] },
     { id: 'security-access', area: 'audit', view: 'vcaccess', icon: 'key-round', label: 'Quyền quản trị vCenter', title: 'Bảo mật & tuân thủ — quyền quản trị vCenter',
       desc: 'Ai có quyền quản trị trên từng vCenter (role, phạm vi, lan xuống), tài khoản ICO có thừa quyền không, xác nhận định kỳ từng quyền (admin).', scope: [] },
-    { id: 'iso-overview', area: 'audit', view: 'iso', sub: 'overview', icon: 'clipboard-check', label: 'Tổng quan ISO 27001', title: 'ISO 27001',
-      desc: 'Biện pháp nào của Phụ lục A ISO/IEC 27001:2022 đã có bằng chứng trong kỳ, còn thiếu gì, làm tiếp ở đâu.', scope: [] },
+    { id: 'iso-overview', area: 'iso', view: 'iso', sub: 'overview', icon: 'clipboard-check', label: 'Việc cần làm ISO 27001', title: 'ISO 27001 — việc cần làm',
+      desc: 'Việc quá hạn và sắp đến hạn của người vận hành, biện pháp Phụ lục A còn thiếu gì, mỗi dòng có nút mở đúng chỗ làm.', scope: [] },
     { id: 'iso-controls', area: 'audit', view: 'iso', sub: 'controls', icon: 'list-checks', label: 'Biện pháp', title: 'ISO 27001 — biện pháp',
       desc: 'Từng biện pháp: số liệu đưa vào gói bằng chứng, chỗ còn thiếu, giới hạn, phần phải làm ngoài ICO.', scope: [] },
     { id: 'iso-documents', area: 'iso', view: 'iso', sub: 'documents', icon: 'files', label: 'Tài liệu', title: 'ISO 27001 — tài liệu',
@@ -65,7 +65,7 @@ const PAGES = [
     { id: 'iso-schedule', area: 'iso', view: 'iso', sub: 'schedule', icon: 'calendar-check', label: 'Lịch định kỳ', title: 'ISO 27001 — lịch định kỳ',
       desc: 'Việc phải làm lại theo chu kỳ: lần gần nhất, hạn kế tiếp, bằng chứng. Việc ICO có số liệu thì tự tính ngày, việc còn lại người làm ghi.', scope: [] },
     { id: 'iso-actions', area: 'iso', view: 'iso', sub: 'actions', icon: 'wrench', label: 'Khắc phục', title: 'ISO 27001 — khắc phục',
-      desc: 'Điểm không phù hợp: nguyên nhân gốc, cách ngăn lặp lại, hạn xử lý. Người kiểm tra hiệu quả phải khác người ghi đã khắc phục.', scope: [] },
+      desc: 'Điểm không phù hợp: nguyên nhân gốc, cách ngăn lặp lại, hạn xử lý. Người khắc phục tự kiểm tra được, ICO ghi rõ là chưa có người kiểm tra độc lập.', scope: [] },
     { id: 'infra-endpoint', area: 'security', view: 'endpoint', icon: 'shield-check', label: 'Bảo vệ endpoint', title: 'Bảo mật & tuân thủ — bảo vệ endpoint',
       desc: 'Sophos Central: VM máy chủ có / thiếu agent, sức khoẻ agent, chống gỡ agent, cảnh báo mã độc 30 ngày.', scope: ['owner'] },
     { id: 'ops-conform', area: 'security', view: 'conform', icon: 'shield-check', label: 'Agent tiêu chuẩn', title: 'Bảo mật & tuân thủ — agent tiêu chuẩn',
@@ -271,7 +271,7 @@ const MENU = [
       ['systems-reclaim', 'reclaim', 'Dọn rác hệ thống']] },
     { key: 'security', label: 'Bảo mật & tuân thủ', icon: 'shield-half', tabs: [['infra-config', '', 'Lệch cấu hình'], ['infra-lifecycle', 'lifecycle', 'Vòng đời & bản vá'], ['security-access', 'access', 'Quyền quản trị vCenter'],
       ['ops-conform', 'agents', 'Agent tiêu chuẩn'], ['infra-endpoint', 'endpoint', 'Bảo vệ endpoint'], ['conform-ransomware', 'ransomware', 'Sẵn sàng ransomware']] },
-    { key: 'iso', label: 'ISO 27001', icon: 'clipboard-check', tabs: [['iso-overview', '', 'Tổng quan'], ['iso-controls', 'controls', 'Biện pháp'], ['iso-documents', 'documents', 'Tài liệu'], ['iso-schedule', 'schedule', 'Lịch định kỳ'], ['iso-actions', 'actions', 'Khắc phục']] },
+    { key: 'iso', label: 'ISO 27001', icon: 'clipboard-check', tabs: [['iso-overview', '', 'Việc cần làm'], ['iso-actions', 'actions', 'Khắc phục'], ['iso-schedule', 'schedule', 'Lịch định kỳ'], ['iso-controls', 'controls', 'Biện pháp'], ['iso-documents', 'documents', 'Tài liệu']] },
   ] },
   { label: 'Tài chính', icon: 'wallet', domain: 'finance', entries: [
     { key: 'budget', label: 'Ngân sách', icon: 'wallet', tabs: [
