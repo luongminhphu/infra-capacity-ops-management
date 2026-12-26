@@ -284,8 +284,10 @@ class _Correlator:
             same = [i for i in same if i is worked or not _worked_on(i)]
             if same:
                 inc = self._combine([inc, *same], row.ci_id)
-                if inc.peak_level == row.level:                 # about the volume, not the VM that came first: a later alarm of that VM is not its business
-                    inc.title, inc.source, inc.ci_id, inc.group_key = row.title, row.source, row.ci_id, f"ci:{row.ci_id}"
+                if inc.source == "contention":                  # about the volume, not the VM that came first: a later alarm of that VM is not its business
+                    inc.source, inc.ci_id, inc.group_key = row.source, row.ci_id, f"ci:{row.ci_id}"
+                    if inc.peak_level == row.level:             # else named after its worst event
+                        inc.title = row.title
 
     def incident_of(self, volume: str) -> Optional[OpsIncident]:
         row = self.open_rows.get(("storage", volume))
@@ -564,8 +566,11 @@ def about(ids: Iterable[int]):
 
 
 def on_storage_of(ids: Iterable[int]):
-    """Incidents of a volume with an event of these CIs (a VM that waits for it)."""
-    return and_(OpsIncident.source == "storage", about(ids))
+    """Unresolved incidents about storage where these CIs have an open event (a VM that waits for a volume), whichever object came first.
+    Open events only, unlike `about`: a VM that waits no more is out of it."""
+    E = OpsEventOpen
+    return and_(or_(OpsIncident.source == "storage", OpsIncident.id.in_(select(E.incident_id).where(E.source == "storage", E.incident_id.isnot(None)))),
+                OpsIncident.id.in_(select(E.incident_id).where(E.ci_id.in_(list(ids) or [-1]), E.incident_id.isnot(None))))
 
 
 def list_incidents(db: Session, status: Optional[str] = None, level: Optional[str] = None, source: Optional[str] = None,
