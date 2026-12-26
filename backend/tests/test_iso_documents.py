@@ -33,7 +33,7 @@ def test_save_checks_values(db):  # noqa: F811
                      ({"kind": "ZZ"}, "Loại"), ({"title": "  "}, "Cần tên"), ({"code": "Mã có dấu"}, "không dấu")):
         with pytest.raises(ValueError, match=why):
             D.save(db, {**BASE, "code": "VD-99", **bad}, "u", TODAY)
-    with pytest.raises(D.Taken):
+    with pytest.raises(D.reports.CodeTaken):
         D.save(db, BASE, "u", TODAY)
     assert db.query(IsoDocument).count() == 1
 
@@ -41,7 +41,7 @@ def test_save_checks_values(db):  # noqa: F811
 def test_code_space_is_shared_with_the_report_templates(db):  # noqa: F811
     from app.documents import service as reports
     mine = next(d for d in reports.listing(db) if d["code"])
-    with pytest.raises(D.Taken, match="đang dùng"):
+    with pytest.raises(reports.CodeTaken, match="đang dùng"):
         D.save(db, {**BASE, "code": mine["code"]}, "u", TODAY)
     _add(db)
     with pytest.raises(reports.CodeTaken, match="ISO 27001"):

@@ -1084,8 +1084,7 @@ def iso_items(db: Session, today: dt.date) -> List[Dict[str, Any]]:
     out = []
     for d in documents.due(db, today, documents.SOON_DAYS):
         lv = _due_level(d["daysLeft"], 7)
-        name = " ".join(x for x in (d["code"], d["title"]) if x)
-        out.append(item("iso", lv, _key("iso", "doc", d["id"], d["reviewOn"], lv), f"{name}: rà soát lại tài liệu",
+        out.append(item("iso", lv, _key("iso", "doc", d["id"], d["reviewOn"], lv), f"{d['name']}: rà soát lại tài liệu",
                         " · ".join(x for x in (_due_text(d["daysLeft"]), f"phiên bản {d['version']}", d["owner"]) if x), page="iso-documents",
                         query=f"q={quote(d['code'] or d['title'])}", page_label="Mở danh mục tài liệu", due=dt.date.fromisoformat(d["reviewOn"]),
                         alert_key=_key("iso", "doc", d["id"])))

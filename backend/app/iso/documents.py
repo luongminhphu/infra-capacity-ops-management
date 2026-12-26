@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from ..documents import service as reports
 from ..documents.registry import KINDS
 from ..evidence.catalog import CATALOG
-from ..shared.text import norm_text
+from ..shared.text import norm_text, parse_day
 from .models import STATUSES, IsoDocument
 
 SOON_DAYS = 30
@@ -24,10 +24,6 @@ _COLS = {"code": "code", "title": "title", "kind": "kind", "version": "version",
          "reviewOn": "review_on", "status": "status", "controls": "controls", "link": "link"}
 
 
-class Taken(ValueError):
-    """The code belongs to another document (HTTP 409)."""
-
-
 def text(v: Any, label: str, size: int) -> Optional[str]:
     s = " ".join(re.sub(r"[\x00-\x1f\x7f]", " ", str(v)).split()) if v is not None else ""
     if len(s) > size:
@@ -36,18 +32,7 @@ def text(v: Any, label: str, size: int) -> Optional[str]:
 
 
 def iso_date(v: Any, label: str) -> Optional[dt.date]:
-    if v in (None, ""):
-        return None
-    if isinstance(v, dt.datetime):
-        return v.date()
-    if isinstance(v, dt.date):
-        return v
-    for fmt in ("%Y-%m-%d", "%d/%m/%Y"):
-        try:
-            return dt.datetime.strptime(str(v).strip(), fmt).date()
-        except ValueError:
-            pass
-    raise ValueError(f"{label} phải là ngày, dạng dd/mm/yyyy.")
+    return parse_day(v, f"{label} phải là ngày, dạng dd/mm/yyyy.")
 
 
 def _pick(v: Any, options: Dict[str, str], label: str) -> str:
@@ -90,12 +75,8 @@ def clean(data: Dict[str, Any], today: dt.date) -> Dict[str, Any]:
     title = text(data.get("title"), "Tên tài liệu", 255)
     if not title:
         raise ValueError("Cần tên tài liệu.")
-    code = (text(data.get("code"), "Mã", 40) or "").upper() or None
-    if code and not reports.CODE_RX.fullmatch(code):
-        raise ValueError("Mã tài liệu gồm chữ không dấu, số, dấu gạch nối, chấm, gạch chéo; tối đa 40 ký tự.")
-    version = data.get("version")
-    out = {"code": code, "title": title, "kind": _pick(data.get("kind"), KINDS, "Loại"),
-           "version": text(version, "Phiên bản", 16) or "0.1", "owner": text(data.get("owner"), "Phụ trách", 120),
+    out = {"code": reports.clean_code(data.get("code")), "title": title, "kind": _pick(data.get("kind"), KINDS, "Loại"),
+           "version": text(data.get("version"), "Phiên bản", 16) or "0.1", "owner": text(data.get("owner"), "Phụ trách", 120),
            "approver": text(data.get("approver"), "Người duyệt", 120), "approved_on": iso_date(data.get("approvedOn"), "Ngày duyệt"),
            "review_on": iso_date(data.get("reviewOn"), "Rà soát lại"), "status": _pick(data.get("status") or "draft", STATUSES, "Trạng thái"),
            "link": _link(data.get("link")), "controls": "; ".join(control_codes(data.get("controls"))) or None}
@@ -110,7 +91,7 @@ def clean(data: Dict[str, Any], today: dt.date) -> Dict[str, Any]:
 
 def _out(r: IsoDocument, today: dt.date) -> Dict[str, Any]:
     left = (r.review_on - today).days if r.review_on and r.status == "active" else None
-    return {"id": r.id, "code": r.code, "title": r.title, "kind": r.kind, "kindLabel": KINDS[r.kind], "version": r.version, "owner": r.owner,
+    return {"id": r.id, "code": r.code, "title": r.title, "name": " ".join(x for x in (r.code, r.title) if x), "kind": r.kind, "kindLabel": KINDS[r.kind], "version": r.version, "owner": r.owner,
             "approver": r.approver, "approvedOn": r.approved_on.isoformat() if r.approved_on else None,
             "reviewOn": r.review_on.isoformat() if r.review_on else None, "status": r.status, "statusLabel": STATUSES[r.status], "link": r.link,
             "controls": r.controls.split("; ") if r.controls else [], "daysLeft": left}
@@ -145,11 +126,21 @@ def summary(docs: List[Dict[str, Any]]) -> Dict[str, int]:
 
 def _check_code(code: Optional[str], codes: Dict[str, str]) -> None:
     if code and code in codes:
-        raise Taken(f"Mã {code} đang dùng cho “{codes[code]}”.")
+        raise reports.CodeTaken(f"Mã {code} đang dùng cho “{codes[code]}”.")
 
 
 def _report_codes(db: Session) -> Dict[str, str]:
     return {d["code"]: d["title"] for d in reports.listing(db) if d["code"]}
+
+
+def _write(db: Session, row: Optional[IsoDocument], vals: Dict[str, Any], user: str) -> IsoDocument:
+    if row is None:
+        row = IsoDocument()
+        db.add(row)
+    for k, v in vals.items():
+        setattr(row, k, v)
+    row.updated_by = user
+    return row
 
 
 def save(db: Session, data: Dict[str, Any], user: str, today: dt.date, row: Optional[IsoDocument] = None) -> Dict[str, Any]:
@@ -158,24 +149,18 @@ def save(db: Session, data: Dict[str, Any], user: str, today: dt.date, row: Opti
     others = {d.code: d.title for d in db.query(IsoDocument).filter(IsoDocument.code == vals["code"]) if d is not row} if vals["code"] else {}
     _check_code(vals["code"], {**_report_codes(db), **others})
     before = _out(row, today) if row else None
-    if row is None:
-        row = IsoDocument()
-        db.add(row)
-    for k, v in vals.items():
-        setattr(row, k, v)
-    row.updated_by = user
+    row = _write(db, row, vals, user)
     try:
         db.flush()
     except IntegrityError:
         db.rollback()
-        raise Taken("Có người vừa dùng mã này. Tải lại trang rồi thử lại.") from None
+        raise reports.CodeTaken("Có người vừa dùng mã này. Tải lại trang rồi thử lại.") from None
     return {"before": before, "after": _out(row, today)}
 
 
 # ---------------------------------------------------------------- Excel
 def build_xlsx(docs: List[Dict[str, Any]]) -> bytes:
     from openpyxl import Workbook
-    from ..documents.service import frame
     from ..excel_style import _sheet_title, _widths, _write_rows, to_bytes
     wb = Workbook()
     ws = wb.active
@@ -189,7 +174,7 @@ def build_xlsx(docs: List[Dict[str, Any]]) -> bytes:
             ws[f"{col}{r}"].number_format = "@"
     _widths(ws, dict(zip("ABCDEFGHIJKL", (6, 18, 44, 20, 11, 22, 22, 13, 13, 16, 28, 60))))
     ws.column_dimensions["A"].hidden = True
-    return to_bytes(wb, frame(None))
+    return to_bytes(wb, reports.frame(None))
 
 
 def plan(db: Session, data: bytes, today: dt.date) -> Tuple[Dict[str, Any], List[Tuple[Optional[IsoDocument], Dict[str, Any]]]]:
@@ -260,14 +245,9 @@ def commit(db: Session, data: bytes, user: str, today: dt.date) -> Dict[str, Any
     try:
         db.flush()
         for row, vals in writes:
-            if row is None:
-                row = IsoDocument()
-                db.add(row)
-            for k, v in vals.items():
-                setattr(row, k, v)
-            row.updated_by = user
+            _write(db, row, vals, user)
         db.flush()
     except IntegrityError:
         db.rollback()
-        raise Taken("Danh mục vừa bị sửa ở nơi khác. Tải lại trang rồi nhập lại.") from None
+        raise reports.CodeTaken("Danh mục vừa bị sửa ở nơi khác. Tải lại trang rồi nhập lại.") from None
     return preview

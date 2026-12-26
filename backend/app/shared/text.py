@@ -1,4 +1,5 @@
 """Vietnamese / English number and text helpers shared by every importer (báo giá, BOM, cải tạo…)."""
+import datetime as dt
 import math
 import re
 import unicodedata
@@ -52,6 +53,22 @@ def _bounded(d: Decimal) -> Optional[Decimal]:
 
 def to_int(d: Optional[Decimal]) -> Optional[int]:
     return None if d is None else int(d.quantize(Decimal(1), ROUND_HALF_UP))
+
+
+def parse_day(v: Any, error: str) -> Optional[dt.date]:
+    """yyyy-mm-dd, dd/mm/yyyy or a date cell -> date; empty -> None; anything else = ValueError(error)."""
+    if v in (None, ""):
+        return None
+    if isinstance(v, dt.datetime):
+        return v.date()
+    if isinstance(v, dt.date):
+        return v
+    for fmt in ("%Y-%m-%d", "%d/%m/%Y"):
+        try:
+            return dt.datetime.strptime(str(v).strip(), fmt).date()
+        except ValueError:
+            pass
+    raise ValueError(error)
 
 
 def norm_text(s: str) -> str:

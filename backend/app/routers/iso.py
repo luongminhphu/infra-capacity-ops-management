@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from .. import inbox
 from ..access import require_operate
 from ..database import get_db
+from ..documents.service import CodeTaken
 from ..downloads import attachment
 from ..evidence import service as evidence
 from ..iso import documents
@@ -34,7 +35,7 @@ def _try(fn):
     """A refused value is 422, a code already in use 409."""
     try:
         return fn()
-    except documents.Taken as exc:
+    except CodeTaken as exc:
         raise HTTPException(409, str(exc)) from None
     except (XlsxError, ValueError) as exc:
         raise HTTPException(422, str(exc)) from None

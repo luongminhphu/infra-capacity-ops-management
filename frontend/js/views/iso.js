@@ -30,7 +30,7 @@ async function isoLoad(mount, deep) {
   const period = isoState.period;
   if (!isoState.data || isoState.data.period !== period) mount.innerHTML = uiLoading();
   try {
-    const [d, docs] = await Promise.all([api.evidence.overview({ query: { period } }), uiCan('iso') ? api.iso.listDocuments().catch(() => null) : null]);
+    const [d, docs] = await Promise.all([api.evidence.overview({ query: { period } }), uiCan('iso') && isoState.sub === 'controls' ? api.iso.listDocuments().catch(() => null) : null]);
     if (period !== isoState.period) return;      // another period was picked while this one was loading
     Object.assign(isoState, { data: d, docs: docs && docs.documents });
     if (isoReads()) isoRender(mount, deep);
@@ -119,7 +119,7 @@ function isoSelect(code, open, focus) {
   const sec = (title, body) => (body ? `<div class="hm-d-sec"><h4>${title}</h4>${body}</div>` : ''), para = (t) => (t ? `<p>${esc(t)}</p>` : '');
   const [first, ...rest] = isoPages(r.pages);
   const facts = r.facts.map(([k, v]) => `<tr><th scope="row">${esc(k)}</th><td>${typeof v === 'number' ? uiNumber(v) : esc(v)}</td></tr>`).join('');
-  const docs = isoState.docs && isoState.docs.filter(x => x.status !== 'retired' && x.controls.includes(code)).map(x => `<p>${isoOriginal(x, [x.code, x.title].filter(Boolean).join(' ')) || esc([x.code, x.title].filter(Boolean).join(' '))}
+  const docs = isoState.docs && isoState.docs.filter(x => x.status !== 'retired' && x.controls.includes(code)).map(x => `<p>${isoOriginal(x, x.name) || esc(x.name)}
     <span class="muted-sub">${esc([`phiên bản ${x.version}`, x.statusLabel, x.reviewOn && `rà soát lại ${uiDate(x.reviewOn)}`].filter(Boolean).join(' · '))}</span></p>`).join('');
   const basis = !r.facts.length ? '' : r.basis === 'snapshot' ? ' · hiện trạng lúc xem, không phải lúc kết thúc kỳ' : ' · tính theo việc làm trong kỳ';
   box.innerHTML = `${bar}${out ? uiOutOfList('data-iso-clear') : ''}${uiDetailHead(`${esc(r.code)} ${esc(r.title)}`, esc(isoState.data.label + basis), isoStateTag(r))}

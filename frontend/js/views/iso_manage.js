@@ -8,7 +8,7 @@ const ISO_DOC_SOON = 30;
 /* How far a due date is: 4-level pill when late or near, '' when far. Same thresholds as the Inbox. */
 const isoDue = (n) => (n === null || n > ISO_DOC_SOON ? '' : uiPill(n < 0 ? 'crit' : n <= 7 ? 'bad' : 'warn', n < 0 ? `quá ${uiNumber(-n)} ngày` : n ? `còn ${uiNumber(n)} ngày` : 'hôm nay'));
 const isoControlLinks = (codes) => codes.map(c => (navItemVisible('iso-controls') ? `<a class="inline-link" href="${esc(`#/iso/controls?${new URLSearchParams({ id: c })}`)}">${esc(c)}</a>` : esc(c))).join(', ');
-const isoOriginal = (d, text) => (d.link ? `<a class="inline-link" href="${esc(d.link)}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>` : '');
+const isoOriginal = (d, text) => (/^https:\/\//.test(d.link || '') ? `<a class="inline-link" href="${esc(d.link)}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>` : '');
 
 async function isoDocuments(mount) {
   isoDocBind(mount);
@@ -20,13 +20,12 @@ async function isoDocuments(mount) {
 }
 
 function isoDocVerdict(d) {
-  const s = d.summary, late = d.documents.filter(x => x.daysLeft !== null && x.daysLeft < 0), all = d.controls.length;
-  const name = (x) => [x.code, x.title].filter(Boolean).join(' ');
+  const s = d.summary, late = d.documents.filter(ISO_DOC_VIEWS.late[1]), all = d.controls.length;
   if (!s.total) return uiVerdict('info', 'Danh mục tài liệu', 'Chưa có tài liệu nào trong danh mục.', ['Nhập từ Excel hoặc thêm từng tài liệu; bản gốc vẫn để trên SharePoint'], 'Kết luận tài liệu');
   const points = [s.soon && `${uiNumber(s.soon)} tài liệu đến hạn rà soát trong ${ISO_DOC_SOON} ngày`, s.draft && `${uiNumber(s.draft)} bản nháp chưa duyệt`,
     d.uncovered.length && `${uiNumber(d.uncovered.length)} / ${uiNumber(all)} biện pháp chưa gắn tài liệu đang áp dụng`].filter(Boolean);
   return uiVerdict(late.length ? 'crit' : s.soon ? 'warn' : s.active ? 'ok' : 'info', 'Danh mục tài liệu',
-    late.length === 1 ? `${name(late[0])} quá hạn rà soát ${uiNumber(-late[0].daysLeft)} ngày.` : late.length ? `${uiNumber(late.length)} tài liệu quá hạn rà soát, lâu nhất là ${name(late[0])}.`
+    late.length === 1 ? `${late[0].name} quá hạn rà soát ${uiNumber(-late[0].daysLeft)} ngày.` : late.length ? `${uiNumber(late.length)} tài liệu quá hạn rà soát, lâu nhất là ${late[0].name}.`
       : s.active ? 'Không có tài liệu nào quá hạn rà soát.' : 'Chưa có tài liệu nào đang áp dụng.', points, 'Kết luận tài liệu');
 }
 
@@ -34,8 +33,8 @@ const ISO_DOC_VIEWS = { all: ['Tất cả', () => true], late: ['Quá hạn', (d
   soon: [`${ISO_DOC_SOON} ngày tới`, (d) => d.daysLeft !== null && d.daysLeft >= 0 && d.daysLeft <= ISO_DOC_SOON], draft: ['Nháp', (d) => d.status === 'draft'] };
 
 function isoDocRender(mount) {
-  const d = isoDoc.data, edit = uiCanEdit('iso'), q = isoDoc.q.trim().toLowerCase();
-  const hit = d.documents.filter(x => (!isoDoc.kind || x.kind === isoDoc.kind) && (!q || [x.code, x.title, x.owner, x.approver, ...x.controls].filter(Boolean).join(' ').toLowerCase().includes(q)));
+  const d = isoDoc.data, edit = uiCanEdit('iso');
+  const hit = d.documents.filter(x => (!isoDoc.kind || x.kind === isoDoc.kind) && uiMatchWords([x.name, x.owner, x.approver, ...x.controls].join(' '), isoDoc.q));
   const rows = hit.filter(ISO_DOC_VIEWS[isoDoc.view][1]);
   const row = (x) => `<tr><td><b class="mono">${esc(x.code || 'Chưa có mã')}</b></td>
     <td data-label="Tài liệu"><span>${isoOriginal(x, x.title) || esc(x.title)}<span class="muted-sub">${esc(x.kindLabel)}${x.link ? '' : ' · chưa có link bản gốc'}</span></span></td>

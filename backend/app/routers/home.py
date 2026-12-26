@@ -481,7 +481,7 @@ def agenda(days: int = Query(default=120, ge=7, le=400), user: User = Depends(ge
         from ..iso import documents
         for d in documents.due(db, today, days):
             on = dt.date.fromisoformat(d["reviewOn"])
-            add(on, "iso", f"Rà soát lại {' '.join(x for x in (d['code'], d['title']) if x)}", f"phiên bản {d['version']}{' · ' + d['owner'] if d['owner'] else ''}",
+            add(on, "iso", f"Rà soát lại {d['name']}", f"phiên bản {d['version']}{' · ' + d['owner'] if d['owner'] else ''}",
                 "iso-documents", tone_of(on, 30, 7), f"q={quote(d['code'] or d['title'])}")
     if is_on(features, "spend") and has_role(user, "viewer"):
         from ..spend.models import Contract, ContractPayment, OpexItem, Quotation, QuoteRequest, SpendVendor

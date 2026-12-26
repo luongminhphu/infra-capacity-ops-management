@@ -6,6 +6,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from sqlalchemy.orm import Session
 
+from ..shared.text import parse_day
 from . import rules as R
 from .models import PRODUCTS, LifecycleEogs, TlsCertState, VcProductState, VmsaAdvisory
 
@@ -103,21 +104,10 @@ def report(db: Session, today: Optional[dt.date] = None, now: Optional[dt.dateti
 
 # ---------------------------------------------------------------- admin tables
 def _date(v: Any, label: str, required: bool = True) -> Optional[dt.date]:
-    if v in (None, ""):
-        if required:
-            raise ValueError(f"Thiếu {label}.")
-        return None
-    if isinstance(v, dt.datetime):
-        return v.date()
-    if isinstance(v, dt.date):
-        return v
-    s = str(v).strip()
-    for fmt in ("%Y-%m-%d", "%d/%m/%Y"):
-        try:
-            return dt.datetime.strptime(s, fmt).date()
-        except ValueError:
-            pass
-    raise ValueError(f"{label} không hợp lệ: {s[:20]} (yyyy-mm-dd hoặc dd/mm/yyyy).")
+    day = parse_day(v, f"{label} không hợp lệ: {str(v).strip()[:20]} (yyyy-mm-dd hoặc dd/mm/yyyy).")
+    if day is None and required:
+        raise ValueError(f"Thiếu {label}.")
+    return day
 
 
 def _product(v: Any) -> str:
