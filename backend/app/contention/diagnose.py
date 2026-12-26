@@ -141,9 +141,10 @@ def _memory(c: Dict[str, Any], out) -> None:
 def storage_actions(hop: Optional[Dict[str, Any]]) -> str:
     """What to check first for one datastore of a VM with a slow disk (a hop of storage/chain.py; None = no figure per LUN)."""
     device = hop and hop["waitMs"]
+    cable = "Kiểm tra HBA, cáp, cổng switch và cổng mảng của host này" if ((hop or {}).get("paths") or {}).get("dead") else None
     if device is None:
-        return "Kiểm tra tải của mảng, đường SAN / NFS và hàng đợi của host."
-    acts = []
+        return "Kiểm tra tải của mảng, đường SAN / NFS và hàng đợi của host." + (f" {cable}." if cable else "")
+    acts = [cable] if cable else []
     if (hop["queueMs"] or 0) >= R.QUEUE_MS:
         acts.append("Lệnh chờ trong host: kiểm tra queue depth, số VM trên LUN và số đường đi")
     if device >= R.LATENCY[0]:

@@ -1,8 +1,8 @@
 # Kế hoạch
-# TV-2a — Dọn rác xong bớt được mấy host (26/12/2026)
+# VC-5 — Đường từ host tới LUN (26/12/2026)
 Yêu cầu của anh Phú 26/12/2026 14:16 (giờ VN): đọc đầy đủ và sâu nhất thông tin vCenter, chỉ đọc, không tác động ngược; 14:24: sau đó làm bộ đề xuất tối ưu / chẩn đoán lỗi trong tính năng sẵn có; 15:01 chọn "Cả 7 PR, theo thứ tự"; 17:08: được chạy song song nhiều agent khi không trùng, không xung đột.
-Mục tiêu: từ danh sách Dọn rác biết mỗi cluster bớt được host nào, mở thẳng mô phỏng. Kế hoạch đủ: project files `vcenter-depth/tv2a-ke-hoach.md`.
-Merge: mỗi PR chờ anh Phú duyệt.
+Mục tiêu: biết host nào đang mất đường tới LUN và host nào không dùng được datastore của cluster, trước khi nó thành sự cố.
+Merge: mỗi PR chờ anh Phú duyệt. Kế hoạch đủ: project files `vcenter-depth/vc5-ke-hoach.md`. Quyết định: HISTORY.md mục VC-5.
 
 ## Loạt đọc sâu (lộ trình đủ: project files `vcenter-depth/lo-trinh.md`)
 | Bước | Nội dung | Trạng thái |
@@ -11,18 +11,10 @@ Merge: mỗi PR chờ anh Phú duyệt.
 | VC-2 | Khoá chỉ đọc trong code, phần chưa đọc được trên trang quyền | done (#466) |
 | VC-3 | Đĩa ảo của VM; đĩa ngoài backup VMware, IOPS limit | done (#467) |
 | VC-4 | Quy tắc cluster, HA từng VM, limit của resource pool | done (#468) |
-| VC-5 | Đường host → LUN | làm ở thread riêng, PR riêng |
-| TV-2a | Dọn rác xong bớt được mấy host, nối sang Mô phỏng capacity | chờ anh Phú duyệt merge |
-| TV-1 | Nguyên nhân gốc chung của nhiều VM: resource pool, đường tới storage | todo, phần đường chờ VC-5 |
-| TV-2b | Hồ sơ hệ thống gom điểm lỗi đơn | todo, chờ VC-5 |
-
-## Quyết định
-- D1 Hàm thuần `host_saving.cluster` nhận dữ liệu đã đọc; không bảng, route, cảnh báo mới. D2 Thiếu dữ liệu thì nêu lý do, không ra số.
-- D3 Tính ở route, không ở `reclaim.report` (job KPI cũng gọi).
-
-## Tiêu chí hoàn thành
-- [x] Test số cụ thể: N+1, 80 %, tải thật, tăng trưởng, luật tách / cấm, VM tắt tạm, quyền.
-- [x] CPU / RAM ở Mô phỏng bằng backend trên demo; `pytest tests -q` pass; trang ở 1440 + 390 px.
+| VC-5 | Đường host → LUN | chờ anh Phú duyệt merge |
+| TV-2a | Dọn rác xong bớt được mấy host, nối sang Mô phỏng capacity | done (#469) |
+| TV-1 | Nguyên nhân gốc chung của nhiều VM: resource pool, đường tới storage | todo, phần đường làm sau VC-5 |
+| TV-2b | Hồ sơ hệ thống gom điểm lỗi đơn | todo, sau VC-5 |
 
 # Chờ lượt: phần còn lại của LK
 LK: liên kết VMware ↔ storage để chẩn đoán (app → VM → ESXi / datastore → volume → mảng)
@@ -43,6 +35,7 @@ Uỷ quyền merge: anh Phú viết trong thread này 26/12/2026 00:08 (giờ VN
 LK-1 → LK-4b đã xong, quyết định còn hiệu lực ở HISTORY.md. LK-5 cần Gate 1 riêng.
 
 # Hoãn
+- VC-5: đếm đường theo HBA, so số đường giữa các host, bỏ CHECK mã quy tắc trong DB, khai "một mục Inbox mỗi máy" trên `Rule` thay `XCHECK_PER_CI`: chỉ làm khi thêm quy tắc mới hoặc có số thật.
 - TV-1: nguyên nhân gốc ở uplink vật lý. ICO chỉ có tỷ lệ rớt gói cả VM, không có số đo từng card; làm khi đọc thêm counter `net` của host.
 - VC-4: reservation / shares, luật thứ tự khởi động VM, tag (cần ngoại lệ REST mới); mức X08 / X11: xem lại sau lượt đồng bộ thật.
 - Đổi `VmSnapshot.datastore` sang datastore chứa nhiều dữ liệu nhất: ảnh hưởng tầng Showback và biểu đồ capacity, cần quyết định riêng.

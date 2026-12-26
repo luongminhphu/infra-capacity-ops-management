@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from .config import get_settings
 from .models import (
     BackupJob, BackupPolicySnapshot, BackupStorageSnapshot, BackupSyncRun, BackupScopeRule, ClusterAggregate,
-    ComplianceFindingSnapshot, DataSource, DatastoreState, HostHealthState, HostSnapshot, MetricPoint, MetricRollup,
+    ComplianceFindingSnapshot, DataSource, DatastoreState, HostHealthState, HostPathState, HostSnapshot, MetricPoint, MetricRollup,
     DsTopVm, SnapshotRun, StorageAlertState, StorageArrayState, StorageVolumeState, VcAlarmState, VmDatastoreState, VmOsOverride, VmSnapshot,
     VmSnapshotState,
 )
@@ -55,7 +55,7 @@ TABLES: Dict[str, List[Tuple[Any, ...]]] = {
         ("Cluster (lịch sử)", ClusterAggregate, "vcenter_key"), ("Phát hiện compliance", ComplianceFindingSnapshot, "vcenter_key"),
         ("Lần đồng bộ", SnapshotRun, "vcenter_key"), ("Datastore", DatastoreState, "vcenter_key"), ("VM ↔ datastore", VmDatastoreState, "vcenter_key"), ("VM đứng đầu mỗi datastore", DsTopVm, "vcenter_key"),
         ("Snapshot VM", VmSnapshotState, "vcenter_key"), ("Alarm", VcAlarmState, "vcenter_key"),
-        ("Sức khoẻ host", HostHealthState, "vcenter_key"), ("Phân loại HĐH sửa tay", VmOsOverride, "vcenter_key"),
+        ("Sức khoẻ host", HostHealthState, "vcenter_key"), ("Đường tới LUN", HostPathState, "vcenter_key"), ("Phân loại HĐH sửa tay", VmOsOverride, "vcenter_key"),
         ("Phạm vi backup", BackupScopeRule, "vcenter_key"),
         ("License vSphere", VcLicenseState, "vcenter_key"), ("Gán license vSphere", VcLicenseAssign, "vcenter_key"),
         ("CPU theo ngày", VmCpuDay, "vcenter_key"), ("Quyền vCenter (đọc)", VcAccessState, "vcenter_key"), ("Quyền vCenter", VcPermState, "vcenter_key"),

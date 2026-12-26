@@ -444,11 +444,13 @@ def collect_inventory(cfg: VCenterConfig) -> Tuple[List[Dict[str, Any]], List[Di
     return hosts, vms
 
 
-def collect_inventory_full(cfg: VCenterConfig, events_since: Optional[dt.datetime] = None
+def collect_inventory_full(cfg: VCenterConfig, events_since: Optional[dt.datetime] = None,
+                           paths_known: Optional[Dict[str, Optional[Tuple[bool, dt.datetime]]]] = None
                            ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], Dict[str, List[Dict[str, Any]]]]:
     """(host_rows, vm_rows, extras) in one session; extras = datastores / snapshots / alarms / health
     (vcenter/extras.py) + `events` / `eventsUntil` (vcenter/events.py, from `events_since`, G6). A failure reading the
-    extras or the events never loses the inventory: they come back empty (events: None, the cursor does not move)."""
+    extras or the events never loses the inventory: they come back empty (events: None, the cursor does not move).
+    `paths_known` (storage/paths.known) says which hosts are due for the storage-path read."""
     si = _connect(cfg)
     try:
         content = si.RetrieveContent()
@@ -538,6 +540,12 @@ def collect_inventory_full(cfg: VCenterConfig, events_since: Optional[dt.datetim
         except Exception:  # noqa: BLE001 — the change log is optional: the next round reads the same window again
             logger.warning("Could not read vCenter events for %s", cfg.key, exc_info=True)
             extra["events"] = None
+        try:      # last on purpose: the slowest read, and everything else is already in hand — even a dead link keeps it (VC-5)
+            from . import paths as host_paths
+            extra["paths"] = host_paths.read(content, hosts_o, names, paths_known or {})
+        except Exception:  # noqa: BLE001 — None keeps the previous readings
+            logger.warning("Could not read storage paths for %s", cfg.key, exc_info=True)
+            extra["paths"] = None
         extra["blocked"] = readonly.blocked(si)      # a reader the lock stopped: shown on Quyền quản trị vCenter
         return host_rows, vm_rows, extra
     except (socket.timeout, TimeoutError) as exc:

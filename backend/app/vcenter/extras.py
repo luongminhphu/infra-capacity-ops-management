@@ -3,7 +3,7 @@ capacity, VM snapshots, triggered alarms, host hardware health. Read-only: Prope
 
 Row shapes (camelCase, like the inventory rows) — demo_generator.collect_extras returns the same:
   datastores: {key, name, type, capacityGB, freeGB, uncommittedGB, accessible, maintenance, clusters[], hostCount, vmCount,
-               naa[], nfsHost, nfsPath}
+               naa[], nfsHost, nfsPath, hosts {on: [host], off: {host: {why}}}}
   vmDatastores: {vm, instanceUuid, key (datastore moId), usedGB (None = not measured)}
   snapshots:  {vm, instanceUuid, cluster, host, count, oldestAt, newestAt, sizeGB, items[{name, createdAt, description, quiesced}]}
   alarms:     {key, entityType, entity, cluster, alarm, status ('red'|'yellow'), at, acknowledged,
@@ -85,6 +85,27 @@ def vm_datastores(vms) -> List[Dict[str, Any]]:
     return out
 
 
+def datastore_hosts(mounts, host_info: Dict[str, tuple]) -> Dict[str, Any]:
+    """Who can use a datastore: `on`, and `off` with why — a broken mount, or a host of the same cluster with no mount at all."""
+    on, off, mounted_on = set(), {}, set()
+    for m in mounts:
+        moid = _moid(_safe_attr(m, "key"))
+        if moid not in host_info:
+            continue
+        mounted_on.add(moid)
+        name = host_info[moid][0]
+        if _safe_attr(m, "mountInfo", "mounted") is False:
+            off[name] = {"why": "unmounted"}
+        elif _safe_attr(m, "mountInfo", "accessible") is False:
+            off[name] = {"why": str(_safe_attr(m, "mountInfo", "inaccessibleReason") or "inaccessible")}
+        else:
+            on.add(name)
+    if len(mounts) > 1:          # a datastore of one host is local: the neighbours are not missing it
+        shared = {c for n, c in host_info.values() if n in on} - {None, "UNKNOWN"}
+        off.update({n: {"why": "notMounted"} for moid, (n, c) in host_info.items() if c in shared and moid not in mounted_on})
+    return {"on": sorted(on), "off": off}
+
+
 def build_extras(content, hosts, compute, vms, datastores, host_info: Dict[str, tuple]) -> Dict[str, List[Dict[str, Any]]]:
     """host_info: host moId -> (host name, cluster name), from build_rows."""
     # ---- datastores
@@ -105,7 +126,7 @@ def build_extras(content, hosts, compute, vms, datastores, host_info: Dict[str, 
             "capacityGB": round(cap, 2), "freeGB": round((_safe_attr(s, "freeSpace") or 0) / GB, 2),
             "uncommittedGB": round((_safe_attr(s, "uncommitted") or 0) / GB, 2),
             "accessible": bool(_safe_attr(s, "accessible", default=True)), "maintenance": _safe_attr(s, "maintenanceMode") or "normal",
-            "clusters": clusters, "hostCount": len(mounts), "vmCount": ds_vms.get(moid, 0),
+            "clusters": clusters, "hostCount": len(mounts), "vmCount": ds_vms.get(moid, 0), "hosts": datastore_hosts(mounts, host_info),
             # storage correlation keys (storage/correlate.py): VMFS extents' NAA, or the NFS export
             "naa": [n.lower() for n in naa], "nfsHost": _safe_attr(info, "nas", "remoteHost"), "nfsPath": _safe_attr(info, "nas", "remotePath"),
         })

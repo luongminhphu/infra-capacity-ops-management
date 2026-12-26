@@ -18,6 +18,7 @@ from .models import (DatastoreState, HostHealthState, StorageAlertState, Storage
                      DsTopVm, VmDatastoreState, VmSnapshotState)
 from .scope import Scope
 from .storage import parent_name
+from .storage import paths as host_paths
 from .timeutil import to_vn_date, iso_z
 from .vcenter.perf import vm_key
 
@@ -49,16 +50,17 @@ def store(db: Session, vcenter_key: str, extras: Dict[str, Any], now: Optional[d
     models = [DatastoreState, VmSnapshotState, HostHealthState]
     if extras.get("alarms") is not None:            # None: the alarms alone could not be read
         models.append(VcAlarmState)
+    ds = extras.get("datastores") or []
+    carried = host_paths.carry_since(db, vcenter_key, ds, now, extras.get("health") or [])     # reads the rows deleted just below
     for model in models:
         db.query(model).filter(model.vcenter_key == vcenter_key).delete(synchronize_session=False)
-    ds = extras.get("datastores") or []
     db.bulk_insert_mappings(DatastoreState, [{
         "vcenter_key": vcenter_key, "ds_key": d["key"][:64], "name": d["name"][:255], "ds_type": (d.get("type") or "")[:16],
         "capacity_gb": d["capacityGB"], "free_gb": d["freeGB"], "uncommitted_gb": d.get("uncommittedGB") or 0,
         "accessible": bool(d.get("accessible", True)), "maintenance": (d.get("maintenance") or "normal")[:32],
         "clusters": json.dumps(d.get("clusters") or []), "host_count": d.get("hostCount") or 0, "vm_count": d.get("vmCount") or 0,
         "backing": json.dumps({"naa": d.get("naa") or [], "nfsHost": d.get("nfsHost"), "nfsPath": d.get("nfsPath")}),
-        "captured_at": now} for d in ds])
+        "hosts": carried[d["key"]], "captured_at": now} for d in ds])
     if extras.get("vmDatastores") is not None:          # None / absent (Proxmox, Nutanix): keep what is there
         db.query(VmDatastoreState).filter(VmDatastoreState.vcenter_key == vcenter_key).delete(synchronize_session=False)
         perf = extras.get("perf") or {}

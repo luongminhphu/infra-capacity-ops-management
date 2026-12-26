@@ -56,7 +56,8 @@ PATHS: Dict[type, frozenset] = {
         "name", "summary", "parent", "runtime.healthSystemRuntime", "config.network.vnic", "config.virtualNicManagerInfo.netConfig",
         "config.service.service", "config.lockdownMode", "config.dateTimeInfo.ntpConfig.server", "configManager.advancedOption",
         "hardware.numaInfo.numNodes", "config.network.vswitch", "config.network.portgroup", "config.network.pnic",
-        "config.network.proxySwitch", "configManager.networkSystem"}),
+        "config.network.proxySwitch", "configManager.networkSystem",
+        "config.storageDevice.multipathInfo", "config.storageDevice.scsiLun"}),
     vim.ComputeResource: frozenset({"name", "configurationEx"}),
     vim.VirtualMachine: frozenset({
         "name", "summary", "datastore", "guest.guestFamily", "snapshot", "parent", "resourcePool", "customValue", "guest.net",
