@@ -86,7 +86,7 @@ def plan_for_vm(db: Session, v: Dict[str, Any], found: List[Dict[str, Any]], mem
 def _cut(v: Dict[str, Any], vcpu: Optional[int], ram: Optional[int], found: List[Dict[str, Any]]) -> Dict[str, Any]:
     out: Dict[str, Any] = {k: x for k, x in (("vcpuAfter", vcpu), ("ramAfter", ram)) if x}
     out["text"] = "Giảm " + ", ".join(filter(None, (f"{int(v['vcpu'])} → {vcpu} vCPU" if vcpu else "", f"RAM {v['ramGB']:g} → {ram} GB" if ram else "")))
-    held = [x["label"] for x in found if x["key"] in ("cpu_limit", "pool_cpu", "pool_ram", "ram", "storage") or x["key"] == "iops_limit" and x.get("limited")]
+    held = [x["label"] for x in found if x["key"] in ("cpu_limit", "ram", "storage") or x.get("limited")]
     if held:
         out["note"] = f"Xử lý trước: {', '.join(held).lower()}. Mức dùng đo được có thể thấp hơn nhu cầu thật."
     return out

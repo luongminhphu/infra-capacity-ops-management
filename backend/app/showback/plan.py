@@ -22,9 +22,7 @@ def steps(v: Dict[str, Any], items: List[Dict[str, Any]], causes: List[Dict[str,
             add("snapshot", f"Xoá snapshot cũ ({by['snapshot']['reason']})", saving=by["snapshot"]["saving"])
         elif "snapshot" in why:
             add("snapshot", why["snapshot"]["action"].rstrip("."))
-        if "cpu_limit" in why:
-            add("cpu_limit", why["cpu_limit"]["action"].rstrip("."))
-        for key in ("pool_cpu", "pool_ram"):
+        for key in ("cpu_limit", "pool_cpu", "pool_ram"):
             if key in why:
                 add(key, why[key]["action"].rstrip("."))
         if (why.get("iops_limit") or {}).get("limited"):

@@ -180,7 +180,7 @@ def stuck_vms(target: Dict[str, Any], hosts, vms, health, facts: Optional[Dict[T
                             hit("info", f"sẽ tạm chạy trái luật khuyến nghị {r['name']}", v)
     if unread:
         why[("unknown", "chưa đọc được cấu hình (hoặc trùng tên): chưa kiểm được có rời host được không")] = unread
-    who = lambda xs: ", ".join(f"{v['vm']} ({v.get('ipAddress') or 'không có IP'})" for v in xs[:5]) + (f" và {len(xs) - 5} VM khác" if len(xs) > 5 else "")  # noqa: E731
+    who = lambda xs: _names([{"vm": f"{v['vm']} ({v.get('ipAddress') or 'không có IP'})"} for v in xs])  # noqa: E731
     return notes + [reason(level, f"{len(xs)} VM {text}: {who(xs)}.", "stuck") for (level, text), xs in why.items()]
 
 

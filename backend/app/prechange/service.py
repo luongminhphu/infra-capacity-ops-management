@@ -175,7 +175,10 @@ def report(db: Session, target: str, start: Optional[str] = None, end: Optional[
         reasons.append(calc.reason("unknown", f"Dữ liệu vCenter {vc} cũ hơn {STALE_HOURS} giờ hoặc chưa có: số liệu có thể đã đổi.", "fresh"))
     if target_ci is None:
         reasons.append(calc.reason("unknown", "Mục tiêu chưa có trong sổ CI: chưa kiểm được sự cố và cửa sổ bảo trì.", "fresh"))
-    tied = calc.stuck_vms(tgt, hosts, vms, health, placement(db, [vc], now) if platform_of(vc) == "vmware" else None)
+    tied = []
+    if tgt["type"] != "datastore":
+        near = sorted({n for v in aff for n in (v["vm"], v.get("cluster")) if n})
+        tied = calc.stuck_vms(tgt, hosts, vms, health, placement(db, [vc], now, near) if platform_of(vc) == "vmware" else None)
     reasons += cap_reasons + calc.local_datastore(tgt, hosts, vms, datastores) + tied + calc.datastore_unlisted(tgt, len(aff), datastores, unmatched)
     backup, b_reasons, per_vm = _backup(db, aff, sys_of, now, all_vms, off_too=tgt["type"] == "datastore")
     reasons += b_reasons

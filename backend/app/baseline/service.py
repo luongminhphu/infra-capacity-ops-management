@@ -164,9 +164,9 @@ def by_name(db: Session, vcenter_keys: Iterable[str], scopes: Tuple[str, ...], n
     return {(vc, scope, name): json.loads(facts or "{}") for vc, scope, name, facts in rows if seen[(vc, scope, name)] == 1}
 
 
-def placement(db: Session, vcenter_keys: Iterable[str], now: dt.datetime) -> Dict[Tuple[str, str, str], Dict[str, Any]]:
+def placement(db: Session, vcenter_keys: Iterable[str], now: dt.datetime, names: Optional[List[str]] = None) -> Dict[Tuple[str, str, str], Dict[str, Any]]:
     """Facts of clusters and VMs that decide where a VM may run (prechange/calc.stuck_vms); old ones left out: "not checked"."""
-    return by_name(db, vcenter_keys, ("cluster", "vm"), newer_than=now - dt.timedelta(hours=FRESH_HOURS))
+    return by_name(db, vcenter_keys, ("cluster", "vm"), names, newer_than=now - dt.timedelta(hours=FRESH_HOURS))
 
 
 def for_entity(db: Session, scope: str, name: str, vcenter_key: str) -> List[Dict[str, Any]]:
