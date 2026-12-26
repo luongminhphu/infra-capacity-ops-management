@@ -628,7 +628,7 @@ def collect_config(host_rows: List[Dict[str, Any]], vm_rows: List[Dict[str, Any]
                                                  "drsBehavior": "partiallyAutomated" if i == 1 else "fullyAutomated"}})
     vms = []
     slow = {v["vm"]: case for case, v in _demo_slow(vm_rows).items()}
-    ds_keys = {n: _demo_ds_key(i) for i, n in enumerate(sorted({v["datastore"] for v in vm_rows}))}
+    ds_keys = {n: _demo_ds_key(i) for i, n in enumerate(sorted({v.get("datastore") or "" for v in vm_rows}))}
     for i, v in enumerate(vm_rows):
         on = bool(v.get("isPoweredOn"))
         vms.append({"vm": v["vm"], "cluster": v["cluster"], "facts": {
@@ -636,7 +636,7 @@ def collect_config(host_rows: List[Dict[str, Any]], vm_rows: List[Dict[str, Any]
             "hwVersion": 13 if i % 11 == 5 else 19, "isos": ["[DS01] iso/rhel-9.4.iso"] if on and i % 13 == 6 else []}})
         case = slow.get(v["vm"])
         if spbm:
-            vms[-1]["facts"]["disks"] = _demo_disks(v, ds_keys[v["datastore"]], case)
+            vms[-1]["facts"]["disks"] = _demo_disks(v, ds_keys[v.get("datastore") or ""], case)
         if on:
             vms[-1]["facts"].update({"cpuHotAdd": case == "numa" or i % 5 == 0, **{
                 "cpuLimit": {"cpuLimitMhz": 2000}, "memLimit": {"memLimitMB": int((v.get("ramGB") or 0) * 512)},

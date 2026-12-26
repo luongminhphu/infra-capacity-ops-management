@@ -81,15 +81,18 @@ def report(db: Session, members: Dict[int, List[Dict[str, Any]]], osc=None, now:
     vms = data_access.get_latest_combined(db, None)[1]
     names = Counter((v.get("vcenterKey") or "", v["vm"]) for v in vms)
     inv = {(v.get("vcenterKey") or "", v["vm"]): v for v in (osc.filter_vms(db, vms) if osc is not None else vms)}
-    found, unread = {}, 0
+    found, seen, unread = {}, set(), set()
     for vc, name, raw in db.query(CfgFactState.vcenter_key, CfgFactState.entity, CfgFactState.facts).filter(CfgFactState.scope == "vm"):
         if (vc, name) not in inv:
             continue
+        seen.add((vc, name))
         disks = json.loads(raw or "{}").get("disks")
         if disks is None or names[(vc, name)] > 1:
-            unread += 1
+            unread.add((vc, name))
         elif _left_out(disks):
             found[(vc, name)] = (inv[(vc, name)], _left_out(disks))
+    read = {vc for vc, _n in seen}                                      # sources with VM facts at all: Proxmox / Nutanix have none
+    unread |= {k for k in inv if k[0] in read and k not in seen}
     rows = _rows(db, found, vms, now)
     codes = {s.id: f"{s.code} — {s.name}" for s in db.query(System).filter(System.status == "active")} if rows else {}
     system = {(m.get("vcenterKey") or "", m["vm"]): sid for sid, ms in members.items() if sid in codes for m in ms}
@@ -98,7 +101,7 @@ def report(db: Session, members: Dict[int, List[Dict[str, Any]]], osc=None, now:
         r["system"] = codes.get(r["systemId"])
     shown = sorted((r for r in rows if r["state"]), key=lambda r: (list(STATES).index(r["state"]), -r["gb"], r["vm"]))
     count = Counter(r["state"] for r in rows)
-    summary = {**{s: count[s] for s in STATES}, "noJob": count[None], "unread": unread}
+    summary = {**{s: count[s] for s in STATES}, "noJob": count[None], "unread": len(unread)}
     return {"rows": shown, "summary": summary, "note": _note(summary)}
 
 

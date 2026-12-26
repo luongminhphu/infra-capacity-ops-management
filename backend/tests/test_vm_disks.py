@@ -74,7 +74,8 @@ def test_report_states_ip_and_what_is_not_read(db, monkeypatch):  # noqa: F811
     from app import data_access
     gone = [{"name": "Hard disk 1", "gb": 50.0, "type": "thin", "ds": "d"}, {"name": "Hard disk 2", "gb": 500.0, "type": "eager", "ds": "d", "mode": "independent_persistent"}]
     vms = [{"vm": n, "vcenterKey": "vc1", "ipAddress": ip, "guestHostname": None} for n, ip in
-           (("a", "10.0.0.1"), ("b", "10.0.0.2"), ("c", "10.0.0.3"), ("d", "10.0.0.4"), ("plain", "10.0.0.5"), ("dark", "10.0.0.6"), ("twin", "10.0.0.7"), ("twin", "10.0.0.8"))]
+           (("a", "10.0.0.1"), ("b", "10.0.0.2"), ("c", "10.0.0.3"), ("d", "10.0.0.4"), ("plain", "10.0.0.5"), ("dark", "10.0.0.6"), ("twin", "10.0.0.7"), ("twin", "10.0.0.8"), ("nofacts", "10.0.0.9"))]
+    vms.append({"vm": "pve", "vcenterKey": "pve1", "ipAddress": None, "guestHostname": None})                      # a platform without facts: not counted
     monkeypatch.setattr(data_access, "get_latest_combined", lambda *a, **k: ([], vms, None))
     facts = {"a": gone, "b": gone, "c": gone, "d": gone, "plain": gone[:1], "dark": None}
     for name, ds in [*facts.items(), ("twin", gone), ("twin", gone)]:
@@ -85,8 +86,12 @@ def test_report_states_ip_and_what_is_not_read(db, monkeypatch):  # noqa: F811
     got = disks.report(db, {}, now=NOW)
     assert [(r["vm"], r["ip"], r["state"], r["gb"], [x["name"] for x in r["disks"]]) for r in got["rows"]] == [
         ("a", "10.0.0.1", "missed", 500.0, ["Hard disk 2"]), ("b", "10.0.0.2", "other", 500.0, ["Hard disk 2"]), ("c", "10.0.0.3", "unknown", 500.0, ["Hard disk 2"])]
-    assert got["summary"] == {"missed": 1, "other": 1, "unknown": 1, "noJob": 1, "unread": 3}
+    assert got["summary"] == {"missed": 1, "other": 1, "unknown": 1, "noJob": 1, "unread": 3}   # dark, twin (two VMs, one name), no facts
     assert "1 VM có loại đĩa này nhưng không có job" in got["note"] and "3 VM chưa đọc được đĩa" in got["note"]
+    from types import SimpleNamespace
+    only_b = SimpleNamespace(filter_vms=lambda _db, rows: [v for v in rows if v["vm"] == "b"])
+    mine = disks.report(db, {}, osc=only_b, now=NOW)
+    assert [r["vm"] for r in mine["rows"]] == ["b"] and mine["summary"]["unread"] == mine["summary"]["noJob"] == 0
     assert disks.for_vm(db, vms[0], gone, vms, NOW)["state"] == "missed" and disks.for_vm(db, vms[4], gone[:1], vms, NOW) is None
     assert baseline.vm_facts(db, "vc1", "twin") == {} and len(baseline.vm_facts(db, "vc1", "a")["disks"]) == 2
 
@@ -102,10 +107,10 @@ def test_iops_limit_near_slow_or_silent():
     near = _limit(450, [500])                                                     # 90 %
     assert near["strength"] == "possible" and near["limited"] and "Hard disk 1 limit 500 IOPS; VM đang chạy 450 IOPS trên DS1" in near["evidence"]
     assert diagnose.is_short([near])
-    slow = _limit(100, [500], ms=25.0)
-    assert slow and "limited" not in slow and not diagnose.is_short([slow])        # a limit far from reached: shown, not called a shortage
-    assert "chưa đo được IOPS" in _limit(None, [500], ms=25.0)["evidence"]
-    assert _limit(100, [500], vmMs=30.0)                                           # NFS: the wait is known per datastore only
+    assert "trước khi tìm lỗi ở storage" in _limit(450, [500], ms=25.0)["action"]
+    assert _limit(150, [10000], ms=25.0) is None                                   # slow, but measured far from the limit: another reason
+    dark = _limit(None, [500], ms=25.0)
+    assert "chưa đo được IOPS" in dark["evidence"] and "limited" not in dark and not diagnose.is_short([dark]) and "storage" not in dark["action"]
 
 
 def test_iops_limit_two_disks_and_large_commands():

@@ -456,7 +456,7 @@ function enStorageArea(hops, d) {
   const names = hops.map(h => `${h.datastore}${h.volumes.length ? ` → ${[...new Set(h.volumes.map(v => v.array))].join(', ')}` : ''}`).join(' · ');
   return { key: 'storage', tag: `${fmtInt(hops.length)} datastore`, text: esc(slow.length ? slow.map(h => `${h.datastore}: ${h.label.toLowerCase()}. ${h.text}`).join(' ') : names || 'Chưa có datastore trong dữ liệu mới nhất')
       + uiInfo('Độ trễ thiết bị và hàng đợi do ESXi đo, trung bình 15 phút của mọi VM trên host. Độ trễ volume do mảng tự đo lúc đọc. ICO không đọc SAN switch.', 'Số đo từng chặng'),
-    action: enNavA('infra-path', `vm=${encodeURIComponent(d.name)}&vc=${encodeURIComponent(d.vcenterKey || '')}`, 'Xem sơ đồ'), body: hops.length ? enPanel('', hops.map(path).join('')) + enDisksHtml(d.vdisks) : '' };
+    action: enNavA('infra-path', `vm=${encodeURIComponent(d.name)}&vc=${encodeURIComponent(d.vcenterKey || '')}`, 'Xem sơ đồ'), body: (hops.length ? enPanel('', hops.map(path).join('')) : '') + enDisksHtml(d.vdisks) };
 }
 
 const EN_AREAS = { events: 'Sự kiện & thay đổi', backup: 'Backup', storage: 'Đường đi storage', agents: 'Agent tiêu chuẩn', sophos: 'Sophos', contention: 'Hiệu suất',
@@ -493,7 +493,7 @@ function enVmAreas(d) {
     const text = !cl ? 'Chưa khớp client backup nào'
       : bad(lv) ? (cl.consecutiveFail > 0 ? `Lỗi ${fmtInt(cl.consecutiveFail)} lần liên tiếp, ` : `${enCap(why)}, `)
         + (cl.lastSuccessAt ? `thành công gần nhất ${spTimeSafe(cl.lastSuccessAt)}` : last)
-        : [enCap(last), cl.rpoHours === null || cl.rpoHours === undefined ? '' : `RPO ${uiNumber(cl.rpoHours)} giờ`, (cl.policies || [])[0], gone && gone.state === 'missed' ? `${fmtInt(gone.disks.length)} đĩa không nằm trong backup` : ''].filter(Boolean).join(' · ');
+        : [enCap(last), cl.rpoHours === null || cl.rpoHours === undefined ? '' : `RPO ${uiNumber(cl.rpoHours)} giờ`, (cl.policies || [])[0], gone && gone.state === 'missed' ? `${fmtInt(gone.disks.length)} đĩa không nằm trong backup VMware` : ''].filter(Boolean).join(' · ');
     const cover = `<a class="btn btn-secondary btn-sm" href="${esc(enCoverageHref(d.name, d.vcenterKey))}">Xem độ phủ backup</a>`;
     add('backup', { tag: 'chưa có dữ liệu', text: esc(text),
       action: cl ? `<button class="btn btn-secondary btn-sm" type="button" data-en-restore="${esc(cl.key)}" data-client="${esc(cl.client)}"><i data-lucide="history"></i>Điểm khôi phục &amp; giả định</button>` : cover,

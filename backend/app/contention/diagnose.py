@@ -163,7 +163,7 @@ def _iops_limit(c: Dict[str, Any], out) -> None:
         least, iops = min(d["iopsLimit"] for d in limited), hop.get("iops")
         near = iops is not None and iops >= LIMIT_NEAR * least
         large = not near and (hop.get("mbps") or 0) * IO_UNIT >= LIMIT_NEAR * least
-        if not (near or large or slow or (hop.get("vmMs") or 0) >= R.LATENCY[0]):
+        if not (near or large) and (iops is not None or not slow):        # measured and far from the limit: not the reason, however slow the VM is
             continue
         held = held or near or large
         text = ", ".join(f"{d['name']} limit {vn_num(d['iopsLimit'], 0)} IOPS" for d in limited)
@@ -174,7 +174,7 @@ def _iops_limit(c: Dict[str, Any], out) -> None:
             text += f", tính chung {len(disks)} đĩa nên chưa biết đĩa nào chạm limit"
         parts.append(text)
     if parts:
-        out("iops_limit", False, "; ".join(parts), "Gỡ hoặc nâng IOPS limit của đĩa nếu không có lý do giữ" + (", trước khi tìm lỗi ở storage." if slow else "."), limited=held or None)
+        out("iops_limit", False, "; ".join(parts), "Gỡ hoặc nâng IOPS limit của đĩa nếu không có lý do giữ" + (", trước khi tìm lỗi ở storage." if slow and held else "."), limited=held or None)
 
 
 def causes(c: Dict[str, Any]) -> List[Dict[str, Any]]:

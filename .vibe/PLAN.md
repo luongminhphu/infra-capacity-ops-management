@@ -1,31 +1,29 @@
 # Kế hoạch
-# VC-2 — Khoá chỉ đọc vCenter ngay trong mã (26/12/2026)
+# VC-3 — Đĩa ảo của VM (26/12/2026)
 Yêu cầu của anh Phú 26/12/2026 14:16 (giờ VN): đọc đầy đủ và sâu nhất thông tin vCenter, chỉ đọc, không tác động ngược; 14:24: sau đó làm bộ đề xuất tối ưu / chẩn đoán lỗi trong tính năng sẵn có; 15:01 chọn "Cả 7 PR, theo thứ tự".
-Mục tiêu: dù tài khoản ICO lỡ có quyền ghi hay code sau này viết sai, không lệnh ghi nào rời khỏi ICO; trang Quyền quản trị vCenter cho biết phần nào chưa đọc được.
+Mục tiêu: thấy từng đĩa ảo của VM; biết VM nào có đĩa mà backup VMware không chứa và VM nào có thể chậm vì IOPS limit. Không thêm lời gọi vCenter.
 Merge: mỗi PR chờ anh Phú duyệt.
 
 ## Loạt đọc sâu (lộ trình đủ: project files `vcenter-depth/lo-trinh.md`)
 | Bước | Nội dung | Trạng thái |
 |---|---|---|
 | VC-1 | Event thật vào nhật ký, trước / sau khi đổi cấu hình, X02 | done (#465) |
-| VC-2 | Khoá chỉ đọc trong code, phần chưa đọc được trên trang quyền | chờ anh Phú duyệt merge |
-| VC-3 | Đĩa ảo của VM; đếm đĩa independent, RDM | todo |
+| VC-2 | Khoá chỉ đọc trong code, phần chưa đọc được trên trang quyền | done (#466) |
+| VC-3 | Đĩa ảo của VM; đĩa ngoài backup VMware, IOPS limit | chờ anh Phú duyệt merge |
 | VC-4 | Quy tắc cluster, resource pool; đếm pool có limit, tag | todo |
 | VC-5 | Đường host → LUN | todo |
 | TV-1, TV-2 | Bộ đề xuất tối ưu / rủi ro trong các trang sẵn có | todo |
 
 ## Quyết định
-- D1 `readonly.lock(si)` thay `InvokeMethod` trên chính stub sau đăng nhập: bao cả lệnh, đọc thuộc tính thẳng (`Fetch`) và mọi đối tượng giải mã từ trả lời. Không khoá được thì không có kết nối.
-- D2 Đảo quyết định cũ (lệnh lạ chỉ ghi log ở bản đầu): chặn ngay mọi thứ ngoài danh sách. Lý do: test chạy mọi bộ đọc qua khoá chứng minh danh sách đủ và không thừa; lệnh bị chặn hiện trên trang.
-- D3 Danh sách viết tay ở `readonly.py`, không suy ra từ hằng của bộ đọc: thêm một đường đọc phải sửa file này.
-- D4 `ReadOnlyViolation` là RuntimeError: PermissionError là OSError, bộ đọc hiểu nhầm thành mất kết nối và bỏ cả kiểm kê.
-- D5 Xoá `_retrieve_lazy`: đọc từng đối tượng, lấy cả cây `config`; các lỗi kích hoạt nó không khỏi được bằng đọc từng đường.
-- D6 Đọc alarm lỗi thì `alarms` = None và giữ alarm cũ (trước đây thành "không có alarm").
-- D7 `vc_access_state.reads`: phần chưa đọc được + lệnh bị chặn của lần đồng bộ gần nhất. Không có ma trận quyền, không vào PDF / Excel.
+- D1 Đọc từ `config.hardware.device` đã có, lưu trong fact của VM (`disks`). Không bảng mới, không đường đọc mới.
+- D2 Đĩa ngoài backup VMware = independent persistent, RDM physical (nguồn: NetBackup for VMware guide). Chỉ kết luận khi VM có job VMware tốt trong 30 ngày.
+- D3 Job loại khác (theo tên hoặc IP của VM) = "có thể có cách khác"; loại rỗng cũng tính vậy. Không mức, không Inbox.
+- D4 `iops_limit`: so với limit nhỏ nhất trên datastore, lệnh lớn tính theo 32 KB (Broadcom KB 385258), luôn "có thể".
+- D5 Hiện ở Khôi phục & DR, PDF / Excel, thẻ VM, Hiệu suất VM; không trang mới.
 
 ## Tiêu chí hoàn thành
-- [x] Test trên stub pyVmomi thật: mọi bộ đọc đi qua, tập lệnh gửi đi = đúng danh sách; 21 lệnh / đường đọc cấm bị chặn trước khi gửi; bộ đọc tuỳ chọn bị chặn không mất kiểm kê.
-- [x] `pytest tests -q` pass, pyflakes sạch, `ui_audit.js` security/access ở 1440 + 390 px.
+- [x] Test đọc trên đối tượng `vim.*` thật; kết luận backup, limit 90 %, hai đĩa limit khác nhau, lệnh lớn.
+- [x] `pytest tests -q` pass, pyflakes sạch, trang DR + thẻ VM ở 1440 + 390 px.
 
 # Chờ lượt: phần còn lại của LK
 LK: liên kết VMware ↔ storage để chẩn đoán (app → VM → ESXi / datastore → volume → mảng)

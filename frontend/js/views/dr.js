@@ -132,6 +132,7 @@ function drRender(mount, deep, keep) {
 
 /* Disks a VMware backup leaves out (dr/disks.py): no level on purpose, an application may back them up under another name. */
 function drDisksHtml(d) {
+  if (!d) return '';                          // answer of a pod from before this block, during a rollout
   const cols = ['', 'Hệ thống', 'Đĩa', 'GB', 'Policy', 'Kết luận'];
   const rows = d.rows.map(r => `<tr><td><div>${uiEntityLink('vm', r.vm, r.vcenterKey, false)}<span class="muted-sub mono">${esc(r.ip || '—')}</span></div></td>
       <td>${r.systemId ? uiSystemLink(r.systemId, r.system) : '—'}</td><td>${r.disks.map(x => `<div>${esc(x.name)} ${uiTag(x.why)}</div>`).join('')}</td>

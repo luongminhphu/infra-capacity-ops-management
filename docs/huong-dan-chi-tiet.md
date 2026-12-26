@@ -2598,7 +2598,7 @@ cấu hình) · *Thừa tài nguyên* (có đề xuất giảm vCPU / RAM, đún
 | Thiếu vCPU | ≥ 5 ngày trong 30 ngày có từ hai khung 30 phút CPU VM ≥ 80 %, không phải chờ host |
 | Thiếu RAM | Balloon / swap ≥ 3 lần đồng bộ liên tiếp, memory limit thấp hơn RAM cấp, hoặc RAM trong HĐH đỉnh ≥ 90 % (Zabbix) |
 | Storage chậm | Độ trễ disk ≥ 20 ms; đoạn chậm (mảng, QoS, giữa host và mảng, hàng đợi trong host ≥ 2 ms) lấy từ datastore chậm nhất của VM, xem *Đường đi storage* |
-| IOPS limit trên đĩa | Đĩa có đặt IOPS limit, và VM chạy từ 90 % limit trên datastore đó hoặc đang chậm. Luôn là *có thể* |
+| IOPS limit trên đĩa | Đĩa có đặt IOPS limit, và VM chạy từ 90 % limit trên datastore đó, hoặc VM đang chậm mà chưa đo được IOPS. Đã đo và còn xa limit thì không nêu. Luôn là *có thể* |
 | Snapshot | VM đang chậm và có snapshot cũ hơn 7 ngày, hoặc vCenter báo disk cần gộp |
 | Mạng rớt gói | ≥ 0,1 % gói rớt trong ≥ 3 lần đồng bộ liên tiếp |
 | Vượt một NUMA node | vCPU nhiều hơn số core của một NUMA node, và VM đang chậm hoặc CPU hot-add che NUMA |
