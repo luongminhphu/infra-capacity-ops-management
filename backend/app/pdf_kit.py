@@ -51,6 +51,11 @@ def vn(v, decimals: int = 0) -> str:
     return fmt_num(v, decimals)
 
 
+def more_note(total: int, shown: int, where: str = "xem bản Excel") -> str:
+    """Line under a cut table; '' when every row is there."""
+    return f'<div class="small-note">Còn {vn(total - shown)} dòng, {where}.</div>' if total > shown else ""
+
+
 def data_table(head, rows, num: tuple = ()) -> str:
     """HSC data table: `head` plain text (escaped here), `rows` cells already escaped HTML, `num` = right-aligned
     column indexes."""

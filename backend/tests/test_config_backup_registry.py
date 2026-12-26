@@ -15,6 +15,7 @@ FK_ALLOWED = {
     ("owner_proposals", "systems"): "SET NULL: proposals are rebuilt by the owner rules",
     ("system_members", "systems"): "relink: written after systems, by the 'Gán lại VM' step",
     ("system_members", "ci"): "relink: the CI id is re-resolved from the CI's stable key",
+    ("iso_action", "ops_incident"): "incident_id is skipped on export (skip_cols): incidents are not in the backup",
     ("spend_file_text", "spend_files"): "CASCADE: extracted text is rebuilt by the text job",
 }
 # setting-key expressions the scan cannot resolve to a string: (file, source text) -> where the real keys are checked

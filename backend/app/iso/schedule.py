@@ -5,6 +5,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from sqlalchemy.orm import Session
 
+from ..shared.text import login_name
 from ..timeutil import add_months, to_vn_date
 from . import documents
 from .documents import SOON_DAYS, control_codes, iso_date, text
@@ -71,8 +72,8 @@ AUTO = (("backup", _drill), ("owners", _owner_review), ("audit", _vc_access), ("
 # ---------------------------------------------------------------- tasks people record
 def _log_out(r: IsoTaskLog, cancelled: Dict[int, IsoTaskLog]) -> Dict[str, Any]:
     c = cancelled.get(r.id)
-    return {"id": r.id, "on": r.done_on.isoformat(), "by": r.done_by, "evidence": r.evidence, "note": r.note, "loggedBy": r.logged_by.split("@")[0],
-            "cancelled": {"by": c.logged_by.split("@")[0], "reason": c.note} if c else None}
+    return {"id": r.id, "on": r.done_on.isoformat(), "by": r.done_by, "evidence": r.evidence, "note": r.note, "loggedBy": login_name(r.logged_by),
+            "cancelled": {"by": login_name(c.logged_by), "reason": c.note} if c else None}
 
 
 def _manual(t: IsoTask, logs: List[IsoTaskLog], today: dt.date) -> Dict[str, Any]:

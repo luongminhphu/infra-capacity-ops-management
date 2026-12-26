@@ -839,6 +839,7 @@ DECISIONS = {"replace": "Thay thế", "extend": "Dùng tiếp, gia hạn Opex", 
 KEEP_DECISIONS = ("extend", "nocover")          # kept in use instead of replaced
 # Leaving the Data Center (removed from alerts and plans, with a date); stored in disposed_on + exit_kind.
 EXITS = {"dispose": "Thanh lý", "transfer": "Luân chuyển cho HN"}
+WIPES = {"overwrite": "Ghi đè dữ liệu", "degauss": "Khử từ", "destroy": "Phá huỷ ổ đĩa", "none": "Không có ổ lưu dữ liệu"}
 EXIT_DONE = {"dispose": "Đã thanh lý", "transfer": "Đã luân chuyển HN"}
 DECISION_REASONS = {"budget": "Vượt ngân sách", "good": "Thiết bị còn tốt", "support": "Hãng còn hỗ trợ",
                     "project": "Chờ dự án / chuyển đổi khác", "other": "Lý do khác"}
@@ -863,13 +864,37 @@ def decision_public(a: DcAsset) -> Optional[Dict[str, Any]]:
         kind = a.exit_kind if a.exit_kind in EXITS else "dispose"
         return {"decision": kind, "label": EXITS[kind], "reason": None, "reasonLabel": "", "note": a.decision_note,
                 "until": a.disposed_on.isoformat(), "by": a.decision_by,
-                "at": a.decision_at.isoformat() if a.decision_at else None}
+                "at": a.decision_at.isoformat() if a.decision_at else None,
+                "wipedOn": a.wiped_on.isoformat() if a.wiped_on else None, "wipeMethod": a.wipe_method, "wipeRef": a.wipe_ref,
+                "wipeLabel": WIPES.get(a.wipe_method)}
     if not a.decision:
         return None
     return {"decision": a.decision, "label": DECISIONS[a.decision], "reason": a.decision_reason,
             "reasonLabel": DECISION_REASONS.get(a.decision_reason or "", ""), "note": a.decision_note,
             "until": a.decision_until.isoformat() if a.decision_until else None, "by": a.decision_by,
             "at": a.decision_at.isoformat() if a.decision_at else None}
+
+
+def _clear_exit(a: DcAsset) -> None:
+    a.disposed_on = a.exit_kind = a.wiped_on = a.wipe_method = a.wipe_ref = None
+
+
+def _wipe(d: Dict[str, Any], today: dt.date) -> Tuple[Optional[dt.date], Optional[str], Optional[str]]:
+    """(day, method, minutes) of the data wipe; all None = not recorded yet."""
+    method = d.get("wipeMethod") or None
+    if method is None:
+        return None, None, None
+    if method not in WIPES:
+        raise ImportError_("Cách xoá dữ liệu không hợp lệ.")
+    if method == "none":
+        return None, method, None
+    on, ok = parse_date(d.get("wipedOn"))
+    if not ok or on is None or on > today:
+        raise ImportError_("Ngày xoá dữ liệu không hợp lệ hoặc ở tương lai.")
+    ref = _text(d.get("wipeRef"))[:255]
+    if not ref:
+        raise ImportError_("Cần số biên bản xoá dữ liệu.")
+    return on, method, ref
 
 
 def set_decision(db: Session, assets: List[DcAsset], d: Dict[str, Any], username: str) -> int:
@@ -889,14 +914,18 @@ def set_decision(db: Session, assets: List[DcAsset], d: Dict[str, Any], username
     now = dt.datetime.utcnow()
     if decision in EXITS:
         from .spend.fiscal import today_vn
+        wipe = _wipe(d, today_vn()) if "wipeMethod" in d else None      # not sent = a record already there stays
         for a in assets:
             a.removed, a.disposed_on, a.exit_kind = True, until or today_vn(), decision
+            if wipe:
+                a.wiped_on, a.wipe_method, a.wipe_ref = wipe
             a.decision = a.decision_reason = a.decision_until = None
             a.decision_note, a.decision_by, a.decision_at = note, username, now
         return len(assets)
     for a in assets:
         if a.disposed_on:                           # undo a disposal / transfer made in ICO
-            a.removed, a.disposed_on, a.exit_kind = False, None, None
+            a.removed = False
+            _clear_exit(a)
         a.decision = decision
         a.decision_reason = reason if decision else None
         a.decision_note = note if decision else None
@@ -1561,7 +1590,7 @@ def save_manual(db: Session, a: Optional[DcAsset], d: Dict[str, Any], username: 
         if not rec["assetTag"]:
             a.asset_key = key
         if not a.removed:
-            a.disposed_on = a.exit_kind = None      # put back into use from the edit form
+            _clear_exit(a)      # put back into use from the edit form
     return a
 
 

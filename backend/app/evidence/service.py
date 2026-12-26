@@ -35,7 +35,8 @@ _BUILDERS: Dict[str, Tuple[str, Callable[[Ctx], Dict[str, Any]]]] = {
     "A.5.18": ("Kết quả rà soát owner hệ thống / VM của các kỳ rà soát trong kỳ báo cáo.", controls.a518),
     "A.5.22": ("Nhà cung cấp đang có dịch vụ còn hiệu lực, số mục và hạn gần nhất (không có giá trị, mã hợp đồng).", controls.a522),
     "A.5.24-A.5.27": ("Sự cố hạ tầng mở trong kỳ (MTTA / MTTR theo tháng, theo nguồn, đối tượng nhiều sự cố) và thay đổi vCenter; "
-                      "trạng thái sự cố lúc xuất.", controls.a524),
+                      "trạng thái sự cố lúc xuất. Nguyên nhân gốc và bài học của sự cố an toàn thông tin.", controls.a524),
+    "A.5.28": ("Nhật ký thao tác trong ICO: thời điểm, tài khoản, thao tác. Mã SHA-256 của mọi file trong gói nằm ở SHA256SUMS.txt.", controls.a528),
     "A.5.30": ("RPO theo mức quan trọng, bản immutable, diễn tập khôi phục, backup và sức khoẻ VCSA.", controls.a530),
     "A.5.33": ("Thời hạn lưu từng loại dữ liệu của ICO và số báo cáo trong Kho báo cáo.", controls.a533),
     "A.5.36": ("Ma trận VM × agent tiêu chuẩn, miễn trừ và VM thiếu agent, trạng thái lúc xuất.", controls.a536),
@@ -43,7 +44,7 @@ _BUILDERS: Dict[str, Tuple[str, Callable[[Ctx], Dict[str, Any]]]] = {
     "A.7.8": ("Danh mục thiết bị và tủ rack, bản vẽ mặt tủ, trạng thái lúc xuất.", controls.a78),
     "A.7.11": ("Công suất từng tủ rack, nhánh điện A / B, trạng thái lúc xuất.", controls.a711),
     "A.7.13": ("Máy chủ Dell: hạn bảo hành, firmware so với baseline, trạng thái lúc xuất.", controls.a713),
-    "A.7.14": ("Thiết bị thanh lý hoặc luân chuyển khỏi Data Center trong kỳ.", controls.a714),
+    "A.7.14": ("Thiết bị thanh lý hoặc luân chuyển khỏi Data Center trong kỳ, cách và ngày xoá dữ liệu.", controls.a714),
     "A.8.2": ("Ai có quyền quản trị trên từng vCenter (role, phạm vi, lan xuống), tài khoản ICO có thừa quyền không, xác nhận định kỳ "
               "(trạng thái lúc xuất; số lượt xác nhận trong kỳ).", controls.a82),
     "A.8.6": ("Capacity theo cluster (báo cáo Vận hành), nghẽn tài nguyên, nhu cầu năm và kế hoạch năm sau.", controls.a86),
@@ -147,7 +148,7 @@ def overview(db: Session, period: str, user: str, today: Optional[dt.date] = Non
     with _cache_lock:                       # two requests at once compute once
         hit = _cache.get(key) or _failed.get(key)
         if hit is None:
-            hit = _overview(Ctx(db, period, user, today))
+            hit = compute(Ctx(db, period, user, today))
             (_failed if hit["counts"]["error"] else _cache).put(key, hit)
     return hit
 
@@ -158,11 +159,11 @@ def invalidate() -> None:
     _failed.clear()
 
 
-def _overview(c: Ctx) -> Dict[str, Any]:
+def compute(c: Ctx) -> Dict[str, Any]:
+    """The overview without the cache; the period report prints it next to figures read now."""
     rows = []
     for m in CATALOG:
-        r = _run(c, m["folder"]) if m["folder"] else {"state": "gap" if m["missing"] else "out", "missing": m["missing"],
-                                                      "facts": [], "error": None}
+        r = _run(c, m["folder"]) if m["folder"] else {"state": "out", "missing": None, "facts": [], "error": None}
         rows.append({k: m[k] for k in ("code", "title", "basis", "limit", "outside", "have", "pages")}
                     | {k: r[k] for k in ("state", "missing", "facts", "error")})
     return {"period": c.period, "label": c.label, "from": c.start.isoformat(), "to": (c.end - dt.timedelta(days=1)).isoformat(),

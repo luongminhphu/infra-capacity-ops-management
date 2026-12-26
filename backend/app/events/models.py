@@ -39,6 +39,9 @@ class OpsIncident(Base):
     flap_sent_channels = Column(Text)                        # CSV of Discord channel ids told about the flapping
     ticket_ref = Column(String(64))
     note = Column(Text)
+    security = Column(Boolean, nullable=False, default=False)      # marked by a person as an information security incident (ISO A.5.24 – A.5.27)
+    root_cause = Column(Text)
+    lessons = Column(Text)
 
 
 class OpsEvent(Base):

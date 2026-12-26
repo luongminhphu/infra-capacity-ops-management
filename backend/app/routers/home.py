@@ -478,7 +478,10 @@ def agenda(days: int = Query(default=120, ge=7, le=400), user: User = Depends(ge
                 add(s["due"], "drill", f"Diễn tập khôi phục — {s['code']} {s['name']}",
                     f"lần gần nhất {s['last']:%d/%m/%Y}" if s["last"] else "chưa diễn tập", "bk-dr", tone_of(s["due"]) if s["last"] else "crit", f"q={s['code']}")   # never drilled = late
     if access.can(user, "iso"):
-        from ..iso import documents, schedule
+        from ..iso import actions, documents, schedule
+        for a in actions.due(db, today, days):
+            on = dt.date.fromisoformat(a["dueOn"])
+            add(on, "iso", f"{a['code']} {a['title']}", a["owner"] or "", "iso-actions", tone_of(on, 30, 7), f"id={a['id']}")
         for t in schedule.reminders(db, today, days, lambda area: access.can(user, area)):
             if t["due"] and t["daysLeft"] <= days:      # a part never done has no day of its own in the calendar
                 on = dt.date.fromisoformat(t["due"])

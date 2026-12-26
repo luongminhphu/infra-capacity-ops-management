@@ -45,6 +45,16 @@ def evidence_zip(period: str = Query(..., max_length=7), user: User = Depends(ge
     return attachment(data, service.filename(d["period"], "zip"))
 
 
+@router.get("/period-report.pdf", summary="Tải PDF báo cáo kỳ ISO 27001 cho lãnh đạo xem xét")
+def period_report(period: str = Query(..., max_length=7), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from .. import report_iso
+    name = user.display_name or user.username
+    try:
+        return attachment(report_iso.build_pdf(report_iso.build(db, period, name), name), f"ICO_Bao_cao_ISO27001_{period.strip()}.pdf")
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+
+
 @router.get("/iso27001.pdf", summary="Tải PDF tổng hợp bằng chứng ISO 27001 theo kỳ")
 def evidence_pdf(period: str = Query(..., max_length=7), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     d, summary = _build(db, period, user)

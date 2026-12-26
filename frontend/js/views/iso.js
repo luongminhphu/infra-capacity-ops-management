@@ -7,12 +7,13 @@ const isoState = { sub: 'overview', period: '', data: null, view: 'all', q: '', 
 const ISO_STATE = { error: 'Không đọc được', gap: 'Còn thiếu', have: 'Có bằng chứng', out: 'Làm ngoài ICO' };
 const ISO_THEMES = [['A.5', 'Tổ chức'], ['A.7', 'Vật lý'], ['A.8', 'Công nghệ']];
 /* The management loop of the standard and where ICO carries it: [clause, what must exist, page ids]. */
-const ISO_LOOP = [['7.5', 'Kiểm soát tài liệu, hồ sơ', ['iso-documents']], ['8.1', 'Kiểm soát vận hành', ['iso-schedule', 'incidents', 'maintenance']], ['9.1', 'Theo dõi và đo lường', ['kpi', 'sla']], ['9.2', 'Đánh giá nội bộ', ['iso-controls', 'report-archive']]];
+const ISO_LOOP = [['7.5', 'Kiểm soát tài liệu, hồ sơ', ['iso-documents']], ['8.1', 'Kiểm soát vận hành', ['iso-schedule', 'incidents', 'maintenance']], ['9.1', 'Theo dõi và đo lường', ['kpi', 'sla']], ['9.2', 'Đánh giá nội bộ', ['iso-controls', 'report-archive']],
+  ['9.3', 'Xem xét của lãnh đạo', [['iso-overview', 'Báo cáo kỳ (nút Xuất báo cáo)']]], ['10.2', 'Điểm không phù hợp và khắc phục', ['iso-actions']]];
 
 async function renderIsoView() {
   const mount = $('#isoMount');
   if (!mount) return;
-  const own = { documents: isoDocuments, schedule: isoSchedule }[isoState.sub];
+  const own = { documents: isoDocuments, schedule: isoSchedule, actions: isoActions }[isoState.sub];
   if (own) { own(mount); return; }
   isoBind(mount);
   const p = uiHashParams(), deep = p.get('id') || '';
@@ -44,7 +45,7 @@ function isoRender(mount, deep) {
 }
 
 const isoPeriodField = () => `<label class="field"><span>Kỳ</span><select data-iso-period>${uiIsoPeriods().map(([v, l]) => uiOption(v, l, isoState.period)).join('')}</select></label>`;
-const isoExportMenu = () => uiMoreMenu([{ label: 'Gói bằng chứng (.zip)', attr: 'data-iso-export="zip"' }, { label: 'PDF tổng hợp', attr: 'data-iso-export="pdf"' }], 'Xuất bằng chứng của kỳ đang chọn', { text: 'Xuất báo cáo', icon: 'download' });
+const isoExportMenu = () => uiMoreMenu([{ label: 'Gói bằng chứng (.zip)', attr: 'data-iso-export="zip"' }, { label: 'PDF tổng hợp', attr: 'data-iso-export="pdf"' }, { label: 'Báo cáo kỳ cho lãnh đạo (PDF)', attr: 'data-iso-export="report"' }], 'Xuất bằng chứng của kỳ đang chọn', { text: 'Xuất báo cáo', icon: 'download' });
 const isoIn = (d) => d.counts.have + d.counts.gap + d.counts.error;      // controls ICO can speak about
 const isoLink = (r) => `#/iso/controls?${new URLSearchParams({ period: isoState.period, id: r.code })}`;
 const isoStateTag = (r) => uiTag(ISO_STATE[r.state]);
@@ -111,6 +112,9 @@ function isoControls(mount, deep) {
   if (deep) uiRevealSplit(mount);
 }
 
+/* Start a corrective action from a gap; the reader needs Thao tác on the ISO area. */
+const isoFixLink = (r) => (r.state !== 'gap' || !uiCanEdit('iso') ? '' : `<a class="btn btn-secondary btn-sm" href="${esc(uiIsoFixHref({ title: r.missing, source: `Trang Biện pháp, ${isoState.data.label}`, controls: r.code }))}">Ghi điểm khắc phục</a>`);
+
 function isoSelect(code, open, focus) {
   isoState.sel = code;
   const pane = uiPaneOpen({ detail: '#isoDetail', list: '#isoList', attr: 'isoOpen', key: code, params: { id: code }, open, focus, back: 'data-iso-back' });
@@ -124,7 +128,7 @@ function isoSelect(code, open, focus) {
     <span class="muted-sub">${esc([`phiên bản ${x.version}`, x.statusLabel, x.reviewOn && `rà soát lại ${uiDate(x.reviewOn)}`].filter(Boolean).join(' · '))}</span></p>`).join('');
   const basis = !r.facts.length ? '' : r.basis === 'snapshot' ? ' · hiện trạng lúc xem, không phải lúc kết thúc kỳ' : ' · tính theo việc làm trong kỳ';
   box.innerHTML = `${bar}${out ? uiOutOfList('data-iso-clear') : ''}${uiDetailHead(`${esc(r.code)} ${esc(r.title)}`, esc(isoState.data.label + basis), isoStateTag(r))}
-    ${uiDetailActions(first ? `<a class="btn btn-primary btn-sm" href="#/${PAGE_ROUTE[first[0]].path}">Mở ${esc(first[1])}</a>${rest.map(([id, l]) => `<a class="btn btn-secondary btn-sm" href="#/${PAGE_ROUTE[id].path}">${esc(l)}</a>`).join('')}` : '')}
+    ${uiDetailActions(first ? `<a class="btn btn-primary btn-sm" href="#/${PAGE_ROUTE[first[0]].path}">Mở ${esc(first[1])}</a>${rest.map(([id, l]) => `<a class="btn btn-secondary btn-sm" href="#/${PAGE_ROUTE[id].path}">${esc(l)}</a>`).join('')}` : '') + isoFixLink(r)}
     ${sec(r.error ? 'Không đọc được' : 'Còn thiếu', para(r.error || r.missing))}${sec('Số liệu trong gói', facts && `<table class="iso-facts"><tbody>${facts}</tbody></table>`)}
     ${sec('Tài liệu liên quan', docs)}${sec('ICO có gì', para(r.have))}${sec('Giới hạn', para(r.limit))}${sec('Phải làm ngoài ICO', para(r.outside))}`;
   refreshIcons();

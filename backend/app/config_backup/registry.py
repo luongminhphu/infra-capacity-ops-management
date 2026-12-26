@@ -51,7 +51,8 @@ TABLES: Dict[str, Entry] = {
     **_g("classify", "systems owner_rules owner_mail_templates owner_sequences cfg_rule cfg_exception lifecycle_eogs "
                      "vmsa_advisory showback_price ep_vm_pin serial_alias itsm_label_map itsm_project_map "
                      "vm_os_overrides backup_scope_rules backup_schedule_rules outage_site outage_site_member "
-                     "outage_storage_unit spend_notify_channels import_mappings restore_drill vc_perm_review iso_document iso_task iso_task_log"),
+                     "outage_storage_unit spend_notify_channels import_mappings restore_drill vc_perm_review iso_document iso_task iso_task_log iso_action_log"),
+    "iso_action": Entry("classify", skip_cols=("incident_id", "done_by_id"), note="sự cố và id tài khoản không theo sang máy khác nên bỏ"),
     "xcheck_finding": Entry("classify", "upsert", ("code",), where="state = 'ignored'", skip_cols=("ci_id",),
                             note="chỉ quyết định bỏ qua, ghép theo mã; mục còn lại do vòng đối soát tự dựng lại"),
     "system_members": Entry("classify", "relink", ci_col="ci_id", where="source = 'manual'",

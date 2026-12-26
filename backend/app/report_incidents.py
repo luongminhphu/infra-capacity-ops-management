@@ -5,14 +5,10 @@ from typing import Any, Dict
 
 from .events.models import STATUS_LABELS
 from .events.report import PDF_ROWS, minutes, record_note, sla_pass_pct, vn_time
-from .pdf_kit import data_table as _table, esc, html_to_pdf_bytes, level_pill, name_ip_cell, now_str, report_page, stat_tiles_html, vn as _vn
+from .pdf_kit import data_table as _table, esc, html_to_pdf_bytes, level_pill, more_note, name_ip_cell, now_str, report_page, stat_tiles_html, vn as _vn
 from .shared.levels import worst as _worst
 
 _EMPTY = '<div class="small-note">Không có.</div>'
-
-
-def _more(total: int, shown: int) -> str:
-    return f'<div class="small-note">Còn {_vn(total - shown)} dòng — xem bản Excel.</div>' if total > shown else ""
 
 
 def _groups(st) -> str:
@@ -33,7 +29,7 @@ def _incidents(inc, total: int) -> str:
     rows = [[level_pill(i["level"]), f"#{i['id']}", esc(i["title"]), name_ip_cell((i["ci"] or {}).get("name"), (i["ci"] or {}).get("ip")), esc(i["sourceLabel"]),
              esc(vn_time(i["openedAt"])), esc(STATUS_LABELS.get(i["status"], i["status"])), esc(i["ticketRef"] or "")] for i in items[:PDF_ROWS]]
     return (_table(["Mức", "Mã", "Sự cố", "Đối tượng", "Nguồn", "Mở lúc (giờ VN)", "Trạng thái", "Phiếu SDP"], rows)
-            + _more(total if inc["truncated"] else len(items), PDF_ROWS))
+            + more_note(total if inc["truncated"] else len(items), PDF_ROWS))
 
 
 def _changes(c) -> str:
@@ -42,7 +38,7 @@ def _changes(c) -> str:
     kinds = _table(["Loại thay đổi", "Số lần"], [[esc(r["label"]), _vn(r["count"])] for r in c["byKind"]], (1,))
     rows = [[esc(vn_time(x["at"])), esc(x["kindLabel"]), esc(x["user"] or ""), esc(x["object"] or ""), esc(x.get("ip") or ""), esc(x["message"] or "")]
             for x in c["items"][:PDF_ROWS]]
-    return kinds + _table(["Thời điểm (giờ VN)", "Loại", "Người thực hiện", "Đối tượng", "IP", "Nội dung"], rows) + _more(c["total"], len(rows))
+    return kinds + _table(["Thời điểm (giờ VN)", "Loại", "Người thực hiện", "Đối tượng", "IP", "Nội dung"], rows) + more_note(c["total"], len(rows))
 
 
 def _sla(s) -> str:

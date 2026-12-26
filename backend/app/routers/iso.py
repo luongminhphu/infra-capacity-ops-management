@@ -1,4 +1,4 @@
-"""ISO 27001 → Tài liệu, Lịch định kỳ (area "iso"): read with Xem, change with Thao tác. ICO keeps the link, never the file."""
+"""ISO 27001 → Tài liệu, Lịch định kỳ, Khắc phục (area "iso"): read with Xem, change with Thao tác. ICO keeps the link, never the file."""
 from typing import Any, Dict
 
 from fastapi import APIRouter, Body, Depends, File, HTTPException, Request, UploadFile
@@ -12,8 +12,8 @@ from ..documents.service import CodeTaken
 from ..downloads import attachment
 from ..evidence import service as evidence
 from ..features import get_features, is_on
-from ..iso import documents, schedule
-from ..iso.models import IsoDocument, IsoTask, IsoTaskLog
+from ..iso import actions, documents, schedule
+from ..iso.models import IsoAction, IsoDocument, IsoTask, IsoTaskLog
 from ..models import User
 from ..security import get_current_user
 from ..shared.xlsx_io import XlsxError, read_upload
@@ -33,10 +33,10 @@ def _docs(db: Session):
 
 
 def _try(fn):
-    """A refused value is 422, a code already in use 409."""
+    """A refused value is 422, a code already in use or a step out of turn 409."""
     try:
         return fn()
-    except CodeTaken as exc:
+    except (CodeTaken, actions.Conflict) as exc:
         raise HTTPException(409, str(exc)) from None
     except (XlsxError, ValueError) as exc:
         raise HTTPException(422, str(exc)) from None
@@ -156,3 +156,53 @@ def cancel_task_log(log_id: int, data: Dict[str, Any] = Body(...), user: User = 
         raise HTTPException(404, "Không thấy lần hoàn thành này.")
     row = _try(lambda: schedule.cancel(db, log, data.get("reason"), user.username))
     return _changed(db, user, "iso.task.cancel", {"task": log.task_id, "on": log.done_on.isoformat(), "reason": row.note}, _schedule(user))
+
+
+# ---------------------------------------------------------------- Khắc phục
+def _actions(user: User):
+    return lambda db: actions.listing(db, today_vn(), user)
+
+
+def _action(db: Session, action_id: int) -> IsoAction:
+    row = db.get(IsoAction, action_id, with_for_update=True)
+    if row is None:
+        raise HTTPException(404, "Điểm khắc phục không còn trong danh sách.")
+    return row
+
+
+@router.get("/actions", summary="Điểm không phù hợp và khắc phục")
+def list_actions(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return _actions(user)(db)
+
+
+@router.get("/actions.xlsx", summary="Tải Excel điểm khắc phục và các bước đã làm")
+def actions_xlsx(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    today = today_vn()
+    return attachment(actions.build_xlsx(actions.rows(db, today), today), "ICO_Khac_phuc.xlsx")
+
+
+@router.post("/actions", summary="Ghi một điểm khắc phục")
+def add_action(data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db)):
+    row = _try(lambda: actions.save(db, data, user.username))
+    return _changed(db, user, "iso.action.add", {"code": actions.code(row), "title": row.title}, _actions(user))
+
+
+@router.put("/actions/{action_id}", summary="Sửa một điểm khắc phục đang mở")
+def update_action(action_id: int, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db)):
+    row = _action(db, action_id)
+    _try(lambda: actions.save(db, data, user.username, row))
+    return _changed(db, user, "iso.action.update", {"code": actions.code(row), "title": row.title, "dueOn": row.due_on.isoformat()}, _actions(user))
+
+
+@router.post("/actions/{action_id}/done", summary="Ghi đã khắc phục, chuyển sang chờ kiểm tra hiệu quả")
+def complete_action(action_id: int, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db)):
+    row = _action(db, action_id)
+    _try(lambda: actions.done(db, row, data, user, today_vn()))
+    return _changed(db, user, "iso.action.done", {"code": actions.code(row)}, _actions(user))
+
+
+@router.post("/actions/{action_id}/verify", summary="Kiểm tra hiệu quả khắc phục, người khác người khắc phục")
+def verify_action(action_id: int, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db)):
+    row = _action(db, action_id)
+    _try(lambda: actions.verify(db, row, data, user, today_vn()))
+    return _changed(db, user, "iso.action.verify", {"code": actions.code(row), "status": row.status}, _actions(user))

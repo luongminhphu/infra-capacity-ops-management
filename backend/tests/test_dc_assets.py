@@ -416,7 +416,14 @@ def test_bulk_decision_and_disposal(app_, admin, editor, clean):
     assert a300["removed"] and a300["disposedOn"] == "2026-10-31" and a300["levelText"] == "Đã thanh lý"
     assert a300["decision"] == {"decision": "dispose", "label": "Thanh lý", "reason": None, "reasonLabel": "",
                                 "note": "Bán thanh lý đợt 10/2026", "until": "2026-10-31", "by": "editor1",
-                                "at": a300["decision"]["at"]}
+                                "at": a300["decision"]["at"], "wipedOn": None, "wipeMethod": None, "wipeRef": None, "wipeLabel": None}
+    # how the data was wiped: checked, kept by a later bulk decision that does not mention it
+    wipe = lambda **kw: editor.post("/api/assets/dc/decision", json={"ids": ids[:1], "decision": "dispose", "until": "2026-10-31", **kw})  # noqa: E731
+    for bad in ({"wipeMethod": "x"}, {"wipeMethod": "destroy", "wipeRef": "BB-7"}, {"wipeMethod": "destroy", "wipedOn": "2999-01-01", "wipeRef": "BB-7"}, {"wipeMethod": "destroy", "wipedOn": "2026-11-02"}):
+        assert wipe(**bad).status_code == 400
+    assert wipe(wipeMethod="destroy", wipedOn="2026-11-02", wipeRef="BB-7").status_code == wipe().status_code == 200
+    got = {a["deviceId"]: a for a in admin.get("/api/assets/dc").json()["items"]}["SAN3-A300-01"]["decision"]
+    assert (got["wipedOn"], got["wipeLabel"], got["wipeRef"]) == ("2026-11-02", "Phá huỷ ổ đĩa", "BB-7")
     assert d["summary"]["removed"] == 5                                         # 2 REMOVED in the file + 3 disposed
     from app import inbox
     db = SessionLocal()
