@@ -9,6 +9,7 @@ VMware sees an ONTAP LUN as naa.600a0980 + hex(serial_number ASCII).
 import base64
 import datetime as dt
 import logging
+import urllib.error
 from typing import Any, Dict, List, Optional
 
 from ..timeutil import iso_z
@@ -128,11 +129,12 @@ def parse(cluster, nodes, aggregates, volumes, luns, lifs, disks, events) -> Dic
 
 
 def _with_metric(c: OntapClient, path: str, params: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """Records with `metric`; an ONTAP that refuses the field, or fails on it, is read again without it — capacity must not be lost."""
+    """Records with `metric`; an ONTAP that refuses the field, or fails or times out on it, is read again without it — capacity must
+    not be lost. No connection at all has nothing to do with the field: no second wait."""
     try:
         return c.records(path, {**params, "fields": params["fields"] + ",metric"})
     except StorageError as exc:
-        if exc.status in (401, 403):
+        if exc.status in (401, 403) or exc.status is None and isinstance(exc.__cause__, urllib.error.URLError):
             raise
         logger.warning("No volume performance from %s: %s", path, exc)
         return c.records(path, params)
