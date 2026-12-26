@@ -1,29 +1,3 @@
-# Đang làm: ISO-5, mục ISO 27001 theo việc hằng ngày của IT Infra Manager
-Mở mục ISO 27001 là thấy ngay phải làm gì hôm nay, bấm một lần tới đúng chỗ làm; một mình vận hành vẫn đóng được việc mà hồ sơ ghi đúng là chưa có người kiểm tra độc lập.
-Yêu cầu: anh Phú 26/12/2026 11:21 (giờ VN), project chat: "ISO 27001 chủ yếu làm cho góc nhìn người khắc phục (vận hành) là tôi, nên chỉ cần tập trung các công cụ và hệ thống kiểm soát cho người vận hành (IT Infra Manager)".
-Merge: chưa có uỷ quyền riêng cho bước này, hỏi khi xong.
-
-## Ngoài phạm vi
-Không bỏ gói bằng chứng, báo cáo kỳ, trang Biện pháp / Tài liệu, không xoá dữ liệu đã ghi. Không thêm nguồn dữ liệu, không thêm email nhắc.
-
-## Quyết định
-- D1: tab đầu `iso-overview` = **Việc cần làm**, nhóm quyền `iso`; phần cần `audit` chỉ hiện khi có quyền đó. Thứ tự: Việc cần làm · Khắc phục · Lịch định kỳ · Biện pháp · Tài liệu.
-- D2: trang ghép `listActions` + `listSchedule` + `listDocuments`, không thêm endpoint. Bảng dưới là biện pháp còn thiếu của quý hiện tại, có KP đang mở thì hiện mã KP thay nút ghi mới.
-- D3: tỷ lệ biện pháp và vòng quản lý vào khối gập cuối trang; chọn kỳ và xuất ở trang Biện pháp.
-- D4 (thay quy tắc hai người của ISO): người ghi khắc phục được tự kiểm tra. `iso_action.self_checked_on` (cột `status` vẫn `done`), `iso_action_log.self_check`; `actions.state()` = `self`, nhãn "Đã đóng, tự kiểm tra". Chỉ tài khoản khác (id, username, email) mới thành `verified`.
-- D5: báo cáo kỳ đếm và liệt kê riêng điểm tự kiểm tra, tính theo ngày tự kiểm tra, kể cả khi sau kỳ đã có người khác kiểm tra.
-- D6: form điền sẵn tên người đang đăng nhập và hạn + 30 ngày; thêm 3 gợi ý việc định kỳ.
-
-## Tiêu chí hoàn thành
-- [ ] Test: tự kiểm tra → `verified` + `self_checked`; đổi username vẫn nhận ra; người khác xác nhận → bỏ cờ, nhật ký giữ; người khác không đạt → mở lại; Excel và báo cáo kỳ ghi đúng chữ; báo cáo quý cũ in lại không đổi thành có kiểm tra độc lập.
-- [ ] Trang ở 1440 + 390 px không cuộn ngang; ui_audit sạch; hướng dẫn, CLAUDE.md cập nhật; full test, pyflakes, rà gọn, rà bảo mật, Gate 2 trên bản cuối.
-
-| Task | Rủi ro | Trạng thái |
-|---|---|---|
-| T-1 tự kiểm tra (schema, server, Excel, báo cáo kỳ, giao diện) | Cao | review |
-| T-3 trang Việc cần làm, thứ tự tab, điền sẵn | TB | review |
-| T-4 hướng dẫn, CLAUDE.md | Thấp | review |
-
 # Chờ lượt: phần còn lại của LK
 LK: liên kết VMware ↔ storage để chẩn đoán (app → VM → ESXi / datastore → volume → mảng)
 Yêu cầu của anh Phú 25/12/2026: dữ liệu VMware và Pure / NetApp liên thông hai chiều, có hệ quả, chỉ ra điểm nghẽn để tìm nhanh nguyên nhân. Bỏ tầng SAN switch (và Xormon):
