@@ -1736,6 +1736,16 @@ KPI 12 tháng: mỗi chỉ số một ô có số hiện tại, đường 12 th�
 - **Giúp giảm nghẽn** (bộ lọc ở ô *Loại đề xuất*, cột trong Excel): việc vừa bớt tiền vừa bớt chờ, tức là VM đó đang chậm và việc này xử lý nguyên nhân,
   hoặc giảm vCPU trên host có VM khác đang chờ CPU, giảm RAM / thu hồi VM không dùng trên host có VM đang balloon / swap.
 - VM đã đề xuất thu hồi cả VM thì snapshot của nó vẫn hiện nhưng tiền là 0 (đã tính trong thu hồi VM), nên tổng tiền không cộng trùng.
+- **Dọn xong bớt được host** (từ 26/12/2026, khối trên trang Dọn rác hệ thống, sheet *Bớt host* trong Excel): nếu làm hết đề xuất trên VM đang bật thì mỗi
+  cluster VMware bớt được tối đa mấy host, tên host nào, giảm bao nhiêu core license VMware (chỉ giảm ở kỳ gia hạn). Tính cả đề xuất giảm vCPU / RAM chưa có đơn giá.
+  - Host còn lại phải đủ chỗ sau 12 tháng theo mức tăng đo được trong 90 ngày: dùng ≤ 80 % lúc bình thường, ≤ 100 % khi mất host lớn nhất. Xét bốn phép: vCPU và
+    RAM cấp phát (theo ngưỡng overcommit), CPU và RAM dùng thật cao nhất trong 30 ngày. Mức tăng âm coi như 0. Bỏ host nhỏ trước.
+  - Không bỏ host có VM không chuyển đi được (passthrough, datastore một host, chưa đọc được ràng buộc), host có tên trong luật VM–host. Luật tách VM giữ lại đủ host + 1.
+  - Chỉ hiện cluster bớt được **nhiều hơn** hiện tại; dòng ghi rõ số host đã thừa sẵn khi chưa dọn.
+  - *Chưa kết luận được* kèm lý do: cluster đang nghẽn hoặc chưa có số đo nghẽn trong 24 giờ, dùng vSAN, có host bảo trì / mất kết nối, chưa đủ 14 ngày số đo tải,
+    chưa đủ 30 ngày lịch sử, chưa đọc được luật DRS.
+  - *Mô phỏng* mở Mô phỏng capacity với đúng VM và host đó. Khi đang lọc theo owner thì khối này ẩn, vì host dùng chung cho mọi owner.
+  - Trước khi gỡ host, kiểm lại phần HA admission control đang giữ: ICO chưa trừ phần này.
 - **Đã dọn** (từ 23/12/2026, khối trên trang Dọn rác hệ thống, sheet *Đã dọn* trong Excel, mục 8 của Báo cáo vận hành tháng): ICO không dọn thay ai, chỉ
   so các đề xuất với hạ tầng mỗi ngày một lần (job `reclaim` ở pod leader) để biết việc nào đã làm thật và bớt được bao nhiêu.
   - **Hai con số luôn tách riêng.** *Đã xác nhận* là phần có căn cứ; *Chưa kiểm được* là phần ICO không chắc. Cả hai là **mức mỗi tháng** theo đơn giá

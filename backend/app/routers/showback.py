@@ -63,8 +63,10 @@ def report_pdf(year: Optional[int] = YEAR, osc: OwnerScope = Depends(owner_scope
 
 
 def _reclaim(db: Session, osc: OwnerScope) -> Dict[str, Any]:
-    from ..showback import reclaim, reclaim_track
-    return {**reclaim.report(db, osc), "cleaned": reclaim_track.cleaned(db, osc)}
+    from ..showback import host_saving, reclaim, reclaim_track
+    d = reclaim.report(db, osc)
+    cuts = d.pop("cuts")
+    return {**d, "cleaned": reclaim_track.cleaned(db, osc), "hostSaving": None if osc.active else host_saving.report(db, cuts)}      # hosts are shared by every owner
 
 
 @router.get("/reclaim", summary="Dọn rác hệ thống: đề xuất thu hồi và tiền tiết kiệm")

@@ -2,7 +2,7 @@
 (rule 1: nothing is called on the infrastructure); the page does not follow the owner filter (the verdict and the recipients must
 cover every affected VM)."""
 import datetime as dt
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
@@ -73,6 +73,19 @@ def _links_from(db: Session, ids: Set[int], rels):
     from ..cmdb.models import CiLink
     from ..cmdb.registry import chunks
     return [(f, t) for part in chunks(list(ids)) for f, t in db.query(CiLink.from_ci, CiLink.to_ci).filter(CiLink.from_ci.in_(part), CiLink.relation.in_(rels))]
+
+
+def host_state(db: Session, keys: List[str]) -> Tuple[Dict[Any, Any], Dict[Any, Any], Set[Any]]:
+    """(health, datastores, hosts using vSAN) of these vCenters, keyed (vCenter, name): what decides whether a host may be emptied."""
+    from ..correlation.models import NetIface
+    from ..models import DatastoreState as D, HostHealthState as H
+    health = {(vc, h): {"maintenance": m, "connection": c} for vc, h, m, c in
+              db.query(H.vcenter_key, H.host, H.maintenance, H.connection).filter(H.vcenter_key.in_(keys))}
+    datastores = {(vc, n): {"hostCount": hc, "vmCount": vmc} for vc, n, hc, vmc in
+                  db.query(D.vcenter_key, D.name, D.host_count, D.vm_count).filter(D.vcenter_key.in_(keys))}
+    vsan = {(k, ref) for k, ref in db.query(NetIface.source_key, NetIface.owner_ref)
+            .filter(NetIface.role == "vsan", NetIface.owner_kind == "host", NetIface.source_kind == "vcenter")}
+    return health, datastores, vsan
 
 
 def _vms_on(db: Session, vc: str, ds_key: str) -> Optional[Set[str]]:
