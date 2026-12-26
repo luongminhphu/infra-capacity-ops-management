@@ -65,12 +65,10 @@ class Server:
 
     def answer(self, mo, info, args):
         name = info.wsdlName
-        if name == "Fetch":
-            self.calls.add((type(mo), args[0]))
-        else:
-            self.calls.add((type(mo), name))
-        if name in self.fail or name == "Fetch" and args[0] in self.fail:
-            raise self.fail[args[0] if name == "Fetch" else name]
+        key = args[0] if name == "Fetch" else name
+        self.calls.add((type(mo), key))
+        if key in self.fail:
+            raise self.fail[key]
         if name == "Fetch":
             return self.fetch[args[0]]
         if name == "RetrievePropertiesEx":
@@ -117,6 +115,8 @@ def _write_calls(si):
         "VirtualMachine.RefreshStorageInfo": vm.RefreshStorageInfo,
         "HostSystem.EnterMaintenanceMode_Task": lambda: host.EnterMaintenanceMode(0),
         "OptionManager.UpdateOptions": lambda: vim.option.OptionManager("o", s).UpdateOptions([vim.option.OptionValue(key="k", value="v")]),
+        "OptionManager.QueryOptions(mail.smtp.password)": lambda: vim.option.OptionManager("o", s).QueryOptions("mail.smtp.password"),
+        "OptionManager.QueryOptions(*)": vim.option.OptionManager("o", s).QueryOptions,
         "Task.CancelTask": vim.Task("task-1", s).Cancel,
         "HostDatastoreBrowser.SearchDatastore_Task": lambda: vim.host.DatastoreBrowser("b", s).Search("[x]"),
         "PropertyCollector.CreateFilter": lambda: pc.CreateFilter(spec(vim.HostSystem, pathSet=["name"])[0], False),
@@ -158,9 +158,20 @@ def test_a_dead_link_is_still_a_connection_error(server):
 
 
 def test_no_lock_no_connection(monkeypatch):
+    out = []
     monkeypatch.setattr(vc, "SmartConnect", lambda **kw: NS())
-    with pytest.raises(AttributeError):
+    monkeypatch.setattr(vc, "Disconnect", out.append)
+    with pytest.raises(vc.VCenterConnectionError, match="khoá chỉ đọc"):
         vc._connect(CFG)
+    assert len(out) == 1
+
+
+def test_a_blocked_inventory_read_says_so(server, monkeypatch):
+    from app.collectors.scheduler import public_error
+    monkeypatch.setitem(readonly.PATHS, vim.HostSystem, frozenset({"name"}))
+    with pytest.raises(readonly.ReadOnlyViolation) as e:
+        vc.collect_inventory_full(CFG)
+    assert public_error(e.value) == "Khoá chỉ đọc của ICO đã chặn lệnh HostSystem.summary"
 
 
 def test_connections_are_opened_in_two_places_only():

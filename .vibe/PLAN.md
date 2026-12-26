@@ -7,8 +7,8 @@ Merge: mỗi PR chờ anh Phú duyệt.
 ## Loạt đọc sâu (lộ trình đủ: project files `vcenter-depth/lo-trinh.md`)
 | Bước | Nội dung | Trạng thái |
 |---|---|---|
-| VC-1 | Event thật vào nhật ký, trước / sau khi đổi cấu hình, X02 | chờ anh Phú duyệt merge |
-| VC-2 | Khoá chỉ đọc trong code, phần chưa đọc được trên trang quyền | doing |
+| VC-1 | Event thật vào nhật ký, trước / sau khi đổi cấu hình, X02 | done (#465) |
+| VC-2 | Khoá chỉ đọc trong code, phần chưa đọc được trên trang quyền | chờ anh Phú duyệt merge |
 | VC-3 | Đĩa ảo của VM; đếm đĩa independent, RDM | todo |
 | VC-4 | Quy tắc cluster, resource pool; đếm pool có limit, tag | todo |
 | VC-5 | Đường host → LUN | todo |
@@ -24,8 +24,8 @@ Merge: mỗi PR chờ anh Phú duyệt.
 - D7 `vc_access_state.reads`: phần chưa đọc được + lệnh bị chặn của lần đồng bộ gần nhất. Không có ma trận quyền, không vào PDF / Excel.
 
 ## Tiêu chí hoàn thành
-- [x] Test trên stub pyVmomi thật: mọi bộ đọc đi qua, tập lệnh gửi đi = đúng danh sách; 19 lệnh / đường đọc cấm bị chặn trước khi gửi; bộ đọc tuỳ chọn bị chặn không mất kiểm kê.
-- [ ] `pytest tests -q` pass, pyflakes sạch, `ui_audit.js` security/access ở 1440 + 390 px.
+- [x] Test trên stub pyVmomi thật: mọi bộ đọc đi qua, tập lệnh gửi đi = đúng danh sách; 21 lệnh / đường đọc cấm bị chặn trước khi gửi; bộ đọc tuỳ chọn bị chặn không mất kiểm kê.
+- [x] `pytest tests -q` pass, pyflakes sạch, `ui_audit.js` security/access ở 1440 + 390 px.
 
 # Chờ lượt: phần còn lại của LK
 LK: liên kết VMware ↔ storage để chẩn đoán (app → VM → ESXi / datastore → volume → mảng)
@@ -49,3 +49,4 @@ LK-1 → LK-4b đã xong, quyết định còn hiệu lực ở HISTORY.md. LK-5
 - Đổi `VmSnapshot.datastore` sang datastore chứa nhiều dữ liệu nhất: ảnh hưởng tầng Showback và biểu đồ capacity, cần quyết định riêng.
 - Giữ mục *Volume chậm* khi chỉ còn một VM ≥ 20 ms: volume rất đông VM có thể giữ lâu. Xem lại khi có phân bố số thật (cùng dữ liệu LK-5).
 - Đổi ghi chú VM có được tính là thao tác trong tỷ lệ thay đổi gây sự cố không: đang tính, xem lại khi có số thật.
+- Alarm vCenter giữ lại khi đọc lỗi (VC-2) chưa ghi tuổi dữ liệu; lệnh bị khoá chặn chưa có mục Inbox. Xem sau lượt đồng bộ thật đầu tiên.

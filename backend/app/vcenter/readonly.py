@@ -35,6 +35,8 @@ METHODS = (
     (vim.LicenseAssignmentManager, "QueryAssignedLicenses"),
     (vim.host.DatastoreBrowser, "SearchDatastoreSubFolders_Task"),
 )
+# vCenter's own settings (mail server, database) are an OptionManager too: only the options named here may be asked
+OPTIONS = frozenset({"Syslog.global.logHost"})
 # properties read straight off an object (`Fetch`)
 FETCH = (
     (vim.ServiceInstance, "content"),
@@ -77,13 +79,15 @@ class ReadOnlyViolation(RuntimeError):
 
 
 def _denied(mo: Any, info: Any, args: Any) -> str:
-    """'' when the call is allowed, else what was refused (names only, never a parameter value)."""
+    """'' when the call is allowed, else what was refused (names only, never a value)."""
     kind, name = getattr(mo, "_wsdlName", type(mo).__name__), info.wsdlName
     if name == "Fetch":
         prop = str(args[0])
         return "" if any(isinstance(mo, c) and prop == p for c, p in FETCH) else f"{kind}.{prop}"
     if not any(isinstance(mo, c) and name == m for c, m in METHODS):
         return f"{kind}.{name}"
+    if name == "QueryOptions" and args[0] not in OPTIONS:
+        return f"{kind}.{name}({args[0] or '*'})"
     if name == "RetrievePropertiesEx":
         for prop_spec in (p for spec in args[0] for p in spec.propSet):
             what = getattr(prop_spec.type, "_wsdlName", str(prop_spec.type))
@@ -104,8 +108,8 @@ def lock(si: Any) -> Any:
         what = _denied(mo, info, args)
         if what:
             if what not in blocked:
-                blocked.append(what)
-            logger.error("vCenter call blocked by the read-only lock: %s", what)
+                blocked.append(what)      # once per connection: some reads run host by host
+                logger.error("vCenter call blocked by the read-only lock: %s", what)
             raise ReadOnlyViolation(f"Khoá chỉ đọc của ICO đã chặn lệnh {what}")
         return send(mo, info, args, outerStub)
 

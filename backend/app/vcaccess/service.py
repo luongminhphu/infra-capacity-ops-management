@@ -40,9 +40,9 @@ def store(db: Session, vcenter_key: str, extras: Dict[str, Any], now: Optional[d
     extras = extras or {}
     data = extras.get("permissions")
     prev = db.get(VcAccessState, vcenter_key)
-    if prev:
-        prev.reads = _reads(extras)       # also when the permissions themselves could not be read
     if "permissions" in extras and not (data and data.get("permissions") and data.get("roles")):
+        if prev:
+            prev.reads = _reads(extras)
         return 0
     now = now or dt.datetime.utcnow()
     if not data:

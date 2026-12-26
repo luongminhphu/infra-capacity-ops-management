@@ -1802,7 +1802,7 @@ Trang `#/security/access` (chỉ admin; API trả 403 cho người khác) cho th
 - **Theo vCenter**: lần đọc (quá 26 giờ = *Dữ liệu cũ*, không xác nhận được dòng của vCenter đó), tài khoản ICO và kết quả kiểm: AN TOÀN, CẢNH BÁO
   kèm danh sách quyền thừa, hoặc *Chưa kiểm được* (không bao giờ hiện như đạt). Dòng dưới ghi phần dữ liệu mà lần đồng bộ gần nhất **chưa đọc được**
   (cấu hình, mạng ảo, số đo hiệu suất, license, sự kiện…) và lệnh bị **khoá chỉ đọc** của ICO chặn, nếu có.
-- **Khoá chỉ đọc**: mọi lệnh ICO gửi tới vCenter đi qua một danh sách cho phép trong mã (`vcenter/readonly.py`: 14 lệnh, 9 thuộc tính đọc thẳng, các đường
+- **Khoá chỉ đọc**: mọi lệnh ICO gửi tới vCenter đi qua một danh sách cho phép trong mã (`vcenter/readonly.py`: lệnh, thuộc tính đọc thẳng, đường
   thuộc tính theo từng loại đối tượng). Lệnh ngoài danh sách không rời khỏi ICO, kể cả khi tài khoản ICO lỡ có quyền ghi. Thấy dòng *đã chặn* nghĩa là bản
   ICO đó thiếu khai báo: phần dữ liệu liên quan giữ số cũ, hạ tầng không bị ảnh hưởng, báo người phát triển.
 - **Phát hiện**: **V01** tài khoản ICO có quyền ngoài chỉ-đọc (tính cả Global Permission và group); **V02** role có quyền sửa phân quyền gán thẳng cho user

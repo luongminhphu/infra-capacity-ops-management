@@ -19,7 +19,7 @@ class VcAccessState(Base):
     ico_extra = Column(Text)             # JSON list of rights outside System.*; NULL = could not be checked
     ico_checked_at = Column(DateTime)    # when ico_extra was last actually checked (kept while later reads cannot check)
     ico_note = Column(String(500))       # why the last read could not check it
-    reads = Column(Text)                 # JSON {failed: [part keys], blocked: [calls the read-only lock refused]} of the latest sync
+    reads = Column(Text)                 # JSON {failed: [part labels], blocked: [calls the read-only lock refused]} of the latest sync
     roles = Column(Text, nullable=False, default="{}")   # JSON: role id -> {name, tier, sensitive[]}
 
 

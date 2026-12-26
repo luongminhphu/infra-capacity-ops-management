@@ -62,7 +62,7 @@ function vaIcoHtml(v) {
 function vaReadsHtml(v) {
   if (!v.readFailed) return '';
   const blocked = v.readBlocked.length ? `<div>${uiLevelPill('warn')} Khoá chỉ đọc của ICO đã chặn: <span class="mono">${esc(v.readBlocked.join(', '))}</span></div>` : '';
-  return `<div class="muted-sub">${v.readFailed.length ? `Chưa đọc được: ${esc(v.readFailed.join(', '))}` : 'Đọc đủ mọi phần dữ liệu'}</div>${blocked}`;
+  return `<div class="muted-sub">${v.readFailed.length ? `Chưa đọc được: ${esc(v.readFailed.join(', '))}` : 'Lần đồng bộ gần nhất không có phần nào báo lỗi'}</div>${blocked}`;
 }
 
 function vaVcenterHtml(v) {

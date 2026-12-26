@@ -137,7 +137,11 @@ def _connect(cfg: VCenterConfig, timeout: Optional[int] = None):
         ) from exc
     finally:
         _tls.timeout = None
-    return readonly.lock(si)
+    try:
+        return readonly.lock(si)
+    except Exception as exc:  # noqa: BLE001 — a pyVmomi whose connection object works another way
+        Disconnect(si)
+        raise VCenterConnectionError(f"Không bật được khoá chỉ đọc cho vCenter '{cfg.name}': ICO không dùng kết nối này.") from exc
 
 
 # ---------------------------------------------------------------------------
