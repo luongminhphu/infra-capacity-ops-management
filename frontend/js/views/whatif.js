@@ -742,9 +742,9 @@ async function wiHostSaving(vc, cluster) {
   Object.assign(appState.whatif, { vc, cluster });
   renderWhatifClusterSelect();
   renderSimForm();
-  const off = new Set(row.removeHosts), gone = new Set(row.removeVms), size = new Map(row.resizeVms.map(r => [r.vm, r])), eff = getEffectiveData({});
-  const after = wiModel(eff.hosts.filter(h => inCluster(h, cluster) && !off.has(h.host)),
-    eff.vms.filter(v => inCluster(v, cluster) && !gone.has(v.vm)).map(v => ({ ...v, ...size.get(v.vm) })));
+  const off = new Set(row.removeHosts), gone = new Set(row.removeVms), size = new Map(row.resizeVms.map(r => [r.vm, r]));
+  const after = wiModel(appState.hosts.filter(h => inCluster(h, cluster) && !off.has(h.host)),
+    appState.vms.filter(v => inCluster(v, cluster) && !gone.has(v.vm)).map(v => ({ ...v, ...size.get(v.vm) })));
   renderSimResult(cluster, baseModelForCluster(cluster), after, `<p class="panel-sub wi-note">Bỏ host ${esc(row.removeHosts.join(', '))}. ${esc(hsBasis(row))}</p>`, `Dọn rác rồi bớt ${fmtInt(row.after)} host`, true);
 }
 

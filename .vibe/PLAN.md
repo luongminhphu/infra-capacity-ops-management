@@ -1,7 +1,7 @@
 # Kế hoạch
-# VC-4 — Luật cluster, HA, resource pool (26/12/2026)
+# TV-2a — Dọn rác xong bớt được mấy host (26/12/2026)
 Yêu cầu của anh Phú 26/12/2026 14:16 (giờ VN): đọc đầy đủ và sâu nhất thông tin vCenter, chỉ đọc, không tác động ngược; 14:24: sau đó làm bộ đề xuất tối ưu / chẩn đoán lỗi trong tính năng sẵn có; 15:01 chọn "Cả 7 PR, theo thứ tự"; 17:08: được chạy song song nhiều agent khi không trùng, không xung đột.
-Mục tiêu: trước bảo trì / nâng cấp biết VM nào không tự rời host; biết pool nào giữ VM lại, luật DRS nào đang bị vi phạm.
+Mục tiêu: từ danh sách Dọn rác biết mỗi cluster bớt được host nào, mở thẳng mô phỏng. Kế hoạch đủ: project files `vcenter-depth/tv2a-ke-hoach.md`.
 Merge: mỗi PR chờ anh Phú duyệt.
 
 ## Loạt đọc sâu (lộ trình đủ: project files `vcenter-depth/lo-trinh.md`)
@@ -10,19 +10,19 @@ Merge: mỗi PR chờ anh Phú duyệt.
 | VC-1 | Event thật vào nhật ký, trước / sau khi đổi cấu hình, X02 | done (#465) |
 | VC-2 | Khoá chỉ đọc trong code, phần chưa đọc được trên trang quyền | done (#466) |
 | VC-3 | Đĩa ảo của VM; đĩa ngoài backup VMware, IOPS limit | done (#467) |
-| VC-4 | Quy tắc cluster, HA từng VM, limit của resource pool | chờ anh Phú duyệt merge |
+| VC-4 | Quy tắc cluster, HA từng VM, limit của resource pool | done (#468) |
 | VC-5 | Đường host → LUN | làm ở thread riêng, PR riêng |
-| TV-1, TV-2 | Bộ đề xuất tối ưu / rủi ro trong các trang sẵn có | todo |
+| TV-2a | Dọn rác xong bớt được mấy host, nối sang Mô phỏng capacity | chờ anh Phú duyệt merge |
+| TV-1 | Nguyên nhân gốc chung của nhiều VM: resource pool, đường tới storage | todo, phần đường chờ VC-5 |
+| TV-2b | Hồ sơ hệ thống gom điểm lỗi đơn | todo, chờ VC-5 |
 
 ## Quyết định
-- D1 Lưu trong fact của Baseline (`cfg_fact_state`), không bảng mới. Đường đọc mới duy nhất: 4 thuộc tính của `vim.ResourcePool`.
-- D2 Chưa đọc được khác với không có: mọi nơi dùng ghi "chưa kiểm", X08 / X11 tạm dừng.
-- D3 `stuck_vms` là hàm thuần dùng chung cho Kiểm tra trước thay đổi và Kế hoạch nâng cấp; không đổi gợi ý song song.
-- D4 X08, X11 mức thông tin tới khi có số đếm thật. CHECK `ck_xcheck_rule_v6`; PR của VC-5 lên v7 với đủ cả hai bộ mã.
+- D1 Hàm thuần `host_saving.cluster` nhận dữ liệu đã đọc; không bảng, route, cảnh báo mới. D2 Thiếu dữ liệu thì nêu lý do, không ra số.
+- D3 Tính ở route, không ở `reclaim.report` (job KPI cũng gọi).
 
 ## Tiêu chí hoàn thành
-- [x] Test đọc trên đối tượng `vim.*` thật: luật DRS, HA, passthrough, pool gốc và pool có limit.
-- [x] `pytest tests -q` pass, pyflakes sạch, trang ở 1440 + 390 px.
+- [x] Test số cụ thể: N+1, 80 %, tải thật, tăng trưởng, luật tách / cấm, VM tắt tạm, quyền.
+- [x] CPU / RAM ở Mô phỏng bằng backend trên demo; `pytest tests -q` pass; trang ở 1440 + 390 px.
 
 # Chờ lượt: phần còn lại của LK
 LK: liên kết VMware ↔ storage để chẩn đoán (app → VM → ESXi / datastore → volume → mảng)
@@ -43,6 +43,7 @@ Uỷ quyền merge: anh Phú viết trong thread này 26/12/2026 00:08 (giờ VN
 LK-1 → LK-4b đã xong, quyết định còn hiệu lực ở HISTORY.md. LK-5 cần Gate 1 riêng.
 
 # Hoãn
+- TV-1: nguyên nhân gốc ở uplink vật lý. ICO chỉ có tỷ lệ rớt gói cả VM, không có số đo từng card; làm khi đọc thêm counter `net` của host.
 - VC-4: reservation / shares, luật thứ tự khởi động VM, tag (cần ngoại lệ REST mới); mức X08 / X11: xem lại sau lượt đồng bộ thật.
 - Đổi `VmSnapshot.datastore` sang datastore chứa nhiều dữ liệu nhất: ảnh hưởng tầng Showback và biểu đồ capacity, cần quyết định riêng.
 - Giữ mục *Volume chậm* khi chỉ còn một VM ≥ 20 ms: volume rất đông VM có thể giữ lâu. Xem lại khi có phân bố số thật (cùng dữ liệu LK-5).

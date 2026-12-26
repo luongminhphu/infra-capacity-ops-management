@@ -99,7 +99,7 @@ def cluster(hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]], cuts: Dict[K
         return None
     model = build_capacity_model([h for h in hosts if h not in free[:k]], after, policy)
     return {**out, "today": today, "after": k, "removeHosts": [h["host"] for h in free[:k]], "licenceCores": _licence_cores(free[:k]),
-            "cpuPct": model["cpuPct"], "ramPct": model["ramPct"], "growth": growth,
+            "cpuPct": model["cpuPct"], "ramPct": model["ramPct"],
             "removeVms": sorted(gone), "resizeVms": [{"vm": n, **s} for n, s in sorted(size.items())]}
 
 

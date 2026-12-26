@@ -7,7 +7,7 @@ from openpyxl import load_workbook
 
 from app import excel_reclaim
 from app.capacity import Policy
-from app.models import ClusterAggregate, HostSnapshot, SnapshotRun
+from app.models import ClusterAggregate, HostSnapshot, SnapshotRun, User
 from app.scope import OwnerScope
 from app.routers import showback as route
 from app.showback import host_saving as hs
@@ -16,6 +16,7 @@ from tests.test_vm_advice import demo  # noqa: F401
 
 P = Policy()          # vCPU 6 : 1 on logical cores (HT 2), RAM 1 : 1
 K = ("vc", "C")
+ADMIN = User(username="a", is_admin=True)
 
 
 def host(i, cores=20, ram=100, **more):
@@ -162,9 +163,10 @@ def test_history_gives_peak_and_growth(db):  # noqa: F811
 
 
 def test_page_and_excel_carry_it_and_the_owner_filter_hides_it(demo, monkeypatch):  # noqa: F811
-    d = route._reclaim(demo, OwnerScope())
+    d = route._reclaim(demo, OwnerScope(), ADMIN)
     assert "cuts" not in d and set(d["hostSaving"]) == {"rows", "unsure"}
-    assert route._reclaim(demo, OwnerScope(owners=["a@b.vn"]))["hostSaving"] is None
+    assert route._reclaim(demo, OwnerScope(owners=["a@b.vn"]), ADMIN)["hostSaving"] is None
+    assert route._reclaim(demo, OwnerScope(), User(username="f", app_role="finance"))["hostSaving"] is None      # no capacity access
     hosts, vms, x = world()
     row = hs.cluster(hosts, vms, gone("v0", "v1", "v2", "v3"), P, x)
     d["hostSaving"] = {"rows": [row], "unsure": [{"vcenterKey": "vc", "cluster": "D", "hosts": 4, "why": "cluster đang nghẽn"}]}
