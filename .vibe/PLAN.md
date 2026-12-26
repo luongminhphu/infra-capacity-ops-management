@@ -1,13 +1,34 @@
 # Kế hoạch
-# DT — Diễn tập khôi phục "Đạt" phải có RTO và biên bản (26/12/2026)
-Anh Phú 26/12/2026 13:31 (giờ VN), project chat: "1. Không, 2. Có" (1: SLA / điểm sức khoẻ không tính datastore phụ và volume dùng chung; 2: "Đạt" bắt buộc RTO và biên bản).
-Merge: chờ anh Phú duyệt PR này.
-Quyết định và việc còn mở: mục DT ở HISTORY.md.
+# VC-1 — Nhật ký thay đổi: đọc đúng event thật, ghi rõ trước / sau, không lưu bí mật (26/12/2026)
+Yêu cầu của anh Phú 26/12/2026 14:16 (giờ VN): đọc đầy đủ và sâu nhất thông tin vCenter, chỉ đọc; 14:24: sau đó làm bộ đề xuất tối ưu / chẩn đoán lỗi trong tính năng sẵn có; 15:01 chọn "Cả 7 PR, theo thứ tự".
+Mục tiêu: *Đổi cấu hình VM* cho biết đổi gì, từ bao nhiêu sang bao nhiêu; không giữ chữ tự do của VM; Trợ lý sự cố và "Vì sao VM chậm" không đổ lỗi cho việc sửa ghi chú.
+Merge: mỗi PR chờ anh Phú duyệt.
+
+## Loạt đọc sâu (lộ trình đủ: project files `vcenter-depth/lo-trinh.md`)
+| Bước | Nội dung | Trạng thái |
+|---|---|---|
+| VC-1 | Event thật vào nhật ký, trước / sau khi đổi cấu hình, X02 | chờ anh Phú duyệt merge |
+| VC-2 | Khoá chỉ đọc trong code (quan sát rồi chặn), trang quyền đang có, đếm lời gọi | todo |
+| VC-3 | Đĩa ảo của VM | todo |
+| VC-4 | Quy tắc cluster, resource pool | todo |
+| VC-5 | Đường host → LUN | todo |
+| TV-1, TV-2 | Bộ đề xuất tối ưu / rủi ro trong các trang sẵn có | todo |
+
 ## Ngoài phạm vi
-Đổi schema / CHECK, sửa dòng cũ, đổi cách tính (dr/rules, outage, ransomware, evidence).
+Đọc lùi event trước lúc nâng cấp; các bước VC-2 trở đi.
+
+## Quyết định
+- D1 `vcenter/vm_changes.py` thuần: chỉ các trường cho phép. Không bao giờ lưu `fullFormattedMessage` của event đổi cấu hình, extraConfig, annotation.
+- D2 Một giá trị được ghi khi `configSpec` (có kiểu) và `configChanges.modified` (chữ) khớp giá trị mới: chữ có thể bị giả qua guestinfo, spec có thể gửi lại giá trị cũ. Không có chữ thì chỉ ghi giá trị mới.
+- D3 `changeState` resource / other / unknown nằm trong `detail` (không thêm cột). other: tin cậy thấp ở Trợ lý sự cố, bỏ khỏi *tăng tải* và *Vì sao VM chậm*.
+- D4 Không cần viết lại dòng cũ: `parse` từ G6 luôn so tên lớp sai nên chưa từng lưu event thật nào, bí mật chưa vào database.
+- D5 X02 cần từ 2 VM trên cùng một máy.
+- D6 Phát hiện khi viết test bằng đối tượng pyVmomi thật: tên lớp là `vim.event.X` nên `parse` bỏ mọi event thật từ G6; hai event bảo trì sai tên; HA host lỗi nằm ở `failedHost`; thiếu `DrsVmPoweredOnEvent`. Sửa hết; bỏ `AlarmStatusChangedEvent` (không nơi nào dùng, nhiều dòng nhất).
+- D7 Host mất kết nối khi đang bảo trì không mở sự cố. File bằng chứng A.8.32 ghi tối đa 50.000 thay đổi mới nhất, nói rõ khi cắt.
+
 ## Tiêu chí hoàn thành
-- [x] Ghi / sửa "Đạt" thiếu RTO hoặc biên bản → 422 và form chặn tại ô; bản cũ còn thiếu sửa được, hoàn tác sửa / xoá về đúng từng cột, một lần.
-- [x] `pytest tests -q` pass, pyflakes sạch, `ui_audit.js` ở 1440 + 390 px.
+- [x] Test với `vim.event.*` thật: mọi loại đang theo dõi có trong pyVmomi, trước / sau, giả mạo qua guestinfo, giá trị gửi lại, đĩa, card.
+- [x] `pytest tests -q` pass, pyflakes sạch, `ui_audit.js` incidents/changes ở 1440 + 390 px.
 
 # Chờ lượt: phần còn lại của LK
 LK: liên kết VMware ↔ storage để chẩn đoán (app → VM → ESXi / datastore → volume → mảng)
@@ -30,3 +51,4 @@ LK-1 → LK-4b đã xong, quyết định còn hiệu lực ở HISTORY.md. LK-5
 # Hoãn
 - Đổi `VmSnapshot.datastore` sang datastore chứa nhiều dữ liệu nhất: ảnh hưởng tầng Showback và biểu đồ capacity, cần quyết định riêng.
 - Giữ mục *Volume chậm* khi chỉ còn một VM ≥ 20 ms: volume rất đông VM có thể giữ lâu. Xem lại khi có phân bố số thật (cùng dữ liệu LK-5).
+- Đổi ghi chú VM có được tính là thao tác trong tỷ lệ thay đổi gây sự cố không: đang tính, xem lại khi có số thật.

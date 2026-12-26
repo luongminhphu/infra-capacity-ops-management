@@ -152,6 +152,21 @@ def test_hot_since_only_when_seen_starting(db):  # noqa: F811
     assert sync(40, 1.0) is None
 
 
+def test_changes_before_slow_name_the_values_and_skip_notes(db):  # noqa: F811
+    import json
+
+    from app.events.models import ChangeLog
+    from app.vcenter import vm_changes
+    db.query(ChangeLog).delete()
+    for n, d in enumerate(({"changes": [], "changeState": "other"}, {"changes": [{"key": "vcpu", "from": 8, "to": 4}], "changeState": "resource"})):
+        db.add(ChangeLog(at=dt.datetime(2026, 11, 21, 1, 10 - n), vcenter_key="vc1", vc_event_id=n, kind="vm_reconfigured", object_type="vm", object_name="db01",
+                         user_name="LAB\\an", message=vm_changes.describe(d), detail=json.dumps(d), handled=True))
+    db.flush()
+    got = advice._changes(db, {("vc1", "db01"): {"hotSince": "2026-11-21T01:20:00Z"}})
+    assert got == {("vc1", "db01"): [{"at": "08:09 21/11", "label": "Đổi cấu hình VM: vCPU 8 → 4", "user": "LAB\\an"}]}
+    db.rollback()
+
+
 @pytest.fixture()
 def demo(db):  # noqa: F811
     from app.collectors import scheduler

@@ -1,7 +1,10 @@
-# DT, Gate 1 (26/12): PASS WITH CONCERNS, không Blocker
-- F1 [Major] dời bản cũ thiếu sang ngày / hệ thống khác → Accepted: phần thiếu chỉ được giữ khi ngày và hệ thống không đổi.
-- F2 [Major] xoá ORM rồi insert Core trùng khoá → Accepted: `query.delete()` trước `put_back`. F3 [Major] hoàn tác xoá đè bản khác cùng id → Accepted: `op`, 409, audit `was`; không thêm khoá phiên bản.
-- F4 RTO 0 của bản cũ → Accepted: một hàm `_gaps`. F5 0 chỉ là luật nhập → ghi HISTORY. F6 `keep` trước `add_drill` → Accepted.
-# DT, Gate 2 (26/12): PASS WITH CONCERNS, không Blocker / Major
-- F1 tab còn JS cũ lúc deploy → ghi trong PR (lấy lại được qua route hoàn tác, 24 giờ). F2 thiếu test quyền và hệ thống đã xoá → Accepted. F5 chữ "admin" trong tài liệu → Accepted.
-- F3 bản giữ 24 giờ không gắn người → giữ: nút chỉ hiện trên thông báo, có audit. F4 biên bản chỉ kiểm "có chữ" → giữ, không đặt độ dài tối thiểu.
+# VC-1, Gate 1 (26/12): hai Blocker, mọi góp ý đã nhận (bản đủ: project files `vcenter-depth/phan-bien.md`)
+- [Blocker] chữ trong guestinfo giả được dòng "numCPU: 1 -> 9" → Accepted: spec và chữ phải khớp (D2).
+- [Blocker] spec gửi lại giá trị cũ thành thay đổi giả → Accepted cùng D2.
+- [Major] dòng cũ đã lưu bí mật → hết hiệu lực: chưa dòng thật nào được lưu (D4).
+# Gate 2 (26/12): PASS WITH CONCERNS
+- F1 [Major] event alarm và DRS lần đầu đổ vào bảng → Accepted: bỏ alarm, chặn 50.000 dòng ở file A.8.32. DRS giữ, có bộ lọc loại.
+- F2 [Major] sự cố HA / host, X06, *đã dọn* bắt đầu chạy với event thật → Accepted: host mất kết nối khi bảo trì không mở sự cố, ghi vào tài liệu và PR.
+- F3 [Minor] giả được giá trị "trước" qua ghi chú nhiều dòng → Rejected: chỉ người đang đổi cấu hình VM làm được; cắt ở dấu nháy đầu sẽ mất phần lớn thay đổi thật.
+- F4 [Minor] scrub thừa → Accepted, xoá. F5 event lạ làm kẹt con trỏ, đĩa đổi dung lượng không đọc được → Accepted.
+- Chưa trả lời được trong cloud: số event mỗi ngày và định dạng chữ thật của `configChanges` ở HSC.

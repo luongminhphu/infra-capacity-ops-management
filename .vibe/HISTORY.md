@@ -5,6 +5,13 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). M�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
+## VC-1 — Nhật ký thay đổi đọc đúng event vCenter thật (26/12/2026)
+**M** Bước đầu loạt đọc sâu vCenter (anh Phú 26/12 14:16, 15:01). Lộ trình VC-1 → TV-2 ở PLAN. Gate 1 và Gate 2 mỗi cổng một vòng.
+**QĐ**
+- Tên lớp pyVmomi là `vim.event.X`: từ G6 tới VC-1 chưa event thật nào được lưu. Test event vCenter phải dùng đối tượng `vim.*` thật, không dùng lớp giả.
+- Đổi cấu hình VM chỉ lưu trường cho phép của `vcenter/vm_changes.py`, không lưu câu gốc, extraConfig, ghi chú. Giá trị chỉ ghi khi `configSpec` và `configChanges` khớp nhau.
+- `changes.is_note` (chỉ đổi tham số khác) không là nguyên nhân mạnh. Alarm không vào `change_log`. Host mất kết nối khi đang bảo trì không mở sự cố.
+**Mở** (1) số event mỗi ngày và định dạng `configChanges` ở HSC chưa đo; (2) file A.8.32 cắt ở 50.000 thay đổi mới nhất.
 ## DT — Diễn tập khôi phục "Đạt" phải có bằng chứng (#464, 26/12/2026)
 **M** Anh Phú 26/12 13:31 trả lời hai câu còn mở của RV: (1) SLA và điểm sức khoẻ có tính datastore phụ và sự cố ở volume dùng chung không: **Không**; (2) diễn tập ghi "Đạt" có bắt buộc RTO và biên bản không: **Có**.
 **QĐ**

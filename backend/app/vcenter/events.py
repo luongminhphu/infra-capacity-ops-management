@@ -7,16 +7,19 @@ import datetime as dt
 import logging
 from typing import Any, Dict, List, Optional, Tuple
 
+from . import vm_changes
+
 logger = logging.getLogger(__name__)
 
+# AlarmStatusChangedEvent is left out on purpose: alarms are read with the inventory, and their status events would outnumber all others.
 KIND_OF = {
     "VmCreatedEvent": "vm_created", "VmClonedEvent": "vm_created", "VmDeployedEvent": "vm_created",
     "VmRegisteredEvent": "vm_created", "VmRemovedEvent": "vm_removed", "VmReconfiguredEvent": "vm_reconfigured",
     "VmRelocatedEvent": "vm_migrated", "DrsVmMigratedEvent": "vm_migrated", "VmMigratedEvent": "vm_migrated",
-    "VmPoweredOffEvent": "vm_powered_off", "VmPoweredOnEvent": "vm_powered_on",
-    "HostConnectionLostEvent": "host_connection_lost", "HostEnteringMaintenanceModeEvent": "host_maintenance_enter",
-    "HostExitMaintenanceModeEvent": "host_maintenance_exit", "VmRestartedOnAlternateHostEvent": "ha_vm_restarted",
-    "DasHostFailedEvent": "ha_host_failed", "AlarmStatusChangedEvent": "alarm_status",
+    "VmPoweredOffEvent": "vm_powered_off", "VmPoweredOnEvent": "vm_powered_on", "DrsVmPoweredOnEvent": "vm_powered_on",
+    "HostConnectionLostEvent": "host_connection_lost", "EnteringMaintenanceModeEvent": "host_maintenance_enter",
+    "ExitMaintenanceModeEvent": "host_maintenance_exit", "VmRestartedOnAlternateHostEvent": "ha_vm_restarted",
+    "DasHostFailedEvent": "ha_host_failed",
 }
 MAX_PER_QUERY = 1000
 MIN_WINDOW = dt.timedelta(seconds=10)
@@ -36,27 +39,29 @@ def _name(arg) -> Optional[str]:
 
 def parse(ev: Any) -> Optional[Dict[str, Any]]:
     """One pyVmomi event → {id, at, kind, eventType, userName, objectType, objectName, message, detail}."""
-    etype = type(ev).__name__
+    etype = type(ev).__name__.rsplit(".", 1)[-1]            # pyVmomi: "vim.event.VmReconfiguredEvent"
     kind = KIND_OF.get(etype)
     if kind is None:
         return None
-    vm, host = _name(getattr(ev, "vm", None)), _name(getattr(ev, "host", None))
+    vm, host = _name(getattr(ev, "vm", None)), _name(getattr(ev, "failedHost", None) or getattr(ev, "host", None))
     detail: Dict[str, Any] = {"eventType": etype}
     if host:
         detail["host"] = host
-    if etype == "AlarmStatusChangedEvent":
-        ent = getattr(ev, "entity", None)
-        otype, oname = ("vm", vm) if vm else ("host", host) if host else ("entity", _name(ent))
-        detail.update({"alarm": _name(getattr(ev, "alarm", None)), "from": getattr(ev, "from_", None), "to": getattr(ev, "to", None)})
-    elif vm:
-        otype, oname = "vm", vm
-    else:
-        otype, oname = "host", host
+    otype, oname = ("vm", vm) if vm else ("host", host)
     if kind == "vm_migrated":                   # migrated / relocated events: `host` is the new host, sourceHost the old one
         detail.update({k: v for k, v in (("fromHost", _name(getattr(ev, "sourceHost", None))), ("toHost", host)) if v})
+    if kind == "vm_reconfigured":               # its own sentence quotes extraConfig values (cloud-init, passwords): never kept
+        try:
+            detail.update(vm_changes.read(ev))
+        except Exception:                       # one odd event must not stop the log: the cursor would wait on it for ever
+            logger.warning("vCenter event %s: configuration change not read", getattr(ev, "key", None), exc_info=True)
+            detail.update({"changes": [], "changeState": vm_changes.UNKNOWN})
+        message = vm_changes.describe(detail)
+    else:
+        message = (getattr(ev, "fullFormattedMessage", None) or "")
     return {"id": int(getattr(ev, "key", 0) or 0), "at": _utc(getattr(ev, "createdTime", None)), "kind": kind, "eventType": etype,
             "userName": (getattr(ev, "userName", None) or None), "objectType": otype, "objectName": oname,
-            "message": (getattr(ev, "fullFormattedMessage", None) or "")[:1000], "detail": detail}
+            "message": message[:1000], "detail": detail}
 
 
 def read(content, since: dt.datetime, until: dt.datetime) -> Tuple[List[Dict[str, Any]], dt.datetime]:

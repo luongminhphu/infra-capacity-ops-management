@@ -203,6 +203,15 @@ def test_vcpu_cut_counts_the_real_cut_and_shrinks_when_it_grows_back(w):
     assert it.state == "reverted"
 
 
+def test_a_note_after_the_cut_does_not_take_the_credit(w):
+    w.db.add_all([ChangeLog(at=w.now + dt.timedelta(hours=h), vcenter_key="vc1", vc_event_id=900 + h, kind="vm_reconfigured", object_name="app", user_name=u,
+                            detail=f'{{"changeState": "{s}"}}') for h, u, s in ((1, "cutter", "resource"), (2, "writer", "other"))])
+    w.db.flush()
+    it = T.Item(kind="rightsize", vcenter_key="vc1", name="app", last_seen=w.now, noticed_at=w.now, qty_before=8, unit_price=1)
+    T._decide(it, "cut", 4, NS(db=w.db, at=w.now + DAY, all_read=True))
+    assert it.done_by == "cutter"
+
+
 def test_vcpu_proposal_waits_while_the_history_is_rebuilt(w):
     w.day([vm(vcpu=16, **QUIET)])
     w.day([vm(vcpu=16, **{**QUIET, "cpu_days": 5})], n=10)     # not proposed now, yet nothing says it stopped being true

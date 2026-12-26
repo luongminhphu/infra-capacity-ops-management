@@ -9,7 +9,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 from ..capacity import Policy, _finite, build_capacity_model, get_status_for_pct
 from ..shared.identity import vm_ident
 from ..shared.levels import LEVEL_RANK, LEVEL_TEXT
-from ..shared.text import vn_num
+from ..shared.text import vn_1, vn_num
 
 TYPES = ("host", "cluster", "datastore")
 WARN_PCT, HIGH_PCT = 80, 100
@@ -55,10 +55,6 @@ def affected_vms(target: Dict[str, Any], hosts, vms, on: Optional[Set[str]] = No
     return [v for v in vms if v.get("host") in names]
 
 
-def _gb(x) -> str:
-    return vn_num(x, 0 if float(x) == int(x) else 1)
-
-
 def _pct(x) -> Optional[float]:
     return round(x, 1) if _finite(x) else None
 
@@ -102,13 +98,13 @@ def capacity(target: Dict[str, Any], hosts, vms, health, policy: Policy, moving:
     ram_gb = sum(h.get("ramGB") or 0 for h in left)
     info = {"remainingHosts": len(left), "remainingNames": [h["host"] for h in left], "remainingRamGB": ram_gb, "cpuPct": _pct(model["cpuPct"]), "ramPct": _pct(model["ramPct"]),
             "droppedHost": dropped["host"] if dropped else None}
-    text = (f"Còn {len(left)} host ({_gb(ram_gb)} GB RAM)" + (f" sau khi trừ host lớn nhất {dropped['host']}" if dropped else "")
+    text = (f"Còn {len(left)} host ({vn_1(ram_gb)} GB RAM)" + (f" sau khi trừ host lớn nhất {dropped['host']}" if dropped else "")
             + f": CPU {vn_num(info['cpuPct'], 1)} %, RAM {vn_num(info['ramPct'], 1)} % của ngưỡng overcommit.")
     reasons.append(reason(level if level in ("ok", "warn", "bad", "crit") else "unknown", text, "capacity"))
     biggest = max(moving, key=lambda v: v.get("ramGB") or 0)
     host_max = max(h.get("ramGB") or 0 for h in left)
     if (biggest.get("ramGB") or 0) > host_max:
-        reasons.append(reason("bad", f"VM {biggest['vm']} dùng {_gb(biggest['ramGB'])} GB RAM, lớn hơn host lớn nhất còn lại ({_gb(host_max)} GB).", "capacity"))
+        reasons.append(reason("bad", f"VM {biggest['vm']} dùng {vn_1(biggest['ramGB'])} GB RAM, lớn hơn host lớn nhất còn lại ({vn_1(host_max)} GB).", "capacity"))
     return reasons, info
 
 

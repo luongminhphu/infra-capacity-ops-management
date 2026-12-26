@@ -197,6 +197,8 @@ def _change_causes(rows: List[ChangeLog], own: Set[int], t: dt.datetime, lag: dt
         if not (r.kind in changes.CHANGE_ACTIONS if r.ci_id in own else r.kind.startswith("host_maintenance")):
             continue
         conf, unclear = change_confidence(r.at, r.user_name, t, lag)
+        if changes.is_note(r.kind, r.detail):
+            conf = "low"
         c = _cause("change", "medium" if cap and conf == "high" else conf, f"{changes.KIND_LABELS[r.kind]}: {r.object_name or '—'}",
                    "", r.at, r.ci_id, user=r.user_name, message=r.message, unclear=unclear)
         k = (r.ci_id, r.kind)
@@ -222,12 +224,12 @@ def _load_causes(db: Session, source: str, base: Any, below: Set[int], t: dt.dat
     if source == "datastore":
         kinds = ("vm_created",)
     vc = _vc(base)
-    rows = (db.query(ChangeLog.ci_id, ChangeLog.kind, ChangeLog.at, ChangeLog.object_name, ChangeLog.user_name)
+    rows = (db.query(ChangeLog.ci_id, ChangeLog.kind, ChangeLog.at, ChangeLog.object_name, ChangeLog.user_name, ChangeLog.detail)
             .filter(ChangeLog.vcenter_key == vc, ChangeLog.kind.in_(kinds), ChangeLog.at >= t - changes.BEFORE_INCIDENT, ChangeLog.at <= t)
             .order_by(ChangeLog.at.desc(), ChangeLog.id.desc()).all())
     out, groups, seen = [], defaultdict(list), set()
     for r in rows:
-        if r.ci_id not in below or (r.kind, r.ci_id) in seen:
+        if r.ci_id not in below or (r.kind, r.ci_id) in seen or changes.is_note(r.kind, r.detail):
             continue
         seen.add((r.kind, r.ci_id))
         if r.kind in HOST_LOST:
