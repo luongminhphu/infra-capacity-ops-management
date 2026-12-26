@@ -85,7 +85,7 @@ function ctnCausesHtml(r, plan) {
     ${list.length ? `<ul class="home-list">${list.join('')}</ul>` : ''}${miss ? `<p class="muted-sub">${esc(miss)}</p>` : ''}</section>${todo}`;
 }
 
-/* One resource pool behind many slow VMs (contention/roots): the button narrows the list to its VMs. */
+/* One resource pool or host behind many slow VMs (contention/roots): the button narrows the list to its VMs. */
 const ctnRootKey = (x) => [x.vcenterKey, x.cluster, x.kind, x.name].join('|');
 const ctnRoot = (d) => (d.roots || []).find(x => ctnRootKey(x) === ctnState.root);
 function ctnRootsHtml(d) {

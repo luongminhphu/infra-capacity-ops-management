@@ -138,10 +138,13 @@ def _memory(c: Dict[str, Any], out) -> None:
         out("ram", bool(squeezed), "; ".join(evidence), text[0].upper() + text[1:] + ".", ramAfter=after, limited=limited or None)
 
 
+CHECK_PATHS = "Kiểm tra HBA, cáp, cổng switch và cổng mảng của host này"
+
+
 def storage_actions(hop: Optional[Dict[str, Any]]) -> str:
     """What to check first for one datastore of a VM with a slow disk (a hop of storage/chain.py; None = no figure per LUN)."""
     device = hop and hop["waitMs"]
-    cable = "Kiểm tra HBA, cáp, cổng switch và cổng mảng của host này" if ((hop or {}).get("paths") or {}).get("dead") else None
+    cable = CHECK_PATHS if ((hop or {}).get("paths") or {}).get("dead") else None
     if device is None:
         return "Kiểm tra tải của mảng, đường SAN / NFS và hàng đợi của host." + (f" {cable}." if cable else "")
     acts = [cable] if cable else []
@@ -160,11 +163,15 @@ def storage_actions(hop: Optional[Dict[str, Any]]) -> str:
                               + ": chưa tách được đoạn chậm, xem lại ở lần đo sau"]) + "."
 
 
+def slowest(hops: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    return next((h for h in hops if h["waitMs"] is not None), None)          # storage/chain.py sorts the slowest first
+
+
 def _storage(c: Dict[str, Any], out) -> None:
     ms, hops = (c.get("row") or {}).get("latencyMs"), c.get("hops") or []
     if ms is None or ms < R.LATENCY[0]:
         return
-    hop = next((h for h in hops if h["waitMs"] is not None), None)          # storage/chain.py sorts the slowest first
+    hop = slowest(hops)
     evidence = f"Độ trễ disk {vn_num(ms, 1)} ms"
     if hop is None:
         evidence += "; không có số đo theo LUN nên chưa tách được host hay mảng"

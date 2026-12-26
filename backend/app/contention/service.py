@@ -129,6 +129,12 @@ def for_entity(db: Session, kind: str, name: str, vcenter_key: str) -> Optional[
     return _row(s) if s else None
 
 
+def of_cluster(db: Session, vcenter_key: str, cluster: str) -> Tuple[List[Dict[str, Any]], Optional[dt.datetime]]:
+    """(rows of the VMs and hosts of one cluster, when they were measured)."""
+    got = db.query(ContentionState).filter(ContentionState.vcenter_key == vcenter_key, ContentionState.cluster == cluster).all()
+    return [_row(s) for s in got], max((s.captured_at for s in got), default=None)
+
+
 def history(db: Session, kind: str, name: str, vcenter_key: str, days: int, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
     """Series of one VM / host for the chart (raw, hourly or daily from metrics.py by window)."""
     now = now or dt.datetime.utcnow()

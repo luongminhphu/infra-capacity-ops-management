@@ -1,9 +1,10 @@
-"""One root for many slow VMs: the resource pool whose limit holds them. Pure; the causes come from diagnose.py."""
+"""One root for many slow VMs: the resource pool whose limit holds them, or the host that lost paths to their LUNs. Pure; the causes come from
+diagnose.py. Volumes, hosts and clusters have their own findings (storage/chain.slow_volumes, contention/rules.clusters)."""
 from collections import defaultdict
 from typing import Any, Dict, List, Tuple
 
 from ..shared.text import vn_num
-from .diagnose import LIMIT_NEAR
+from .diagnose import CHECK_PATHS, LIMIT_NEAR, slowest
 
 MIN_VMS, MIN_SHARE = 3, 20               # VMs with the cause, and their % of the measured VMs under the same pool
 KINDS = {"pool_cpu": ("cpuLimitMhz", "cpuUsedMhz", "CPU", "MHz"), "pool_ram": ("memLimitMB", "memUsedMB", "memory", "MB")}
@@ -33,8 +34,40 @@ def pools(vms: Dict[Key, Dict[str, Any]], facts: Dict[Key, Dict[str, Any]]) -> L
         if n < MIN_VMS or n * 100 < MIN_SHARE * total:
             continue
         _l, _u, word, unit = KINDS[kind]
-        out.append({"kind": kind, "vcenterKey": vc, "cluster": cluster, "name": name, "count": n, "total": total, "vms": sorted(v for _vc, v in slow),
+        out.append({"kind": kind, "vcenterKey": vc, "cluster": cluster, "name": name, "count": n, "vms": sorted(v for _vc, v in slow),
                     "text": f"{n} / {total} VM đo được trong resource pool {name} bị {word} limit của pool giữ lại; pool đang dùng "
                             f"{vn_num(used_of[key], 0)} / {vn_num(limit, 0)} {unit}.",
                     "action": f"Nâng {word} limit của pool hoặc chuyển bớt VM khỏi pool, không xử lý từng VM."})
-    return sorted(out, key=lambda r: (-r["count"], r["name"]))
+    return out
+
+
+def paths(vms: Dict[Key, Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """vms: {(vCenter, name): {"cluster", "host", "causes", "hops"}}. A VM counts when its slowest datastore is one its host lost paths to and neither
+    the array nor its QoS explains the wait. No share is asked for: the wait is measured on that LUN of that host. A datastore as slow on a host
+    that keeps its paths is slow for another reason."""
+    waits, elsewhere = [], set()
+    for k, v in vms.items():
+        hop = slowest(v["hops"])
+        if hop and any(c["key"] == "storage" for c in v["causes"]) and hop["at"] in ("esxi", "path", "unclear"):
+            p = hop["paths"]
+            if p and p["dead"] and p["confirmed"]:
+                waits.append((k, v, hop))
+            elif p and not p["dead"]:
+                elsewhere.add((k[0], hop["dsKey"]))
+    by_host = defaultdict(list)
+    for k, v, hop in waits:
+        if (k[0], hop["dsKey"]) not in elsewhere:
+            by_host[(k[0], v["cluster"] or "", v["host"])].append((k[1], hop))
+    out = []
+    for (vc, cluster, host), got in by_host.items():
+        if len(got) >= MIN_VMS:
+            left = sorted({(h["datastore"], f"còn {h['paths']['up']}/{h['paths']['total']} đường") for _vm, h in got})
+            out.append({"kind": "paths", "vcenterKey": vc, "cluster": cluster, "name": host, "count": len(got), "vms": sorted(vm for vm, _h in got),
+                        "text": f"{len(got)} VM trên host {host} chờ disk ở datastore mà host đang mất đường tới: "
+                                + ", ".join(f"{ds} ({n})" for ds, n in left) + ".",
+                        "action": f"Có thể do mất đường. {CHECK_PATHS}."})
+    return out
+
+
+def find(vms: Dict[Key, Dict[str, Any]], facts: Dict[Key, Dict[str, Any]]) -> List[Dict[str, Any]]:
+    return sorted(pools(vms, facts) + paths(vms), key=lambda r: (-r["count"], r["name"]))

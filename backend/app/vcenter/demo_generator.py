@@ -440,6 +440,8 @@ def _demo_slow(vm_rows: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
     on = [v for v in vm_rows if v.get("isPoweredOn")]
     out = {case: on[i] for i, case in DEMO_SLOW.items() if i < len(on)}
     big = next((v for i, v in enumerate(on[:30]) if i >= 4 and i % 9 != 5 and (v.get("vcpu") or 0) >= 4), None)
+    peers = [v for i, v in enumerate(on) if i not in DEMO_SLOW and v["cluster"] == out["poolCpu"]["cluster"]] if "poolCpu" in out else []
+    out.update({f"poolCpu{n}": v for n, v in enumerate(peers[-2:], 2)})          # one pool behind three VMs (contention/roots.py)
     return {**out, "cpuLimit": big} if big else out              # the limit also holds back a vCPU cut: needs 4 vCPU and 30 days of CPU
 
 
@@ -466,7 +468,7 @@ def collect_perf(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows: L
                     "costopPct": round(4.2 + 2 * wave, 2) if hot and (v.get("vcpu") or 0) >= 8 else round(0.1 * (i % 3), 2),
                     "balloonMB": 512.0 if i % 23 == 7 else 0.0, "swappedMB": 128.0 if i % 31 == 11 else 0.0,
                     "latencyMs": round(28 + 30 * wave, 1) if i % 29 == 13 else round(2 + (i % 7) * 0.8, 1),
-                    "limitedPct": round(6.3 + wave, 2) if case in ("cpuLimit", "poolCpu") else 0.0,
+                    "limitedPct": round(6.3 + wave, 2) if case == "cpuLimit" or (case or "").startswith("poolCpu") else 0.0,
                     "activeMB": round(float(v.get("ramGB") or 0) * 1024 * (0.1 + (i % 6) * 0.08), 1),
                     "dropPct": 0.6 if case == "netDrop" else 0.0})
         vms[-1].update({"memLimit": {"balloonPolls": 2}, "poolRam": {"balloonPolls": 2}, "netDrop": {"dropPolls": 2},        # the first sync already is the third in a row
@@ -698,7 +700,7 @@ def collect_config(host_rows: List[Dict[str, Any]], vm_rows: List[Dict[str, Any]
                 "changed": {"needsConsolidation": True}}.get(case, {}),
                 "stuck": {12: ["pci"], 22: ["vgpu"], 32: ["scsiPhysical"]}.get(i % 60, []), "haOff": i % 37 == 9,
                 **({"drsMode": "manual"} if i % 53 == 15 else {}),
-                "pools": {"poolCpu": [{"name": "RP-Web", "cpuLimitMhz": 20000, "cpuUsedMhz": 19400}],
+                "pools": {**dict.fromkeys(("poolCpu", "poolCpu2", "poolCpu3"), [{"name": "RP-Web", "cpuLimitMhz": 20000, "cpuUsedMhz": 19400}]),
                           "poolRam": [{"name": "RP-Analytics", "memLimitMB": 131072, "memUsedMB": 127900}]}.get(case, [])})
         if spbm == "ok" and (i % 17 == 4 or i % 19 == 7):
             bad = i % 17 == 4
