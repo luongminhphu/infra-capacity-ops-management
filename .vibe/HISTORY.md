@@ -5,7 +5,7 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). M�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
-## ISO-5 — Mục ISO 27001 theo việc hằng ngày của IT Infra Manager (PR này, 26/12/2026)
+## ISO-5 — Mục ISO 27001 theo việc hằng ngày của IT Infra Manager (#459, 26/12/2026)
 Yêu cầu anh Phú 26/12 11:21: mục ISO chủ yếu cho người khắc phục (vận hành), tập trung công cụ và kiểm soát cho IT Infra Manager.
 **QĐ** `#/iso` = *Việc cần làm*, nhóm quyền `iso`, ghép `listActions` + `listSchedule` + `listDocuments` ở trình duyệt, không endpoint riêng; biện pháp còn thiếu (quý hiện tại) chỉ khi có `audit`; phần cho đánh giá viên / lãnh đạo gập cuối trang, chọn kỳ và xuất ở Biện pháp.
 - Người khắc phục được tự kiểm tra và đóng. Cột `status` VẪN `done` + `self_checked_on` (nơi quên cờ sẽ in "Chờ kiểm tra", sai về phía an toàn); `actions.state()` = `self` "Đã đóng, tự kiểm tra". Chỉ tài khoản khác (id, username, email) mới thành `verified`; `verified_on` luôn là ngày người khác kiểm tra. Tự mở lại được, không tự xác nhận lần hai.
