@@ -806,15 +806,15 @@ def x09(c, p):
     out = []
     for d in c.datastores:
         info = json.loads(d.hosts or "{}")
-        naas = json.loads(d.backing or "{}").get("naa") or []
         for host, x in sorted((info.get("off") or {}).items()):
             key, why = (d.vcenter_key, host), x["why"]
             if key not in judged or not paths.confirmed(x.get("since"), d.captured_at):
                 continue
             cluster, on = clusters[key], info.get("on") or []
+            alive = sum((d.vcenter_key, h) in judged for h in on)      # what vCenter knows of a disconnected host is old
             reason = WHY_TEXT.get(why, "không truy cập được")
-            if why not in paths.NOT_MOUNTED and on:
-                level, title = "bad", f"{host} không truy cập được datastore {d.name} ({reason}), {len(on)} host khác vẫn dùng được"
+            if why not in paths.NOT_MOUNTED and alive:
+                level, title = "bad", f"{host} không truy cập được datastore {d.name} ({reason}), {alive} host khác vẫn dùng được"
             elif why in paths.NOT_MOUNTED and cluster and cluster != "UNKNOWN":
                 same = lambda h: clusters.get((d.vcenter_key, h)) == cluster  # noqa: E731
                 used, missing = sum(map(same, on)), sum(map(same, info["off"]))
@@ -826,7 +826,7 @@ def x09(c, p):
             detail = [ev("Ảo hoá", "cluster", cluster or "—"), ev("Ảo hoá", "lý do", reason), ev("Ảo hoá", "VM trên datastore", d.vm_count),
                       ev("Ảo hoá", "từ", to_vn_str(parse_iso_utc(x["since"])))]
             reading = c.host_paths.get(key)
-            for naa in naas:
+            for naa in json.loads(d.backing or "{}").get("naa") or []:
                 lun = reading and reading["luns"].get(paths.lun_key(naa))
                 detail.append(ev("Host", f"LUN {naa}", f"thấy ({lun['up']}/{lun['total']} đường)" if lun else
                                  "không thấy LUN → kiểm zoning, masking" if reading else "chưa đo"))
@@ -850,7 +850,7 @@ def x10(c, p):
         for kind, rows in paths.problems(key[0], c.host_paths.get(key), used).items():
             title = f"{key[1]}: {X10_TITLES[kind].format(n=len(rows))} ({'nặng nhất ' if len(rows) > 1 else ''}{paths.lun_text(rows[0])})"
             detail = [ev("Host", "số LUN", len(rows))] + [ev("Host", f"LUN {r['lun']}", paths.lun_text(r)) for r in rows[:8]]
-            out.append(Finding("X10", "ci", f"{vc_key(*key)}|{kind}", "bad" if kind == paths.LOST else "warn", title, detail,
+            out.append(Finding("X10", "ci", f"{vc_key(*key)}|{kind}", rows[0]["level"], title, detail,
                                c.ci_by.get(("hypervisor_host", vc_key(*key)))))
     return out
 

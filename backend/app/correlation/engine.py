@@ -171,6 +171,8 @@ def run(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
     ctx, counts = index.build(db, now)
     cfg = config(db)
     prepare(db, ctx)
+    if cfg["X09"]["on"] or cfg["X10"]["on"]:
+        index.load_paths(db, ctx)
     found, paused, _off = evaluate(ctx, cfg)
     counts.update(store(db, found, paused, ctx.now, ctx.held))
     counts["paused"] = sorted(paused)

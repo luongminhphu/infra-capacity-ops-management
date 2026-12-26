@@ -13,6 +13,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from ..config import VCenterConfig
 from ..shared.identity import norm_naa
+from ..timeutil import iso_z
 from . import vm_changes
 
 CLUSTER_PLAN = [
@@ -300,7 +301,7 @@ def _demo_vm_datastores(cfg: VCenterConfig, vm_rows: List[Dict[str, Any]], by_ds
 def collect_paths(host_rows: List[Dict[str, Any]], datastores: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
     """Every host sees every VMFS LUN of its cluster over 4 paths; also fills each datastore's `hosts`. The story, in the first
     cluster of 3+ hosts with VMs on VMFS: its third host lost half the paths (one LUN three of four), its last one lacks a mount."""
-    since = (datetime.datetime.utcnow() - datetime.timedelta(hours=2)).replace(microsecond=0).isoformat() + "Z"
+    since = iso_z(datetime.datetime.utcnow() - datetime.timedelta(hours=2))
     of: Dict[str, List[str]] = {}
     for h in host_rows:
         of.setdefault(h["cluster"], []).append(h["host"])
@@ -340,7 +341,8 @@ def collect_extras(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows:
     hosts_by_cluster: Dict[str, int] = {}
     for h in host_rows:
         hosts_by_cluster[h["cluster"]] = hosts_by_cluster.get(h["cluster"], 0) + 1
-    vm_datastores = _demo_vm_datastores(cfg, vm_rows, by_ds) if getattr(cfg, "platform", "vmware") == "vmware" else None
+    vmware = getattr(cfg, "platform", "vmware") == "vmware"
+    vm_datastores = _demo_vm_datastores(cfg, vm_rows, by_ds) if vmware else None
     datastores = []
     order = sorted(by_ds, key=lambda n: -by_ds[n]["used"])          # the busiest datastores carry the story
     full_name, watch_name = (order + [None, None])[:2]
@@ -378,7 +380,6 @@ def collect_extras(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows:
         snapshots.append({"vm": v["vm"], "instanceUuid": v.get("instanceUuid"), "cluster": v["cluster"], "host": v.get("host"),
                           "count": len(items), "oldestAt": times[0], "newestAt": times[-1],
                           "sizeGB": round(v["diskUsedGB"] * rnd.uniform(0.02, 0.6), 1), "items": items})
-    vmware = getattr(cfg, "platform", "vmware") == "vmware"
     host_paths = collect_paths(host_rows, datastores) if vmware else {}
     full = next((x for x in datastores if x["name"] == full_name), None)
     alarms = []

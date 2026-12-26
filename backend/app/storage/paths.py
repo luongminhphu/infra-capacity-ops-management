@@ -18,7 +18,7 @@ WATCH = dt.timedelta(hours=1)         # a host with a confirmed problem (to see 
 CONFIRM = dt.timedelta(minutes=30)
 KEEP = dt.timedelta(hours=24)         # an older reading says nothing about now
 LOST, DEGRADED, SINGLE, UNUSED = "lost", "degraded", "single", "unused"
-KINDS = (LOST, DEGRADED, SINGLE, UNUSED)
+LEVEL = {LOST: "bad", DEGRADED: "warn", SINGLE: "warn", UNUSED: "warn"}      # worst kind first
 NOT_MOUNTED = ("notMounted", "unmounted")      # why a host cannot use a datastore; any other reason = mounted but out of reach
 
 
@@ -98,7 +98,7 @@ def carry_since(db: Session, vcenter_key: str, datastores: List[Dict[str, Any]],
         off = {}
         for host, x in hosts["off"].items():
             was = old.get(d["key"][:64], {}).get(host) or {}
-            same = "why" in was and (was["why"] in NOT_MOUNTED) == (x["why"] in NOT_MOUNTED)
+            same = (was.get("why") in NOT_MOUNTED) == (x["why"] in NOT_MOUNTED)
             off[host] = {"why": x["why"], "since": None if host in away else (was.get("since") if same else None) or x.get("since") or iso_z(now)}
         out[d["key"]] = json.dumps({"on": hosts["on"], "off": off}, ensure_ascii=False)
     return out
@@ -112,8 +112,11 @@ def current(db: Session, now: Optional[dt.datetime] = None, hosts: Optional[Coll
     return {(r.vcenter_key, r.host): {"at": r.captured_at, "luns": json.loads(r.luns or "{}")} for r in q}
 
 
-def used_luns(datastores: Iterable[DatastoreState]) -> Dict[Tuple[str, str], Dict[str, Any]]:
-    """(vCenter key, LUN) → {name, hosts, vms} of the datastore on it."""
+USED_COLS = (DatastoreState.vcenter_key, DatastoreState.name, DatastoreState.backing, DatastoreState.host_count, DatastoreState.vm_count)
+
+
+def used_luns(datastores: Iterable[Any]) -> Dict[Tuple[str, str], Dict[str, Any]]:
+    """(vCenter key, LUN) → {name, hosts, vms} of the datastore on it, from rows of USED_COLS or whole ones."""
     out = {}
     for d in datastores:
         for n in json.loads(d.backing or "{}").get("naa") or []:
@@ -122,10 +125,10 @@ def used_luns(datastores: Iterable[DatastoreState]) -> Dict[Tuple[str, str], Dic
 
 
 def problems(vcenter_key: str, reading: Optional[Dict[str, Any]], used: Dict[Tuple[str, str], Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
-    """Confirmed problems of one host by kind, the worst LUN first: LOST = a datastore's LUN with no path or a single one left,
+    """Confirmed problems of one host by kind, the worst kind and LUN first: LOST = a datastore's LUN with no path or a single one left,
     DEGRADED = some paths dead, SINGLE = one path and never more seen (shared datastores only: a boot LUN often has one),
     UNUSED = every path dead and no datastore on it (removed from the array without a detach, or an RDM)."""
-    out: Dict[str, List[Dict[str, Any]]] = {}
+    out: Dict[str, List[Dict[str, Any]]] = {kind: [] for kind in LEVEL}
     for key, x in ((reading or {}).get("luns") or {}).items():
         if not confirmed(x.get("since"), reading["at"]):
             continue
@@ -136,11 +139,11 @@ def problems(vcenter_key: str, reading: Optional[Dict[str, Any]], used: Dict[Tup
             kind = SINGLE
         else:
             continue
-        out.setdefault(kind, []).append({"lun": key, "up": x["up"], "total": x["total"], "dead": x["dead"], "since": x["since"],
-                                         "datastore": ds and ds["name"], "vms": ds and ds["vms"]})
+        out[kind].append({"kind": kind, "level": LEVEL[kind], "lun": key, "up": x["up"], "total": x["total"],
+                          "datastore": ds and ds["name"], "vms": ds and ds["vms"]})
     for rows in out.values():
         rows.sort(key=lambda r: (r["up"], r["datastore"] or "~", r["lun"]))
-    return out
+    return {kind: rows for kind, rows in out.items() if rows}
 
 
 def lun_text(r: Dict[str, Any]) -> str:

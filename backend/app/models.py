@@ -4,7 +4,7 @@ from sqlalchemy import (
     BigInteger, Boolean, CheckConstraint, Column, Date, DateTime, Float, ForeignKey, Index, Integer, LargeBinary, String, Text,
     UniqueConstraint
 )
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import deferred, relationship
 
 from .database import Base
 from .shared.schema import in_check
@@ -820,7 +820,7 @@ class DatastoreState(Base):
     backing = Column(Text, nullable=True)                       # JSON {naa: [...], nfsHost, nfsPath} — storage correlation
     host_count = Column(Integer, nullable=False, default=0)
     vm_count = Column(Integer, nullable=False, default=0)
-    hosts = Column(Text, nullable=True)                         # JSON {on: [host], off: {host: {why, since}}}; NULL = not known (VC-5)
+    hosts = deferred(Column(Text, nullable=True))               # JSON {on: [host], off: {host: {why, since}}}; NULL = not known (VC-5)
     captured_at = Column(DateTime, nullable=False, default=utcnow)
 
 

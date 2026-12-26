@@ -12,7 +12,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, undefer
 
 from ..cmdb.query import parse_attrs
 from .. import data_access, features, source_status
@@ -104,7 +104,7 @@ class Ctx:
 def load(db: Session, now: Optional[dt.datetime] = None) -> Ctx:
     from ..hardware.models import HwDeviceState, HwDiskState, HwPartState, HwWarranty
     from ..ipam.models import IpamHost, IpamNetwork
-    from ..models import DatastoreState, DcAsset, HostHealthState, StorageArrayState
+    from ..models import DcAsset, StorageArrayState
     c = Ctx(now=now or dt.datetime.utcnow())
     c.statuses = source_status.status_all(db, c.now)
     for s in c.statuses:
@@ -136,10 +136,6 @@ def load(db: Session, now: Optional[dt.datetime] = None) -> Ctx:
     c.platform = {v.key: getattr(v, "platform", "vmware") for v in get_settings().vcenters()}
     vkeys = c.configured.get("virtualization", [])
     c.hosts, c.vms, _ = data_access.get_latest_combined(db, vkeys, include_import=False) if vkeys else ([], [], None)
-    c.host_state = {(h.vcenter_key, h.host): (h.connection, bool(h.maintenance))
-                    for h in db.query(HostHealthState).filter(HostHealthState.vcenter_key.in_(vkeys or [""]))}
-    c.datastores = db.query(DatastoreState).filter(DatastoreState.vcenter_key.in_(vkeys or [""])).all()
-    c.host_paths = paths.current(db, c.now)
     _load_placement(db, c, vkeys)
     hw = c.configured.get("hardware") or [""]
     c.ome = db.query(HwDeviceState).filter(HwDeviceState.source_key.in_(hw)).all()
@@ -414,6 +410,16 @@ def _write_bindings(db: Session, c: Ctx, rows: List[Dict[str, Any]]) -> Dict[str
     for i in range(0, len(new), CHUNK):
         db.bulk_insert_mappings(IpBinding, new[i:i + CHUNK])
     return {"bindingsOpened": opened, "bindingsEnded": ended}
+
+
+def load_paths(db: Session, c: Ctx) -> None:
+    """What X09 / X10 read; only when one of them is on."""
+    from ..models import DatastoreState, HostHealthState
+    vkeys = c.configured.get("virtualization") or [""]
+    c.host_state = {(h.vcenter_key, h.host): (h.connection, bool(h.maintenance))
+                    for h in db.query(HostHealthState).filter(HostHealthState.vcenter_key.in_(vkeys))}
+    c.datastores = db.query(DatastoreState).options(undefer(DatastoreState.hosts)).filter(DatastoreState.vcenter_key.in_(vkeys)).all()
+    c.host_paths = paths.current(db, c.now)
 
 
 def build(db: Session, now: Optional[dt.datetime] = None) -> Tuple[Ctx, Dict[str, Any]]:

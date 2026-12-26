@@ -32,7 +32,8 @@ def parse(multipath: Any, scsi_luns: Any) -> Dict[str, Dict[str, int]]:
         disk, paths = disks.get(unit.lun), unit.path or []
         if disk is None or not paths or disk.lunType != "disk" or any("off" in s for s in disk.operationalState or []):
             continue
-        if getattr(disk, "localDisk", None) or not any(isinstance(p.transport, REMOTE) for p in paths):
+        local, transports = getattr(disk, "localDisk", None), [p.transport for p in paths if p.transport]
+        if local or not any(isinstance(t, REMOTE) for t in transports) and (transports or local is None):      # no transport told: dead paths may lack it
             continue
         states = [p.state or p.pathState for p in paths]
         out[lun_key(disk.canonicalName)] = {"up": sum(s in ("active", "standby") for s in states), "total": len(states),

@@ -35,7 +35,7 @@ def _parse(*pairs):
 
 
 def test_parse_counts_alive_and_dead_paths():
-    old = H.MultipathInfo.LogicalUnit(lun="k4", path=[H.MultipathInfo.Path(pathState="dead", transport=FC)])
+    old = H.MultipathInfo.LogicalUnit(lun="k4", path=[H.MultipathInfo.Path(pathState="dead")])
     got = _parse((_disk("k1", localDisk=False), _unit("k1", ["active", "standby", "dead", "dead"])),
                  (_disk("k2", "naa.b", localDisk=False), _unit("k2", ["active", "disabled", "unknown"])),
                  (_disk("k3", "mpx.vmhba0", localDisk=True), _unit("k3", ["active"])),
@@ -138,6 +138,16 @@ def _lun(up, total=4, dead=0):
     return {"up": up, "total": total, "dead": dead}
 
 
+def test_a_malformed_row_does_not_stop_the_sync(db, monkeypatch):
+    from app.collectors import scheduler
+    from app.config import VCenterConfig, get_settings
+    db.add(HostPathState(vcenter_key="vc-bad", host="x", luns='{"l": {"up": 1, "dead": 1}}', captured_at=NOW, tried_at=NOW))
+    db.commit()
+    cfg = VCenterConfig(key="vc-bad", name="B", host="demo", username="", password="", port=443, verify_ssl=False, demo=True)
+    assert scheduler.sync_vcenter(db, cfg, get_settings()).status == "ok"
+    assert db.query(HostPathState).filter_by(vcenter_key="vc-bad", host="x").count() == 0
+
+
 def test_store_known_and_problems(db):
     hosts = [{"host": h} for h in ("a", "b", "c")]
     bad = {"l1": _lun(1, dead=3), "l2": _lun(4), "l3": _lun(1, 1), "l4": _lun(0, dead=4), "l5": _lun(2, dead=2)}
@@ -158,7 +168,8 @@ def test_store_known_and_problems(db):
     got = store.problems("vc-p", reading, used)
     assert {kind: [r["lun"] for r in rows] for kind, rows in got.items()} == {
         "lost": ["l1"], "single": ["l3"], "unused": ["l4"], "degraded": ["l5"]}
-    assert got["lost"][0]["since"] == "2026-12-26T12:00:00Z" and store.lun_text(got["lost"][0]) == "1/4 đường · datastore DS1 (12 VM)"
+    assert json.loads(db.query(HostPathState).filter_by(vcenter_key="vc-p", host="a").one().luns)["l1"]["since"] == "2026-12-26T12:00:00Z"
+    assert got["lost"][0]["level"] == "bad" and store.lun_text(got["lost"][0]) == "1/4 đường · datastore DS1 (12 VM)"
     assert store.known(db, "vc-p", later)["a"] is None                        # confirmed: hourly from here
     assert store.known(db, "vc-p", later + 60 * MIN)["a"] == (False, later)
     row = db.query(HostPathState).filter_by(vcenter_key="vc-p", host="b").one()

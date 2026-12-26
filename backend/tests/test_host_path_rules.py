@@ -91,6 +91,15 @@ def test_x09_evidence_says_whether_the_host_sees_the_lun(db, fleet):  # noqa: F8
     assert "không thấy LUN → kiểm zoning, masking" in detail
 
 
+def test_x09_a_disconnected_host_does_not_count_as_still_using_it(db, fleet):  # noqa: F811
+    db.add(_ds("d1", "DS1", HOSTS[1:], {"esx1": _off()}))
+    _on(db, "X09")
+    db.query(HostHealthState).filter_by(host="esx2").one().connection = "disconnected"
+    db.commit()
+    engine.run(db, NOW)
+    assert [t for _, t in _open(db, "X09").values()] == ["esx1 không truy cập được datastore DS1 (không truy cập được), 2 host khác vẫn dùng được"]
+
+
 def test_held_keeps_and_leaving_resolves(db, fleet):  # noqa: F811
     d = _ds("d1", "DS1", HOSTS[1:], {"esx1": _off()})
     db.add_all([d, _path("esx1", {norm_naa(NAA): _lun(1)})])
@@ -168,7 +177,7 @@ def test_chain_hop_shows_paths_and_keeps_its_verdict(db, world):  # noqa: F811
     assert [h["at"] for h in after] == [h["at"] for h in before]
     ds1, ds2 = after
     assert (ds1["paths"]["up"], ds1["paths"]["total"]) == (1, 4) and "esx1 còn 1/4 đường tới LUN này" in ds1["text"]
-    assert ds2["paths"]["single"] and before[0]["paths"] is None
+    assert (ds2["paths"]["up"], ds2["paths"]["dead"]) == (1, 0) and before[0]["paths"] is None
     from app.contention.diagnose import storage_actions
     assert "HBA" in storage_actions(ds1) and "HBA" not in storage_actions(ds2)
 

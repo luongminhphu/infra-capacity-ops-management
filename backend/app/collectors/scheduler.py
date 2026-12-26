@@ -160,7 +160,11 @@ def _sync_vcenter_locked(db: Session, cfg: VCenterConfig, settings: Settings) ->
         from ..events import changes
         events_since = changes.cursor(db, cfg.key)            # G6: vCenter events are read from here on
         from ..storage import paths as host_paths
-        paths_known = host_paths.known(db, cfg.key)           # VC-5: which hosts are due for the path read
+        try:
+            paths_known = host_paths.known(db, cfg.key)       # VC-5: which hosts are due for the path read
+        except Exception:                                     # optional data must not stop the inventory; reading all of them heals the rows
+            logger.exception("Could not read the last storage path state of %s", cfg.key)
+            paths_known = {}
         db.rollback()                                        # no transaction stays open while vCenter answers
         if cfg.demo:
             host_rows, vm_rows = demo_generator.collect_inventory(cfg)

@@ -81,10 +81,10 @@ def _paths(reading: Optional[Dict[str, Any]], naas: List[str]) -> Optional[Dict[
     if not got:
         return None
     x = min(got, key=lambda x: (x["up"], -x["dead"]))
-    return {"up": x["up"], "total": x["total"], "dead": x["dead"], "single": x["up"] == 1 and not x["dead"], "readAt": iso_z(reading["at"])}
+    return {"up": x["up"], "total": x["total"], "dead": x["dead"], "readAt": iso_z(reading["at"])}
 
 
-def _hop(ds: DatastoreState, luns: Dict[str, List[float]], measured: Optional[dt.datetime], corr, reading=None, host="Host") -> Tuple[Dict[str, Any], Optional[StorageVolumeState], Optional[Dict[str, Any]], bool]:
+def _hop(ds: DatastoreState, luns: Dict[str, List[float]], measured: Optional[dt.datetime], corr, reading: Optional[Dict[str, Any]], host: str) -> Tuple[Dict[str, Any], Optional[StorageVolumeState], Optional[Dict[str, Any]], bool]:
     """One datastore as a host sees it (the same for every VM of that host), the volume it is judged with and its figures, is it a LUN. The verdict is that of its
     slowest measured extent."""
     by_naa, _by_nfs, _ips, arrays = corr

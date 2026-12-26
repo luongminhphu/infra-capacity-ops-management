@@ -295,8 +295,6 @@ function enHostAreas(d, p) {
   return out;
 }
 
-// level and name of each kind of problem path
-const EN_LUN_LEVEL = { lost: 'bad', degraded: 'warn', single: 'warn', unused: 'warn' };
 const EN_LUN_KIND = { lost: 'Mất đường', degraded: 'Mất một phần', single: 'Chỉ một đường', unused: 'Không còn datastore' };
 /* Host → LUN paths (VC-5): the problem LUNs stand out, else one line; null = no current reading. */
 function enPathsArea(p) {
@@ -304,9 +302,9 @@ function enPathsArea(p) {
   const at = `đọc lúc ${uiDateTime(p.at, 'short')}`;
   if (!p.problems.length) return { key: 'paths', lv: 'ok', tag: 'không có lỗi', text: esc(`${fmtInt(p.luns)} LUN, không có lỗi đường nào thấy qua hai lần đọc, ${at}`) };
   const n = p.problems.length + p.more;
-  return { key: 'paths', lv: enWorstLv(p.problems.map(r => EN_LUN_LEVEL[r.kind])), tag: 'cần xem', text: esc(`${fmtInt(n)} / ${fmtInt(p.luns)} LUN cần xem, ${at}`),
+  return { key: 'paths', lv: enWorstLv(p.problems.map(r => r.level)), tag: 'cần xem', text: esc(`${fmtInt(n)} / ${fmtInt(p.luns)} LUN cần xem, ${at}`),
     body: enPanel('', `<div class="table-scroll"><table class="data-table"><thead><tr><th>Tình trạng</th><th>LUN</th><th class="num">Đường sống</th><th>Datastore</th><th class="num">VM</th></tr></thead><tbody>${p.problems.map(r => `<tr>
-      <td>${uiLevelPill(EN_LUN_LEVEL[r.kind])} ${EN_LUN_KIND[r.kind]}</td><td class="mono">${esc(r.lun)}</td><td class="num">${fmtInt(r.up)}/${fmtInt(r.total)}</td><td>${r.datastore ? uiDsLink(r.datastore) : '—'}</td><td class="num">${enVal(r.vms)}</td></tr>`).join('')}</tbody></table></div>
+      <td>${uiLevelPill(r.level)} ${EN_LUN_KIND[r.kind]}</td><td class="mono">${esc(r.lun)}</td><td class="num">${fmtInt(r.up)}/${fmtInt(r.total)}</td><td>${r.datastore ? uiDsLink(r.datastore) : '—'}</td><td class="num">${enVal(r.vms)}</td></tr>`).join('')}</tbody></table></div>
       ${p.more ? `<p class="muted-sub">Còn ${fmtInt(p.more)} LUN khác.</p>` : ''}`) };
 }
 

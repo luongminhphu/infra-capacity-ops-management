@@ -19,7 +19,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from sqlalchemy import func, or_, text
 from sqlalchemy.orm import Session, aliased
-from .models import AuditLog, DatastoreState, User
+from .models import AuditLog, User
 from . import vm_ip
 from .cmdb.models import vc_key
 from .shared.text import vn_g
@@ -448,12 +448,12 @@ def alarm_items(db: Session) -> List[Dict[str, Any]]:
     readings, used = {}, {}
     names = {a["entity"] for a in every if on_storage(a) and not a["acknowledged"]}
     if names:
-        readings, used = paths.current(db, hosts=names), paths.used_luns(db.query(DatastoreState))
+        readings, used = paths.current(db, hosts=names), paths.used_luns(db.query(*paths.USED_COLS))
     for a in every:
         if a["acknowledged"]:
             continue
         found = paths.problems(a["vcenterKey"], readings.get((a["vcenterKey"], a["entity"])), used) if on_storage(a) else {}
-        luns = [(kind, r) for kind in paths.KINDS for r in found.get(kind, [])][:8]
+        luns = [r for rows in found.values() for r in rows][:8]
         out.append(item("alarm", a["level"], _key("alarm", a["vcenterKey"], a["key"], a["status"]),
                         f"Alarm {a['alarm']} — {a['entity']}",
                         f"vCenter {a['vcenterKey']}, {a['entityType']}{(', cluster ' + a['cluster']) if a.get('cluster') else ''}.",
@@ -468,7 +468,7 @@ def alarm_items(db: Session) -> List[Dict[str, Any]]:
                                        ("Alarm đang xem. " if x is a else "Cùng đối tượng. ") + ("Đã xác nhận trên vCenter." if x["acknowledged"] else "Chưa xác nhận."),
                                        x.get("at"), page="infra-alarm", query=f"alarm={quote(x['vcenterKey'] + '|' + x['key'])}")
                                 for x in by_entity.get((a["vcenterKey"], a["entityType"], a["entity"]), [])]
-                        + [_event("bad" if kind == paths.LOST else "warn", f"LUN {r['lun']}", paths.lun_text(r)) for kind, r in luns]
+                        + [_event(r["level"], f"LUN {r['lun']}", paths.lun_text(r)) for r in luns]
                         + [_event(i.get("state") == "red" and "crit" or "bad", f"Cảm biến {i.get('name')}",
                                   f"{i.get('kind') or ''}{(' · ' + str(i['reading'])) if i.get('reading') is not None else ''}".strip(" ·"),
                                   page="infra-health", query=f"host={quote(a['entity'])}")

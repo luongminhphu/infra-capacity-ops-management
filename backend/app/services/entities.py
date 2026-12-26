@@ -474,8 +474,8 @@ def _host_paths(db: Session, vc: str, host: str) -> Optional[Dict[str, Any]]:
     reading = lun_paths.current(db, hosts=[host]).get((vc, host))
     if reading is None:
         return None
-    found = lun_paths.problems(vc, reading, lun_paths.used_luns(db.query(DatastoreState).filter(DatastoreState.vcenter_key == vc)))
-    rows = [{"kind": k, **{x: r[x] for x in ("lun", "up", "total", "datastore", "vms")}} for k in lun_paths.KINDS for r in found.get(k, [])]
+    found = lun_paths.problems(vc, reading, lun_paths.used_luns(db.query(*lun_paths.USED_COLS).filter(DatastoreState.vcenter_key == vc)))
+    rows = [r for of_kind in found.values() for r in of_kind]
     return {"at": iso_z(reading["at"]), "luns": len(reading["luns"]), "problems": rows[:20], "more": max(0, len(rows) - 20)}
 
 
