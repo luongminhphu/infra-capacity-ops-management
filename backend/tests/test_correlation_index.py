@@ -10,8 +10,10 @@ from sqlalchemy.orm import sessionmaker
 from app.correlation import index, service
 from app.correlation.models import IpBinding
 from app.database import Base
+from app.models import User
 
 T0 = dt.datetime(2026, 11, 1, 8, 0, 0)
+ADMIN = User(username="admin", access_scope="full")
 
 
 @pytest.fixture()
@@ -50,9 +52,9 @@ def test_ip_moves_from_vm_a_to_vm_b_after_grace(db, monkeypatch):
         if i == 3:
             assert _open(db) == [("A", None), ("B", None)]             # 120 minutes since A was last seen: not yet
     assert _open(db) == [("A", T0 + h), ("B", None)]                   # ended at A's last sighting (round 2)
-    out = service.ip_lookup(db, "10.0.0.5")
+    out = service.ip_lookup(db, ADMIN, "10.0.0.5")
     assert [x["ref"] for x in out["holders"]] == ["B"] and len(out["history"]) == 2
-    at_a = service.ip_lookup(db, "10.0.0.5", T0 + dt.timedelta(minutes=30))
+    at_a = service.ip_lookup(db, ADMIN, "10.0.0.5", T0 + dt.timedelta(minutes=30))
     assert [x["ref"] for x in at_a["holders"]] == ["A"]
 
 
@@ -122,7 +124,7 @@ def test_demo_ip_conflict_is_visible(db, monkeypatch):
     from app.vcenter import demo_generator
     _h, vms = demo_generator.collect_inventory(VCenterConfig("vc1", "vc1", "demo", 443, "u", "p", False, demo=True))
     first_on = [v for v in vms if v["isPoweredOn"]][0]
-    out = service.ip_lookup(db, first_on["ipAddress"])
+    out = service.ip_lookup(db, ADMIN, first_on["ipAddress"])
     assert out["conflict"] is True and len({h["ci"]["id"] for h in out["holders"]}) == 2
     hosts_mgmt = db.query(IpBinding).filter(IpBinding.role == "mgmt").count()
     assert hosts_mgmt == len(_h)

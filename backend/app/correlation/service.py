@@ -5,15 +5,16 @@ import json
 from typing import Any, Dict, List, Optional
 
 from fastapi import HTTPException
-from sqlalchemy import case, func
+from sqlalchemy import case, func, or_
 from sqlalchemy.orm import Session
 
 from ..cmdb.models import Ci
+from ..config import get_settings, noise_networks
 from ..models import User
-from ..shared.identity import norm_ip, norm_serial
+from ..shared.identity import is_noise_ip, norm_ip, norm_serial
 from ..shared.levels import LEVEL_RANK
 from ..timeutil import to_iso_utc
-from .models import IpBinding, SerialAlias, XcheckFinding
+from .models import IpBinding, NetIface, SerialAlias, XcheckFinding
 from .rules import RUNNING, SOURCE_NAMES
 
 ROLE_LABELS = {"guest": "IP của VM", "mgmt": "Quản lý (vmkernel)", "vmotion": "vMotion", "vsan": "vSAN", "other": "vmkernel khác",
@@ -50,20 +51,97 @@ def _held_at(b: IpBinding, at: Optional[dt.datetime]) -> bool:
     return b.first_seen <= at and (b.ended_at is None or b.ended_at >= at)
 
 
-def ip_lookup(db: Session, ip: str, at: Optional[dt.datetime] = None) -> Dict[str, Any]:
-    """Who holds `ip` now (or at `at`), its history and whether CIs conflict over it."""
+IPAM_COLUMNS = ("owner", "usage", "zone")      # custom columns shown; the rest stays in the IPAM (its admin may keep anything there)
+
+
+def _readable(db: Session, user: User, q):
+    """ip_binding rows without the backup clients and Sophos endpoints a reader may not see (names of a closed area)."""
+    from ..access import can
+    from ..cmdb.query import hidden_types
+    if "backup_client" in hidden_types(db, user):
+        q = q.filter(IpBinding.role != "backup")
+    return q if can(user, "security") else q.filter(IpBinding.source != "endpoint")
+
+
+def ip_lookup(db: Session, user: User, ip: str, at: Optional[dt.datetime] = None, spend_ok: bool = False) -> Dict[str, Any]:
+    """Who holds `ip` now (or at `at`), its history, whether CIs conflict over it, its IPAM entry and the open findings about it."""
     v = norm_ip(ip)
     if v is None:
         raise HTTPException(422, "Địa chỉ IP không hợp lệ.")
-    rows = (db.query(IpBinding).filter(IpBinding.ip == v).order_by(IpBinding.first_seen.desc()).limit(MAX_HISTORY).all())
+    base = db.query(IpBinding).filter(IpBinding.ip == v)
+    rows = (_readable(db, user, base).order_by(IpBinding.first_seen.desc()).limit(MAX_HISTORY).all())
     cis = ci_brief(db, (b.ci_id for b in rows))
     holders = [binding_out(b, cis) for b in rows if _held_at(b, at)]
-    owners = {h["ci"]["id"] for h in holders if h["ci"] and h["role"] != "declared"}
-    return {"ip": v, "at": to_iso_utc(at), "holders": holders, "history": [binding_out(b, cis) for b in rows],
-            "conflict": len(owners) > 1}
+    owners = {h["ci"]["id"] for h in holders if h["ci"] and h["role"] not in ("declared", "backup")}      # a client named by its IP is the VM itself
+    found = visible(db.query(XcheckFinding), spend_ok).filter(XcheckFinding.state == "open", XcheckFinding.subject_kind == "ip",
+                                                              or_(XcheckFinding.subject == v, XcheckFinding.subject.startswith(f"{v}|", autoescape=True))).all()
+    fcis = ci_brief(db, (f.ci_id for f in found))
+    return {"ip": v, "at": to_iso_utc(at), "holders": holders, "history": [binding_out(b, cis) for b in rows], "conflict": len(owners) > 1,
+            # nobody to show is not "free" when a source the reader may not see reports the address
+            "closed": not holders and any(_held_at(b, at) for b in base),
+            "findings": _evidence_ips(db, sorted((finding_out(f, fcis) for f in found), key=lambda f: (_rank(f["level"]), f["code"]))),
+            "ipamState": ipam_state(db), "ipam": ipam_of(db, user, [v]).get(v)}
 
 
-def cidr_lookup(db: Session, cidr: str) -> Dict[str, Any]:
+def ipam_state(db: Session) -> Dict[str, Any]:
+    """Is an IPAM source declared, and when was it last read: "not in the IPAM" means nothing when it never was."""
+    from ..ipam.models import IpamSourceState
+    keys = [c.key for c in get_settings().ipam()]
+    read = [t for (t,) in db.query(IpamSourceState.last_ok_at).filter(IpamSourceState.source_key.in_(keys)) if t] if keys else []
+    return {"configured": bool(keys), "readAt": to_iso_utc(max(read)) if read else None}
+
+
+def ipam_of(db: Session, user: User, ips: List[str]) -> Dict[str, Dict[str, Any]]:
+    """IP → its IPAM entry and the smallest declared network that holds it; an IP the IPAM knows nothing about is absent."""
+    from ..access import can
+    from ..ipam.gestioip import network_of
+    from ..ipam.models import IpamHost, IpamNetwork, IpamVlan
+    keys = [c.key for c in get_settings().ipam()]
+    if not keys or not ips:
+        return {}
+    allowed = [c for c in IPAM_COLUMNS if c != "owner" or can(user, "owners")]
+    custom = lambda raw: {k: str(v) for k, v in json.loads(raw or "{}").items() if k.strip().lower() in allowed and v not in (None, "")}      # noqa: E731
+    entry: Dict[str, IpamHost] = {}
+    for h in db.query(IpamHost).filter(IpamHost.source_key.in_(keys), IpamHost.ip.in_(ips)).order_by(IpamHost.id):
+        entry.setdefault(h.ip, h)
+    nets = {n.cidr: n for n in db.query(IpamNetwork).filter(IpamNetwork.source_key.in_(keys), IpamNetwork.rootnet.is_(False))}
+    cidrs = [{"cidr": c} for c in nets]
+    vlans = {str(v.number): v.name for v in db.query(IpamVlan).filter(IpamVlan.source_key.in_(keys))}
+    out = {}
+    for ip in ips:
+        h, n = entry.get(ip), nets.get(network_of(ip, cidrs) or "")
+        if h is None and n is None:
+            continue
+        out[ip] = {"entry": {"hostname": h.hostname, "descr": h.descr, "custom": custom(h.custom)} if h else None,
+                   "network": {"cidr": n.cidr, "descr": n.descr, "site": n.site, "vlan": n.vlan,
+                               "vlanName": vlans.get(str(n.vlan or "").strip())} if n else None}
+    return out
+
+
+def ci_network(db: Session, user: User, ci_id: int) -> Dict[str, Any]:
+    """Every address and network card of one CI now: the NICs of its hypervisor record (also those without an IP), then the
+    addresses other sources report (iDRAC, storage LIF, backup client), each with its IPAM entry."""
+    nets = noise_networks()
+    rows = [b for b in _readable(db, user, db.query(IpBinding).filter(IpBinding.ci_id == ci_id, IpBinding.ended_at.is_(None))).order_by(IpBinding.id)
+            if not is_noise_ip(b.ip, nets)]
+    refs = {(b.source_key, "vm" if b.role == "guest" else "host", b.ref) for b in rows if b.source == "virtualization"}
+    out = []
+    for key, kind, ref in sorted(refs):
+        for n in (db.query(NetIface).filter(NetIface.source_kind == "vcenter", NetIface.source_key == key, NetIface.owner_kind == kind, NetIface.owner_ref == ref)
+                  .order_by(NetIface.nic, NetIface.ip)):
+            if n.ip is None or not is_noise_ip(n.ip, nets):
+                out.append({"ip": n.ip, "role": n.role, "nic": n.nic, "mac": n.mac, "source": "virtualization"})
+    have = {r["ip"] for r in out}
+    for b in rows:
+        if b.ip not in have:
+            have.add(b.ip)
+            out.append({"ip": b.ip, "role": b.role, "nic": None, "mac": None, "source": b.source})
+    ipam = ipam_of(db, user, [ip for ip in have if ip])
+    return {"ipamState": ipam_state(db), "rows": [{**r, "roleLabel": ROLE_LABELS.get(r["role"], r["role"]),
+                                                   "sourceLabel": SOURCE_LABELS.get(r["source"], r["source"]), "ipam": ipam.get(r["ip"])} for r in out]}
+
+
+def cidr_lookup(db: Session, user: User, cidr: str) -> Dict[str, Any]:
     """Current holders of every address of a network (at most MAX_CIDR_ADDRESSES addresses)."""
     try:
         net = ipaddress.ip_network(cidr.strip(), strict=False)
@@ -71,7 +149,7 @@ def cidr_lookup(db: Session, cidr: str) -> Dict[str, Any]:
         raise HTTPException(422, "Dải mạng không hợp lệ (vd 10.1.2.0/24).")
     if net.num_addresses > MAX_CIDR_ADDRESSES:
         raise HTTPException(422, f"Dải quá lớn: tối đa {MAX_CIDR_ADDRESSES} địa chỉ (/22 với IPv4).")
-    q = db.query(IpBinding).filter(IpBinding.ended_at.is_(None))
+    q = _readable(db, user, db.query(IpBinding).filter(IpBinding.ended_at.is_(None)))
     if net.version == 4:          # IPs are text: narrow in SQL by the octets the prefix fixes, then test membership
         fixed = net.prefixlen // 8
         if fixed:

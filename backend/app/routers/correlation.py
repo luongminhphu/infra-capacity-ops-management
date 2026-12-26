@@ -21,7 +21,7 @@ router = APIRouter(prefix="/api/correlation", tags=["correlation"])
 
 @router.get("/ip", summary="Tra các IP trong một dải CIDR và đối tượng đang giữ")
 def cidr(cidr: str = Query(min_length=3, max_length=64), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
-    return service.cidr_lookup(db, cidr)
+    return service.cidr_lookup(db, user, cidr)
 
 
 @router.get("/ip/{ip}", summary="Tra một IP: đối tượng đang giữ và lịch sử gán")
@@ -29,7 +29,7 @@ def ip_lookup(ip: str = Path(min_length=2, max_length=64), at: Optional[dt.datet
               user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     if at is not None and at.tzinfo is not None:
         at = at.astimezone(dt.timezone.utc).replace(tzinfo=None)
-    return service.ip_lookup(db, ip, at)
+    return service.ip_lookup(db, user, ip, at, _spend_ok(db, user))
 
 
 class AliasIn(BaseModel):

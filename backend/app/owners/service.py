@@ -296,6 +296,8 @@ def assign(db: Session, user: User, s: System, ci_ids: List[int], move: bool = F
         names = {sid: code for sid, code in db.query(System.id, System.code).filter(System.id.in_({m.system_id for _, m in conflicts}))}
         lst = ", ".join(f"{vms[cid].name} ({names.get(m.system_id, '?')})" for cid, m in conflicts[:10])
         raise HTTPException(409, f"{len(conflicts)} VM đã thuộc hệ thống khác: {lst}. Chọn “Chuyển sang hệ thống này” để chuyển.")
+    codes = dict(db.query(System.id, System.code).filter(System.id.in_({m.system_id for m in cur.values()})))
+    before = [f"{vms[cid].name}: {codes.get(m.system_id, '?')} ({m.source})" for cid, m in list(cur.items())[:50]]
     now, added, moved, same = dt.datetime.utcnow(), 0, 0, 0
     for cid in vms:
         m = cur.get(cid)
@@ -308,7 +310,7 @@ def assign(db: Session, user: User, s: System, ci_ids: List[int], move: bool = F
             moved += m.system_id != s.id
             same += m.system_id == s.id
             m.system_id, m.source, m.confidence, m.assigned_by, m.assigned_at = s.id, "manual", "strong", user.username, now
-    audit(db, user, audit_action, ip, system=s.code, added=added, moved=moved, vms=[vms[c].name for c in list(vms)[:50]])
+    audit(db, user, audit_action, ip, system=s.code, added=added, moved=moved, vms=[vms[c].name for c in list(vms)[:50]], before=before)
     invalidate_scope_cache()
     return {"added": added, "moved": moved, "unchanged": same}
 

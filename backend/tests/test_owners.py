@@ -112,6 +112,13 @@ def test_duplicate_assignment_blocked_move_and_manual_wins(app_, admin, vms):  #
         s.close()
     # a manual assignment replaces an automatic one without the move flag
     assert admin.post(f"/api/systems/{a['id']}/members", json={"ciIds": [vms["own-db-01"]]}).json()["moved"] == 1
+    # the audit line keeps what the move replaced
+    s = SessionLocal()
+    try:
+        line = s.query(AuditLog).filter(AuditLog.action == "owners.member.assign").order_by(AuditLog.id.desc()).first()
+        assert json.loads(line.detail)["before"] == [f"own-db-01: {b['code']} (rule)"]
+    finally:
+        s.close()
     v = admin.get(f"/api/systems/vm/{vms['own-db-01']}").json()["system"]
     assert (v["code"], v["source"]) == (a["code"], "manual")
     assert admin.request("DELETE", f"/api/systems/{a['id']}/members", json={"ciIds": [vms["own-db-01"]]}).json() == {"removed": 1}

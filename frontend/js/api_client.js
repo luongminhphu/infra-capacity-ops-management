@@ -227,6 +227,7 @@
     'ciExport': _apiFn('GET', '/ci/export.xlsx', [], 'cmdb.ciExport'),
     'ciStats': _apiFn('GET', '/ci/stats', [], 'cmdb.ciStats'),
     'ciDetail': _apiFn('GET', '/ci/{ci_id}', ['ci_id'], 'cmdb.ciDetail'),
+    'ciAround': _apiFn('GET', '/ci/{ci_id}/around', ['ci_id'], 'cmdb.ciAround'),
     'ciChanges': _apiFn('GET', '/ci/{ci_id}/changes', ['ci_id'], 'cmdb.ciChanges'),
     'ciImpact': _apiFn('GET', '/ci/{ci_id}/impact', ['ci_id'], 'cmdb.ciImpact'),
     'ciTimeline': _apiFn('GET', '/ci/{ci_id}/timeline', ['ci_id'], 'cmdb.ciTimeline'),

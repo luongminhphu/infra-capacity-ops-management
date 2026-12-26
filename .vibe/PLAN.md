@@ -1,4 +1,6 @@
 # Kế hoạch
+Không có việc đang làm. IP360 xong 26/12/2026 (#462): quyết định còn hiệu lực ở HISTORY.md. Uỷ quyền merge của anh Phú cho PR này, 26/12/2026 13:44 (giờ VN): "Tự merge PR vào main mà không cần chờ tôi duyệt".
+
 # Chờ lượt: phần còn lại của LK
 LK: liên kết VMware ↔ storage để chẩn đoán (app → VM → ESXi / datastore → volume → mảng)
 Yêu cầu của anh Phú 25/12/2026: dữ liệu VMware và Pure / NetApp liên thông hai chiều, có hệ quả, chỉ ra điểm nghẽn để tìm nhanh nguyên nhân. Bỏ tầng SAN switch (và Xormon):

@@ -242,14 +242,16 @@ async function osAskOwner() {
 }
 
 /* Only the people: the one thing missing. In a queue the next system replaces this one; the last save keeps its undo on the toast,
-   earlier ones keep theirs inside the dialog (a toast behind a modal cannot be clicked). */
+   earlier ones keep theirs inside the dialog (a toast behind a modal cannot be clicked).
+   after = what to redraw once saved / undone when the form is opened from another page (Tra IP). */
 function osOwnerForm(s, opts = {}) {
-  const { chain, pos = 1, total = 1, done } = opts;
+  const { chain, pos = 1, total = 1, done, focus = '[data-os-edit]' } = opts;
+  const after = async () => { osState.facets = null; osState.at = 0; await (opts.after || osAfter)(); };
   const inp = (id, label, val, extra) => `<label class="field"><span>${label}</span><input id="${id}" value="${esc(val ?? '')}" ${extra}></label>`;
   const email = 'type="email" maxlength="255" autocomplete="off"';
-  uiPanelDialog(`Gán owner: ${esc(s.code)}${total > 1 ? ` (${pos}/${total})` : ''}`, `
+  uiPanelDialog(`${s.ownerEmail ? 'Sửa' : 'Gán'} owner: ${esc(s.code)}${total > 1 ? ` (${pos}/${total})` : ''}`, `
     ${done ? `<p class="insight-box" role="status">Đã lưu owner của ${esc(done.name)}. <button class="link-btn" type="button" id="osoUndo">Hoàn tác</button></p>` : ''}
-    <p><b>${esc(s.name)}</b></p>
+    <p><b>${esc(s.name)}</b><span class="muted-sub">Áp dụng cho cả ${fmtInt(s.vmCount || 0)} VM của hệ thống. Owner và phó owner xem được hệ thống này ở cổng Owner.</span></p>
     <div class="form-grid-aligned dc-form">
       ${inp('osoOwner', 'Owner (email)', s.ownerEmail, `${email} required placeholder="team.lead@congty.vn"`)}
       ${inp('osoOwnerName', 'Tên owner', s.ownerName, 'maxlength="128"')}
@@ -262,18 +264,20 @@ function osOwnerForm(s, opts = {}) {
   const save = async () => {
     if (!uiFormValid($('#spDialogBody'))) return;
     const g = (id) => $(id).value.trim();
-    const body = { ownerEmail: g('#osoOwner'), ownerName: g('#osoOwnerName'), deputyEmail: g('#osoDeputy'), deputyName: g('#osoDeputyName') };
+    const all = { ownerEmail: g('#osoOwner'), ownerName: g('#osoOwnerName'), deputyEmail: g('#osoDeputy'), deputyName: g('#osoDeputyName') };
+    const body = Object.fromEntries(Object.entries(all).filter(([k, v]) => v !== (s[k] ?? '')));      // only what was changed: an edit made elsewhere meanwhile stays
+    if (!Object.keys(body).length) { uiSetStatus($('#spDialogMsg'), 'Chưa đổi thông tin nào.', 'error'); return; }
     const before = Object.fromEntries(Object.keys(body).map(k => [k, s[k] ?? '']));
-    const undo = async () => { await api.owners.updateSystem(s.id, { body: before }); osState.facets = null; await osAfter(); };
+    const undo = async () => { await api.owners.updateSystem(s.id, { body: before }); await after(); };
     $('#osoSave').disabled = true;
     try {
       await api.owners.updateSystem(s.id, { body });
-      osState.facets = null; await osAfter();
+      await after();
       const next = chain && pos < total && osSorted().find(x => !x.ownerEmail && x.id !== s.id);
       if (next) { osOwnerForm(await api.owners.getSystem(next.id), { chain, pos: pos + 1, total, done: { name: s.name, undo } }); return; }
       $('#spDialog').onclose = null; $('#spDialog').close();
       uiToast(`Đã lưu owner của ${s.name}.`, { undo });
-      uiReturnFocus('[data-os-edit]');
+      uiReturnFocus(focus);
     } catch (err) { if (!uiFieldError($('#spDialogBody'), err)) uiSetStatus($('#spDialogMsg'), err.message, 'error'); $('#osoSave').disabled = false; }
   };
   $('#osoSave').onclick = save;

@@ -1620,6 +1620,26 @@ Thiết kế: `docs/design/ico-correlation.md` (nghiệp vụ) và `docs/design/
 - **Bí danh serial** (`/api/correlation/aliases`, admin): khi một thiết bị mang hai số ở hai nguồn (Nutanix block ↔ node, lỗi gõ
   Excel đã xác nhận). Áp dụng ở vòng đồng bộ tới.
 
+### Tra IP — nhìn 360 độ quanh máy giữ IP (Kiểm kê → Tra IP, `#/assets/ip`)
+
+- **Tra**: gõ một IP, chọn thêm *Tại thời điểm* nếu cần xem ai giữ lúc đó. Câu đầu trả lời máy nào đang giữ, nguồn nào báo, IP thuộc dải và
+  VLAN nào theo IPAM, và các phát hiện đối soát đang mở của IP. Nhiều máy cùng giữ thì có nút chọn máy. Gõ một dải (≤ /22) ra bảng, bấm một
+  IP để xem máy đó.
+- **Sơ đồ quan hệ**: máy đang xem ở gốc, mỗi nhánh một loại: *Trách nhiệm* (hệ thống → owner), *VM*, *Cluster*, *Phần cứng* (host → máy chủ
+  vật lý → thiết bị DC), *Storage* (datastore → volume → mảng), *Backup*, *Mạng* (IP → dải mạng). Mức trên ô là sự kiện nặng nhất đang mở.
+  Ô nét đứt = chưa có dữ liệu, chưa ghép được hoặc ghép theo tên (cần kiểm lại).
+- **Đi sâu**: bấm một ô để xem 360 độ quanh đối tượng đó, từ VM sang host, máy chủ, datastore, volume, mảng rồi sang VM khác. Dòng đường dẫn
+  phía trên và nút Back của trình duyệt đưa về bước trước; địa chỉ trang gửi được cho người khác.
+- **Bên dưới**: việc cần xử lý, owner và hệ thống, thông tin máy, bảng card mạng / IP, ai đang giữ và đã giữ IP trong 13 tháng.
+- **Sửa owner khi gán tay sai** (tài khoản có mức Thao tác ở Hệ thống & Owner, hoặc owner admin):
+  - VM nằm nhầm hệ thống: *Đổi hệ thống*. Lần gán này là gán tay nên quy tắc tự động không đè lại;
+  - đúng hệ thống nhưng sai người: *Sửa owner*, áp dụng cho **mọi VM của hệ thống** đó và quyền xem ở cổng Owner;
+  - cả hai hoàn tác được ngay sau khi lưu; `audit_log` ghi người đổi, hệ thống / owner cũ và mới.
+  Host, máy chủ, storage không gán owner trực tiếp: trang hiện owner của các VM chạy trên đó.
+- **Giới hạn**: chỉ ghép dữ liệu các nguồn đã khai. IP do nguồn mà vai trò không được xem báo thì trang nói rõ có máy đang giữ. ICO chưa đọc port group / VLAN đặt trên vCenter và switch SAN, nên VLAN lấy từ IPAM. Mỗi
+  nhánh hiện tối đa 200 mục nặng nhất, tổng vẫn đếm đủ.
+- API: `GET /api/correlation/ip/{ip}`, `GET /api/ci/{id}/around` (`cmdb/around.py`; loại đối tượng tài khoản không được xem thì không trả).
+
 ### Hồ sơ hệ thống, cửa sổ bảo trì, SLA, thu hồi tài nguyên, KPI 12 tháng
 
 KPI 12 tháng: mỗi chỉ số một ô có số hiện tại, đường 12 tháng, thấp nhất và cao nhất (trục tự co theo ô); *Xem bảng* có số từng tháng. Mới có một tháng số ghi thì chỉ hiện bảng số hiện tại.

@@ -5,6 +5,14 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). M�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
+## IP360 — Tra IP nhìn 360 độ quanh máy giữ IP (#462, 26/12/2026)
+**M** Yêu cầu anh Phú 26/12: từ một IP thấy owner, VM, phần cứng, storage, mạng dạng sơ đồ, bấm để đi sâu, sửa được owner khi gán tay sai. Gate 1 hai vòng, Gate 2 một vòng.
+**QĐ**
+- `GET /api/ci/{id}/around` cho mọi loại CI, đi theo quan hệ tường minh; tổng tính trên tập đủ, trả ≤ 200 mục; `weak` = danh sách ô ghép theo tên; CI không còn thấy không có nhánh nào. Không trả số thuộc nhóm quyền khác; nhánh không có quyền = None.
+- Đường đi sâu nằm trong URL (`ci=12,30`), Back của trình duyệt đúng bước. Thẻ tìm theo tên nên chỉ dùng khi `d.ci.id` trùng CI đang xem.
+- Owner chỉ gán qua hệ thống của VM. VM sai hệ thống → *Đổi hệ thống* (gán tay, quy tắc không đè); đúng hệ thống sai người → *Sửa owner* (mọi VM của hệ thống), chỉ gửi ô đã đổi. Audit `owners.member.assign` có `before`.
+- Cột tuỳ chỉnh IPAM chỉ hiện owner / usage / zone; owner cần quyền `owners`. IP do nguồn người đọc không được xem báo thì nói rõ, không gọi là IP trống. Client backup không tính là trùng IP.
+**Mở** (1) port group / VLAN từ vCenter: chưa đọc, cần thêm nguồn dữ liệu; (2) hoàn tác đổi hệ thống ghi người hoàn tác là người gán; (3) chưa chạy trên dữ liệu thật của HSC và PostgreSQL.
 ## RV — Rà soát 26/12: thư viện, CI, 6 điểm (#460 và RV-2; 26/12/2026)
 Yêu cầu anh Phú 26/12 "Làm cả 2 PR", tự merge khi test, Gate 2 và rà bảo mật đạt.
 **QĐ**
