@@ -1,7 +1,7 @@
 # Kế hoạch
-# VC-3 — Đĩa ảo của VM (26/12/2026)
-Yêu cầu của anh Phú 26/12/2026 14:16 (giờ VN): đọc đầy đủ và sâu nhất thông tin vCenter, chỉ đọc, không tác động ngược; 14:24: sau đó làm bộ đề xuất tối ưu / chẩn đoán lỗi trong tính năng sẵn có; 15:01 chọn "Cả 7 PR, theo thứ tự".
-Mục tiêu: thấy từng đĩa ảo của VM; biết VM nào có đĩa mà backup VMware không chứa và VM nào có thể chậm vì IOPS limit. Không thêm lời gọi vCenter.
+# VC-4 — Luật cluster, HA, resource pool (26/12/2026)
+Yêu cầu của anh Phú 26/12/2026 14:16 (giờ VN): đọc đầy đủ và sâu nhất thông tin vCenter, chỉ đọc, không tác động ngược; 14:24: sau đó làm bộ đề xuất tối ưu / chẩn đoán lỗi trong tính năng sẵn có; 15:01 chọn "Cả 7 PR, theo thứ tự"; 17:08: được chạy song song nhiều agent khi không trùng, không xung đột.
+Mục tiêu: trước bảo trì / nâng cấp biết VM nào không tự rời host; biết pool nào giữ VM lại, luật DRS nào đang bị vi phạm.
 Merge: mỗi PR chờ anh Phú duyệt.
 
 ## Loạt đọc sâu (lộ trình đủ: project files `vcenter-depth/lo-trinh.md`)
@@ -9,21 +9,20 @@ Merge: mỗi PR chờ anh Phú duyệt.
 |---|---|---|
 | VC-1 | Event thật vào nhật ký, trước / sau khi đổi cấu hình, X02 | done (#465) |
 | VC-2 | Khoá chỉ đọc trong code, phần chưa đọc được trên trang quyền | done (#466) |
-| VC-3 | Đĩa ảo của VM; đĩa ngoài backup VMware, IOPS limit | chờ anh Phú duyệt merge |
-| VC-4 | Quy tắc cluster, resource pool; đếm pool có limit, tag | todo |
-| VC-5 | Đường host → LUN | todo |
+| VC-3 | Đĩa ảo của VM; đĩa ngoài backup VMware, IOPS limit | done (#467) |
+| VC-4 | Quy tắc cluster, HA từng VM, limit của resource pool | chờ anh Phú duyệt merge |
+| VC-5 | Đường host → LUN | làm ở thread riêng, PR riêng |
 | TV-1, TV-2 | Bộ đề xuất tối ưu / rủi ro trong các trang sẵn có | todo |
 
 ## Quyết định
-- D1 Đọc từ `config.hardware.device` đã có, lưu trong fact của VM (`disks`). Không bảng mới, không đường đọc mới.
-- D2 Đĩa ngoài backup VMware = independent persistent, RDM physical (nguồn: NetBackup for VMware guide). Chỉ kết luận khi VM có job VMware tốt trong 30 ngày.
-- D3 Job loại khác (theo tên hoặc IP của VM) = "có thể có cách khác"; loại rỗng cũng tính vậy. Không mức, không Inbox.
-- D4 `iops_limit`: so với limit nhỏ nhất trên datastore, lệnh lớn tính theo 32 KB (Broadcom KB 385258), luôn "có thể".
-- D5 Hiện ở Khôi phục & DR, PDF / Excel, thẻ VM, Hiệu suất VM; không trang mới.
+- D1 Lưu trong fact của Baseline (`cfg_fact_state`), không bảng mới. Đường đọc mới duy nhất: 4 thuộc tính của `vim.ResourcePool`.
+- D2 Chưa đọc được khác với không có: mọi nơi dùng ghi "chưa kiểm", X08 / X11 tạm dừng.
+- D3 `stuck_vms` là hàm thuần dùng chung cho Kiểm tra trước thay đổi và Kế hoạch nâng cấp; không đổi gợi ý song song.
+- D4 X08, X11 mức thông tin tới khi có số đếm thật. CHECK `ck_xcheck_rule_v6`; PR của VC-5 lên v7 với đủ cả hai bộ mã.
 
 ## Tiêu chí hoàn thành
-- [x] Test đọc trên đối tượng `vim.*` thật; kết luận backup, limit 90 %, hai đĩa limit khác nhau, lệnh lớn.
-- [x] `pytest tests -q` pass, pyflakes sạch, trang DR + thẻ VM ở 1440 + 390 px.
+- [x] Test đọc trên đối tượng `vim.*` thật: luật DRS, HA, passthrough, pool gốc và pool có limit.
+- [x] `pytest tests -q` pass, pyflakes sạch, trang ở 1440 + 390 px.
 
 # Chờ lượt: phần còn lại của LK
 LK: liên kết VMware ↔ storage để chẩn đoán (app → VM → ESXi / datastore → volume → mảng)
@@ -44,6 +43,7 @@ Uỷ quyền merge: anh Phú viết trong thread này 26/12/2026 00:08 (giờ VN
 LK-1 → LK-4b đã xong, quyết định còn hiệu lực ở HISTORY.md. LK-5 cần Gate 1 riêng.
 
 # Hoãn
+- VC-4: reservation / shares, luật thứ tự khởi động VM, tag (cần ngoại lệ REST mới); mức X08 / X11: xem lại sau lượt đồng bộ thật.
 - Đổi `VmSnapshot.datastore` sang datastore chứa nhiều dữ liệu nhất: ảnh hưởng tầng Showback và biểu đồ capacity, cần quyết định riêng.
 - Giữ mục *Volume chậm* khi chỉ còn một VM ≥ 20 ms: volume rất đông VM có thể giữ lâu. Xem lại khi có phân bố số thật (cùng dữ liệu LK-5).
 - Đổi ghi chú VM có được tính là thao tác trong tỷ lệ thay đổi gây sự cố không: đang tính, xem lại khi có số thật.

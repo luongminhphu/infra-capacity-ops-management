@@ -9,7 +9,7 @@ Row shapes (demo_generator.collect_config returns the same):
   vms:      {vm, cluster, facts: {poweredOn, toolsStatus, hwVersion (int), needsConsolidation, disks[], and of powered-on VMs isos[], cpuHotAdd,
              cpuLimitMhz, memLimitMB (a limit only when one is set), stuck[], pools[], haOff (cluster with HA on), drsMode (unlike its cluster)}}
   disks[]:  {name, gb, type (thin / thick / eager / rdmPhysical / rdmVirtual / other), ds (datastore moId), mode (unless "persistent"), iopsLimit (when set)}; no key = not read
-  rules[]:  {key, name, kind, on, vms[], hosts[]} and of an enabled binding rule broken (None = a host is out, not judged), where {host: [VM]},
+  rules[]:  {key, name, kind, on, vms[], hosts[]} and of an enabled binding rule broken (None = a host is out of service, not judged), where {host: [VM]},
              crowded (more VMs than hosts). kind: apart / together (VM–VM), must / mustNot / should / shouldNot (VM–host)
   haReserve:{cpuPct, ramPct, hostCpuPct, hostRamPct}: HA capacity set by hand as a percentage, and the share of the largest host
   stuck[]:  what ties a VM to its host: pci, vgpu, sriov, scsiVirtual, scsiPhysical
@@ -97,17 +97,21 @@ def _cluster_facts(compute, hosts, where, names, host_info) -> List[Dict[str, An
     return out
 
 
+def _in_service(runtime) -> bool:
+    return (_safe_attr(runtime, "connectionState") == "connected" and str(_safe_attr(runtime, "powerState") or "") != "standBy"
+            and not _safe_attr(runtime, "inMaintenanceMode") and not _safe_attr(runtime, "inQuarantineMode"))
+
+
 def _rules(cfg, hosts: Dict[str, Dict[str, Any]], where: Dict[str, str], names: Dict[str, str], host_info) -> List[Dict[str, Any]]:
     """DRS rules of one cluster. where: powered-on VM moId → host moId; names: VM moId → name. A rule is judged on the placement of this same
-    read, and only while every host of the cluster is connected and out of maintenance: before that a VM may be anywhere on purpose."""
+    read, and only while every host of the cluster is connected and out of maintenance: before that a VM may be anywhere on purpose (DPM standby and Proactive HA quarantine too)."""
     vm_groups, host_groups = {}, {}
     for g in _safe_attr(cfg, "group") or []:
         if isinstance(g, vim.cluster.VmGroup):
             vm_groups[g.name] = [_moid(x) for x in g.vm or []]
         elif isinstance(g, vim.cluster.HostGroup):
             host_groups[g.name] = [_moid(x) for x in g.host or []]
-    steady = all(_safe_attr(p.get("summary"), "runtime", "connectionState") == "connected" and not _safe_attr(p.get("summary"), "runtime", "inMaintenanceMode")
-                 for p in hosts.values())
+    steady = all(_in_service(_safe_attr(p.get("summary"), "runtime")) for p in hosts.values())
     host_name = lambda m: host_info.get(m, (m,))[0]  # noqa: E731
     out = []
     for r in _safe_attr(cfg, "rule") or []:
@@ -122,6 +126,8 @@ def _rules(cfg, hosts: Dict[str, Dict[str, Any]], where: Dict[str, str], names: 
             continue                    # VM restart order (DependencyRuleInfo) places nothing
         row = {"key": r.key, "name": str(r.name or "")[:200], "kind": kind, "on": bool(r.enabled), "vms": sorted(names.get(m, m) for m in vms),
                "hosts": sorted(host_name(m) for m in group)}
+        if kind.startswith(("must", "should")) and not group:
+            continue                    # its host group is empty or gone: nothing to hold the VMs to
         if row["on"] and kind in ("apart", "together", "must", "mustNot"):
             on: Dict[str, List[str]] = {}
             for m in vms:

@@ -79,6 +79,13 @@ def test_rule_is_not_judged_while_a_host_is_out():
     rule = C.AntiAffinityRuleSpec(key=1, name="tach", enabled=True, vm=[VM(1), VM(2)])
     f = _facts(_cfg([rule]), {"vm-1": "host-1", "vm-2": "host-1"}, _hosts(_host(1), _host(2, maintenance=True)))
     assert f["rules"][0]["broken"] is None and "where" not in f["rules"][0]
+    spare = _host(2)
+    spare[1]["summary"].runtime.powerState = "standBy"                                    # DPM put it to sleep: DRS packed the VMs on purpose
+    assert _facts(_cfg([rule]), {"vm-1": "host-1", "vm-2": "host-1"}, _hosts(_host(1), spare))["rules"][0]["broken"] is None
+
+
+def test_host_rule_without_its_host_group_holds_nobody():
+    assert _facts(_cfg([_vm_host(3, True)], GROUPS[:1]), {"vm-3": "host-2"})["rules"] == []
 
 
 def test_unreadable_cluster_is_not_ha_off():
@@ -297,6 +304,8 @@ def test_x08_broken_rule_after_half_an_hour():
     c.clusters[0]["facts"]["rules"][0]["since"] = to_iso_utc(now - dt.timedelta(minutes=20))
     assert run("X08", c) == []
     assert run("X08", ctx(clusters=_clusters(now - dt.timedelta(hours=25)))) is None and run("X08", ctx()) is None
+    lost = _clusters() + [{"vcenterKey": "vc1", "cluster": "DEV", "at": now, "facts": {}}]
+    assert run("X08", ctx(clusters=lost)) is None                                         # one cluster not read: open findings stay
 
 
 def test_x11_only_important_systems_and_x02_evidence():

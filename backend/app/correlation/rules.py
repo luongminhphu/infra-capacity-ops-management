@@ -7,6 +7,7 @@ Levels: crit = VƯỢT NGƯỠNG, bad = CẢNH BÁO, warn = THEO DÕI, info = th
 import datetime as dt
 import json
 import ipaddress
+import logging
 import re
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -21,6 +22,8 @@ from ..itsm import fulfil
 from ..shared.codes import fnv_code
 from ..timeutil import parse_iso_utc, to_vn_str
 from ..shared.identity import is_noise_ip, norm_mac, short_name, usable_serial
+
+logger = logging.getLogger(__name__)
 
 RUNNING = ("host", "ome_device", "storage_controller", "zbx_device")        # serial rows proving a device is running
 RUN_FAMILIES = {"server": ("virtualization", "hardware"), "storage": ("storage",)}   # source families that can see a ledger group running (S02, Liên thông)
@@ -597,10 +600,15 @@ def _vm_key(c, vm: int) -> Tuple[str, str]:
     return c.cis[vm]["attrs"].get("vcenterKey") or "", c.cis[vm]["name"]
 
 
+def _vm_label(c) -> Callable[[Tuple[str, str]], str]:
+    ips = {(v.get("vcenterKey") or "", v["vm"]): v.get("ipAddress") for v in c.vms}
+    return lambda k: f"{k[1]} ({ips.get(k) or 'không có IP'})"
+
+
 def _apart_rule(c, vms: List[int]) -> List[Dict[str, Any]]:
     """Evidence only: does a DRS rule keep these VMs of one server apart? Nothing when the rules of their cluster were not read."""
     names, clusters = {_vm_key(c, v) for v in vms}, {(c.cis[v]["attrs"].get("vcenterKey") or "", c.cis[v]["attrs"].get("cluster")) for v in vms}
-    read = [x for x in c.clusters if (x["vcenterKey"], x["cluster"]) in clusters and "rules" in x["facts"]]
+    read = [x for x in c.clusters if (x["vcenterKey"], x["cluster"]) in clusters and _fresh(c, x)]
     if not read:
         return []
     found = [r for x in read for r in x["facts"]["rules"] if r["kind"] == "apart" and sum((x["vcenterKey"], vm) in names for vm in r["vms"]) > 1]
@@ -729,15 +737,22 @@ FACTS_STALE = dt.timedelta(hours=24)
 
 
 def _placement_read(c) -> bool:
-    """Every cluster's configuration is recent: an old one would keep or close findings on what is no longer true."""
-    return bool(c.clusters) and all(c.now - x["at"] <= FACTS_STALE for x in c.clusters)
+    """Every cluster was read lately: findings would otherwise open or close on what nobody looked at."""
+    late = [x["cluster"] for x in c.clusters if not _fresh(c, x)]
+    if late:
+        logger.info("X08 / X11 paused: no recent configuration of clusters %s", ", ".join(late[:10]))
+    return bool(c.clusters) and not late
+
+
+def _fresh(c, x) -> bool:
+    return "rules" in x["facts"] and c.now - x["at"] <= FACTS_STALE
 
 
 @rule("X08", "Luật DRS đang bị vi phạm", "info", ("virtualization",), group="chain")
 def x08(c, p):
     if not _placement_read(c):
         return None
-    ips = {(v.get("vcenterKey") or "", v["vm"]): v.get("ipAddress") for v in c.vms}
+    label = _vm_label(c)
     out = []
     for x in c.clusters:
         f, vc = x["facts"], x["vcenterKey"]
@@ -748,7 +763,7 @@ def x08(c, p):
                    else "DRS không tự chuyển VM ở chế độ này" if f.get("drsBehavior") != "fullyAutomated" else "DRS chưa sửa được")
             out.append(Finding("X08", "ci", f"{vc}|{x['cluster']}|{r['key']}", "info",
                                f"Cluster {x['cluster']}: luật {r['name']} ({DRS_KINDS[r['kind']]}) đang bị vi phạm, {why}",
-                               [ev("vCenter", host, ", ".join(f"{vm} ({ips.get((vc, vm)) or 'không có IP'})" for vm in vms)) for host, vms in r["where"].items()],
+                               [ev("vCenter", host, ", ".join(label((vc, vm)) for vm in vms)) for host, vms in r["where"].items()],
                                c.ci_by.get(("cluster", vc_key(vc, x["cluster"])))))
     return out
 
@@ -757,7 +772,7 @@ def x08(c, p):
 def x11(c, p):
     if not _placement_read(c):
         return None
-    ips = {(v.get("vcenterKey") or "", v["vm"]): v.get("ipAddress") for v in c.vms}
+    label = _vm_label(c)
     out = []
     for code, vms in _systems_on(c).items():
         s = c.systems[vms[0]]
@@ -765,7 +780,7 @@ def x11(c, p):
         if off and s["criticality"] is not None and s["criticality"] <= 2:
             out.append(Finding("X11", "ci", code, "info",
                                f"{code} {s['name']} (mức {s['criticality']}): {len(off)} VM đang bật không được HA bật lại khi host hỏng",
-                               [ev("vCenter", "HA restart đang tắt", f"{k[1]} ({ips.get(k) or 'không có IP'})") for k in (_vm_key(c, v) for v in off)], off[0]))
+                               [ev("vCenter", "HA restart đang tắt", label(_vm_key(c, v))) for v in off], off[0]))
     return out
 
 

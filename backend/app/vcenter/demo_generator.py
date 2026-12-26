@@ -605,8 +605,8 @@ def _demo_disks(v: Dict[str, Any], ds_key: str, case: Optional[str]) -> List[Dic
     return [disk(1, size * 0.4), disk(2, size * 0.6, **extra)] if size >= 100 or extra else [disk(1, size)]
 
 
-def _demo_drs_rules(cluster: str, host_rows, vm_rows, now) -> List[Dict[str, Any]]:
-    """Two rules a cluster: VMs kept apart (two of them share a host in every cluster that has such a pair: broken since yesterday) and VMs
+def _demo_drs_rules(cluster: str, drs: bool, host_rows, vm_rows, now) -> List[Dict[str, Any]]:
+    """Two rules a cluster: two VMs of one host to be kept apart (broken since yesterday where DRS is off, switched off elsewhere) and a VM
     bound to one host by a must rule."""
     on: Dict[str, List[str]] = {}
     for v in vm_rows:
@@ -617,8 +617,8 @@ def _demo_drs_rules(cluster: str, host_rows, vm_rows, now) -> List[Dict[str, Any
     if len(hosts) < 2 or crowded is None:
         return []
     pair, bound = on[crowded][:2], on[crowded][2]
-    return [{"key": 1, "name": "tach-app", "kind": "apart", "on": True, "vms": pair, "hosts": [], "broken": True, "where": {crowded: pair},
-             "crowded": False, "since": (now - datetime.timedelta(days=1)).isoformat()},
+    broken = {} if drs else {"broken": True, "where": {crowded: pair}, "crowded": False, "since": (now - datetime.timedelta(days=1)).isoformat()}
+    return [{"key": 1, "name": "tach-app", "kind": "apart", "on": not drs, "vms": pair, "hosts": [], **broken},
             {"key": 2, "name": "license-host", "kind": "must", "on": True, "vms": [bound], "hosts": [crowded], "broken": False}]
 
 
@@ -643,7 +643,7 @@ def collect_config(host_rows: List[Dict[str, Any]], vm_rows: List[Dict[str, Any]
     for i, c in enumerate(dict.fromkeys(h["cluster"] for h in host_rows)):
         clusters.append({"cluster": c, "facts": {"ha": True, "admissionControl": i != 0, "drs": i != 1,
                                                  "drsBehavior": "partiallyAutomated" if i == 1 else "fullyAutomated",
-                                                 "rules": _demo_drs_rules(c, host_rows, vm_rows, now)}})
+                                                 "rules": _demo_drs_rules(c, i != 1, host_rows, vm_rows, now)}})
         peers = [h for h in host_rows if h["cluster"] == c]
         if i == 2 and len(peers) > 1 and all(h.get("ramGB") and h.get("cores") for h in peers):       # 10 % kept: less than the largest host
             share = lambda k: round(max(h[k] for h in peers) * 100 / sum(h[k] for h in peers), 1)  # noqa: E731

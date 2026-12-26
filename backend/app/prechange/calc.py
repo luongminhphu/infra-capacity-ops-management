@@ -131,7 +131,7 @@ def stuck_vms(target: Dict[str, Any], hosts, vms, health, facts: Optional[Dict[T
     if target["type"] == "datastore":
         return []
     vc, out_names = target["vcenterKey"], {h["host"] for h in target_hosts(target, hosts)}
-    moving = [v for v in vms if v.get("isPoweredOn") and v.get("host") in out_names and not v["vm"].startswith("vCLS-")]    # vSphere stops its own
+    moving = [v for v in vms if v.get("isPoweredOn") and v.get("host") in out_names and not v["vm"].startswith("vCLS")]    # vSphere stops its own
     if not moving:
         return []
     if facts is None:
