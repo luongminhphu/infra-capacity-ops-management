@@ -13,6 +13,6 @@ router = APIRouter(prefix="/api", tags=["exports"])
 
 
 @router.get("/exports", summary="Danh sách file xuất người dùng được phép tải")
-def list_exports(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def list_exports(user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     feats = get_features(db)
     return {"items": [exports.public(e) for e in exports.EXPORTS if exports.allowed(e, user, feats)]}

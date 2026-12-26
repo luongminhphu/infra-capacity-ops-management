@@ -38,7 +38,7 @@ def _template_out(t: ProposalTemplate, used: int = 0) -> Dict[str, Any]:
 
 
 @router.get("/templates", summary="Danh sách mẫu tờ trình")
-def list_templates(user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+def list_templates(user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db, scope="function")):
     used = {}
     for (tid,) in db.query(Proposal.template_id):
         used[tid] = used.get(tid, 0) + 1
@@ -48,7 +48,7 @@ def list_templates(user: User = Depends(require_spend("viewer")), db: Session = 
 @router.post("/templates", summary="Tải lên mẫu tờ trình")
 async def upload_template(request: Request, file: UploadFile = File(...), kind: str = Form(...), name: str = Form(...),
                           description: Optional[str] = Form(default=None), user: User = Depends(require_spend("admin")),
-                          db: Session = Depends(get_db)):
+                          db: Session = Depends(get_db, scope="function")):
     if kind not in PROPOSAL_KINDS:
         _bad("Loại mẫu phải là A hoặc B.")
     name = service._text(name, "tên mẫu", 128, required=True)
@@ -77,7 +77,7 @@ async def upload_template(request: Request, file: UploadFile = File(...), kind: 
 
 @router.put("/templates/{template_id}", summary="Sửa mẫu tờ trình")
 def update_template(template_id: int, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("admin")),
-                    db: Session = Depends(get_db)):
+                    db: Session = Depends(get_db, scope="function")):
     t = db.get(ProposalTemplate, template_id)
     if not t:
         raise HTTPException(404, "Không tìm thấy mẫu.")
@@ -90,7 +90,7 @@ def update_template(template_id: int, request: Request, data: Dict[str, Any] = B
 
 
 @router.delete("/templates/{template_id}", summary="Xoá mẫu tờ trình")
-def delete_template(template_id: int, request: Request, user: User = Depends(require_spend("admin")), db: Session = Depends(get_db)):
+def delete_template(template_id: int, request: Request, user: User = Depends(require_spend("admin")), db: Session = Depends(get_db, scope="function")):
     t = db.get(ProposalTemplate, template_id)
     if not t:
         raise HTTPException(404, "Không tìm thấy mẫu.")
@@ -108,7 +108,7 @@ def delete_template(template_id: int, request: Request, user: User = Depends(req
 
 # ---------------------------------------------------------------- recipients
 @router.get("/recipients", summary="Danh sách người nhận theo loại tờ trình")
-def list_recipients(user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+def list_recipients(user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db, scope="function")):
     rows = db.query(ProposalRecipient).order_by(ProposalRecipient.kind, ProposalRecipient.sort_order, ProposalRecipient.id).all()
     return {"roles": [{"value": k, "label": v} for k, v in proposal_doc.ROLE_LABELS.items()],
             "items": [{"id": r.id, "kind": r.kind, "role": r.role, "roleLabel": proposal_doc.ROLE_LABELS[r.role],
@@ -117,7 +117,7 @@ def list_recipients(user: User = Depends(require_spend("viewer")), db: Session =
 
 @router.put("/recipients/{kind}", summary="Thay danh sách người nhận theo loại tờ trình")
 def replace_recipients(kind: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("admin")),
-                       db: Session = Depends(get_db)):
+                       db: Session = Depends(get_db, scope="function")):
     """Replace the whole list for one template kind (order = order in the signature table)."""
     if kind not in PROPOSAL_KINDS:
         _bad("Loại mẫu phải là A hoặc B.")
@@ -150,13 +150,13 @@ def _ai_out(c: Optional[SpendAiConfig]) -> Dict[str, Any]:
 
 
 @router.get("/ai", summary="Cấu hình AI cho tờ trình")
-def get_ai(user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+def get_ai(user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db, scope="function")):
     """Viewers see whether AI is on (to show the button); the key itself is never returned."""
     return _ai_out(db.get(SpendAiConfig, 1))
 
 
 @router.put("/ai", summary="Lưu cấu hình AI cho tờ trình")
-def put_ai(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("admin")), db: Session = Depends(get_db)):
+def put_ai(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("admin")), db: Session = Depends(get_db, scope="function")):
     c = db.get(SpendAiConfig, 1) or SpendAiConfig(id=1, updated_by=user.username)
     provider = data.get("provider", c.provider or "none")
     if provider not in ("none", "anthropic"):
@@ -182,7 +182,7 @@ def put_ai(request: Request, data: Dict[str, Any] = Body(...), user: User = Depe
 
 
 @router.post("/ai/test", summary="Thử kết nối AI cho tờ trình")
-def test_ai(request: Request, user: User = Depends(require_spend("admin")), db: Session = Depends(get_db)):
+def test_ai(request: Request, user: User = Depends(require_spend("admin")), db: Session = Depends(get_db, scope="function")):
     try:
         return {"ok": True, "message": ai.test_connection(db.get(SpendAiConfig, 1))}
     except ai.AiError as exc:
@@ -230,7 +230,7 @@ def _detail(db: Session, p: Proposal, user: User) -> Dict[str, Any]:
 
 @router.get("", summary="Danh sách tờ trình")
 def list_proposals(opex: Optional[str] = None, capex: Optional[str] = None, user: User = Depends(require_spend("viewer")),
-                   db: Session = Depends(get_db)):
+                   db: Session = Depends(get_db, scope="function")):
     q = db.query(Proposal)
     if opex:
         q = q.filter(Proposal.id.in_(db.query(ProposalOpex.proposal_id).join(OpexItem, OpexItem.id == ProposalOpex.opex_id)
@@ -284,7 +284,7 @@ def _links(db: Session, data: Dict[str, Any], quote: Optional[QuoteRequest] = No
 
 @router.post("", summary="Tạo tờ trình")
 def create_proposal(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
-                    db: Session = Depends(get_db)):
+                    db: Session = Depends(get_db, scope="function")):
     kind = data.get("kind")
     if kind not in PROPOSAL_KINDS:
         _bad("Chọn Mẫu A hoặc Mẫu B.")
@@ -314,7 +314,7 @@ def create_proposal(request: Request, data: Dict[str, Any] = Body(...), user: Us
 async def import_approved(request: Request, file: UploadFile = File(...), kind: str = Form(...), subject: str = Form(...),
                           approvedAt: str = Form(...), opexCodes: Optional[str] = Form(default=None),
                           capexCode: Optional[str] = Form(default=None), department: Optional[str] = Form(default=None),
-                          user: User = Depends(require_spend("approver")), db: Session = Depends(get_db)):
+                          user: User = Depends(require_spend("approver")), db: Session = Depends(get_db, scope="function")):
     """An already approved tờ trình entered from its signed PDF (old data): status approved, no Word draft."""
     if kind not in PROPOSAL_KINDS:
         _bad("Loại tờ trình phải là A hoặc B.")
@@ -351,13 +351,13 @@ async def import_approved(request: Request, file: UploadFile = File(...), kind: 
 
 
 @router.get("/{code}", summary="Chi tiết tờ trình")
-def get_proposal(code: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+def get_proposal(code: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db, scope="function")):
     return _detail(db, _proposal(db, code), user)
 
 
 @router.put("/{code}", summary="Cập nhật tờ trình")
 def update_proposal(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
-                    db: Session = Depends(get_db)):
+                    db: Session = Depends(get_db, scope="function")):
     p = _proposal(db, code)
     if p.status != "draft":
         raise HTTPException(409, "Chỉ sửa được tờ trình nháp.")
@@ -386,7 +386,7 @@ def _set_if_status(db: Session, p: Proposal, expected: str, **values) -> None:
 
 @router.post("/{code}/status/{command}", summary="Chuyển trạng thái tờ trình")
 def change_status(code: str, command: str, request: Request, data: Dict[str, Any] = Body(default={}),
-                  user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+                  user: User = Depends(require_spend("editor")), db: Session = Depends(get_db, scope="function")):
     """reject takes {reason}: the page requires it, a page opened before this version sends none."""
     if command not in TRANSITIONS:
         raise HTTPException(404, "Thao tác không tồn tại.")
@@ -544,7 +544,7 @@ def _safe_name(text: str) -> str:
 
 @router.post("/{code}/generate", summary="Soạn file tờ trình từ mẫu")
 def generate(code: str, request: Request, data: Dict[str, Any] = Body(default={}), user: User = Depends(require_spend("editor")),
-             db: Session = Depends(get_db)):
+             db: Session = Depends(get_db, scope="function")):
     p = _proposal(db, code)
     if p.status != "draft":
         raise HTTPException(409, "Chỉ soạn lại được tờ trình nháp.")
@@ -594,7 +594,7 @@ def generate(code: str, request: Request, data: Dict[str, Any] = Body(default={}
 # ---------------------------------------------------------------- contract links
 @router.post("/{code}/contracts", summary="Liên kết tờ trình với hợp đồng")
 def link_contract(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
-                  db: Session = Depends(get_db)):
+                  db: Session = Depends(get_db, scope="function")):
     p = _proposal(db, code)
     c = db.query(Contract).filter_by(code=str(data.get("contractCode") or "").strip()).first()
     if not c:
@@ -606,7 +606,7 @@ def link_contract(code: str, request: Request, data: Dict[str, Any] = Body(...),
 
 @router.delete("/{code}/contracts/{contract_code}", summary="Gỡ liên kết tờ trình với hợp đồng")
 def unlink_contract(code: str, contract_code: str, request: Request, user: User = Depends(require_spend("editor")),
-                    db: Session = Depends(get_db)):
+                    db: Session = Depends(get_db, scope="function")):
     p = _proposal(db, code)
     c = db.query(Contract).filter_by(code=contract_code).first()
     link = db.get(ProposalContract, (p.id, c.id)) if c else None
@@ -619,7 +619,7 @@ def unlink_contract(code: str, contract_code: str, request: Request, user: User 
 
 
 @router.delete("/{code}", summary="Xoá tờ trình")
-def delete_proposal(code: str, request: Request, user: User = Depends(require_spend("admin")), db: Session = Depends(get_db)):
+def delete_proposal(code: str, request: Request, user: User = Depends(require_spend("admin")), db: Session = Depends(get_db, scope="function")):
     p = _proposal(db, code)
     if p.status == "approved" and not p.imported:      # an imported one can be removed when typed in by mistake
         raise HTTPException(409, "Tờ trình đã duyệt không xoá được.")

@@ -18,7 +18,7 @@ router = APIRouter(prefix="/api/prechange", tags=["prechange"])
 
 
 def _report(t: str = Query(max_length=300), start: Optional[str] = Query(default=None, alias="from", max_length=40),
-            end: Optional[str] = Query(default=None, alias="to", max_length=40), db: Session = Depends(get_db)) -> Dict[str, Any]:
+            end: Optional[str] = Query(default=None, alias="to", max_length=40), db: Session = Depends(get_db, scope="function")) -> Dict[str, Any]:
     """Shared by the page, the mail drafts and the PDF / Excel downloads: same query, same numbers."""
     return service.report(db, t, start, end)
 
@@ -30,7 +30,7 @@ def check(user: User = Depends(get_current_user), rep: Dict[str, Any] = Depends(
 
 @router.get("/mail-drafts", summary="Tải nháp email thông báo bảo trì cho owner (.eml hoặc .zip)")
 def mail_drafts_download(request: Request, owner: str = Query("", max_length=255), user: User = Depends(require_owner_admin),
-                         rep: Dict[str, Any] = Depends(_report), db: Session = Depends(get_db)):
+                         rep: Dict[str, Any] = Depends(_report), db: Session = Depends(get_db, scope="function")):
     owners = rep["recipients"]
     if not owners:
         raise HTTPException(422, "Không có owner nào để gửi.")

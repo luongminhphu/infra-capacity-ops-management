@@ -29,7 +29,7 @@ def _audit(db: Session, user: User, action: str, request: Request, **detail) -> 
 
 
 @router.get("/mcp", summary="Trạng thái và cấu hình MCP server")
-def mcp_info(user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def mcp_info(user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     cfg = mcp_config.current(db)
     rows = db.query(ApiToken, User).join(User, User.id == ApiToken.user_id).order_by(ApiToken.created_at.desc()).limit(200).all()
     now = dt.datetime.utcnow()
@@ -49,7 +49,7 @@ def _config_out(cfg: mcp_config.McpConfig) -> Dict[str, Any]:
 
 
 @router.put("/mcp/config", summary="Lưu cấu hình MCP server")
-def save_config(request: Request, body: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def save_config(request: Request, body: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     """Settings → AI / MCP server. Saved values win over the ConfigMap; every pod reads them within
     mcp_config.CACHE_S seconds. Turning host masking off needs confirmMaskOff (host names reach the AI)."""
     try:
@@ -73,7 +73,7 @@ def save_config(request: Request, body: Dict[str, Any] = Body(...), user: User =
 
 
 @router.delete("/mcp/config", summary="Đặt lại cấu hình MCP về giá trị ConfigMap")
-def reset_config(request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def reset_config(request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     """Back to the ConfigMap values."""
     before = mcp_config.current(db)
     mcp_config.reset(db)
@@ -84,7 +84,7 @@ def reset_config(request: Request, user: User = Depends(require_admin), db: Sess
 
 
 @router.post("/mcp/tokens", summary="Tạo token truy cập MCP")
-def create_token(body: TokenCreate, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def create_token(body: TokenCreate, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     cfg = mcp_config.current(db)
     if not cfg.enabled:
         raise HTTPException(400, "MCP server đang tắt — bật ở Cài đặt → AI / MCP server.")
@@ -100,7 +100,7 @@ def create_token(body: TokenCreate, request: Request, user: User = Depends(requi
 
 
 @router.delete("/mcp/tokens/{token_id}", summary="Thu hồi token truy cập MCP")
-def revoke_token(token_id: int, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def revoke_token(token_id: int, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     tok = db.get(ApiToken, token_id)
     if not tok:
         raise HTTPException(404, "Không tìm thấy token")
@@ -112,7 +112,7 @@ def revoke_token(token_id: int, request: Request, user: User = Depends(require_a
 
 
 @router.get("/mcp/audit", summary="Nhật ký truy cập MCP gần đây")
-def audit(limit: int = 100, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def audit(limit: int = 100, user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     rows = (db.query(AuditLog).filter(AuditLog.action.like("mcp.%")).order_by(AuditLog.at.desc())
             .limit(max(1, min(limit, 500))).all())
     return [{"at": iso_z(r.at), "user": r.username, "action": r.action, "detail": json.loads(r.detail or "{}"),

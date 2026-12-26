@@ -18,7 +18,7 @@ def get_findings(
     vcenter: Optional[str] = Query(default="all"),
     severity: Optional[str] = Query(default=None),
     osc: OwnerScope = Depends(owner_scope_query),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     settings = get_settings()

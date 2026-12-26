@@ -2,6 +2,8 @@
 import datetime as dt
 import json
 
+import time_machine
+
 from app.backup import analysis, client, status_codes
 
 NOW = dt.datetime(2026, 11, 11, 3, 0, 0)  # 10:00 VN
@@ -185,7 +187,7 @@ def _nbu_like_pki(tmp_path):
     from cryptography.hazmat.primitives import hashes, serialization
     from cryptography.hazmat.primitives.asymmetric import rsa
     from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
-    now = dt.datetime.now(dt.timezone.utc)
+    now = time_machine.escape_hatch.datetime.datetime.now(dt.timezone.utc)          # OpenSSL checks against the real clock
     ca_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     ca_name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "NBU Internal CA")])
     ca = (x509.CertificateBuilder().subject_name(ca_name).issuer_name(ca_name).public_key(ca_key.public_key())

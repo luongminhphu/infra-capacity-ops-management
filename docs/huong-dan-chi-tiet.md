@@ -4009,6 +4009,9 @@ Thiết kế và số đo: `docs/design/architecture-review-2026-11.md`.
 Image được GitHub Action `.github/workflows/build-push.yml` build và đẩy lên GHCR mỗi khi push lên
 `main`: `ghcr.io/luongminhphu/infra-capacity-ops-management-app:latest` (package **Public**, không cần
 Image Pull Secret). Deployment dùng `imagePullPolicy: Always`, nên `rollout restart` là kéo bản mới nhất.
+Workflow chạy toàn bộ test trước (khoảng 6–8 phút), test đạt mới build. Test lỗi thì image cũ giữ nguyên. Cần bản vá khẩn khi
+test lỗi vì lý do không liên quan: tab Actions, *Run workflow*, chọn *Build khẩn, không chạy test*.
+Đừng merge gì vào `main` khi bản khẩn đang build, lượt mới sẽ huỷ nó.
 
 Các lệnh dưới đây chạy trên máy có `kubectl` trỏ vào cụm (ví dụ `infra-rke-cp01`) hoặc **Kubectl Shell**
 trong Rancher UI.
@@ -4019,7 +4022,7 @@ NS=cattle-monitoring-system
 
 ### Cập nhật phiên bản mới (thao tác thường dùng)
 
-1. Merge vào `main`, đợi workflow **Build and push image to GHCR** chạy xong (tab Actions).
+1. Merge vào `main`, đợi workflow **Build and push image to GHCR** (test rồi build) chạy xong (tab Actions).
 2. Lưu digest image đang chạy để rollback và backup DB:
    ```bash
    kubectl -n $NS get pod -l app=ico-app -o jsonpath='{.items[0].status.containerStatuses[0].imageID}{"\n"}' > ~/ico-app-old-digest.txt

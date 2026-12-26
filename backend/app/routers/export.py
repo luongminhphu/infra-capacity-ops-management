@@ -43,7 +43,7 @@ def export_csv(
     type: str = Query(default="hosts", pattern="^(hosts|vms|findings)$"),
     vcenter: Optional[str] = Query(default="all"),
     osc: OwnerScope = Depends(owner_scope_query),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     settings = get_settings()
@@ -120,7 +120,7 @@ def _safe_sheet_name(name: str) -> str:
 
 
 @router.post("/xlsx", summary="Tải Excel từ dữ liệu bảng đã dựng sẵn ở giao diện")
-def export_xlsx(payload: XlsxPayload, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def export_xlsx(payload: XlsxPayload, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     try:
         from openpyxl import Workbook
         from openpyxl.utils import get_column_letter

@@ -23,13 +23,13 @@ router = APIRouter(prefix="/api/ci", tags=["cmdb"])
 @router.get("", summary="Danh sách CI trong sổ CI, có lọc")
 def list_cis(type: Optional[str] = Query(default=None, max_length=24), q: Optional[str] = Query(default=None, max_length=80),
              status: str = Query(default="active", max_length=8), limit: int = Query(default=50, ge=1, le=svc.MAX_LIMIT),
-             user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+             user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     return svc.list_cis(db, user, type, q, status, limit)
 
 
 @router.get("/export.xlsx", summary="Tải Excel sổ CI kèm khoá và liên kết")
 def ci_export(type: Optional[str] = Query(default=None, max_length=24), status: str = Query(default="active", pattern="^(active|retired|all)$"),
-              user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+              user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     """Sổ CI (Excel): CIs the caller may see, their keys and links (excel_cmdb.py)."""
     from fastapi import HTTPException
     from .. import excel_cmdb
@@ -42,24 +42,24 @@ def ci_export(type: Optional[str] = Query(default=None, max_length=24), status: 
 
 
 @router.get("/stats", summary="Thống kê số CI theo loại và trạng thái")
-def ci_stats(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def ci_stats(user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     return svc.stats(db, user)
 
 
 @router.get("/{ci_id}", summary="Chi tiết một CI: khoá, liên kết, thuộc tính")
-def ci_detail(ci_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def ci_detail(ci_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     return svc.get_ci(db, user, ci_id)
 
 
 @router.get("/{ci_id}/impact", summary="Phân tích tác động của một CI (ảnh hưởng / phụ thuộc)")
 def ci_impact(ci_id: int, direction: str = Query(default="down", max_length=4), depth: int = Query(default=4, ge=1, le=4),
-              user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+              user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     """down: what fails with this CI (host → VM → backup client…); up: what this CI depends on."""
     return svc.impact(db, user, ci_id, direction, depth)
 
 
 @router.get("/{ci_id}/timeline", summary="Dòng sự kiện của một CI, mới nhất trước")
-def ci_timeline(ci_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def ci_timeline(ci_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     """Events of this CI, newest first (G5 event store); 404 like the card when the CI is hidden for the caller."""
     from ..events import service as events
     from ..events.models import OpsEventOpen
@@ -76,7 +76,7 @@ def ci_timeline(ci_id: int, user: User = Depends(get_current_user), db: Session 
 
 
 @router.get("/{ci_id}/changes", summary="Nhật ký thay đổi của một CI, mới nhất trước")
-def ci_changes(ci_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def ci_changes(ci_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     """Change log of this CI, newest first (G6); 404 like the card when the CI is hidden for the caller."""
     from ..events import changes
     svc.get_ci(db, user, ci_id)

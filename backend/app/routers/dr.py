@@ -21,12 +21,12 @@ router = APIRouter(prefix="/api/dr", tags=["dr"], dependencies=[Depends(require_
 
 
 @router.get("", summary="Báo cáo khôi phục và DR: RPO, diễn tập, VCSA, WORM")
-def report(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def report(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     return FastJSON(service.page_report(db, osc=osc))
 
 
 @router.get("/clients/{key}", summary="Điểm khôi phục và baseline của một client backup")
-def client(key: str, osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def client(key: str, osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     """Restore points of one backup client + the baseline of a what-if (its real Full size and change rate, its policies)."""
     res = service.client_detail(db, key[:255], osc)
     if osc.active and res["vm"] is None:
@@ -45,7 +45,7 @@ def simulate_policies(data: Dict[str, Any] = Body(...), user: User = Depends(get
 
 
 @router.post("/drills", summary="Ghi một lần diễn tập khôi phục")
-def add_drill(data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db)):
+def add_drill(data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db, scope="function")):
     from ..spend.fiscal import today_vn
     try:
         d = service.add_drill(db, data, user.username, today_vn())
@@ -56,7 +56,7 @@ def add_drill(data: Dict[str, Any] = Body(...), user: User = Depends(require_ope
 
 
 @router.put("/drills/{did}", summary="Sửa một lần diễn tập khôi phục")
-def edit_drill(did: int, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db)):
+def edit_drill(did: int, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db, scope="function")):
     from ..spend.fiscal import today_vn
     old = db.get(RestoreDrill, did)
     if old is None:
@@ -70,7 +70,7 @@ def edit_drill(did: int, data: Dict[str, Any] = Body(...), user: User = Depends(
 
 
 @router.delete("/drills/{did}", summary="Xoá một lần diễn tập khôi phục")
-def delete_drill(did: int, user: User = Depends(require_operate), db: Session = Depends(get_db)):
+def delete_drill(did: int, user: User = Depends(require_operate), db: Session = Depends(get_db, scope="function")):
     d = db.get(RestoreDrill, did)
     if d is None:
         raise HTTPException(404, "Không có lần diễn tập này.")
@@ -80,12 +80,12 @@ def delete_drill(did: int, user: User = Depends(require_operate), db: Session = 
 
 
 @router.get("/report.xlsx", summary="Tải Excel báo cáo khôi phục và DR")
-def report_xlsx(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def report_xlsx(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     from ..excel_dr import build_xlsx
     return attachment(build_xlsx(service.report(db, osc=osc)), "ICO_Khoi_phuc_DR.xlsx")
 
 
 @router.get("/report.pdf", summary="Tải PDF báo cáo khôi phục và DR")
-def report_pdf(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def report_pdf(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     from ..report_dr import build_pdf
     return attachment(build_pdf(service.report(db, osc=osc), user.display_name or user.username), "ICO_Khoi_phuc_DR.pdf")

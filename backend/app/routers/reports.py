@@ -43,7 +43,7 @@ def export_pdf(
     target: float = Query(default=80.0, ge=50, le=100, description="[planning] planning target as %% of the overcommit threshold"),
     ai: bool = Query(default=False, description="[executive|technical] add a 'Tổng kết (AI soạn)' box (AI task report_summary)"),
     osc: OwnerScope = Depends(owner_scope_query),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     if view == "planning":
@@ -138,7 +138,7 @@ def management_brief(
     vcenter: Optional[str] = Query(default="all"),
     storage: Optional[str] = Query(default=None, description="'1'/'true' to include Storage criteria, '0'/'false' to exclude (omit = use saved setting)"),
     osc: OwnerScope = Depends(owner_scope_query),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     """Management-friendly brief (headline, key points, recommendations,
@@ -174,7 +174,7 @@ def planning_result(
     target: float = Query(default=80.0, ge=50, le=100),
     months: int = Query(default=12),
     osc: OwnerScope = Depends(owner_scope_query),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     """Quy hoạch tài nguyên on screen (same engine as the planning PDF): totals per scenario,

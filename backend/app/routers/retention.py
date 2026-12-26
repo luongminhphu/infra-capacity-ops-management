@@ -46,12 +46,12 @@ def _audit(db: Session, user: User, request: Request, action: str, **detail) -> 
 
 
 @router.get("", summary="Thời gian lưu dữ liệu và lượng dữ liệu hiện có")
-def get_retention(user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def get_retention(user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     return rp.report(db)
 
 
 @router.get("/preview", summary="Số dòng sẽ bị xoá nếu đổi thời gian lưu")
-def preview(key: str = Query(...), value: int = Query(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def preview(key: str = Query(...), value: int = Query(...), user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     """Rows the next purge would delete with a trial value (nothing is changed)."""
     try:
         rp.validate({key: value})
@@ -66,7 +66,7 @@ def preview(key: str = Query(...), value: int = Query(...), user: User = Depends
 
 
 @router.put("", summary="Cập nhật thời gian lưu dữ liệu")
-def update_retention(payload: RetentionUpdate, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def update_retention(payload: RetentionUpdate, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     try:
         new = rp.validate(payload.values)
     except ValueError as exc:
@@ -100,12 +100,12 @@ def update_retention(payload: RetentionUpdate, request: Request, user: User = De
 
 
 @router.get("/alerts", summary="Cảnh báo dung lượng cơ sở dữ liệu")
-def get_alerts(user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def get_alerts(user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     return db_health.report(db)
 
 
 @router.put("/alerts", summary="Cập nhật ngưỡng cảnh báo dung lượng cơ sở dữ liệu")
-def update_alerts(payload: AlertUpdate, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def update_alerts(payload: AlertUpdate, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     sent = {_ALERT_KEYS[k]: getattr(payload, k) for k in payload.model_fields_set if k in _ALERT_KEYS
             and (k == "volumeGb" or getattr(payload, k) is not None)}
     cur = db_health.settings(db)
@@ -136,7 +136,7 @@ def _run_background() -> None:
 
 
 @router.post("/run", summary="Dọn dữ liệu quá hạn ngay")
-def run_now(request: Request, response: Response, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def run_now(request: Request, response: Response, user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     """Purge every kind now, in the background (same code as the daily pass); progress at GET /runs/{runId}."""
     if not _bg.acquire(blocking=False):
         raise HTTPException(409, "Đang dọn dữ liệu — chờ lượt hiện tại xong.")
@@ -153,7 +153,7 @@ def run_now(request: Request, response: Response, user: User = Depends(require_a
 
 
 @router.get("/runs/{run_id}", summary="Tiến độ lần dọn dữ liệu")
-def run_status(run_id: str, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def run_status(run_id: str, user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     if not _RUN_ID.match(run_id):
         raise HTTPException(400, "Mã lần chạy không hợp lệ.")
     return jobruns.run_state(db, "retention-manual", run_id)

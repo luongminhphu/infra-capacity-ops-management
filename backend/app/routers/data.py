@@ -21,7 +21,7 @@ def latest_data(
     include_import: bool = Query(default=True),
     group_by_vcenter: bool = Query(default=False),
     osc: OwnerScope = Depends(owner_scope_query),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
     """Raw normalized host/vm rows (same camelCase shape the original

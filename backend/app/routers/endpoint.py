@@ -29,18 +29,18 @@ def _data(db: Session, osc: OwnerScope):
 
 
 @router.get("", summary="Báo cáo bảo vệ endpoint từ Sophos Central")
-def endpoint_report(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def endpoint_report(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     return FastJSON(_data(db, osc))
 
 
 @router.get("/report.pdf", summary="Tải PDF báo cáo bảo vệ endpoint")
-def report_pdf(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def report_pdf(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     from ..report_endpoint import build_pdf
     return attachment(build_pdf(_data(db, osc), user.display_name or user.username), "ICO_Bao_ve_endpoint.pdf")
 
 
 @router.get("/report.xlsx", summary="Tải Excel báo cáo bảo vệ endpoint")
-def report_xlsx(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def report_xlsx(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     from ..excel_endpoint import build_xlsx
     return attachment(build_xlsx(_data(db, osc)), "ICO_Bao_ve_endpoint.xlsx")
 
@@ -62,7 +62,7 @@ def _pin_changed(db: Session, user: User, action: str, detail: dict) -> dict:
 
 
 @router.post("/pins", summary="Ghép tay endpoint với VM")
-def pin_add(body: PinBody, user: User = Depends(require_operate), db: Session = Depends(get_db)):
+def pin_add(body: PinBody, user: User = Depends(require_operate), db: Session = Depends(get_db, scope="function")):
     """Ghép tay endpoint → VM (wins over the automatic match)."""
     if not db.query(EpEndpoint.id).filter_by(source_key=body.sourceKey, endpoint_id=body.endpointId).first():
         raise HTTPException(404, "Không tìm thấy endpoint này.")
@@ -77,7 +77,7 @@ def pin_add(body: PinBody, user: User = Depends(require_operate), db: Session = 
 
 
 @router.delete("/pins/{source_key}/{endpoint_id}", summary="Bỏ ghép tay endpoint với VM")
-def pin_remove(source_key: str, endpoint_id: str, user: User = Depends(require_operate), db: Session = Depends(get_db)):
+def pin_remove(source_key: str, endpoint_id: str, user: User = Depends(require_operate), db: Session = Depends(get_db, scope="function")):
     n = db.query(EpVmPin).filter_by(source_key=source_key, endpoint_id=endpoint_id).delete()
     if not n:
         raise HTTPException(404, "Không có ghép tay cho endpoint này.")
@@ -85,7 +85,7 @@ def pin_remove(source_key: str, endpoint_id: str, user: User = Depends(require_o
 
 
 @router.get("/vm-candidates", summary="Tìm VM theo tên hoặc IP để ghép endpoint")
-def vm_candidates(q: str = Query(min_length=2, max_length=80), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def vm_candidates(q: str = Query(min_length=2, max_length=80), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     """VMs by name or IP for the manual-match dialog (at most 20, IP next to the name)."""
     from .. import vm_ip
     needle = q.strip().lower()

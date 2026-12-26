@@ -63,7 +63,7 @@ def _out(r: ItsmRequest, lines: Optional[List[ItsmRequestLine]] = None) -> Dict[
 @router.get("/requests", summary="Danh sách yêu cầu ServiceDesk đã đọc, lọc theo trạng thái")
 def requests(status: str = Query(default="review", pattern="^(review|parsed|failed|reviewed|all)$"),
              kind: Optional[str] = Query(default=None, max_length=16), q: Optional[str] = Query(default=None, max_length=120),
-             user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+             user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     qry = db.query(ItsmRequest)
     if status == "reviewed":
         qry = qry.filter(ItsmRequest.reviewed_at.isnot(None))
@@ -99,7 +99,7 @@ def _req(db: Session, rid: int) -> ItsmRequest:
 
 
 @router.get("/requests/{rid}", summary="Chi tiết một yêu cầu ServiceDesk kèm các dòng VM")
-def request_detail(rid: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def request_detail(rid: int, user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     r = _req(db, rid)
     lines = db.query(ItsmRequestLine).filter_by(request_id=r.id).order_by(ItsmRequestLine.line_no).all()
     res = parse_html(r.description, process.labels(db, r.template))
@@ -136,7 +136,7 @@ def _fields(kind: str) -> List[str]:
 
 
 @router.post("/requests/{rid}/review", summary="Duyệt hoặc bỏ qua yêu cầu ServiceDesk")
-def review(rid: int, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db)):
+def review(rid: int, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db, scope="function")):
     """{action: approve | skip, lines?: [...], kind?} — approve saves the (edited) lines. A later call replaces the decision (the
     body is never re-parsed over a person's decision). Approval needs the values of its kind (process.check_lines)."""
     action = data.get("action")
@@ -161,7 +161,7 @@ def review(rid: int, data: Dict[str, Any] = Body(...), user: User = Depends(requ
 
 
 @router.get("/projects", summary="Dự án trong yêu cầu và hệ thống tương ứng")
-def projects(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def projects(user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     """Projects named in the requests → system: confirmed mapping, exact match, or close suggestions to confirm (G7c)."""
     from ..owners.models import System
     systems = {s.id: s for s in db.query(System)}
@@ -180,7 +180,7 @@ def projects(user: User = Depends(get_current_user), db: Session = Depends(get_d
 
 
 @router.post("/projects", summary="Xác nhận hoặc gỡ ánh xạ dự án với hệ thống")
-def map_project(data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db)):
+def map_project(data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db, scope="function")):
     """{project, systemId} confirms project → system for every request naming it; systemId null removes the mapping."""
     from ..owners.models import System
     project = str(data.get("project") or "").strip()[:255]
@@ -207,7 +207,7 @@ def map_project(data: Dict[str, Any] = Body(...), user: User = Depends(require_o
 
 
 @router.get("/labels", summary="Ánh xạ nhãn cột bảng yêu cầu")
-def get_labels(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def get_labels(user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     custom = db.query(ItsmLabelMap).order_by(ItsmLabelMap.label_norm, ItsmLabelMap.template).all()
     return {"custom": [{"id": x.id, "label": x.label_norm, "field": x.field, "fieldLabel": FIELD_LABELS.get(x.field),
                         "template": x.template, "status": x.status, "source": x.source, "evidence": x.evidence,
@@ -217,7 +217,7 @@ def get_labels(user: User = Depends(get_current_user), db: Session = Depends(get
 
 
 @router.post("/labels", summary="Thêm ánh xạ nhãn cột cho bộ đọc bảng")
-def add_label(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def add_label(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     """A table label seen on the review screen → a standard field (template '' = every template); every request no person
     decided is read again."""
     label, field = norm_text(str(data.get("label") or ""))[:128], data.get("field")
@@ -243,7 +243,7 @@ def add_label(request: Request, data: Dict[str, Any] = Body(...), user: User = D
 
 
 @router.delete("/labels/{lid}", summary="Xoá ánh xạ nhãn cột")
-def delete_label(lid: int, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def delete_label(lid: int, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     row = db.get(ItsmLabelMap, lid)
     if row is None:
         raise HTTPException(404, "Không có nhãn này.")
@@ -270,7 +270,7 @@ def _proposal(p: ItsmLabelProposal) -> Dict[str, Any]:
 
 
 @router.get("/label-proposals", summary="Nhãn cột bộ đọc đề xuất, chờ admin duyệt")
-def label_proposals(status: str = Query(default="pending"), user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def label_proposals(status: str = Query(default="pending"), user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     """Labels the reader could learn or guess (itsm/learn.py), waiting for an admin. Example cells come from requests: escape."""
     q = db.query(ItsmLabelProposal)
     if status != "all":
@@ -280,7 +280,7 @@ def label_proposals(status: str = Query(default="pending"), user: User = Depends
 
 
 @router.post("/label-proposals/decide", summary="Duyệt, từ chối hoặc bỏ qua đề xuất nhãn cột")
-def decide_proposals(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def decide_proposals(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     """{items: [{id, action: approve | reject | ignore, field?, template?}]} — approve writes itsm_label_map (approved), ignore
     writes it with field "ignore", reject only marks the proposal. Then ONE targeted re-read of the requests nobody decided
     that carried those labels; over REPARSE_INLINE requests it runs in the background → {queued}."""
@@ -336,13 +336,13 @@ def decide_proposals(request: Request, data: Dict[str, Any] = Body(...), user: U
 
 
 @router.get("/parser-stats", summary="Chất lượng bộ đọc bảng yêu cầu")
-def parser_stats(user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def parser_stats(user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     """How well the table reader does (itsm/evaluate.py): auto-read share, edit rate, unknown labels, accuracy on approved requests."""
     return {**evaluate.stats(db), "fieldLabels": FIELD_LABELS}
 
 
 @router.get("/stats", summary="Thống kê cấp, đổi cấu hình, thu hồi VM theo tháng")
-def request_stats(months: int = Query(default=12, ge=1, le=24), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def request_stats(months: int = Query(default=12, ge=1, le=24), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     """VM provisioning / reconfiguration / decommission over the last `months` months (default one year)."""
     return {**process.stats(db, months), "kinds": [{"key": k, "label": v} for k, v in KIND_LABELS.items()]}
 
@@ -358,14 +358,14 @@ def _year(year: Optional[int]) -> int:
 
 
 @router.get("/annual", summary="Tổng kết năm và kế hoạch hạ tầng năm sau")
-def annual_view(year: Optional[int] = Query(default=None), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def annual_view(year: Optional[int] = Query(default=None), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     """Tổng kết năm `year` + kế hoạch năm `year` + 1 (itsm/annual.py — same numbers as the PDF / Excel)."""
     from ..itsm import annual
     return jsonable_encoder(annual.build(db, _year(year)))
 
 
 @router.put("/annual/{plan_year}/inputs", summary="Lưu dự án và tham số của kế hoạch năm sau")
-def annual_inputs(plan_year: int, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db)):
+def annual_inputs(plan_year: int, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db, scope="function")):
     """Projects typed for next year + parameters (factor on / off, standard host, unit price, target %)."""
     from ..itsm import annual
     year = _year(plan_year - 1)
@@ -380,14 +380,14 @@ def annual_inputs(plan_year: int, data: Dict[str, Any] = Body(...), user: User =
 
 
 @router.get("/annual/{plan_year}/standard-config/options", dependencies=[Depends(require_spend("viewer"))], summary="Cấu hình máy chủ chuẩn lấy từ báo giá đã kiểm")
-def annual_standard_options(plan_year: int, user: User = Depends(require_operate), db: Session = Depends(get_db)):
+def annual_standard_options(plan_year: int, user: User = Depends(require_operate), db: Session = Depends(get_db, scope="function")):
     """Server configurations of checked vendor quotes that can be the standard host."""
     from ..itsm import standard_config
     return {"items": standard_config.options(db)}
 
 
 @router.get("/annual/{plan_year}/standard-config", summary="Máy chủ chuẩn của năm so với báo giá nguồn")
-def annual_standard_status(plan_year: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def annual_standard_status(plan_year: int, user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     """Is the standard host copied into the year parameters still what its source quote says (price changed / deleted)."""
     from ..itsm import annual, standard_config
     std = annual.inputs(db, _year(plan_year - 1) + 1)["params"].get("standardConfig")
@@ -398,7 +398,7 @@ def annual_standard_status(plan_year: int, user: User = Depends(get_current_user
 
 
 @router.post("/annual/{plan_year}/standard-config", dependencies=[Depends(require_spend("viewer"))], summary="Sao chép cấu hình máy chủ từ báo giá vào tham số năm")
-def annual_standard_config(plan_year: int, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db)):
+def annual_standard_config(plan_year: int, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db, scope="function")):
     """Copy a quote's server configuration (sockets / cores / RAM / price of ONE host × rate) into the parameters of the year."""
     from ..itsm import annual, standard_config
     year = _year(plan_year - 1)
@@ -415,7 +415,7 @@ def annual_standard_config(plan_year: int, data: Dict[str, Any] = Body(...), use
 
 
 @router.post("/annual/{plan_year}/budget", dependencies=[Depends(require_feature("spend"))], summary="Đưa kế hoạch năm sau vào Kế hoạch ngân sách")
-def annual_to_budget(plan_year: int, request: Request, user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+def annual_to_budget(plan_year: int, request: Request, user: User = Depends(require_spend("editor")), db: Session = Depends(get_db, scope="function")):
     """“Đưa vào Kế hoạch ngân sách”: freeze the plan and create / update the Capex lines “Mở rộng hạ tầng ảo hoá <năm>” and “License cho host mới <năm>” of the
     draft budget plan of that fiscal year (one line per year: source "capacity", sourceId = year). Without a draft plan the result
     is kept and the line appears when the plan is created."""
@@ -451,7 +451,7 @@ def _provision(osc: OwnerScope, db: Session, status: Optional[str], month: Optio
 @router.get("/provision", summary="Đối soát phiếu cấp VM với VM thực tế")
 def provision(status: Optional[str] = Query(default=None, max_length=200), month: Optional[str] = Query(default=None, pattern=r"^\d{4}-\d{2}$"),
               since: Optional[str] = Query(default=None, max_length=10), osc: OwnerScope = Depends(owner_scope_query),
-              user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+              user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     """Đối soát cấp mới: new-VM requests ↔ the VM built. status = comma list of fulfil.STATUS_LABELS keys."""
     return {**_provision(osc, db, status, month, since), "statusLabels": fulfil.STATUS_LABELS}
 
@@ -459,7 +459,7 @@ def provision(status: Optional[str] = Query(default=None, max_length=200), month
 @router.get("/provision/report.pdf", summary="Tải PDF báo cáo đối soát cấp VM")
 def provision_pdf(status: Optional[str] = Query(default=None, max_length=200), month: Optional[str] = Query(default=None, pattern=r"^\d{4}-\d{2}$"),
                   since: Optional[str] = Query(default=None, max_length=10), osc: OwnerScope = Depends(owner_scope_query),
-                  user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+                  user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     from ..report_provision import build_pdf
     return attachment(build_pdf(_provision(osc, db, status, month, since), user.display_name or user.username), "ICO_Doi_soat_cap_VM_moi.pdf")
 
@@ -467,7 +467,7 @@ def provision_pdf(status: Optional[str] = Query(default=None, max_length=200), m
 @router.get("/provision/report.xlsx", summary="Tải Excel báo cáo đối soát cấp VM")
 def provision_xlsx(status: Optional[str] = Query(default=None, max_length=200), month: Optional[str] = Query(default=None, pattern=r"^\d{4}-\d{2}$"),
                    since: Optional[str] = Query(default=None, max_length=10), osc: OwnerScope = Depends(owner_scope_query),
-                   user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+                   user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     from ..excel_provision import build_xlsx
     return attachment(build_xlsx(_provision(osc, db, status, month, since)), "ICO_Doi_soat_cap_VM_moi.xlsx")
 
@@ -478,14 +478,14 @@ def _annual_report(year: Optional[int], db: Session):
 
 
 @router.get("/annual/report.pdf", summary="Tải PDF tổng kết năm và kế hoạch năm sau")
-def annual_pdf(year: Optional[int] = Query(default=None), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def annual_pdf(year: Optional[int] = Query(default=None), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     from ..report_annual import build_pdf
     d = _annual_report(year, db)
     return attachment(build_pdf(d, user.display_name or user.username), f"ICO_Nhu_cau_ha_tang_{d['year']}_ke_hoach_{d['planYear']}.pdf")
 
 
 @router.get("/annual/report.xlsx", summary="Tải Excel tổng kết năm và kế hoạch năm sau")
-def annual_xlsx(year: Optional[int] = Query(default=None), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def annual_xlsx(year: Optional[int] = Query(default=None), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     from ..excel_annual import build_xlsx
     d = _annual_report(year, db)
     return attachment(build_xlsx(d), f"ICO_Nhu_cau_ha_tang_{d['year']}_ke_hoach_{d['planYear']}.xlsx")

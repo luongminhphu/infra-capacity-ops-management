@@ -18,7 +18,7 @@ router = APIRouter(prefix="/api/import", tags=["import"])
 
 
 @router.post("", summary="Lưu bộ dữ liệu CSV / Excel nhập tay đã chuẩn hoá")
-def import_data(payload: ImportPayload, db: Session = Depends(get_db), user: User = Depends(require_admin)):
+def import_data(payload: ImportPayload, db: Session = Depends(get_db, scope="function"), user: User = Depends(require_admin)):
     """Persist a manually-imported CSV/Excel dataset (already parsed & normalized
     client-side, reusing the original app's normalizeHostRow/normalizeVmRow
     logic) as a SnapshotRun with source='import', so it also feeds the

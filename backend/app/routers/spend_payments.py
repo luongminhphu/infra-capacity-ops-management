@@ -96,13 +96,13 @@ def _apply(db: Session, c: Contract, p: ContractPayment, data: Dict[str, Any]) -
 
 # ---------------------------------------------------------------- instalments
 @router.get("/contracts/{code}/payments", summary="Danh sách đợt thanh toán của hợp đồng")
-def list_payments(code: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+def list_payments(code: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db, scope="function")):
     return payment_ops.out(db, service.contract_by_code(db, code))
 
 
 @router.post("/contracts/{code}/payments", summary="Tạo đợt thanh toán cho hợp đồng")
 def create_payment(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
-                   db: Session = Depends(get_db)):
+                   db: Session = Depends(get_db, scope="function")):
     c = service.contract_by_code(db, code)
     if db.query(ContractPayment).filter_by(contract_id=c.id).count() >= MAX_PAYMENTS:
         _bad(f"Tối đa {MAX_PAYMENTS} đợt thanh toán.")
@@ -125,7 +125,7 @@ def create_payment(code: str, request: Request, data: Dict[str, Any] = Body(...)
 
 @router.post("/contracts/{code}/payments/plan", summary="Tạo lịch đợt thanh toán theo mẫu")
 def plan_payments(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
-                  db: Session = Depends(get_db)):
+                  db: Session = Depends(get_db, scope="function")):
     """One click: `full` (1 đợt 100 %), `split` (parts = % list, sum 100) or `cycle` (one per billing period of the Opex item)."""
     c = service.contract_by_code(db, code)
     if db.query(ContractPayment.id).filter_by(contract_id=c.id).first():
@@ -185,7 +185,7 @@ def plan_payments(code: str, request: Request, data: Dict[str, Any] = Body(...),
 
 @router.put("/contracts/{code}/payments/{payment_id}", summary="Sửa đợt thanh toán")
 def update_payment(code: str, payment_id: int, request: Request, data: Dict[str, Any] = Body(...),
-                   user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+                   user: User = Depends(require_spend("editor")), db: Session = Depends(get_db, scope="function")):
     c = service.contract_by_code(db, code)
     p = _payment(db, c, payment_id)
     if p.status != "pending":
@@ -200,7 +200,7 @@ def update_payment(code: str, payment_id: int, request: Request, data: Dict[str,
 
 @router.delete("/contracts/{code}/payments/{payment_id}", summary="Xoá đợt thanh toán")
 def delete_payment(code: str, payment_id: int, request: Request, user: User = Depends(require_spend("editor")),
-                   db: Session = Depends(get_db)):
+                   db: Session = Depends(get_db, scope="function")):
     c = service.contract_by_code(db, code)
     p = _payment(db, c, payment_id)
     if p.status != "pending":
@@ -223,7 +223,7 @@ def delete_payment(code: str, payment_id: int, request: Request, user: User = De
 # ---------------------------------------------------------------- checklist
 @router.post("/contracts/{code}/payments/{payment_id}/documents", summary="Thêm chứng từ vào checklist đợt thanh toán")
 def add_document(code: str, payment_id: int, request: Request, data: Dict[str, Any] = Body(...),
-                 user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+                 user: User = Depends(require_spend("editor")), db: Session = Depends(get_db, scope="function")):
     c = service.contract_by_code(db, code)
     p = _payment(db, c, payment_id)
     if p.status != "pending":
@@ -240,7 +240,7 @@ def add_document(code: str, payment_id: int, request: Request, data: Dict[str, A
 
 @router.put("/contracts/{code}/payments/{payment_id}/documents/{doc_id}", summary="Đánh dấu chứng từ của đợt thanh toán")
 def tick_document(code: str, payment_id: int, doc_id: int, request: Request, data: Dict[str, Any] = Body(...),
-                  user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+                  user: User = Depends(require_spend("editor")), db: Session = Depends(get_db, scope="function")):
     c = service.contract_by_code(db, code)
     p = _payment(db, c, payment_id)
     d = _doc(db, p, doc_id)
@@ -262,7 +262,7 @@ def tick_document(code: str, payment_id: int, doc_id: int, request: Request, dat
 
 @router.delete("/contracts/{code}/payments/{payment_id}/documents/{doc_id}", summary="Xoá chứng từ khỏi checklist đợt thanh toán")
 def delete_document(code: str, payment_id: int, doc_id: int, request: Request, user: User = Depends(require_spend("editor")),
-                    db: Session = Depends(get_db)):
+                    db: Session = Depends(get_db, scope="function")):
     c = service.contract_by_code(db, code)
     p = _payment(db, c, payment_id)
     d = _doc(db, p, doc_id)
@@ -286,7 +286,7 @@ MAX_BULK_BYTES = 100 * 1024 * 1024
 
 @router.post("/contracts/{code}/payments/{payment_id}/documents/attach-items", summary="Gắn nhiều tài liệu đã tách vào checklist đợt")
 def attach_items(code: str, payment_id: int, request: Request, data: Dict[str, Any] = Body(...),
-                 user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+                 user: User = Depends(require_spend("editor")), db: Session = Depends(get_db, scope="function")):
     """All-or-nothing: copies split documents (possibly of several bundles) into empty checklist lines. Never ticks `done`."""
     c = service.contract_by_code(db, code)
     p = _payment(db, c, payment_id)
@@ -323,7 +323,7 @@ def attach_items(code: str, payment_id: int, request: Request, data: Dict[str, A
 
 @router.post("/contracts/{code}/payments/{payment_id}/documents/{doc_id}/file", summary="Đính tệp vào chứng từ của đợt thanh toán")
 async def attach_document_file(code: str, payment_id: int, doc_id: int, request: Request, file: UploadFile = File(...),
-                               user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+                               user: User = Depends(require_spend("editor")), db: Session = Depends(get_db, scope="function")):
     c = service.contract_by_code(db, code)
     p = _payment(db, c, payment_id)
     d = _doc(db, p, doc_id)
@@ -333,7 +333,7 @@ async def attach_document_file(code: str, payment_id: int, doc_id: int, request:
 
 @router.post("/contracts/{code}/payments/{payment_id}/documents/{doc_id}/ai-read", summary="Đọc hoá đơn bằng AI để điền chứng từ")
 def read_document_ai(code: str, payment_id: int, doc_id: int, request: Request,
-                     user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+                     user: User = Depends(require_spend("editor")), db: Session = Depends(get_db, scope="function")):
     """A9 — AI reads the attached invoice PDF; the comparison with the payment (amount, vendor tax
     code, contract reference) is done here by code. Nothing is changed: the user ticks the document."""
     from .. import ai_advanced, ai_platform
@@ -367,7 +367,7 @@ def read_document_ai(code: str, payment_id: int, doc_id: int, request: Request,
 # ---------------------------------------------------------------- status
 @router.post("/contracts/{code}/payments/{payment_id}/submit", summary="Gửi đợt thanh toán đi duyệt")
 def submit_payment(code: str, payment_id: int, request: Request, user: User = Depends(require_spend("editor")),
-                   db: Session = Depends(get_db)):
+                   db: Session = Depends(get_db, scope="function")):
     c = service.contract_by_code(db, code)
     p = _payment(db, c, payment_id)
     if p.status != "pending":
@@ -384,7 +384,7 @@ def submit_payment(code: str, payment_id: int, request: Request, user: User = De
 
 @router.post("/contracts/{code}/payments/{payment_id}/reopen", summary="Mở lại đợt thanh toán đã gửi")
 def reopen_payment(code: str, payment_id: int, request: Request, user: User = Depends(require_spend("approver")),
-                   db: Session = Depends(get_db)):
+                   db: Session = Depends(get_db, scope="function")):
     c = service.contract_by_code(db, code)
     p = _payment(db, c, payment_id)
     if p.status != "submitted":
@@ -398,7 +398,7 @@ def reopen_payment(code: str, payment_id: int, request: Request, user: User = De
 
 @router.post("/contracts/{code}/payments/{payment_id}/paid", summary="Đánh dấu đợt thanh toán đã chi")
 def mark_paid(code: str, payment_id: int, request: Request, data: Dict[str, Any] = Body(default={}),
-              user: User = Depends(require_spend("approver")), db: Session = Depends(get_db)):
+              user: User = Depends(require_spend("approver")), db: Session = Depends(get_db, scope="function")):
     c = service.contract_by_code(db, code)
     p = _payment(db, c, payment_id)
     if data.get("legacy") is True and p.status == "pending":
@@ -423,7 +423,7 @@ def mark_paid(code: str, payment_id: int, request: Request, data: Dict[str, Any]
 
 @router.post("/contracts/{code}/payments/{payment_id}/unpay", summary="Bỏ đánh dấu đã chi của đợt thanh toán")
 def undo_paid(code: str, payment_id: int, request: Request, user: User = Depends(require_spend("admin")),
-              db: Session = Depends(get_db)):
+              db: Session = Depends(get_db, scope="function")):
     c = service.contract_by_code(db, code)
     p = _payment(db, c, payment_id)
     if p.status != "paid":
@@ -438,14 +438,14 @@ def undo_paid(code: str, payment_id: int, request: Request, user: User = Depends
 
 # ---------------------------------------------------------------- default checklist (admin)
 @router.get("/admin/payment-docs", summary="Danh sách chứng từ mặc định của đợt thanh toán")
-def list_defaults(user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+def list_defaults(user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db, scope="function")):
     return [{"id": d.id, "name": d.name, "required": d.required, "active": d.active}
             for d in db.query(PaymentDocDefault).order_by(PaymentDocDefault.sort_order, PaymentDocDefault.id)]
 
 
 @router.put("/admin/payment-docs", summary="Lưu danh sách chứng từ mặc định của đợt thanh toán")
 def replace_defaults(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("admin")),
-                     db: Session = Depends(get_db)):
+                     db: Session = Depends(get_db, scope="function")):
     items = data.get("items") or []
     if len(items) > MAX_DOCS:
         _bad(f"Tối đa {MAX_DOCS} hồ sơ mặc định.")
@@ -468,7 +468,7 @@ def replace_defaults(request: Request, data: Dict[str, Any] = Body(...), user: U
 @router.get("/payments", summary="Danh sách đợt thanh toán của mọi hợp đồng")
 def all_payments(response: Response, status: str = "open", offset: int = Query(default=0, ge=0),
                  limit: int = Query(default=1000, ge=1, le=5000), contract: Optional[str] = None, opex: Optional[str] = None,
-                 capex: Optional[str] = None, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+                 capex: Optional[str] = None, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db, scope="function")):
     """Every instalment of every contract (Hợp đồng & thanh toán → Đợt thanh toán), soonest first.
     status: open (chưa thanh toán) | paid | all. Optional filters (in SQL): contract = CSV of contract codes, opex / capex = one code. Paged (audit API-05): X-Total-Count / X-Has-More headers;
     openTotal is a SQL SUM over the whole filtered set, not only the returned page."""

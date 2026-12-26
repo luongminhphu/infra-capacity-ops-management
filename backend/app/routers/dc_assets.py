@@ -84,17 +84,17 @@ def _listing(db: Session, user: User) -> Dict[str, Any]:
 
 
 @router.get("", summary="Danh sách thiết bị Data Center")
-def list_assets(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def list_assets(user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     return FastJSON(_listing(db, user))
 
 
 @router.get("/linkage", summary="Liên thông dữ liệu của thiết bị Data Center")
-def linkage(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def linkage(user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     return FastJSON(dcim_linkage.build(db, today_vn(), _opex_detail(db, user)))
 
 
 @router.get("/linkage.xlsx", summary="Tải Excel liên thông dữ liệu thiết bị Data Center")
-def linkage_xlsx(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def linkage_xlsx(user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     from ..excel_dcim_linkage import build_xlsx
     return attachment(build_xlsx(dcim_linkage.build(db, today_vn(), _opex_detail(db, user))), f"ICO_Lien_thong_thiet_bi_DC_{stamp()}.xlsx")
 
@@ -150,7 +150,7 @@ def _commit_cells(db: Session, request: Request, user: User, changes, action: st
 
 
 @router.get("/suggestions", summary="Đề xuất điền dữ liệu thiết bị Data Center")
-def list_suggestions(user: User = Depends(require_operate), db: Session = Depends(get_db)):
+def list_suggestions(user: User = Depends(require_operate), db: Session = Depends(get_db, scope="function")):
     since = utcnow() - undo.WINDOW
     logs = db.query(AuditLog).filter(AuditLog.action.in_((APPLY_ACTION, UNDO_ACTION)), AuditLog.at >= since).order_by(AuditLog.id.desc()).all()
     undone = {json.loads(r.detail)["runId"] for r in logs if r.action == UNDO_ACTION}
@@ -162,7 +162,7 @@ def list_suggestions(user: User = Depends(require_operate), db: Session = Depend
 
 @router.post("/suggestions/apply", summary="Ghi các đề xuất đã chọn vào sổ thiết bị (xem trước / ghi)")
 def apply_suggestions(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate),
-                      db: Session = Depends(get_db)):
+                      db: Session = Depends(get_db, scope="function")):
     """All cells or none: every (id, field, old, new) must still be what the server derives now."""
     dry = data.get("dryRun", True)
     if not isinstance(dry, bool):
@@ -202,7 +202,7 @@ def apply_suggestions(request: Request, data: Dict[str, Any] = Body(...), user: 
 
 @router.post("/suggestions/undo", summary="Hoàn tác một lần ghi đề xuất trong 24 giờ")
 def undo_suggestions(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate),
-                     db: Session = Depends(get_db)):
+                     db: Session = Depends(get_db, scope="function")):
     """Restores only the cells that still hold the written value. The run's audit row is locked, so a run is undone once."""
     run_id = data.get("runId")
     if type(run_id) is not int:
@@ -231,7 +231,7 @@ def undo_suggestions(request: Request, data: Dict[str, Any] = Body(...), user: U
 
 @router.post("/suggestions/dismiss", summary="Bỏ qua hoặc đưa lại đề xuất")
 def dismiss_suggestions(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate),
-                        db: Session = Depends(get_db)):
+                        db: Session = Depends(get_db, scope="function")):
     restore = data.get("restore", False)
     if not isinstance(restore, bool):
         raise HTTPException(400, "Tham số restore không hợp lệ.")
@@ -260,7 +260,7 @@ def dismiss_suggestions(request: Request, data: Dict[str, Any] = Body(...), user
 
 
 @router.post("/receive", summary="Nhận thiết bị theo lô (xem trước / tạo)")
-def receive(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db)):
+def receive(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db, scope="function")):
     """All rows or none. `capexCode` = the devices are bought by that Capex project (role new)."""
     common, dry, gen = data.get("common"), data.get("dryRun", True), data.get("genTag", False)
     if not isinstance(dry, bool) or not isinstance(gen, bool):
@@ -307,13 +307,13 @@ def receive(request: Request, data: Dict[str, Any] = Body(...), user: User = Dep
 
 @router.get("/{asset_id}/profile", summary="Hồ sơ 360° của một thiết bị Data Center")
 def device_profile(asset_id: int, user: User = Depends(get_current_user), osc: OwnerScope = Depends(owner_scope_query),
-                   db: Session = Depends(get_db)):
+                   db: Session = Depends(get_db, scope="function")):
     return dc_profile.profile(db, user, asset_id, osc, today_vn())
 
 
 @router.post("/{asset_id}/apply-measured", summary="Cập nhật thiết bị Data Center từ số đo Zabbix")
 def apply_measured(asset_id: int, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate),
-                   db: Session = Depends(get_db)):
+                   db: Session = Depends(get_db, scope="function")):
     """Takes field NAMES; the values are re-derived from the Zabbix rows here (never from the body). `expect` = the values the admin saw,
     compared only: a different value now → 409. asset_key stays."""
     a = db.get(DcAsset, asset_id)
@@ -338,13 +338,13 @@ def _aged(db: Session, detail: bool) -> Dict[str, Any]:
 
 
 @router.get("/aged-report.pdf", summary="Tải PDF thiết bị dùng từ 5 năm")
-def aged_pdf(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def aged_pdf(user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     from ..report_dc_aged import build_pdf
     return attachment(build_pdf(_aged(db, False), user.display_name or user.username), f"ICO_Thiet_bi_tren_5_nam_{stamp()}.pdf")
 
 
 @router.get("/aged-report.xlsx", summary="Tải Excel thiết bị dùng từ 5 năm")
-def aged_xlsx(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def aged_xlsx(user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     from ..excel_dc_aged import build_xlsx
     return attachment(build_xlsx(_aged(db, _opex_detail(db, user))), f"ICO_Thiet_bi_tren_5_nam_{stamp()}.xlsx")
 
@@ -363,7 +363,7 @@ def _aged_mail(db: Session, data: Dict[str, Any]):
 
 
 @router.post("/aged-mail/preview", summary="Xem trước email trình thay thiết bị dùng từ 5 năm")
-def aged_mail_preview(data: Dict[str, Any] = Body(...), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def aged_mail_preview(data: Dict[str, Any] = Body(...), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     from ..dc_aged_mail import render
     d, opts = _aged_mail(db, data)
     subject, text, body = render(d, opts, user.display_name or user.username)
@@ -371,7 +371,7 @@ def aged_mail_preview(data: Dict[str, Any] = Body(...), user: User = Depends(get
 
 
 @router.post("/aged-mail", summary="Tải nháp email trình thay thiết bị (.eml)")
-def aged_mail(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def aged_mail(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     from ..dc_aged_mail import eml
     d, opts = _aged_mail(db, data)
     if not opts["to"]:
@@ -392,21 +392,21 @@ def _catalog(db: Session, site: Optional[str]) -> Dict[str, Any]:
 
 
 @router.get("/catalog.pdf", summary="Tải PDF danh mục thiết bị và tủ rack")
-def catalog_pdf(site: Optional[str] = Query(None), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def catalog_pdf(site: Optional[str] = Query(None), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     from ..report_dc_catalog import build_pdf
     d = _catalog(db, site)
     return attachment(build_pdf(d, user.display_name or user.username), f"ICO_Danh_muc_thiet_bi_tu_rack{site_suffix(d)}_{stamp()}.pdf")
 
 
 @router.get("/catalog.xlsx", summary="Tải Excel danh mục thiết bị và tủ rack")
-def catalog_xlsx(site: Optional[str] = Query(None), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def catalog_xlsx(site: Optional[str] = Query(None), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     from ..excel_dc_catalog import build_xlsx
     d = _catalog(db, site)
     return attachment(build_xlsx(d), f"ICO_Danh_muc_thiet_bi_tu_rack{site_suffix(d)}_{stamp()}.xlsx")
 
 
 @router.post("/list.xlsx", summary="Tải Excel danh sách thiết bị đang lọc")
-def list_xlsx(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def list_xlsx(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     """`ids` = the devices shown on the page, `filters` = its filter in words. Every value is read again here, never taken from the body."""
     from ..excel_dc_list import build_xlsx
     try:
@@ -449,20 +449,20 @@ def _inventory_form(request: Request, db: Session, user: User, data: Dict[str, A
 
 
 @router.post("/inventory-form.pdf", summary="Tải PDF biên bản kiểm kê tài sản Data Center")
-def inventory_form_pdf(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def inventory_form_pdf(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     """`ids` = the devices shown on the page, `filters` = its filter in words, `period` / `date` = the inventory round. Lines are read again here."""
     from ..report_dc_inventory import build_pdf
     return _inventory_form(request, db, user, data, "pdf", build_pdf)
 
 
 @router.post("/inventory-form.xlsx", summary="Tải Excel biên bản kiểm kê tài sản Data Center")
-def inventory_form_xlsx(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def inventory_form_xlsx(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     from ..excel_dc_inventory import build_xlsx
     return _inventory_form(request, db, user, data, "xlsx", lambda d, doc: workers.run(build_xlsx, d, doc))
 
 
 @router.get("/warranty-check", summary="Đối chiếu bảo hành Dell (OME) với Opex")
-def warranty_check(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def warranty_check(user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     """Dell warranty (OME) ↔ Opex reconciliation (hardware/warranty.py). Opex code / title only for users who may
     see Chi phí; the others get the coverage state and end date."""
     from sqlalchemy import func
@@ -486,7 +486,7 @@ def warranty_check(user: User = Depends(get_current_user), db: Session = Depends
 
 @router.post("/bulk-update", summary="Sửa hàng loạt thiết bị Data Center")
 def bulk_update(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate),
-                db: Session = Depends(get_db)):
+                db: Session = Depends(get_db, scope="function")):
     if isinstance(data.get("fields"), dict) and "vendorId" in data["fields"]:
         _need_spend(db, user)
     mode = data.get("notesMode", "append")
@@ -514,7 +514,7 @@ def bulk_update(request: Request, data: Dict[str, Any] = Body(...), user: User =
 
 
 @router.post("/import/preview", summary="Xem trước nhập danh sách thiết bị từ Excel")
-async def preview(request: Request, file: UploadFile = File(...), user: User = Depends(require_operate), db: Session = Depends(get_db)):
+async def preview(request: Request, file: UploadFile = File(...), user: User = Depends(require_operate), db: Session = Depends(get_db, scope="function")):
     data = await read_upload(request, file, MAX_BYTES)
 
     def _run():
@@ -528,7 +528,7 @@ async def preview(request: Request, file: UploadFile = File(...), user: User = D
 
 @router.post("/import/commit", summary="Nhập danh sách thiết bị từ Excel")
 async def commit(request: Request, markMissing: bool = False, file: UploadFile = File(...),
-                 user: User = Depends(require_operate), db: Session = Depends(get_db)):
+                 user: User = Depends(require_operate), db: Session = Depends(get_db, scope="function")):
     data = await read_upload(request, file, MAX_BYTES)
     name = (file.filename or "")[:120]
 
@@ -606,7 +606,7 @@ def _kind_write(request: Request, db: Session, user: User, action: str, code: st
 
 
 @router.get("/kinds", summary="Loại thiết bị và mẫu mã tài sản")
-def list_kinds(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def list_kinds(user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     return {"kinds": dc_assets.kinds(db), "categories": dc_assets.categories(db), "template": dc_assets.get_template(db),
             "sites": [{"id": s.id, "code": s.code, "name": s.name} for s in db.query(DcSite).order_by(DcSite.code)],
             "defaultTemplate": dc_assets.DEFAULT_TEMPLATE, "tokens": TOKEN_HELP}
@@ -614,7 +614,7 @@ def list_kinds(user: User = Depends(get_current_user), db: Session = Depends(get
 
 @router.post("/kinds", summary="Thêm loại thiết bị")
 def create_kind(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate),
-                db: Session = Depends(get_db)):
+                db: Session = Depends(get_db, scope="function")):
     code = str(data.get("code") or "")
     return _kind_write(request, db, user, "dc_assets.kind_create", code.upper(),
                        lambda: dc_assets.kind_dict(dc_assets.save_kind(db, code, data, user.username, True)))
@@ -622,20 +622,20 @@ def create_kind(request: Request, data: Dict[str, Any] = Body(...), user: User =
 
 @router.put("/kinds/{code}", summary="Sửa loại thiết bị")
 def update_kind(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate),
-                db: Session = Depends(get_db)):
+                db: Session = Depends(get_db, scope="function")):
     return _kind_write(request, db, user, "dc_assets.kind_update", code.upper(),
                        lambda: dc_assets.kind_dict(dc_assets.save_kind(db, code, data, user.username, False)))
 
 
 @router.delete("/kinds/{code}", summary="Xoá loại thiết bị")
-def remove_kind(code: str, request: Request, user: User = Depends(require_operate), db: Session = Depends(get_db)):
+def remove_kind(code: str, request: Request, user: User = Depends(require_operate), db: Session = Depends(get_db, scope="function")):
     return _kind_write(request, db, user, "dc_assets.kind_delete", code.upper(),
                        lambda: dc_assets.delete_kind(db, code) or {"ok": True})
 
 
 @router.post("/categories", summary="Thêm nhóm thiết bị")
 def create_category(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate),
-                    db: Session = Depends(get_db)):
+                    db: Session = Depends(get_db, scope="function")):
     code = str(data.get("code") or "")
     return _kind_write(request, db, user, "dc_assets.category_create", code,
                        lambda: dc_assets.save_category(db, code, str(data.get("name") or ""), True))
@@ -643,13 +643,13 @@ def create_category(request: Request, data: Dict[str, Any] = Body(...), user: Us
 
 @router.put("/categories/{code}", summary="Đổi tên nhóm thiết bị")
 def update_category(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate),
-                    db: Session = Depends(get_db)):
+                    db: Session = Depends(get_db, scope="function")):
     return _kind_write(request, db, user, "dc_assets.category_update", code,
                        lambda: dc_assets.save_category(db, code, str(data.get("name") or ""), False))
 
 
 @router.delete("/categories/{code}", summary="Xoá nhóm thiết bị")
-def remove_category(code: str, request: Request, user: User = Depends(require_operate), db: Session = Depends(get_db)):
+def remove_category(code: str, request: Request, user: User = Depends(require_operate), db: Session = Depends(get_db, scope="function")):
     return _kind_write(request, db, user, "dc_assets.category_delete", code,
                        lambda: dc_assets.delete_category(db, code) or {"ok": True})
 
@@ -663,12 +663,12 @@ def _clear_prev(request: Request, db: Session, user: User, action: str, asset_id
 
 
 @router.post("/clear-prev-tags", summary="Xoá mã cũ của mọi thiết bị")
-def clear_prev_tags(request: Request, user: User = Depends(require_operate), db: Session = Depends(get_db)):
+def clear_prev_tags(request: Request, user: User = Depends(require_operate), db: Session = Depends(get_db, scope="function")):
     return _clear_prev(request, db, user, "dc_assets.clear_prev_tags")
 
 
 @router.post("/{asset_id}/clear-prev-tag", summary="Xoá mã cũ của một thiết bị")
-def clear_prev_tag(asset_id: int, request: Request, user: User = Depends(require_operate), db: Session = Depends(get_db)):
+def clear_prev_tag(asset_id: int, request: Request, user: User = Depends(require_operate), db: Session = Depends(get_db, scope="function")):
     a = db.get(DcAsset, asset_id)
     if not a:
         raise HTTPException(404, "Không có thiết bị này.")
@@ -679,7 +679,7 @@ def clear_prev_tag(asset_id: int, request: Request, user: User = Depends(require
 
 @router.put("/asset-code-rule", summary="Lưu mẫu mã tài sản")
 def save_code_rule(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate),
-                   db: Session = Depends(get_db)):
+                   db: Session = Depends(get_db, scope="function")):
     raw = str(data.get("template") or "").strip()
     try:
         tpl = dc_assets.validate_template(raw) if raw else ""
@@ -692,7 +692,7 @@ def save_code_rule(request: Request, data: Dict[str, Any] = Body(...), user: Use
 
 
 @router.post("/asset-code", summary="Sinh mã tài sản cho một thiết bị (không ghi)")
-def make_asset_code(data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db)):
+def make_asset_code(data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db, scope="function")):
     try:
         return dc_assets.make_code(db, data, today_vn())
     except dc_assets.ImportError_ as exc:
@@ -700,7 +700,7 @@ def make_asset_code(data: Dict[str, Any] = Body(...), user: User = Depends(requi
 
 
 @router.post("/lookup", summary="Tra serial hoặc dòng Excel để điền form thiết bị (không ghi)")
-def lookup_paste(data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db)):
+def lookup_paste(data: Dict[str, Any] = Body(...), user: User = Depends(require_operate), db: Session = Depends(get_db, scope="function")):
     try:
         return dc_lookup.lookup(db, data.get("text"), data.get("columns"), _opex_detail(db, user), today_vn())
     except dc_assets.ImportError_ as exc:
@@ -709,7 +709,7 @@ def lookup_paste(data: Dict[str, Any] = Body(...), user: User = Depends(require_
 
 @router.post("/recode", summary="Đổi mã tài sản toàn bộ (xem trước / áp dụng)")
 def recode_assets(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate),
-                  db: Session = Depends(get_db)):
+                  db: Session = Depends(get_db, scope="function")):
     tpl = dc_assets.get_template(db)
     p = dc_assets.recode_plan(db, tpl, today_vn())
     if data.get("dryRun", True):
@@ -728,20 +728,20 @@ def recode_assets(request: Request, data: Dict[str, Any] = Body(...), user: User
 
 @router.post("", summary="Thêm thiết bị Data Center")
 def create_asset(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate),
-                 db: Session = Depends(get_db)):
+                 db: Session = Depends(get_db, scope="function")):
     return _save(request, db, user, None, data, "dc_assets.create")
 
 
 @router.put("/{asset_id}", summary="Sửa thiết bị Data Center")
 def update_asset(asset_id: int, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_operate),
-                 db: Session = Depends(get_db)):
+                 db: Session = Depends(get_db, scope="function")):
     a = db.get(DcAsset, asset_id)
     if not a:
         raise HTTPException(404, "Không có thiết bị này.")
     return _save(request, db, user, a, data, "dc_assets.update")
 
 
-def _decider(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> User:
+def _decider(user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")) -> User:
     """Lifecycle decisions belong to the budget planners too: "Thao tác" on Data Center, or a spend editor (Chi phí bật)."""
     if can(user, "dcim", "edit") or (get_features(db).get("spend") is not False and has_role(user, "editor")):
         return user
@@ -749,7 +749,7 @@ def _decider(user: User = Depends(get_current_user), db: Session = Depends(get_d
 
 
 @router.post("/decision", summary="Chọn Thay thế / Dùng tiếp cho thiết bị")
-def decide(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(_decider), db: Session = Depends(get_db)):
+def decide(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(_decider), db: Session = Depends(get_db, scope="function")):
     """Thay thế / Dùng tiếp for some devices: `ids`, or every device of a plan line (`groupOf` = its sourceId,
     `fiscalYear` = the plan's year)."""
     if data.get("groupOf"):
@@ -784,7 +784,7 @@ def decide(request: Request, data: Dict[str, Any] = Body(...), user: User = Depe
 
 
 @router.delete("/{asset_id}", summary="Xoá thiết bị Data Center")
-def delete_asset(asset_id: int, request: Request, user: User = Depends(require_operate), db: Session = Depends(get_db)):
+def delete_asset(asset_id: int, request: Request, user: User = Depends(require_operate), db: Session = Depends(get_db, scope="function")):
     a = db.get(DcAsset, asset_id)
     if not a:
         raise HTTPException(404, "Không có thiết bị này.")
@@ -803,7 +803,7 @@ def delete_asset(asset_id: int, request: Request, user: User = Depends(require_o
 
 
 @router.post("/{asset_id}/restore", summary="Hoàn tác xoá thiết bị Data Center trong 24 giờ")
-def restore_asset(asset_id: int, request: Request, user: User = Depends(require_operate), db: Session = Depends(get_db)):
+def restore_asset(asset_id: int, request: Request, user: User = Depends(require_operate), db: Session = Depends(get_db, scope="function")):
     """Puts the deleted device back as it was (same id, once): rack position, decision, notes, Capex links whose project still
     exists, inner components that got no other parent meanwhile. A position taken meanwhile shows as a rack error, as any clash does."""
     from ..spend.models import CapexProject

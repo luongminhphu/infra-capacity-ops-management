@@ -16,7 +16,7 @@ router = APIRouter(prefix="/api/report-archive", tags=["report-archive"])
 
 @router.get("", summary="Danh sách báo cáo PDF trong Kho báo cáo")
 def list_archive(kind: Optional[str] = Query(default=None, max_length=32), mine: bool = False, limit: int = Query(default=200, ge=1, le=500),
-                 user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+                 user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     q = db.query(ReportArchive).options(defer(ReportArchive.content)).order_by(ReportArchive.created_at.desc(), ReportArchive.id.desc())
     if kind:
         q = q.filter(ReportArchive.kind == kind)
@@ -35,7 +35,7 @@ def _row(db: Session, user: User, archive_id: int) -> ReportArchive:
 
 
 @router.get("/{archive_id}/file", summary="Tải một báo cáo từ Kho báo cáo")
-def download(archive_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def download(archive_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     from urllib.parse import quote
     r = _row(db, user, archive_id)
     ascii_name = "".join(ch if ch.isascii() and (ch.isalnum() or ch in "._-") else "_" for ch in r.filename)
@@ -46,7 +46,7 @@ def download(archive_id: int, user: User = Depends(get_current_user), db: Sessio
 
 
 @router.delete("/{archive_id}", summary="Xoá một báo cáo khỏi Kho báo cáo")
-def delete(archive_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def delete(archive_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     r = _row(db, user, archive_id)
     if r.created_by != user.username and not is_admin(user):
         raise HTTPException(403, "Chỉ người lưu hoặc admin xoá được báo cáo này.")

@@ -659,7 +659,7 @@ def mcp_no_stream():
 
 @router.post("/mcp", include_in_schema=False)
 @router.post("/mcp/", include_in_schema=False)
-async def mcp_endpoint(request: Request, db: Session = Depends(get_db)):
+async def mcp_endpoint(request: Request, db: Session = Depends(get_db, scope="function")):
     from starlette.concurrency import run_in_threadpool
     from . import mcp_config
     cfg = await run_in_threadpool(mcp_config.current, db)      # Settings → AI, environment as default

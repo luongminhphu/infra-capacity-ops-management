@@ -1,3 +1,11 @@
+# Kế hoạch
+# Đang làm: RV (rà soát 26/12)
+Yêu cầu anh Phú 26/12 11:30 "Làm cả hai"; 11:41 "Làm cả 2 PR" trả lời lựa chọn "làm cả hai PR và tự merge khi test, phản biện và rà bảo mật đều đạt" → RV-1 và RV-2 tự merge khi đạt.
+| Bước | Người dùng có được | Trạng thái |
+|---|---|---|
+| RV-1 | Form lớn khi chưa đăng nhập không làm chậm ICO; image chỉ build khi test đạt | review |
+| RV-2 | Cổng Owner không lộ tên VM hệ thống khác; sự cố volume đóng đúng lúc; VM chờ 20–50 ms, chập chờn báo mọi kênh, điểm sức khoẻ tính vòng đời ESXi, ngày thanh toán | todo |
+
 # Chờ lượt: phần còn lại của LK
 LK: liên kết VMware ↔ storage để chẩn đoán (app → VM → ESXi / datastore → volume → mảng)
 Yêu cầu của anh Phú 25/12/2026: dữ liệu VMware và Pure / NetApp liên thông hai chiều, có hệ quả, chỉ ra điểm nghẽn để tìm nhanh nguyên nhân. Bỏ tầng SAN switch (và Xormon):

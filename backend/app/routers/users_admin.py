@@ -43,7 +43,7 @@ def _user_out(u: User, n_keys: int, invite) -> Dict[str, Any]:
 
 
 @router.get("/users", summary="Danh sách tài khoản kèm số passkey")
-def list_users(user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def list_users(user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     counts = dict(db.query(UserPasskey.user_id, func.count(UserPasskey.id)).group_by(UserPasskey.user_id).all())
     now = dt.datetime.utcnow()
     invites = {i.user_id: i for i in db.query(PasskeyInvite).filter(PasskeyInvite.used_at.is_(None), PasskeyInvite.expires_at > now)}
@@ -54,7 +54,7 @@ def list_users(user: User = Depends(require_admin), db: Session = Depends(get_db
 
 
 @router.post("/users", summary="Tạo tài khoản cục bộ đăng nhập bằng passkey")
-def create_local_user(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def create_local_user(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     """Local account WITHOUT a password: it signs in with the passkey created through the invite link."""
     name = str(data.get("username") or "").strip().lower()
     if not USERNAME_RE.match(name):
@@ -81,7 +81,7 @@ def _local(db: Session, user_id: int) -> User:
 
 
 @router.post("/users/{user_id}/passkey-invite", summary="Tạo liên kết mời đăng ký passkey")
-def new_invite(user_id: int, request: Request, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+def new_invite(user_id: int, request: Request, admin: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     u = _local(db, user_id)
     if u.disabled_at is not None:
         raise HTTPException(409, "Tài khoản đang khoá: mở khoá trước khi tạo link mời.")
@@ -92,7 +92,7 @@ def new_invite(user_id: int, request: Request, admin: User = Depends(require_adm
 
 
 @router.delete("/users/{user_id}/passkey-invite", summary="Huỷ liên kết mời đăng ký passkey")
-def cancel_invite(user_id: int, request: Request, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+def cancel_invite(user_id: int, request: Request, admin: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     u = _local(db, user_id)
     if not passkeys.drop_invites(db, u):
         raise HTTPException(404, "Tài khoản này không có link mời đang chờ.")
@@ -102,7 +102,7 @@ def cancel_invite(user_id: int, request: Request, admin: User = Depends(require_
 
 
 @router.put("/users/{user_id}/lock", summary="Khoá hoặc mở khoá tài khoản cục bộ")
-def set_lock(user_id: int, request: Request, data: Dict[str, Any] = Body(...), admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+def set_lock(user_id: int, request: Request, data: Dict[str, Any] = Body(...), admin: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     """Locked: every sign-in is refused, open sessions, pending invites and MCP tokens end. Passkeys and roles stay for unlocking."""
     on = data.get("locked")
     if not isinstance(on, bool):
@@ -125,13 +125,13 @@ def set_lock(user_id: int, request: Request, data: Dict[str, Any] = Body(...), a
 
 
 @router.get("/users/{user_id}/passkeys", summary="Passkey của một tài khoản")
-def user_passkeys(user_id: int, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+def user_passkeys(user_id: int, admin: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     u = _local(db, user_id)
     return {"items": [passkeys.passkey_out(p) for p in db.query(UserPasskey).filter(UserPasskey.user_id == u.id).order_by(UserPasskey.created_at)]}
 
 
 @router.delete("/users/{user_id}/passkeys/{passkey_id}", summary="Thu hồi passkey và kết thúc phiên của tài khoản")
-def revoke_passkey(user_id: int, passkey_id: int, request: Request, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+def revoke_passkey(user_id: int, passkey_id: int, request: Request, admin: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     """Lost / replaced phone: the passkey stops working and every session of the account ends."""
     u = _local(db, user_id)
     pk = db.query(UserPasskey).filter(UserPasskey.id == passkey_id, UserPasskey.user_id == u.id).first()
@@ -184,7 +184,7 @@ def auth_status(request: Request, admin: User = Depends(require_admin)):
 
 @router.put("/users/{user_id}/owner-admin", summary="Bật hoặc tắt quyền quản lý Hệ thống & Owner")
 def set_owner_admin(user_id: int, request: Request, data: Dict[str, Any] = Body(...), admin: User = Depends(require_admin),
-                    db: Session = Depends(get_db)):
+                    db: Session = Depends(get_db, scope="function")):
     """Quyền quản trị Hệ thống & Owner (tạo / sửa hệ thống, gán VM, nhập Excel). Admins always have it."""
     target = db.get(User, user_id)
     if not target:
@@ -207,12 +207,12 @@ def _matrix_out(db: Session) -> Dict[str, Any]:
 
 
 @router.get("/roles", summary="Ma trận vai trò × nhóm tính năng")
-def role_matrix(admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+def role_matrix(admin: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     return _matrix_out(db)
 
 
 @router.put("/roles", summary="Lưu ma trận vai trò × nhóm tính năng")
-def save_role_matrix(request: Request, data: Dict[str, Any] = Body(...), admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+def save_role_matrix(request: Request, data: Dict[str, Any] = Body(...), admin: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     """`cells` = {role: {area: level}}; a cell left out goes back to its default ({} = restore every default).
     `expect` = the cells the page was showing: 409 when someone changed the matrix meanwhile."""
     if data.get("expect") is not None and data["expect"] != access.matrix(db):
@@ -228,7 +228,7 @@ def save_role_matrix(request: Request, data: Dict[str, Any] = Body(...), admin: 
 
 
 @router.put("/users/{user_id}/app-role", summary="Đặt vai trò của tài khoản")
-def set_app_role(user_id: int, request: Request, data: Dict[str, Any] = Body(...), admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+def set_app_role(user_id: int, request: Request, data: Dict[str, Any] = Body(...), admin: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     target = db.get(User, user_id)
     if not target:
         raise HTTPException(404, "Không tìm thấy người dùng.")

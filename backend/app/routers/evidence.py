@@ -26,7 +26,7 @@ def _build(db: Session, period: str, user: User):
 
 
 @router.get("/overview", name="overview", summary="Tổng quan biện pháp ISO 27001 theo kỳ")
-def evidence_overview(period: str = Query(..., max_length=7), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def evidence_overview(period: str = Query(..., max_length=7), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     try:
         return service.overview(db, period, user.display_name or user.username)
     except ValueError as exc:
@@ -34,7 +34,7 @@ def evidence_overview(period: str = Query(..., max_length=7), user: User = Depen
 
 
 @router.get("/iso27001.zip", summary="Tải gói bằng chứng ISO 27001 (.zip) theo kỳ")
-def evidence_zip(period: str = Query(..., max_length=7), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def evidence_zip(period: str = Query(..., max_length=7), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     from .. import report_archive
     d, summary = _build(db, period, user)
     data = service.pack(d, summary)
@@ -46,7 +46,7 @@ def evidence_zip(period: str = Query(..., max_length=7), user: User = Depends(ge
 
 
 @router.get("/period-report.pdf", summary="Tải PDF báo cáo kỳ ISO 27001 cho lãnh đạo xem xét")
-def period_report(period: str = Query(..., max_length=7), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def period_report(period: str = Query(..., max_length=7), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     from .. import report_iso
     name = user.display_name or user.username
     try:
@@ -56,6 +56,6 @@ def period_report(period: str = Query(..., max_length=7), user: User = Depends(g
 
 
 @router.get("/iso27001.pdf", summary="Tải PDF tổng hợp bằng chứng ISO 27001 theo kỳ")
-def evidence_pdf(period: str = Query(..., max_length=7), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def evidence_pdf(period: str = Query(..., max_length=7), user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     d, summary = _build(db, period, user)
     return attachment(summary, service.filename(d["period"], "pdf"))

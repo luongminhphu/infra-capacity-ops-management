@@ -72,7 +72,7 @@ def _live_devices(q):
 
 @router.get("/vendor-profiles", summary="Danh sách hồ sơ nhà cung cấp")
 def list_vendor_profiles(response: Response, offset: int = Query(default=0, ge=0), limit: int = Query(default=2000, ge=1, le=5000),
-                         user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+                         user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db, scope="function")):
     """By name. Capped and paged (audit API-05): X-Total-Count / X-Has-More headers."""
     vendors = paginate(db.query(SpendVendor).order_by(SpendVendor.name, SpendVendor.id), response, offset, limit)
     opex = dict(db.query(OpexItem.vendor_id, func.sum(OpexItem.amount_gross)).group_by(OpexItem.vendor_id).all())
@@ -87,7 +87,7 @@ def list_vendor_profiles(response: Response, offset: int = Query(default=0, ge=0
 
 
 @router.get("/vendor-profiles/{vendor_id}", summary="Hồ sơ một nhà cung cấp")
-def vendor_profile(vendor_id: int, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+def vendor_profile(vendor_id: int, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db, scope="function")):
     v = db.get(SpendVendor, vendor_id)
     if not v:
         raise HTTPException(404, "Không tìm thấy nhà cung cấp.")
@@ -119,7 +119,7 @@ def vendor_profile(vendor_id: int, user: User = Depends(require_spend("viewer"))
 
 @router.put("/vendor-profiles/{vendor_id}", summary="Cập nhật hồ sơ nhà cung cấp")
 def update_vendor_profile(vendor_id: int, request: Request, data: Dict[str, Any] = Body(...),
-                          user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+                          user: User = Depends(require_spend("editor")), db: Session = Depends(get_db, scope="function")):
     v = db.get(SpendVendor, vendor_id)
     if not v:
         raise HTTPException(404, "Không tìm thấy nhà cung cấp.")
@@ -392,7 +392,7 @@ def _seed_criteria(db: Session, r: QuoteRequest) -> None:
 # ================================================================ requests
 @router.get("/quotes", summary="Danh sách yêu cầu báo giá")
 def list_requests(response: Response, offset: int = Query(default=0, ge=0), limit: int = Query(default=500, ge=1, le=2000),
-                  user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+                  user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db, scope="function")):
     """Newest first. Paged (audit API-05): X-Total-Count / X-Has-More headers."""
     rows = paginate(db.query(QuoteRequest).order_by(QuoteRequest.id.desc()), response, offset, limit)
     counts = {rid: (n, int(v or 0)) for rid, n, v in db.query(
@@ -454,7 +454,7 @@ def _apply_request(db: Session, r: QuoteRequest, data: Dict[str, Any]) -> None:
 
 @router.post("/quotes", summary="Tạo yêu cầu báo giá")
 def create_request(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
-                   db: Session = Depends(get_db)):
+                   db: Session = Depends(get_db, scope="function")):
     cfg = spend_settings.load(db)
     r = QuoteRequest(status="draft", created_by=user.username, min_quotes=3)
     _apply_request(db, r, data)
@@ -470,13 +470,13 @@ def create_request(request: Request, data: Dict[str, Any] = Body(...), user: Use
 
 
 @router.get("/quotes/{code}", summary="Chi tiết yêu cầu báo giá")
-def get_request(code: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+def get_request(code: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db, scope="function")):
     return _detail(db, _request(db, code))
 
 
 @router.put("/quotes/{code}", summary="Cập nhật yêu cầu báo giá")
 def update_request(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
-                   db: Session = Depends(get_db)):
+                   db: Session = Depends(get_db, scope="function")):
     r = _request(db, code)
     _editable(r)
     _apply_request(db, r, data)
@@ -487,7 +487,7 @@ def update_request(code: str, request: Request, data: Dict[str, Any] = Body(...)
 
 
 @router.delete("/quotes/{code}", summary="Xoá yêu cầu báo giá")
-def delete_request(code: str, request: Request, user: User = Depends(require_spend("admin")), db: Session = Depends(get_db)):
+def delete_request(code: str, request: Request, user: User = Depends(require_spend("admin")), db: Session = Depends(get_db, scope="function")):
     r = _request(db, code)
     _editable(r)
     qs = db.query(Quotation).filter_by(request_id=r.id).all()
@@ -555,7 +555,7 @@ def _store_extracted(db: Session, q: Quotation, ex: qm.Extracted, readings: Opti
 @router.post("/quotes/{code}/quotations", summary="Tải lên báo giá của nhà cung cấp")
 async def add_quotation(code: str, request: Request, file: Optional[UploadFile] = File(default=None),
                         vendorId: Optional[int] = Form(default=None), vendorName: Optional[str] = Form(default=None),
-                        user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+                        user: User = Depends(require_spend("editor")), db: Session = Depends(get_db, scope="function")):
     r = _request(db, code)
     _editable(r)
     vid = service.resolve_vendor(db, {"vendorId": vendorId, "vendorName": vendorName}, user, request)
@@ -609,14 +609,14 @@ async def add_quotation(code: str, request: Request, file: Optional[UploadFile] 
 
 
 @router.get("/quotes/{code}/quotations/{qid}", summary="Chi tiết một báo giá")
-def get_quotation(code: str, qid: int, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+def get_quotation(code: str, qid: int, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db, scope="function")):
     r = _request(db, code)
     q = _quotation(db, r, qid)
     return _quotation_out(db, q, {q.vendor_id: db.get(SpendVendor, q.vendor_id)}, with_lines=True)
 
 
 @router.post("/quotes/{code}/quotations/{qid}/extract", summary="Đọc các dòng của báo giá từ file")
-def extract_quotation(code: str, qid: int, request: Request, user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+def extract_quotation(code: str, qid: int, request: Request, user: User = Depends(require_spend("editor")), db: Session = Depends(get_db, scope="function")):
     """Read the attached file again: Excel / Word / PDF with a text layer by code, a scanned PDF with the AI."""
     r = _request(db, code)
     _editable(r)
@@ -706,7 +706,7 @@ def _line_sets(v: Any, i: int) -> Optional[Decimal]:
 
 @router.put("/quotes/{code}/quotations/{qid}", summary="Sửa các dòng của báo giá")
 def update_quotation(code: str, qid: int, request: Request, data: Dict[str, Any] = Body(...),
-                     user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+                     user: User = Depends(require_spend("editor")), db: Session = Depends(get_db, scope="function")):
     """Header + full list of lines as checked by a person. Any edit clears "Đã kiểm tra"."""
     r = _request(db, code)
     _editable(r)
@@ -769,7 +769,7 @@ def update_quotation(code: str, qid: int, request: Request, data: Dict[str, Any]
 
 
 @router.post("/quotes/{code}/quotations/{qid}/verify", summary="Xác nhận các dòng khớp báo giá gốc")
-def verify_quotation(code: str, qid: int, request: Request, data: Dict[str, Any] = Body(default={}), user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+def verify_quotation(code: str, qid: int, request: Request, data: Dict[str, Any] = Body(default={}), user: User = Depends(require_spend("editor")), db: Session = Depends(get_db, scope="function")):
     """A person confirms the lines match the vendor's document (the vendor's own arithmetic errors stay as findings)."""
     r = _request(db, code)
     _editable(r)
@@ -797,7 +797,7 @@ def _remember_layout(db: Session, q: Quotation, user: User) -> None:
 
 
 @router.get("/quote-layouts", summary="Danh sách cách hiểu bảng báo giá đã nhớ")
-def list_quote_layouts(user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+def list_quote_layouts(user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db, scope="function")):
     """What the quotation reader has learned (vendor + table shape → layout) and how often it reads right unaided."""
     rows = (db.query(SpendQuoteLayout, SpendVendor).join(SpendVendor, SpendVendor.id == SpendQuoteLayout.vendor_id)
             .order_by(SpendQuoteLayout.updated_at.desc()).all())
@@ -808,7 +808,7 @@ def list_quote_layouts(user: User = Depends(require_spend("viewer")), db: Sessio
 
 
 @router.delete("/quote-layouts/{lid}", summary="Xoá cách hiểu bảng báo giá đã nhớ")
-def forget_quote_layout(lid: int, request: Request, user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+def forget_quote_layout(lid: int, request: Request, user: User = Depends(require_spend("editor")), db: Session = Depends(get_db, scope="function")):
     """Forget a learned layout (learned from a quotation verified with the wrong reading)."""
     m = db.get(SpendQuoteLayout, lid)
     if m is None:
@@ -821,7 +821,7 @@ def forget_quote_layout(lid: int, request: Request, user: User = Depends(require
 
 @router.post("/quotes/{code}/quotations/{qid}/layout", summary="Đọc lại báo giá theo cách hiểu bảng khác")
 def set_layout(code: str, qid: int, request: Request, data: Dict[str, Any] = Body(...),
-               user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+               user: User = Depends(require_spend("editor")), db: Session = Depends(get_db, scope="function")):
     """Read the transcribed lines with another layout (Cách hiểu bảng) — no new AI call."""
     r = _request(db, code)
     _editable(r)
@@ -847,7 +847,7 @@ def set_layout(code: str, qid: int, request: Request, data: Dict[str, Any] = Bod
 
 
 @router.delete("/quotes/{code}/quotations/{qid}", summary="Xoá một báo giá")
-def delete_quotation(code: str, qid: int, request: Request, user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+def delete_quotation(code: str, qid: int, request: Request, user: User = Depends(require_spend("editor")), db: Session = Depends(get_db, scope="function")):
     r = _request(db, code)
     _editable(r)
     q = _quotation(db, r, qid)
@@ -907,13 +907,13 @@ def comparison(db: Session, r: QuoteRequest) -> Dict[str, Any]:
 
 
 @router.get("/quotes/{code}/comparison", summary="Bảng so sánh báo giá")
-def get_comparison(code: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+def get_comparison(code: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db, scope="function")):
     return comparison(db, _request(db, code))
 
 
 @router.post("/quotes/{code}/match", summary="Đặt dòng báo giá vào hàng so sánh")
 def set_match(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
-              db: Session = Depends(get_db)):
+              db: Session = Depends(get_db, scope="function")):
     """Put a line in a comparison row (key of that row), or back to automatic (key empty)."""
     r = _request(db, code)
     _editable(r)
@@ -929,7 +929,7 @@ def set_match(code: str, request: Request, data: Dict[str, Any] = Body(...), use
 # ================================================================ evaluation
 @router.put("/quotes/{code}/evaluation", summary="Lưu đánh giá nhà cung cấp")
 def save_evaluation(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
-                    db: Session = Depends(get_db)):
+                    db: Session = Depends(get_db, scope="function")):
     r = _request(db, code)
     _editable(r)
     t = service._text
@@ -989,7 +989,7 @@ def save_evaluation(code: str, request: Request, data: Dict[str, Any] = Body(...
 # ================================================================ selection
 @router.post("/quotes/{code}/select", summary="Chốt nhà cung cấp trúng")
 def select_vendor(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("approver")),
-                  db: Session = Depends(get_db)):
+                  db: Session = Depends(get_db, scope="function")):
     r = _request(db, code)
     if r.status not in ("draft", "comparing"):
         raise HTTPException(409, "Gói đã chọn nhà cung cấp.")
@@ -1013,7 +1013,7 @@ def select_vendor(code: str, request: Request, data: Dict[str, Any] = Body(...),
 
 
 @router.post("/quotes/{code}/reopen", summary="Mở lại yêu cầu báo giá đã chốt")
-def reopen_request(code: str, request: Request, user: User = Depends(require_spend("approver")), db: Session = Depends(get_db)):
+def reopen_request(code: str, request: Request, user: User = Depends(require_spend("approver")), db: Session = Depends(get_db, scope="function")):
     r = _request(db, code)
     if r.status != "selected":
         raise HTTPException(409, "Gói chưa chọn nhà cung cấp.")
@@ -1030,7 +1030,7 @@ def _download(content: bytes, name: str) -> Response:
 
 
 @router.get("/quotes/{code}/comparison.xlsx", summary="Tải Excel bảng so sánh báo giá")
-def export_comparison(code: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+def export_comparison(code: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db, scope="function")):
     r = _request(db, code)
     d = _detail(db, r)
     lines = {q["id"]: get_quotation(code, q["id"], user, db)["lines"] for q in d["quotations"]}
@@ -1038,7 +1038,7 @@ def export_comparison(code: str, user: User = Depends(require_spend("viewer")), 
 
 
 @router.get("/quotes/{code}/evaluation.xlsx", summary="Tải Excel đánh giá nhà cung cấp")
-def export_evaluation(code: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+def export_evaluation(code: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db, scope="function")):
     r = _request(db, code)
     return _download(excel_quotes.build_evaluation_xlsx(_detail(db, r)), f"evaluation-form-{r.code}.xlsx")
 
@@ -1072,7 +1072,7 @@ def ai_payload(db: Session, r: QuoteRequest) -> Dict[str, Any]:
 
 
 @router.post("/quotes/{code}/ai-summary", summary="Tóm tắt so sánh báo giá bằng AI")
-def ai_summary(code: str, request: Request, user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+def ai_summary(code: str, request: Request, user: User = Depends(require_spend("editor")), db: Session = Depends(get_db, scope="function")):
     """AI: differences of content / configuration between the quotations (not prices: those are computed)."""
     r = _request(db, code)
     if db.query(Quotation).filter_by(request_id=r.id).count() < 2:
@@ -1098,7 +1098,7 @@ def ai_summary(code: str, request: Request, user: User = Depends(require_spend("
 
 
 @router.get("/price-history", summary="Lịch sử giá theo mặt hàng")
-def price_history(q: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+def price_history(q: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db, scope="function")):
     """Unit prices of an item (model or words of the description) across verified quotations, vendors and years."""
     term = " ".join(re.sub(r"[%_\\]+", " ", q or "").split())[:80]     # wildcards are never user-controlled
     if len(term) < 3:
@@ -1135,7 +1135,7 @@ def _selected(db: Session, r: QuoteRequest) -> Quotation:
 
 @router.post("/quotes/{code}/capex", summary="Tạo Capex từ báo giá đã chốt")
 def create_capex_from_quote(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
-                            db: Session = Depends(get_db)):
+                            db: Session = Depends(get_db, scope="function")):
     """Capex project from the selected quotation: one item per line, or one item for the whole quotation."""
     from . import spend_capex
     r = db.query(QuoteRequest).filter(QuoteRequest.code == code).with_for_update().first() or _request(db, code)
@@ -1187,7 +1187,7 @@ def create_capex_from_quote(code: str, request: Request, data: Dict[str, Any] = 
 
 
 @router.post("/quotes/{code}/contract", summary="Tạo hợp đồng từ báo giá đã chốt")
-def create_contract_from_quote(code: str, request: Request, user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+def create_contract_from_quote(code: str, request: Request, user: User = Depends(require_spend("editor")), db: Session = Depends(get_db, scope="function")):
     r = db.query(QuoteRequest).filter(QuoteRequest.code == code).with_for_update().first() or _request(db, code)
     q = _selected(db, r)
     if not (r.capex_project_id or r.opex_id):

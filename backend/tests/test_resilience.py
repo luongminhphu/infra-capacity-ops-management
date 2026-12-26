@@ -95,7 +95,7 @@ def test_backup_excel_is_built_in_a_worker_process(app_, admin, monkeypatch):  #
         assert r.status_code == 200 and fn is excel_backup.build_backup_xlsx and workers._state["pool"] is not None
         inline = cells(fn(*a, **k))
         got = cells(r.content)
-        assert len(got) == len(inline) and got[-1] == inline[-1] and len(got[-1]) > 10       # the job list, cell by cell
+        assert len(got) == len(inline) and got[-1][2:] == inline[-1][2:] and len(got[-1]) > 10       # the job list, cell by cell, without the title (time of the build)
     finally:
         workers._state["pool"].shutdown(wait=True)
         workers._state["pool"] = None

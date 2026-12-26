@@ -96,7 +96,7 @@ def _summary(p: CapexProject, net: int, gross: int, n_items: int) -> Dict[str, A
 # ---------------------------------------------------------------- endpoints
 @router.get("", summary="Danh sách dự án Capex")
 def list_projects(fy: Optional[int] = None, status: Optional[str] = None, q: Optional[str] = None, step: Optional[str] = None,
-                  user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+                  user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db, scope="function")):
     qry = db.query(CapexProject)
     if fy:
         qry = qry.filter(CapexProject.fiscal_year == fy)
@@ -132,7 +132,7 @@ def list_projects(fy: Optional[int] = None, status: Optional[str] = None, q: Opt
 
 @router.post("/preview", summary="Xem trước dự án Capex trước khi lưu")
 def preview(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
-            db: Session = Depends(get_db)):
+            db: Session = Depends(get_db, scope="function")):
     """The Opex a project would generate, from the form values, without saving anything."""
     cfg = spend_settings.load(db)
     try:
@@ -155,7 +155,7 @@ def preview(request: Request, data: Dict[str, Any] = Body(...), user: User = Dep
 
 @router.post("", summary="Tạo dự án Capex")
 def create_project(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
-                   db: Session = Depends(get_db)):
+                   db: Session = Depends(get_db, scope="function")):
     cfg = spend_settings.load(db)
     p = CapexProject(status="draft", created_by=user.username, row_version=1)
     _apply_project(db, p, data, cfg)
@@ -169,13 +169,13 @@ def create_project(request: Request, data: Dict[str, Any] = Body(...), user: Use
 
 
 @router.get("/{code}", summary="Chi tiết một dự án Capex")
-def get_project(code: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+def get_project(code: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db, scope="function")):
     return _detail(db, _project(db, code))
 
 
 @router.put("/{code}", summary="Sửa dự án Capex")
 def update_project(code: str, request: Request, data: Dict[str, Any] = Body(...),
-                   user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+                   user: User = Depends(require_spend("editor")), db: Session = Depends(get_db, scope="function")):
     p = _project(db, code)
     if p.status == "closed":
         raise HTTPException(409, "Dự án đã đóng — mở lại (quyền Duyệt) để sửa.")
@@ -214,7 +214,7 @@ def _asset_ids(v: Any, label: str) -> List[int]:
 
 @router.put("/{code}/assets", summary="Gán thiết bị cho dự án Capex")
 def set_assets(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
-               db: Session = Depends(get_db)):
+               db: Session = Depends(get_db, scope="function")):
     """DX-6: add / remove the devices a project replaces (`role` replaced) or buys (`new`). Only added ids are checked."""
     p = _project(db, code, lock=True)
     if p.status == "closed":
@@ -249,7 +249,7 @@ def set_assets(code: str, request: Request, data: Dict[str, Any] = Body(...), us
 
 
 @router.get("/{code}/receive-defaults", summary="Gợi ý điền sẵn khi nhận thiết bị của dự án")
-def receive_defaults(code: str, user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+def receive_defaults(code: str, user: User = Depends(require_spend("editor")), db: Session = Depends(get_db, scope="function")):
     """NB: hints for the receive form, no prices. Vendor only when every item names the same one; lines of every chosen quotation."""
     p = _project(db, code)
     vendors = {v for (v,) in db.query(CapexItem.vendor_id).filter(CapexItem.project_id == p.id)}
@@ -269,7 +269,7 @@ def receive_defaults(code: str, user: User = Depends(require_spend("editor")), d
 
 @router.post("/{code}/status", summary="Chuyển trạng thái dự án Capex")
 def change_status(code: str, request: Request, data: Dict[str, Any] = Body(...),
-                  user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+                  user: User = Depends(require_spend("editor")), db: Session = Depends(get_db, scope="function")):
     p = _project(db, code)
     target = data.get("status")
     need = capex.PROJECT_TRANSITIONS.get((p.status, target))
@@ -290,7 +290,7 @@ def change_status(code: str, request: Request, data: Dict[str, Any] = Body(...),
 
 @router.post("/{code}/opex/confirm", summary="Xác nhận khoản Opex phát sinh từ dự án Capex")
 def confirm_opex(code: str, request: Request, data: Dict[str, Any] = Body(...),
-                 user: User = Depends(require_spend("approver")), db: Session = Depends(get_db)):
+                 user: User = Depends(require_spend("approver")), db: Session = Depends(get_db, scope="function")):
     """Confirm several planned Opex of this project at once (they stop following Capex edits)."""
     p = _project(db, code)
     wanted = [str(c) for c in (data.get("codes") or [])][:capex.MAX_ITEMS]
@@ -306,7 +306,7 @@ def confirm_opex(code: str, request: Request, data: Dict[str, Any] = Body(...),
 
 
 @router.delete("/{code}", summary="Xoá dự án Capex")
-def delete_project(code: str, request: Request, user: User = Depends(require_spend("admin")), db: Session = Depends(get_db)):
+def delete_project(code: str, request: Request, user: User = Depends(require_spend("admin")), db: Session = Depends(get_db, scope="function")):
     p = _project(db, code)
     capex.delete_project(db, p, user, request)
     service.commit_or_409(db)

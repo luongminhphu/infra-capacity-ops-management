@@ -58,7 +58,7 @@ def _server_public(cfg, db: Session) -> Dict[str, Any]:
 
 
 @router.get("/servers/{key}/jobs/{job_id}/probe", summary="Tra một job trực tiếp trên NetBackup (chỉ đọc)")
-def probe_job(key: str, job_id: int, db: Session = Depends(get_db), user: User = Depends(require_admin)):
+def probe_job(key: str, job_id: int, db: Session = Depends(get_db, scope="function"), user: User = Depends(require_admin)):
     from ..backup.collector import probe_job as probe
     try:
         return iso_tree(probe(db, _cfg(key), job_id))
@@ -67,12 +67,12 @@ def probe_job(key: str, job_id: int, db: Session = Depends(get_db), user: User =
 
 
 @router.get("/servers", summary="Danh sách máy chủ NetBackup và trạng thái kết nối")
-def list_servers(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def list_servers(db: Session = Depends(get_db, scope="function"), user: User = Depends(get_current_user)):
     return [_server_public(c, db) for c in get_settings().netbackups()]
 
 
 @router.post("/servers/{key}/sync", summary="Đồng bộ ngay một máy chủ NetBackup")
-def sync_one(key: str, db: Session = Depends(get_db), user: User = Depends(require_admin)):
+def sync_one(key: str, db: Session = Depends(get_db, scope="function"), user: User = Depends(require_admin)):
     cfg = _cfg(key)
     try:
         run = sync_netbackup(db, cfg, deep=True)        # manual run re-reads a week (collector.DEEP_LOOKBACK)
@@ -96,7 +96,7 @@ def sync_all(user: User = Depends(require_admin)):
 
 @router.get("/summary", summary="Tổng quan sao lưu: tỷ lệ thành công, RPO, dung lượng")
 def summary(server: Optional[str] = Query(default="all"), days: int = Query(default=7, ge=1, le=90),
-            osc: OwnerScope = Depends(owner_scope_query), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+            osc: OwnerScope = Depends(owner_scope_query), db: Session = Depends(get_db, scope="function"), user: User = Depends(get_current_user)):
     res, inp = build_summary_inputs(db, server, days, osc=osc)
     coverage_owners(db, res, inp)
     client_extras(db, res, _keys(server))
@@ -136,7 +136,7 @@ def offload_scenario(pool: List[str] = Query(default=[], max_length=50), nasTB: 
 
 @router.get("/offload", summary="Mô phỏng chuyển backup của các policy sang NAS riêng")
 def offload(server: Optional[str] = Query(default="all"), policy: List[str] = Query(default=[], max_length=50), sc: Dict[str, Any] = Depends(offload_scenario),
-            db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+            db: Session = Depends(get_db, scope="function"), user: User = Depends(get_current_user)):
     """What-if: move the backups of the given policies (repeat `policy=<nbuKey>|<name>`) to a separate NAS (see `offload_scenario` for the other inputs)."""
     from ..backup.service import offload as run
     try:
@@ -151,7 +151,7 @@ def jobs(response: Response, server: Optional[str] = Query(default="all"), days:
          category: Optional[str] = Query(default="backup", pattern="^(backup|copy|restore|other|all)$"),
          q: Optional[str] = Query(default=None), offset: int = Query(default=0, ge=0), limit: int = Query(default=500, ge=1, le=5000),
          policy: Optional[str] = Query(default=None, max_length=20000), night: Optional[dt.date] = Query(default=None),
-         db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+         db: Session = Depends(get_db, scope="function"), user: User = Depends(get_current_user)):
     """Newest first (start time, then id). `total` (body) and X-Total-Count count every matching job;
     offset / limit select the page (audit API-05). `night` = one backup day (from the cut-off hour, VN time), instead of `days`;
     `policy` = exact names, comma separated."""
@@ -211,13 +211,13 @@ def _scope_tree(db: Session) -> List[Dict[str, Any]]:
 
 
 @router.get("/scope", summary="Đọc phạm vi hệ thống / policy được giám sát backup")
-def get_scope(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def get_scope(db: Session = Depends(get_db, scope="function"), user: User = Depends(get_current_user)):
     rules = scope_rules(db)
     return {"rules": rules, "label": analysis.scope_label(rules), "tree": _scope_tree(db)}
 
 
 @router.put("/scope", summary="Lưu phạm vi hệ thống / policy được giám sát backup")
-def put_scope(payload: ScopeIn, db: Session = Depends(get_db), user: User = Depends(require_operate)):
+def put_scope(payload: ScopeIn, db: Session = Depends(get_db, scope="function"), user: User = Depends(require_operate)):
     clean, seen = [], set()
     for r in payload.rules:
         vc = (r.vcenterKey or "").strip()
@@ -301,12 +301,12 @@ def _save_rules(db: Session, rules: List[Dict[str, Any]], user: User) -> None:
 
 
 @router.get("/schedules", summary="Danh sách lịch backup theo hệ thống và policy khớp")
-def get_schedules(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def get_schedules(db: Session = Depends(get_db, scope="function"), user: User = Depends(get_current_user)):
     return _schedules_out(db)
 
 
 @router.put("/schedules", summary="Lưu lịch backup theo hệ thống")
-def put_schedules(payload: SchedulesIn, db: Session = Depends(get_db), user: User = Depends(require_operate)):
+def put_schedules(payload: SchedulesIn, db: Session = Depends(get_db, scope="function"), user: User = Depends(require_operate)):
     try:
         rules = [bschedule.validate_rule(r.model_dump()) for r in payload.rules]
     except ValueError as exc:
@@ -316,7 +316,7 @@ def put_schedules(payload: SchedulesIn, db: Session = Depends(get_db), user: Use
 
 
 @router.post("/schedules/import", summary="Nhập lịch backup từ file Excel mẫu")
-def import_schedules(file: UploadFile = File(...), db: Session = Depends(get_db), user: User = Depends(require_operate)):
+def import_schedules(file: UploadFile = File(...), db: Session = Depends(get_db, scope="function"), user: User = Depends(require_operate)):
     """Load the schedule workbook (HSC-Backup-Management template). Systems already defined keep
     their policy mapping; systems not in the file are kept unchanged.
 
@@ -375,12 +375,12 @@ def _thresholds_out(th: analysis.BackupThresholds) -> Dict[str, Any]:
 
 
 @router.get("/thresholds", summary="Đọc ngưỡng cảnh báo backup")
-def get_thresholds(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def get_thresholds(db: Session = Depends(get_db, scope="function"), user: User = Depends(get_current_user)):
     return _thresholds_out(thresholds(db))
 
 
 @router.put("/thresholds", summary="Lưu ngưỡng cảnh báo backup")
-def put_thresholds(payload: ThresholdsIn, db: Session = Depends(get_db), user: User = Depends(require_admin)):
+def put_thresholds(payload: ThresholdsIn, db: Session = Depends(get_db, scope="function"), user: User = Depends(require_admin)):
     data = payload.model_dump(exclude_none=True)
     for k, v in data.items():
         if k == "schedule_mode":
@@ -435,7 +435,7 @@ def _offload_for_report(db: Session, server: Optional[str], policy: List[str], t
 def report_pdf(server: Optional[str] = Query(default="all"), days: int = Query(default=7, ge=1, le=90),
                appendix: bool = Query(default=True), ai: bool = Query(default=False),
                view: str = Query(default="executive", pattern="^(executive|technical)$"), policy: List[str] = Query(default=[], max_length=50),
-               sc: Dict[str, Any] = Depends(offload_scenario), osc: OwnerScope = Depends(owner_scope_query), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+               sc: Dict[str, Any] = Depends(offload_scenario), osc: OwnerScope = Depends(owner_scope_query), db: Session = Depends(get_db, scope="function"), user: User = Depends(get_current_user)):
     from .. import report_backup
     from ..backup.service import executive_brief
     note = ""
@@ -462,7 +462,7 @@ def report_pdf(server: Optional[str] = Query(default="all"), days: int = Query(d
 
 @router.get("/report/xlsx", summary="Tải Excel báo cáo backup")
 def report_xlsx(server: Optional[str] = Query(default="all"), days: int = Query(default=7, ge=1, le=90), policy: List[str] = Query(default=[], max_length=50),
-                sc: Dict[str, Any] = Depends(offload_scenario), osc: OwnerScope = Depends(owner_scope_query), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+                sc: Dict[str, Any] = Depends(offload_scenario), osc: OwnerScope = Depends(owner_scope_query), db: Session = Depends(get_db, scope="function"), user: User = Depends(get_current_user)):
     from .. import excel_backup
     res = build_summary(db, server, days, osc=osc)
     since = dt.datetime.utcnow() - dt.timedelta(days=days)
@@ -489,13 +489,13 @@ def _diagnose(db: Session, server: Optional[str], day: Optional[dt.date], osc: O
 
 @router.get("/diagnose", summary="Chẩn đoán vì sao job backup lỗi trong một ngày")
 def diagnose(server: Optional[str] = Query(default="all"), day: Optional[dt.date] = Query(default=None),
-             osc: OwnerScope = Depends(owner_scope_query), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+             osc: OwnerScope = Depends(owner_scope_query), db: Session = Depends(get_db, scope="function"), user: User = Depends(get_current_user)):
     return iso_tree(_diagnose(db, server, day, osc))
 
 
 @router.get("/diagnose/report.pdf", summary="Tải PDF chẩn đoán lỗi backup")
 def diagnose_pdf(server: Optional[str] = Query(default="all"), day: Optional[dt.date] = Query(default=None),
-                 osc: OwnerScope = Depends(owner_scope_query), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+                 osc: OwnerScope = Depends(owner_scope_query), db: Session = Depends(get_db, scope="function"), user: User = Depends(get_current_user)):
     from ..downloads import attachment
     from ..report_backup_diagnose import build_pdf
     d = _diagnose(db, server, day, osc)
@@ -505,7 +505,7 @@ def diagnose_pdf(server: Optional[str] = Query(default="all"), day: Optional[dt.
 
 @router.get("/diagnose/report.xlsx", summary="Tải Excel chẩn đoán lỗi backup")
 def diagnose_xlsx(server: Optional[str] = Query(default="all"), day: Optional[dt.date] = Query(default=None),
-                  osc: OwnerScope = Depends(owner_scope_query), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+                  osc: OwnerScope = Depends(owner_scope_query), db: Session = Depends(get_db, scope="function"), user: User = Depends(get_current_user)):
     from ..downloads import attachment
     from ..excel_backup_diagnose import build_xlsx
     d = _diagnose(db, server, day, osc)
@@ -514,7 +514,7 @@ def diagnose_xlsx(server: Optional[str] = Query(default="all"), day: Optional[dt
 
 @router.post("/diagnose/{diag_id}/ai", summary="AI phân tích sâu một chẩn đoán lỗi backup")
 def diagnose_ai(diag_id: str, server: Optional[str] = Query(default="all"), day: Optional[dt.date] = Query(default=None),
-                osc: OwnerScope = Depends(owner_scope_query), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+                osc: OwnerScope = Depends(owner_scope_query), db: Session = Depends(get_db, scope="function"), user: User = Depends(get_current_user)):
     from .. import ai_data, ai_platform
     from ..shared import ai_transport
     try:

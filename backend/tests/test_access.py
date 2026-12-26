@@ -10,7 +10,7 @@ from app import access, api_catalog, exports
 from app.access.models import RolePermission
 from app.cmdb.models import Ci
 from app.access.routes import CARD_AREA, SOURCE_AREA, TAG_AREA, area_of
-from app.database import SessionLocal
+from app.database import SessionLocal, get_db
 from app.main import app as fastapi_app
 from app.models import AuditLog, LicenseEntitlement, ReportArchive, User
 from test_auth_entra import _error, _finish, _start, entra  # noqa: F401  (fixture)
@@ -20,6 +20,18 @@ from test_spend_opex import _login, _user, admin, app_  # noqa: F401  (fixtures)
 
 ROLES = list(access.ROLES)
 ROUTES = [r for r in fastapi_app.routes if isinstance(r, APIRoute)]
+
+
+def test_every_route_is_walked_and_closes_its_db_session_before_the_response_is_sent():
+    """ROUTES is what the permission tests loop over: an upgrade that nests routers would leave it almost empty. Without
+    scope="function" FastAPI keeps the session (and its pooled connection) until a slow client has read the whole file."""
+    assert len(ROUTES) > 700
+
+    def deps(d):
+        for x in d.dependencies:
+            yield x
+            yield from deps(x)
+    assert not {r.path for r in ROUTES for d in deps(r.dependant) if d.call is get_db and d.scope != "function"}
 
 
 def _account(name, role, spend="none", **kw):

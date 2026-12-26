@@ -30,7 +30,7 @@ FAMILY_OF_KIND = {"vcenter": "virtualization", "proxmox": "virtualization", "nut
 
 
 @status_router.get("/status", summary="Trạng thái kết nối của mọi nguồn theo lần đồng bộ gần nhất")
-def sources_status(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def sources_status(user: User = Depends(get_current_user), db: Session = Depends(get_db, scope="function")):
     """Connection state of every polled source from its last sync (no host, no secret)."""
     from .. import source_status
     items = source_status.visible(source_status.status_all(db), user)
@@ -83,7 +83,7 @@ def _sync_all_background(sources_total: int) -> None:
 
 @status_router.post("/sync-all", summary="Đọc ngay mọi nguồn dữ liệu")
 def sync_all_sources(request: Request, response: Response, background: bool = Query(False),
-                     user: User = Depends(require_admin), db: Session = Depends(get_db)):
+                     user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     """Read every source now (read-only, same as a scheduler round; each source under its own lock). background=1 then
     rebuilds the CI registry, reconciliation and owner rules (scheduler.rebuild_derived); alerts follow at the next round.
 
@@ -120,7 +120,7 @@ def sync_all_sources(request: Request, response: Response, background: bool = Qu
 
 
 @status_router.get("/sync-runs/{run_id}", summary="Tiến độ lần đọc mọi nguồn chạy nền")
-def sync_run_status(run_id: str, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def sync_run_status(run_id: str, user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     """Progress of a background "sync all": done when its job_runs rows are written (run_syncs writes them together at
     the end, timeouts included). `items` = source status after the run."""
     from .. import jobruns, source_status
@@ -149,7 +149,7 @@ def _row(db: Session, source_id: int) -> DataSource:
 
 
 @router.get("", summary="Danh sách nguồn dữ liệu đã khai báo")
-def list_sources(user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def list_sources(user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     s = get_settings()
     rows = db.query(DataSource).order_by(DataSource.kind, DataSource.id).all()
     ui_keys = {(r.kind, r.key) for r in rows}
@@ -167,7 +167,7 @@ def list_sources(user: User = Depends(require_admin), db: Session = Depends(get_
 
 
 @router.post("/{source_id}/sync", summary="Đọc ngay một nguồn dữ liệu")
-def sync_source(source_id: int, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def sync_source(source_id: int, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     """Read one UI source now (read-only), whatever its kind; the answer says whether it worked and why not.
     A successful read then rebuilds the CI registry in the background (scheduler.start_rebuild)."""
     from .. import inbox, source_status
@@ -191,7 +191,7 @@ def sync_source(source_id: int, request: Request, user: User = Depends(require_a
 
 
 @router.post("/rotate-secrets", summary="Mã hoá lại bí mật còn dùng khoá cũ")
-def rotate_secrets(request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def rotate_secrets(request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     """Re-encrypt now every secret still on a previous key (also done at each pod start)."""
     if not secrets_box.dedicated_key():
         raise HTTPException(409, "Chưa đặt SECRETS_KEY — thêm vào Secret rồi khởi động lại app.")
@@ -204,14 +204,14 @@ def rotate_secrets(request: Request, user: User = Depends(require_admin), db: Se
 
 
 @router.get("/orphans", summary="Dữ liệu còn lại của nguồn đã xoá")
-def list_orphans(user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def list_orphans(user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     from .. import orphans
     return {"items": orphans.scan(db)}
 
 
 @router.post("/orphans/purge", summary="Xoá dữ liệu còn lại của nguồn đã xoá")
 async def purge_orphan(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
-                       db: Session = Depends(get_db)):
+                       db: Session = Depends(get_db, scope="function")):
     """Delete the history of a key no source uses any more. `confirm` must repeat the key."""
     from fastapi.concurrency import run_in_threadpool
     from .. import inbox, orphans
@@ -231,7 +231,7 @@ async def purge_orphan(request: Request, data: Dict[str, Any] = Body(...), user:
 
 @router.post("", summary="Thêm nguồn dữ liệu")
 def create_source(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
-                  db: Session = Depends(get_db)):
+                  db: Session = Depends(get_db, scope="function")):
     from .. import inbox
     row = DataSource(enabled=True)
     try:
@@ -260,7 +260,7 @@ def create_source(request: Request, data: Dict[str, Any] = Body(...), user: User
 
 @router.put("/{source_id}", summary="Cập nhật nguồn dữ liệu")
 def update_source(source_id: int, request: Request, data: Dict[str, Any] = Body(...),
-                  user: User = Depends(require_admin), db: Session = Depends(get_db)):
+                  user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     from .. import inbox
     row = _row(db, source_id)
     try:
@@ -278,7 +278,7 @@ def update_source(source_id: int, request: Request, data: Dict[str, Any] = Body(
 
 
 @router.delete("/{source_id}", summary="Xoá kết nối nguồn dữ liệu, giữ lịch sử")
-def delete_source(source_id: int, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def delete_source(source_id: int, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     """Removes the connection only; collected history stays under the same key."""
     from .. import inbox
     row = _row(db, source_id)
@@ -313,7 +313,7 @@ def _drop_reused_secrets(probe: DataSource, data: Dict[str, Any]) -> None:
 
 @router.post("/test", summary="Thử kết nối nguồn dữ liệu")
 def test_source(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
-                db: Session = Depends(get_db)):
+                db: Session = Depends(get_db, scope="function")):
     """Test the values in the form (not saved). An empty password / API key uses the saved one,
     only while host, port and NetBackup domain match the saved source (SEC-09)."""
     source_id: Optional[int] = data.get("id")
@@ -338,7 +338,7 @@ def test_source(request: Request, data: Dict[str, Any] = Body(...), user: User =
 
 
 @router.post("/import-env", summary="Chép nguồn khai báo bằng biến môi trường vào Cài đặt")
-def import_env(request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def import_env(request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db, scope="function")):
     """Copy every variable-based source (credentials included) into Settings; existing keys are skipped."""
     s = get_settings()
     added = []
